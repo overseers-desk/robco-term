@@ -3,24 +3,39 @@
 Right-clicking the glass opens `robco-settings`, a separate program shipped
 in every official package beside `robco-term`. On macOS the same window is
 also under the application menu, at **Settings…** or `Cmd`+`,`, where a Mac
-looks for it. It is the graphical face of
-[the config file](config.md): a tab per table -- General, Screen, Chassis,
-SSH, Critters, Serial -- a profile picker at the head of the Screen tab,
+looks for it. It is the graphical face of [the config file](config.md):
+five tabs -- Profile, Window, New channels, Critters, Serial line -- with
 sliders and pickers for every key the build reads, a marker on each value the
-file pins away from its profile, and a per-row reset that unpins one.
+file pins away from its base, and a per-row reset that unpins one.
 
-The **SSH** tab is a list rather than a form, `[[ssh.host]]` being a table
-per server. The checked radio is where a new session starts: localhost at
-the top, then one row per server with its host, user, port and key beside
-it, `+` to add a row and `✕` to take one away. Checking a row writes its
-host into `ssh.default`; renaming the checked row rewrites `ssh.default` in
-the same edit, because that key names a row by its host string and would
-otherwise be left pointing at a name nothing answers to. A field left at
-its default (an empty user, port 22) is not written out, the same
-diff-against-defaults rule the other tabs follow, while the host is written
-whatever it holds, being what the row is identified by. The terminal reads
-the table when it launches, so a change here reaches the next session
-started rather than the ones already running.
+The **Profile** tab holds every key a profile sets, `[screen]` and
+`[chassis]`, and nothing else, so choosing a profile changes that tab and no
+other. Its groups sit in two columns under the profile picker: Picture,
+Cabinet and Moulding on the left, Effects and Type on the right. The
+**Shell** row brings its kit: choosing Slide Rule sets the cabinet's channel
+indicator, channel display, bezel and bank font to the ones that shell comes
+with, each counted as a change against the profile. The **Moulding** rows
+edit the frame that is showing, the cabinet's bezel while a chassis is drawn
+and the tube's own moulding while none is.
+
+The **Window** tab holds the settings that are the user's rather than a
+look's: the type's size, the window's scaling, the bank's width, what the
+effects cost the GPU, and two behaviours headed by the moment they act at,
+when you drag to select and when you resize the window.
+
+The **New channels** tab holds what decides how a channel starts, and
+nothing there touches a channel already open. Its first group is the server
+list, a list rather than a form, `[[ssh.host]]` being a table per server.
+The checked radio is where a new channel starts: localhost at the top, then
+one row per server with its host, user, port and key beside it, `+` to add
+a row and `✕` to take one away. Checking a row writes its host into
+`ssh.default`; renaming the checked row rewrites `ssh.default` in the same
+edit, because that key names a row by its host string and would otherwise
+be left pointing at a name nothing answers to. A field left at its default
+(an empty user, port 22) is not written out, the same diff-against-defaults
+rule the other tabs follow, while the host is written whatever it holds,
+being what the row is identified by. Grapheme clustering sits below it,
+under the same heading for the same reason.
 
 The **Critters** tab is where the appliance's own company is settled:
 whether anything crosses the glass, when, and which of the eight pieces are
@@ -29,7 +44,7 @@ hour, so catching one tells you the time; the other setting keeps the same
 interval and puts the arrival at an unpredictable point inside it.
 [`[critters]`](config.md#critters) names each piece.
 
-The **Serial** tab puts the terminal on a slow line: a switch, and the rate
+The **Serial line** tab puts the terminal on a slow line: a switch, and the rate
 beside it as the standard baud figures a wire ran at. It is the reading that
 slows and not the drawing, so what the tab changes is how fast a local shell's
 output is taken, and a program blocks when the buffer between them fills, as
@@ -47,10 +62,10 @@ tears it off into a window that stays open, so face after face can be tried
 on the running terminal; on macOS, where menus cannot be torn off, the menu
 closes after each pick.
 
-The **Font size** row sits on the Screen tab's Type group, directly under
-Font, as a number typed in pixels. It writes a `[general]` key, so choosing
-a profile leaves it alone. Its readout says what the chosen face draws, `24 px
-(12 × 2)` for Terminess, and a note under the group states the rule.
+The **Font size** row sits on the Window tab, as a number typed in pixels.
+It writes a `[general]` key, so choosing a profile leaves it alone. Its
+readout says what the chosen face draws, `24 px (12 × 2)` for Terminess,
+and a note under the group states the rule.
 
 ## How it behaves
 

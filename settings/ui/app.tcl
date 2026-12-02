@@ -119,16 +119,14 @@ proc ::rcsettings::ui::app::build {} {
         [list ::rcsettings::ui::app::say] [list ::rcsettings::ui::app::wrote]
 
     ttk::notebook .nb -padding {8 8 8 0}
-    foreach {table title} {
-        general General screen Screen chassis Chassis critters Critters serial Serial
+    foreach {tab title} {
+        profile Profile window Window channels {New channels}
+        critters Critters serial {Serial line}
     } {
-        .nb add [::rcsettings::ui::form::page .nb $table] -text $title
+        .nb add [::rcsettings::ui::form::page .nb $tab] -text $title
     }
-    # The SSH tab is a list of rows rather than a page of keys, so it is its
-    # own page rather than another entry in the form's layout.
-    .nb add [::rcsettings::ui::ssh_page::page .nb] -text "SSH"
 
-    # Landing on Screen or Chassis is one of the three gates the system font
+    # Landing on the Profile tab is one of the three gates the system font
     # fetch is behind, so every tab change is a chance for it to run; the
     # proc itself is the one that decides whether the other two gates hold.
     bind .nb <<NotebookTabChanged>> [list ::rcsettings::ui::app::on_tab_changed]
@@ -144,18 +142,15 @@ proc ::rcsettings::ui::app::build {} {
     bind . <FocusIn> [list ::rcsettings::ui::app::on_focus %W]
 }
 
-# The table name a page's own widget path carries, or "" for a tab (SSH)
-# that is not one of the form's three pages and so never gates the fetch.
-proc ::rcsettings::ui::app::current_table {} {
+# The tab a page's own widget path names.
+proc ::rcsettings::ui::app::current_tab {} {
     set w [.nb select]
-    foreach table {general screen chassis} {
-        if {$w eq ".nb.page_$table"} { return $table }
-    }
-    return ""
+    regsub {^\.nb\.page_} $w {} tab
+    return $tab
 }
 
 proc ::rcsettings::ui::app::on_tab_changed {} {
-    ::rcsettings::ui::form::maybe_fetch_system_fonts [current_table]
+    ::rcsettings::ui::form::maybe_fetch_system_fonts [current_tab]
 }
 
 # ------------------------------------------------------------ status line --

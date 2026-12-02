@@ -1,7 +1,7 @@
-# ::rcsettings::ui::ssh_page - the SSH tab: where a new session starts, and
-# the rows it chooses between.
+# ::rcsettings::ui::ssh_page - the server list: where a new channel starts,
+# and the rows it chooses between.
 #
-# A list editor rather than the flat per-key form of the other three tabs,
+# A list editor rather than the flat per-key rows of the form,
 # because `[[ssh.host]]` is an array of tables: rows arrive and leave, and a
 # row's four fields mean nothing away from the radio that selects them. The
 # form's two disciplines still hold. Every field writes the moment it changes,
@@ -19,7 +19,7 @@ package require Tcl 9
 package require Tk
 
 namespace eval ::rcsettings::ui::ssh_page {
-    namespace export init page refresh
+    namespace export init build refresh
 
     # A row's editable fields, in the order they sit across the page, with
     # the heading over each and the width of the box. The keys are
@@ -74,47 +74,16 @@ proc ::rcsettings::ui::ssh_page::say {msg {isError 0}} {
     if {$StatusCmd ne ""} { {*}$StatusCmd $msg $isError }
 }
 
-# ---------------------------------------------------------------- the page --
+# ---------------------------------------------------------------- the list --
 
-# Build the tab under $parent and return the widget to pack. The scrolling
-# canvas is form.tcl's, a list of servers being as able to outgrow the window
-# as a page of sliders is.
-proc ::rcsettings::ui::ssh_page::page {parent} {
+# Build the list into a new frame $w, which the caller places: the New
+# channels tab's first group, headed by where a new channel starts.
+proc ::rcsettings::ui::ssh_page::build {w} {
     variable List
 
-    ttk::frame $parent.page_ssh
-    set outer $parent.page_ssh
-
-    set line [font metrics TkDefaultFont -linespace]
-    set canvas $outer.canvas
-    canvas $canvas -highlightthickness 0 -borderwidth 0 \
-        -width [expr {34 * $line}] -height [expr {26 * $line}] \
-        -background [ttk::style lookup TFrame -background] \
-        -yscrollcommand [list $outer.sb set]
-    ttk::scrollbar $outer.sb -orient vertical -command [list $canvas yview]
-    grid $canvas   -row 0 -column 0 -sticky nsew
-    grid $outer.sb -row 0 -column 1 -sticky ns
-    grid columnconfigure $outer 0 -weight 1
-    grid rowconfigure    $outer 0 -weight 1
-
-    set body $canvas.body
-    ttk::frame $body -padding {12 10 12 12}
-    set item [$canvas create window 0 0 -anchor nw -window $body]
-    bind $body <Configure> [list ::rcsettings::ui::form::fit_body $canvas]
-    bind $canvas <Configure> \
-        [list ::rcsettings::ui::form::fit_window $canvas $item %w]
-    ::rcsettings::ui::form::wheel_scrolls $canvas $body
-
-    ttk::label $body.caption -anchor w -justify left \
-        -wraplength [expr {30 * $line}] \
-        -text "The row checked here is where a new session starts, unless the\
-            channel is under tmux -CC control: those windows come from tmux\
-            rather than from a shell this terminal spawns. The terminal reads\
-            the table when it launches, so a change here reaches the next\
-            session started and not the ones already running."
-    pack $body.caption -side top -anchor w -pady {0 10}
-
-    ttk::labelframe $body.list -text "Servers" -padding {10 6 10 8}
+    ttk::frame $w
+    set body $w
+    ttk::frame $body.list
     pack $body.list -side top -fill x
     set List $body.list
 
@@ -128,7 +97,6 @@ proc ::rcsettings::ui::ssh_page::page {parent} {
     pack $body.actions.hint -side left -padx {8 0}
 
     rebuild
-    return $outer
 }
 
 # The whole list from scratch: the headings, the localhost radio, one radio

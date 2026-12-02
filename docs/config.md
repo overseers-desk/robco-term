@@ -253,11 +253,11 @@ legitimate config, just not a combination anything shipped.
 ### `[ssh]`
 
 Where a new session starts: on a local shell, or on one of the
-pre-configured servers below. The settings window lists these as its
-SSH tab's radios, localhost first, the checked radio being the default;
-the picker on the glass (`docs/ssh.md`) sets the same `default` at
-connect time, tick by tick. The terminal reads the table at launch,
-so a change applies to the next session started, and a channel under
+pre-configured servers below. The settings window lists these as radios
+on its New channels tab, localhost first, the checked radio being the
+default; the picker on the glass (`docs/ssh.md`) sets the same `default` at
+connect time, tick by tick. The terminal reads the table each time a
+channel opens, so a change applies to the next channel opened, and a channel under
 `tmux -CC` control is never affected (its windows come from tmux, not from
 spawning).
 `docs/ssh.md` carries the connection contract these rows feed.
