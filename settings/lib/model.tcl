@@ -1,10 +1,11 @@
 # The settings model: the schema the terminal states on one side, the
 # user's config file on the other, and the resolution rule from
 # docs/config.md between them. A key's value is the file's if the file
-# pins it, otherwise the value the table's named preset gives it,
-# otherwise the shipped default.
+# pins it, otherwise the value the named profile gives it, otherwise the
+# shipped default.
 #
-# The schema - defaults, presets, enum value lists, the bundled font
+# The schema - defaults, shipped profiles, cabinet kits, enum value lists,
+# the bundled font
 # catalogue - is asked of the terminal when the window opens: `init` runs
 # `robco-term --dump-settings` and reads what it prints, so the terminal's
 # Rust source is the only place these values are stated and this window
@@ -25,25 +26,26 @@ source [file join [file dirname [info script]] tomledit-1.1.tm]
 
 namespace eval ::rcsettings::model {
     namespace export init load path set_path text reload \
-        effective effective_raw base base_raw pinned preset_name \
-        set_value reset switch_preset pin_overrides default_config_path \
+        effective effective_raw base base_raw pinned profile_name \
+        set_value reset switch_profile changed_count profile_state \
+        restore_profile_state set_shell default_config_path \
         ssh_default ssh_hosts set_ssh_default add_ssh_host remove_ssh_host \
         set_ssh_host \
-        load_schema shipped has_default table_keys preset_names has_preset \
-        preset enum enum_names fonts face_size system_fonts system_fonts_text
+        load_schema shipped has_default table_keys profile_names has_profile \
+        kit enum enum_names fonts face_size system_fonts system_fonts_text
 
     # The whole model is one document: the GUI edits a single config
     # file, so there is nothing to instantiate.
     variable Path {}
     variable Text ""
 
-    # Tables whose `name` key selects a preset base rather than labelling
-    # the table. The axis name and the table name are the same word.
-    variable Axes {screen chassis}
+    # The two tables `[profile] name` selects a base for: what a profile
+    # is, and what choosing one rewrites.
+    variable ProfileTables {screen chassis}
 
     # The ssh rows are an array of tables, `[[ssh.host]]`, and each row is
     # a diff against `[ssh_host_defaults]` the way a flat table is a diff
-    # against its preset. These two names are written out often enough
+    # against its profile. These two names are written out often enough
     # below to be worth naming once.
     variable SshRows ssh.host
     variable SshFields {host user port key}
@@ -54,11 +56,13 @@ namespace eval ::rcsettings::model {
     # raw TOML text, quoting intact, so an edited value can be formatted
     # after its default's own spelling. `[ssh_host_defaults]` is not a
     # table of the config file: it is what one `[[ssh.host]]` row's fields
-    # fall back to. Presets arrive with every field resolved, one entry per
-    # preset in the dump's own order.
+    # fall back to. Shipped profiles arrive as one row per table with every
+    # field resolved, in the dump's own order; the cabinet kits likewise,
+    # one row per shell.
 
     variable Defaults [dict create]
-    variable Presets [dict create]
+    variable Profiles [dict create]
+    variable Kits [dict create]
     variable Values [dict create]
     variable Fonts {}
 
@@ -79,21 +83,27 @@ namespace eval ::rcsettings::model {
     # The parse step alone, so a caller can feed a dump it already holds.
     proc read_schema {text} {
         variable Defaults
-        variable Presets
+        variable Profiles
+        variable Kits
         variable Values
         variable Fonts
         set parsed [::tomledit::parse $text]
         set Defaults [dict create]
-        foreach table {general screen chassis ssh ssh_host_defaults critters serial} {
+        foreach table {profile general screen chassis ssh ssh_host_defaults critters serial} {
             dict set Defaults $table [dict get $parsed tables $table]
         }
-        set Presets [dict create]
-        foreach {axis rows} {screen screen_presets chassis chassis_presets} {
-            dict set Presets $axis [dict create]
+        # name -> table -> the row, `name` taken out of it since it is the
+        # profile's and not a key of the table.
+        set Profiles [dict create]
+        foreach {table rows} {screen profile_screens chassis profile_chassis} {
             foreach entry [dict get $parsed arrays $rows] {
-                dict set Presets $axis \
-                    [::tomledit::plain [dict get $entry name]] $entry
+                set name [::tomledit::plain [dict get $entry name]]
+                dict set Profiles $name $table [dict remove $entry name]
             }
+        }
+        set Kits [dict create]
+        foreach entry [dict get $parsed arrays cabinet_kits] {
+            dict set Kits [::tomledit::plain [dict get $entry shell]] $entry
         }
         set Values [dict create]
         dict for {name raw} [dict get $parsed tables values] {
@@ -139,7 +149,7 @@ namespace eval ::rcsettings::model {
         return [dict exists $Defaults $table $key]
     }
 
-    # Declaration order, which is the order a preset picker should offer.
+    # Declaration order.
     proc table_keys {table} {
         variable Defaults
         if {![dict exists $Defaults $table]} {
@@ -148,28 +158,24 @@ namespace eval ::rcsettings::model {
         return [dict keys [dict get $Defaults $table]]
     }
 
-    # Dump order, which is the order a preset picker should offer.
-    proc preset_names {axis} {
-        variable Presets
-        if {![dict exists $Presets $axis]} {
-            error "no presets for axis \"$axis\""
-        }
-        return [dict keys [dict get $Presets $axis]]
+    # Dump order, which is the order the profile picker offers.
+    proc profile_names {} {
+        variable Profiles
+        return [dict keys $Profiles]
     }
 
-    proc has_preset {axis name} {
-        variable Presets
-        return [dict exists $Presets $axis $name]
+    proc has_profile {name} {
+        variable Profiles
+        return [dict exists $Profiles $name]
     }
 
-    # The preset with every field of its table resolved, `name` among
-    # them, which is how the dump states it.
-    proc preset {axis name} {
-        variable Presets
-        if {![has_preset $axis $name]} {
-            error "no built-in $axis preset named \"$name\""
+    # The chassis table a shell comes with, every key resolved.
+    proc kit {shell} {
+        variable Kits
+        if {![dict exists $Kits $shell]} {
+            error "no cabinet kit for shell \"$shell\""
         }
-        return [dict get $Presets $axis $name]
+        return [dict get $Kits $shell]
     }
 
     # The bundled catalogue: {catalogue_key display_name pixel_size
@@ -386,38 +392,33 @@ namespace eval ::rcsettings::model {
         return [dict exists $tables $table $key]
     }
 
-    # Which preset the table currently resolves against: the file's `name`
-    # if it pins one, else the shipped table's own.
-    proc preset_name {table} {
+    # The shipped profile the file stands on: its `[profile] name` if it
+    # pins one, else the shipped default's.
+    proc profile_name {} {
         variable Text
-        variable Axes
-        if {$table ni $Axes} { return "" }
         set tables [parsed_tables $Text]
-        if {[dict exists $tables $table name]} {
-            return [::tomledit::plain [dict get $tables $table name]]
+        if {[dict exists $tables profile name]} {
+            return [::tomledit::plain [dict get $tables profile name]]
         }
-        return [::tomledit::plain [shipped $table name]]
+        return [::tomledit::plain [shipped profile name]]
     }
 
     # The raw value a key falls back to when the file does not pin it,
-    # given a preset to measure against. A name matching no built-in
-    # preset falls back to the shipped default, which is what the loader
-    # does with a look the user saved under a name of their own.
-    proc base_raw_under {table presetname key} {
-        variable Axes
-        if {$table in $Axes && $key ne "name"} {
-            if {[has_preset $table $presetname]} {
-                set entry [preset $table $presetname]
-                if {[dict exists $entry $key]} {
-                    return [dict get $entry $key]
-                }
-            }
+    # given a profile to measure against. A name matching no shipped
+    # profile falls back to the shipped default, which is what the loader
+    # does with a name the user made up.
+    proc base_raw_under {table profilename key} {
+        variable ProfileTables
+        variable Profiles
+        if {$table in $ProfileTables
+                && [dict exists $Profiles $profilename $table $key]} {
+            return [dict get $Profiles $profilename $table $key]
         }
         return [shipped $table $key]
     }
 
     proc base_raw {table key} {
-        return [base_raw_under $table [preset_name $table] $key]
+        return [base_raw_under $table [profile_name] $key]
     }
 
     proc base {table key} {
@@ -467,63 +468,82 @@ namespace eval ::rcsettings::model {
     }
 
     # Unpin a key, letting it fall back to its base. Note that its base is
-    # the named preset's value, not necessarily the shipped default.
+    # the named profile's value, not necessarily the shipped default.
     proc reset {table key} {
         set text [::tomledit::del [edit_base] $table.$key]
         return [commit $text]
     }
 
-    # Switching presets, not renaming a look: the new preset's values are
-    # what the user asked to see, so the old table's overrides go. Only
-    # keys the schema knows are dropped; a key this tool does not
-    # recognise belongs to someone else and is round-tripped.
-    proc switch_preset {table presetname} {
-        set text [edit_base]
-        foreach key [table_keys $table] {
-            if {$key eq "name"} { continue }
-            set text [::tomledit::del $text $table.$key]
-        }
-        return [commit [write_name $text $table $presetname]]
+    # How far the file has moved from its profile: the schema keys of the
+    # profile's tables that it pins. A key this tool does not recognise is
+    # someone else's and is not counted.
+    proc changed_count {} {
+        return [dict size [dict get [profile_state] pins]]
     }
 
-    # Renaming a look: the visible values are what the user asked to keep,
-    # so every key whose value would move under the new base gets pinned
-    # at what it shows now. A key already pinned at what the new base
-    # gives it is unpinned instead, the edit being minimal either way.
-    proc pin_overrides {table presetname} {
-        set text [edit_base]
-        set old [preset_name $table]
-        set plan {}
-        foreach key [table_keys $table] {
-            if {$key eq "name"} { continue }
-            set was [raw_in $text $table $key]
-            set shown [expr {$was eq "" ? [base_raw_under $table $old $key] : $was}]
-            set type [::tomledit::type_of [shipped $table $key]]
-            if {[same_value $type $shown [base_raw_under $table $presetname $key]]} {
-                if {$was ne ""} { lappend plan unset $key {} }
-            } else {
-                lappend plan set $key $shown
+    # What the file says about the profile, enough to put it back: the name
+    # it stands on and the raw value of every key it pins in the profile's
+    # tables, as table.key -> raw.
+    proc profile_state {} {
+        variable Text
+        variable ProfileTables
+        set tables [parsed_tables $Text]
+        set pins [dict create]
+        foreach table $ProfileTables {
+            foreach key [table_keys $table] {
+                if {[dict exists $tables $table $key]} {
+                    dict set pins $table.$key [dict get $tables $table $key]
+                }
             }
         }
-        foreach {op key raw} $plan {
-            if {$op eq "set"} {
-                set text [::tomledit::put $text $table.$key $raw]
-            } else {
+        return [dict create name [profile_name] pins $pins]
+    }
+
+    # Choosing a profile shows it whole: the profile's tables lose every
+    # key this tool knows, and the name moves, in one write.
+    proc switch_profile {name} {
+        return [restore_profile_state [dict create name $name pins {}]]
+    }
+
+    # Put back a state `profile_state` took, in one write.
+    proc restore_profile_state {state} {
+        variable ProfileTables
+        set text [edit_base]
+        foreach table $ProfileTables {
+            foreach key [table_keys $table] {
                 set text [::tomledit::del $text $table.$key]
             }
         }
-        return [commit [write_name $text $table $presetname]]
+        dict for {id raw} [dict get $state pins] {
+            set text [::tomledit::put $text $id $raw]
+        }
+        return [commit [write_name $text [dict get $state name]]]
+    }
+
+    # A shell brings its kit: every chassis key takes the kit's value, each
+    # by the minimal edit against the profile's base, in one write.
+    proc set_shell {shell} {
+        set text [edit_base]
+        set name [profile_name]
+        dict for {key raw} [kit $shell] {
+            set type [::tomledit::type_of [shipped chassis $key]]
+            if {[same_value $type $raw [base_raw_under chassis $name $key]]} {
+                set text [::tomledit::del $text chassis.$key]
+            } else {
+                set text [::tomledit::put $text chassis.$key $raw]
+            }
+        }
+        return [commit $text]
     }
 
     # `name` is only worth writing when it moves the base: naming the
-    # shipped preset is what an absent `name` already means.
-    proc write_name {text table presetname} {
-        set shippedname [::tomledit::plain [shipped $table name]]
-        if {$presetname eq $shippedname} {
-            return [::tomledit::del $text $table.name]
+    # shipped default is what an absent `name` already means.
+    proc write_name {text name} {
+        if {$name eq [::tomledit::plain [shipped profile name]]} {
+            return [::tomledit::del $text profile.name]
         }
-        return [::tomledit::put $text $table.name \
-            [::tomledit::format_value string $presetname]]
+        return [::tomledit::put $text profile.name \
+            [::tomledit::format_value string $name]]
     }
 
     # ------------------------------------------------------ the ssh rows --

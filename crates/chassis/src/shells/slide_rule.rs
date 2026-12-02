@@ -591,9 +591,9 @@ pub fn pager(
 /// implicit_width)` and centred in the panel.
 ///
 /// Only the LED kit is built: `chassis::display_kit` and `displays::led` are
-/// the pieces this reaches, per this module's own scope. Every shipped preset
-/// wearing this chassis ships the LED kit (`config::presets::chassis_presets`),
-/// so a profile parked here with the tape kit chosen instead is an unshipped
+/// the pieces this reaches, per this module's own scope. What this shell
+/// ships with (`config::presets::cabinet_kit`) is the LED display, so a
+/// profile parked here with the tape display chosen instead is an unshipped
 /// combination; `None` leaves the window dark rather than drawing a kit this
 /// pass does not carry.
 ///

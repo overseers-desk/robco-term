@@ -8,9 +8,9 @@
 //! that follow from that are written up for third-party tool authors in
 //! `docs/config-format.md`.
 //!
-//! The schema half models the three persisted settings groups. See
+//! The schema half models the persisted settings tables. See
 //! `src/schema.rs` for the boundary rule and the types, and
-//! `src/presets.rs` for the built-in screen and chassis presets.
+//! `src/presets.rs` for the shipped profiles and the cabinet kits.
 //!
 //! The plumbing half (`src/toml.rs`, `src/watch.rs`) is deliberately
 //! schema-agnostic: it operates on `toml_edit::DocumentMut` and on
@@ -34,8 +34,8 @@ pub use profile::Profile;
 
 pub use schema::{
     BindingsSettings, ChannelDisplay, ChannelIndicator, ChassisSettings, CritterSettings,
-    CritterTiming, FontSource, GeneralSettings, KeyBinding, Rasterization, ScreenSettings,
-    SerialSettings, Shell, SshHost, SshSettings,
+    CritterTiming, FontSource, GeneralSettings, KeyBinding, ProfileSettings, Rasterization,
+    ScreenSettings, SerialSettings, Shell, SshHost, SshSettings,
 };
 
 /// Every settings table together: the shape a config file written by this
@@ -58,6 +58,7 @@ pub use schema::{
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Config {
+    pub profile: ProfileSettings,
     pub general: GeneralSettings,
     pub screen: ScreenSettings,
     pub chassis: ChassisSettings,
@@ -68,9 +69,9 @@ pub struct Config {
 }
 
 impl Config {
-    /// Read a config file and resolve it: the two axes' `name` keys select
-    /// their built-in preset as the base, and every other key present
-    /// overrides it ([`toml::resolve_presets`]).
+    /// Read a config file and resolve it: `[profile] name` selects the
+    /// shipped profile both axes stand on, and every other key present
+    /// overrides it ([`toml::resolve_profile`]).
     ///
     /// This is the load path for *every* config file, the user's own and a
     /// `--profile` file alike, and it is one function on purpose. The same
@@ -84,7 +85,7 @@ impl Config {
     pub fn load(path: &std::path::Path) -> Result<Config, toml::ConfigError> {
         let mut doc = toml::read_document(path)?;
         warn_retired_keys(&doc);
-        toml::resolve_presets(&mut doc);
+        toml::resolve_profile(&mut doc);
         toml::deserialize(doc)
     }
 }
@@ -98,11 +99,23 @@ impl Config {
 /// honoured, since a value in two tables is the arrangement being left
 /// behind.
 fn warn_retired_keys(doc: &::toml_edit::DocumentMut) {
-    const RETIRED: &[(&str, &str, &str)] = &[(
-        "general",
-        "led_font_name",
-        "chassis.bank_font_name, so a cabinet letters its own bank",
-    )];
+    const RETIRED: &[(&str, &str, &str)] = &[
+        (
+            "general",
+            "led_font_name",
+            "chassis.bank_font_name, so a cabinet letters its own bank",
+        ),
+        (
+            "screen",
+            "name",
+            "profile.name, which names the screen and the cabinet together",
+        ),
+        (
+            "chassis",
+            "name",
+            "profile.name, which names the screen and the cabinet together",
+        ),
+    ];
     for (table, key, moved_to) in RETIRED {
         if doc.get(table).and_then(|t| t.get(key)).is_some() {
             log::warn!("{table}.{key} has moved to {moved_to}");
@@ -330,61 +343,57 @@ key = "/home/overseer/.ssh/id_gw"
     }
 
     #[test]
-    fn default_screen_is_default_amber() {
-        // Startup loads this exact preset every first run, so it -- not just
-        // the first list entry in the abstract -- is the schema default.
-        assert_eq!(ScreenSettings::default().name, "Default Amber");
+    fn the_default_profile_is_the_schema_default() {
+        // A file with no `[profile] name` wears exactly the first shipped
+        // profile: Default Amber in the Annunciator cabinet.
+        let (name, first) = presets::shipped_profiles().remove(0);
+        assert_eq!(name, presets::DEFAULT_PROFILE);
+        assert_eq!(ProfileSettings::default().name, presets::DEFAULT_PROFILE);
+        assert_eq!(first.screen, ScreenSettings::default());
+        assert_eq!(first.chassis, ChassisSettings::default());
+        assert_eq!(ChassisSettings::default().shell, Shell::Annunciator);
+    }
+
+    #[test]
+    fn every_shipped_profile_stands_in_the_annunciator() {
+        for (name, profile) in presets::shipped_profiles() {
+            assert_eq!(
+                profile.chassis,
+                presets::cabinet_kit(Shell::Annunciator),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn there_is_one_kit_per_shell() {
+        let shells: Vec<Shell> = presets::cabinet_kits().iter().map(|k| k.shell).collect();
         assert_eq!(
-            ScreenSettings::default(),
-            presets::screen_presets()[0].clone()
+            shells,
+            vec![Shell::Annunciator, Shell::SlideRule, Shell::Switchboard]
         );
     }
 
     #[test]
-    fn default_chassis_is_annunciator() {
-        assert_eq!(ChassisSettings::default().name, "Annunciator");
-        assert_eq!(
-            ChassisSettings::default(),
-            presets::chassis_presets()[0].clone()
-        );
-    }
-
-    #[test]
-    fn preset_counts_match_the_built_in_lists() {
-        // Screens: 14 presets (Default Amber .. E-Ink).
-        // Chassis: 3 presets (Annunciator, Slide Rule, Switchboard).
-        assert_eq!(presets::screen_presets().len(), 14);
-        assert_eq!(presets::chassis_presets().len(), 3);
-    }
-
-    #[test]
-    fn every_screen_preset_round_trips_through_toml() {
-        for preset in presets::screen_presets() {
-            let toml_string = toml::to_string(&preset).unwrap();
+    fn every_shipped_screen_round_trips_through_toml() {
+        for (name, profile) in presets::shipped_profiles() {
+            let toml_string = toml::to_string(&profile.screen).unwrap();
             let restored: ScreenSettings = toml::from_str(&toml_string).unwrap();
-            assert_eq!(
-                preset, restored,
-                "preset {:?} failed to round-trip",
-                preset.name
-            );
+            assert_eq!(profile.screen, restored, "{name} failed to round-trip");
+        }
+    }
+    #[test]
+    fn every_cabinet_kit_round_trips_through_toml() {
+        for kit in presets::cabinet_kits() {
+            let toml_string = toml::to_string(&kit).unwrap();
+            let restored: ChassisSettings = toml::from_str(&toml_string).unwrap();
+            assert_eq!(kit, restored, "{:?} failed to round-trip", kit.shell);
         }
     }
 
-    #[test]
-    fn every_chassis_preset_round_trips_through_toml() {
-        for preset in presets::chassis_presets() {
-            let toml_string = toml::to_string(&preset).unwrap();
-            let restored: ChassisSettings = toml::from_str(&toml_string).unwrap();
-            assert_eq!(
-                preset, restored,
-                "preset {:?} failed to round-trip",
-                preset.name
-            );
-        }
-    }
     /// `docs/config.md` documents every key and its shipped default. That
     /// table is a hand-written home for facts whose authority is the schema
-    /// and the shipped presets, so it drifts silently: a field added, a
+    /// and the shipped profiles, so it drifts silently: a field added, a
     /// default changed, and the doc still says the old thing. This pins it.
     /// `Config::default()` is the shipped profile (Default Amber over
     /// Annunciator), so its serialized keys and values are the ground truth
@@ -421,11 +430,14 @@ key = "/home/overseer/.ssh/id_gw"
         let mut section = String::new();
         for line in doc.lines() {
             if line.starts_with("### ") {
-                section = ["general", "screen", "chassis", "ssh", "critters", "serial", "bindings"]
-                    .into_iter()
-                    .find(|s| line.contains(&format!("[{s}]")))
-                    .unwrap_or("")
-                    .to_string();
+                section = [
+                    "profile", "general", "screen", "chassis", "ssh", "critters", "serial",
+                    "bindings",
+                ]
+                .into_iter()
+                .find(|s| line.contains(&format!("[{s}]")))
+                .unwrap_or("")
+                .to_string();
             } else if !section.is_empty() && line.starts_with("| `") {
                 let cols: Vec<&str> = line.trim_matches('|').split('|').collect();
                 if cols.len() >= 2 {

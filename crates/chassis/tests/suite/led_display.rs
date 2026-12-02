@@ -32,8 +32,7 @@ fn source() -> String {
     )
 }
 
-/// Amber, `robco-config`'s `ScreenSettings` default (`presets.rs:29`,
-/// `"#ff8100"`).
+/// Amber, `robco-config`'s `ScreenSettings` default (`"#ff8100"`).
 const AMBER: &str = "#ff8100";
 
 #[test]

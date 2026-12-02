@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 const BINARY: &str = env!("CARGO_BIN_EXE_robco-term");
 
 /// Backgrounds that cannot be confused: `Default Amber` is `#000000`,
-/// `Commodore 64` is `#3b3b8f`. Both are shipped screen presets, so neither
+/// `Commodore 64` is `#3b3b8f`. Both are shipped profiles, so neither
 /// needs a config file to exist -- which matters, because the flag pair under
 /// test is the one that reads no user config at all.
 const DARK: &str = "Default Amber";

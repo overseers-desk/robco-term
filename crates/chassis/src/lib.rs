@@ -299,10 +299,7 @@ mod tests {
         // the face that cabinet names: the shipped cabinet's lamps in
         // Cozette, the switchboard's tape stamped in Departure Mono.
         assert_eq!(display_kit(&cfg), Display::Led(led));
-        let switchboard = config::presets::chassis_presets()
-            .into_iter()
-            .find(|c| c.name == "Switchboard")
-            .expect("the switchboard is a shipped cabinet");
+        let switchboard = config::presets::cabinet_kit(config::Shell::Switchboard);
         assert_eq!(switchboard.bank_font_name, "DEPARTURE_MONO_SCALED");
         let mut tape_cfg = cfg.clone();
         tape_cfg.chassis = switchboard;

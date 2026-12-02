@@ -33,12 +33,13 @@ if {[testConstraint tk]} {
 testConstraint menuColumns [expr {[testConstraint tk] && [tk windowingsystem] ne "aqua"}]
 
 # The keys the form deliberately does not show, and why. The first four are
-# what docs/config.md marks as read by nothing in this build; `name` is the
-# preset picker at the head of the page rather than a row of its own.
+# what docs/config.md marks as read by nothing in this build;
+# `profile.name` is the profile picker rather than a row of its own.
 set ::unshown {
+    profile {name}
     general {show_menubar use_custom_command custom_command}
-    screen  {blinking_cursor name}
-    chassis {name}
+    screen  {blinking_cursor}
+    chassis {}
     critters {}
     serial   {}
 }
@@ -66,7 +67,7 @@ test layout-1.1 {every key the schema carries is either a row or a named omissio
     tk realBinary
 } -body {
     set missing {}
-    foreach table {general screen chassis critters serial} {
+    foreach table {profile general screen chassis critters serial} {
         set shown [layout_keys $table]
         foreach key [::rcsettings::model::table_keys $table] {
             if {$key in $shown} { continue }

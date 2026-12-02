@@ -18,7 +18,7 @@ need_binary
 test schema-1.1 {the terminal's own dump is what the model reads} -constraints realBinary -body {
     ::rcsettings::model::load_schema
     list [expr {[llength [::rcsettings::model::table_keys general]] > 0}] \
-        [expr {[llength [::rcsettings::model::preset_names screen]] > 0}]
+        [expr {[llength [::rcsettings::model::profile_names]] > 0}]
 } -result {1 1}
 
 # ------------------------------------------------- the system-fonts seam --

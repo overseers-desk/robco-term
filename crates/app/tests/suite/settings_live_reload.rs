@@ -256,10 +256,9 @@ fn sigusr1_forces_a_reload() {
 /// `Settings` (here, the `SettingsHandle`'s initial
 /// snapshot) against a directory with no config file, and check every
 /// field against `config::Config::default()` -- the frozen v1 default,
-/// itself derived from `presets::screen_presets()[0]` /
-/// `presets::chassis_presets()[0]` (see `schema.rs`'s `Default` impls) so
-/// this test is driven from the schema/preset data, not a hand-copied
-/// literal list that could drift from it.
+/// itself the first of `presets::shipped_profiles()` (see `schema.rs`'s
+/// `Default` impls) so this test is driven from the schema/profile data, not
+/// a hand-copied literal list that could drift from it.
 #[test]
 fn zero_config_launch_resolves_to_the_frozen_v1_default() {
     init_logger();
@@ -287,8 +286,8 @@ fn zero_config_launch_resolves_to_the_frozen_v1_default() {
     assert_eq!(resolved.general, expected.general);
     assert_eq!(resolved.screen, expected.screen);
     assert_eq!(resolved.chassis, expected.chassis);
-    assert_eq!(resolved.screen.name, "Default Amber");
-    assert_eq!(resolved.chassis.name, "Annunciator");
+    assert_eq!(resolved.profile.name, "Default Amber");
+    assert_eq!(resolved.chassis.shell, config::Shell::Annunciator);
 }
 
 #[test]

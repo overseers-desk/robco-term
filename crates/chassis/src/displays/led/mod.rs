@@ -168,7 +168,7 @@ mod tests {
 
     #[test]
     fn window_colors_amber_powered_bright() {
-        // Default Amber's font colour, robco-config's ScreenSettings preset:
+        // Default Amber's font colour, robco-config's ScreenSettings default:
         // "#ff8100" -> Rgba(255/256, 129/256, 0, 1).
         let amber = crate::color::str_to_color("#ff8100");
         let c = window_colors(amber, true, true);

@@ -9,10 +9,10 @@
 #
 # What a row shows is never a widget's own memory of what it was set to. After
 # any model call the row is repainted from ::rcsettings::model::effective,
-# which is the file's value if the file pins the key and the named preset's
+# which is the file's value if the file pins the key and the named profile's
 # otherwise. That is the only way the display can be right about a key the
 # user just set back to its base: the minimal edit removed the key, and what
-# stands in its place is the preset's value, not the value that was typed.
+# stands in its place is the profile's value, not the value that was typed.
 #
 # The numeric ranges below are affordances of this window and not schema. The
 # terminal clamps and interprets what it reads; a range here only says how far
@@ -32,8 +32,8 @@ namespace eval ::rcsettings::ui::form {
     # nothing in this build are absent on purpose: general.show_menubar,
     # general.use_custom_command, general.custom_command and
     # screen.blinking_cursor would be three controls that move nothing and
-    # one that lies about a cursor that does not blink. The `name` key of the
-    # two axes is absent too, being the preset picker at the head of the page
+    # one that lies about a cursor that does not blink. `profile.name` is
+    # absent too, being the profile picker at the head of the screen page
     # rather than a row.
     variable Layout {
         general {
@@ -143,8 +143,11 @@ namespace eval ::rcsettings::ui::form {
     variable Rows [dict create]
     # The order rows were built in, per table, so a repaint follows the page.
     variable Order [dict create]
-    # table -> the preset combobox at the head of that page, for the axes.
-    variable Presets [dict create]
+    # The profile picker's menubutton, and the state of a changed profile
+    # the user chose away from, which the picker offers back for as long
+    # as the window is open.
+    variable Picker ""
+    variable Stash {}
     # The widget variables, one element per row, named by id.
     variable Value
     array set Value {}
@@ -241,9 +244,9 @@ proc ::rcsettings::ui::form::page {parent table} {
         [list ::rcsettings::ui::form::fit_window $canvas $item %w]
     wheel_scrolls $canvas $body
 
-    # The two axes carry a preset picker above their groups, because every
-    # row below it is measured against whatever it names.
-    if {$table in {screen chassis}} { preset_picker $body $table }
+    # The profile picker heads the screen page, because every row of the
+    # profile's tables is measured against whatever it names.
+    if {$table eq "screen"} { profile_picker $body }
 
     set n 0
     foreach {title rows} [dict get $Layout $table] {
@@ -554,6 +557,7 @@ proc ::rcsettings::ui::form::write {id script} {
     variable WroteCmd
     if {$WroteCmd ne ""} { {*}$WroteCmd }
     refresh_row $id
+    refresh_picker
     return 1
 }
 
@@ -571,7 +575,7 @@ proc ::rcsettings::ui::form::on_reset {id} {
     set key [dict get $row key]
     if {![::rcsettings::model::pinned $table $key]} { return }
     if {[write $id [list ::rcsettings::model::reset $table $key]]} {
-        say "$table.$key back to [::rcsettings::model::preset_name $table]"
+        say "$table.$key back to [::rcsettings::model::profile_name]"
     }
 }
 
@@ -686,8 +690,7 @@ proc ::rcsettings::ui::form::refresh_all {} {
 
 proc ::rcsettings::ui::form::refresh_table {table} {
     variable Order
-    variable Presets
-    if {[dict exists $Presets $table]} { refresh_preset $table }
+    if {$table in {screen chassis}} { refresh_picker }
     foreach id [dict get $Order $table] { refresh_row $id }
 }
 
@@ -782,92 +785,95 @@ proc ::rcsettings::ui::form::show_number {id value} {
     [dict get $Rows $id readout] configure -text [format %.2f $value]
 }
 
-# ------------------------------------------------------------- the presets --
+# ------------------------------------------------------------- the profile --
 
-proc ::rcsettings::ui::form::preset_picker {body table} {
-    variable Presets
-    set f $body.preset
+proc ::rcsettings::ui::form::profile_picker {body} {
+    variable Picker
+    set f $body.profile
     ttk::frame $f
     pack $f -side top -fill x -pady {0 10}
-    ttk::label $f.lbl -text "Preset" -anchor w
-    ttk::combobox $f.cb -state readonly -exportselection 0
+    ttk::label $f.lbl -text "Profile" -anchor w
+    ttk::menubutton $f.mb -menu $f.mb.m -direction below
+    menu $f.mb.m -tearoff 0
+    ttk::button $f.undo -text "Undo changes" \
+        -command [list ::rcsettings::ui::form::undo_changes]
     pack $f.lbl -side left -padx {0 10}
-    pack $f.cb -side left -fill x -expand 1
-    bind $f.cb <<ComboboxSelected>> \
-        [list ::rcsettings::ui::form::on_preset $table]
-    dict set Presets $table $f.cb
+    pack $f.mb -side left -fill x -expand 1
+    pack $f.undo -side left -padx {10 0}
+    set Picker $f.mb
 }
 
-proc ::rcsettings::ui::form::refresh_preset {table} {
-    variable Presets
-    variable Repainting
-    set cb [dict get $Presets $table]
-    set names [::rcsettings::model::preset_names $table]
-    set current [::rcsettings::model::preset_name $table]
-    # A look the user saved under a name of their own is not a built-in and
-    # is still what the table resolves against, so it joins the list rather
-    # than leaving the picker showing someone else's name.
-    if {$current ni $names} { lappend names $current }
-    incr Repainting
-    try {
-        $cb configure -values $names
-        $cb set $current
-    } finally {
-        incr Repainting -1
+proc ::rcsettings::ui::form::picker_label {name count} {
+    expr {$count > 0 ? "$name, changed ($count)" : $name}
+}
+
+# The picker names the profile the file stands on and how many of its keys
+# the file has moved. Its menu offers the changed profile first, under
+# "Your profile": the one on the glass, or else the one the user chose away
+# from, so leaving a changed profile to look at the shipped ones is never a
+# loss.
+proc ::rcsettings::ui::form::refresh_picker {} {
+    variable Picker
+    variable Stash
+    if {$Picker eq "" || ![winfo exists $Picker]} { return }
+    set name [::rcsettings::model::profile_name]
+    set count [::rcsettings::model::changed_count]
+    $Picker configure -text [picker_label $name $count]
+    set m [$Picker cget -menu]
+    $m delete 0 end
+    if {$count > 0 || $Stash ne ""} {
+        $m add command -label "Your profile" -state disabled
+        if {$count > 0} {
+            $m add command -label [picker_label $name $count]
+        } else {
+            $m add command -label [picker_label [dict get $Stash name] \
+                [dict size [dict get $Stash pins]]] \
+                -command [list ::rcsettings::ui::form::restore_stash]
+        }
+        $m add separator
     }
+    $m add command -label "Shipped profiles" -state disabled
+    foreach p [::rcsettings::model::profile_names] {
+        $m add command -label $p \
+            -command [list ::rcsettings::ui::form::choose_profile $p]
+    }
+    [winfo parent $Picker].undo state \
+        [expr {$count > 0 ? "!disabled" : "disabled"}]
 }
 
-# Choosing a preset is two different edits and the user is the only one who
-# knows which: switching to what the preset looks like, or renaming the look
-# they have built so it keeps its values under the new base. With nothing
-# pinned the two are the same edit, so the question is not asked.
-proc ::rcsettings::ui::form::on_preset {table} {
-    variable Presets
-    variable Repainting
-    if {$Repainting} { return }
-    set cb [dict get $Presets $table]
-    set chosen [$cb get]
-    if {$chosen eq [::rcsettings::model::preset_name $table]} { return }
-    if {![has_overrides $table]} {
-        apply_preset $table switch $chosen
+# Run one of the model's profile edits, keeping a changed profile it is
+# about to leave, and repaint everything: the edit rewrites what every key
+# of both tables falls back to.
+proc ::rcsettings::ui::form::profile_edit {script message} {
+    variable Stash
+    variable WroteCmd
+    set before [::rcsettings::model::profile_state]
+    if {[catch {uplevel 1 $script} err]} {
+        say "cannot write [::rcsettings::model::path]: $err" 1
+        refresh_all
         return
     }
-    ::rcsettings::ui::preset_dialog::open $cb $table $chosen \
-        [list ::rcsettings::ui::form::apply_preset $table]
-}
-
-proc ::rcsettings::ui::form::has_overrides {table} {
-    foreach key [::rcsettings::model::table_keys $table] {
-        if {$key eq "name"} { continue }
-        if {[::rcsettings::model::pinned $table $key]} { return 1 }
-    }
-    return 0
-}
-
-# $answer is switch, keep or cancel. Cancel still repaints, because the
-# picker is showing the name that was chosen and the table did not move.
-proc ::rcsettings::ui::form::apply_preset {table answer chosen} {
-    variable WroteCmd
-    switch -exact -- $answer {
-        switch {
-            if {[catch {::rcsettings::model::switch_preset $table $chosen} err]} {
-                say "cannot write [::rcsettings::model::path]: $err" 1
-            } else {
-                if {$WroteCmd ne ""} { {*}$WroteCmd }
-                say "$table is now $chosen"
-            }
-        }
-        keep {
-            if {[catch {::rcsettings::model::pin_overrides $table $chosen} err]} {
-                say "cannot write [::rcsettings::model::path]: $err" 1
-            } else {
-                if {$WroteCmd ne ""} { {*}$WroteCmd }
-                say "$table kept its look under the name $chosen"
-            }
-        }
-    }
-    # The whole form, not the one table: a preset switch rewrites what every
-    # key in it falls back to, and the cheapest way to be right about that is
-    # to ask the model again for every row there is.
+    if {[dict size [dict get $before pins]] > 0} { set Stash $before }
+    if {$WroteCmd ne ""} { {*}$WroteCmd }
+    say $message
     refresh_all
+}
+
+proc ::rcsettings::ui::form::choose_profile {name} {
+    profile_edit [list ::rcsettings::model::switch_profile $name] \
+        "profile is now $name"
+}
+
+proc ::rcsettings::ui::form::undo_changes {} {
+    set name [::rcsettings::model::profile_name]
+    profile_edit [list ::rcsettings::model::switch_profile $name] \
+        "back to $name"
+}
+
+proc ::rcsettings::ui::form::restore_stash {} {
+    variable Stash
+    set state $Stash
+    set Stash {}
+    profile_edit [list ::rcsettings::model::restore_profile_state $state] \
+        "your profile is back"
 }

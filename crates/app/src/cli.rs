@@ -30,8 +30,8 @@
 //! nothing when absent. `--ssh [user@]host[:port]` opens the first channel
 //! on an SSH connection this program owns (#14) instead of a shell; the
 //! spelling is validated here, so a bad one fails before a window exists.
-//! `--dump-settings` prints the settings dump (defaults, presets, the
-//! bundled font catalogue, enum value lists; see `config::dump`) on stdout
+//! `--dump-settings` prints the settings dump (defaults, shipped profiles,
+//! cabinet kits, the bundled font catalogue, enum value lists; see `config::dump`) on stdout
 //! and exits, the query external settings tools build their view from.
 //! `--list-renderable-fonts` is the machine's own monospace families as this
 //! terminal's renderer can resolve them, asked for separately because that
@@ -54,7 +54,7 @@ pub struct Options {
     /// `--default-settings`: start from built-in defaults, never touching
     /// the user's real config file. Contract item 1.
     pub default_settings: bool,
-    /// `-p`/`--profile <name>`: the built-in screen profile to seed from.
+    /// `-p`/`--profile <name>`: the saved or shipped profile to seed from.
     /// `None` means "whatever the config says".
     pub profile: Option<String>,
     /// `--workdir <dir>`. `None` means the process's current directory.
@@ -143,7 +143,7 @@ pub fn help(program_name: &str) -> String {
 \x20 -h|--help           Print this help.\n\
 \x20 --verbose           Print additional information such as profiles and settings.\n\
 \x20 --frame-stats       Log GPU frame-timing p50/p99 periodically (this rebuild only).\n\
-\x20 --dump-settings     Print defaults, presets, bundled fonts and value lists as TOML, then exit.\n\
+\x20 --dump-settings     Print defaults, profiles, kits, bundled fonts and value lists as TOML, then exit.\n\
 \x20 --list-renderable-fonts Print the machine's monospace families this terminal can render, as TOML, then exit.\n\
 \x20 --settings          Open the settings window instead of a terminal.\n"
     )

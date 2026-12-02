@@ -66,37 +66,37 @@ ghost of your last screenful starts over. Those keys are:
 Nothing else about them is special. If you are not chasing a burn-in trail
 across an edit, you will not notice the difference.
 
-## The file is a diff, and `name` is what it is a diff against
+## The file is a diff, and the profile is what it is a diff against
 
 Every setting has a built-in default, so a key you do not write takes it. A
 useful config file is three or four lines long, not two hundred.
 
-The subtlety worth reading twice: `[screen]` and `[chassis]` each have a
-`name` key, and it is not a label. **It selects which built-in preset the
-rest of that table is measured against.**
+The subtlety worth reading twice: `[profile]` has a `name` key, and it is
+not a label. **It selects which shipped profile the `[screen]` and
+`[chassis]` tables are measured against.** A profile is a screen and the
+cabinet it stands in.
 
 ```toml
-[screen]
+[profile]
 name = "Deep Blue"
+
+[screen]
 bloom = 0.9
 ```
 
-That is the whole Deep Blue preset with one value moved, not the default
-screen wearing Deep Blue's name. Change `name` to `"Vintage"` and every
-screen key you did *not* pin now resolves to Vintage's value instead of Deep
-Blue's; the two lines you did pin stay where you put them. A `name` matching
-no built-in preset is fine and means what a name always means for a look you
-saved yourself: the shipped default is the base, and your keys sit on top.
+That is the whole Deep Blue profile with one value moved, not the default
+profile wearing Deep Blue's name. Change `name` to `"Commodore 64"` and
+every screen and chassis key you did *not* pin now resolves to Commodore
+64's value instead of Deep Blue's; the line you did pin stays where you put
+it. A `name` matching no shipped profile is fine and means what a name
+always means for a look you made yourself: the shipped default is the base,
+and your keys sit on top.
 
-The two axes resolve independently. Any screen can sit in any chassis, which
-is the point of splitting them.
-
-Built-in screen names: `Default Amber`, `Monochrome Green`, `Deep Blue`,
+Shipped profiles: `Default Amber`, `Monochrome Green`, `Deep Blue`,
 `Commodore 64`, `Commodore PET`, `Apple ][`, `Atari 400`, `IBM VGA 8x16`,
 `IBM 3278 Reborn`, `Neon Cyan`, `Ghost Terminal`, `Plasma`, `Boring`,
-`E-Ink`.
-
-Built-in chassis names: `Annunciator`, `Slide Rule`, `Switchboard`.
+`E-Ink`. Each stands in the Annunciator cabinet; `chassis.shell` puts it in
+another.
 
 ## Profiles
 
@@ -105,11 +105,11 @@ and the chassis it stands in, and nothing else. General settings are yours,
 not a profile's, so putting on a different look never re-fits your LED bank
 or changes your window scaling.
 
-A profile is a file: `config.<name>.toml`, sitting beside `config.toml` in
-the same directory. It holds `[screen]` and `[chassis]` and no `[general]`.
-Because it is read through the same loader as the main file, the `name` rule
-above applies inside it too. A saved profile is a preset base plus your
-overrides, exactly like the main file.
+A saved profile is a file: `config.<name>.toml`, sitting beside
+`config.toml` in the same directory. It holds `[screen]` and `[chassis]` and
+no `[general]`. Because it is read through the same loader as the main file,
+a `[profile] name` inside it selects its base as above. A saved profile is a
+shipped profile plus your overrides, exactly like the main file.
 
 Start under one with `--profile`:
 
@@ -122,9 +122,9 @@ The name resolves in this order:
 1. **A saved profile**: `config.workshop.toml` beside your config file. Both
    axes come from it; your general settings and everything else keep coming
    from `config.toml`.
-2. **A built-in screen preset**: `robco-term --profile "Deep Blue"` puts
-   that screen behind the glass and leaves the cabinet standing.
-3. **Neither**: the terminal refuses to start and prints the built-in names
+2. **A shipped profile**: `robco-term --profile "Deep Blue"` puts that
+   screen behind the glass, in its cabinet.
+3. **Neither**: the terminal refuses to start and prints the shipped names
    it does know.
 
 Refusing is deliberate: it is the answer that cannot quietly hand you the
@@ -136,15 +136,24 @@ the profile back off. General keys are untouched by the overlay, which is why
 editing one in `config.toml` still reaches a run launched under `--profile`.
 
 `--default-settings` ignores your files entirely and starts from the built-in
-defaults. Under it, `--profile` can only name a built-in screen. A saved
+defaults. Under it, `--profile` can only name a shipped profile. A saved
 profile is user config, and that is what the flag is refusing to read.
 
 ## The keys
 
 Defaults below are the shipped ones: `[general]`'s own declarations,
-`[screen]`'s from the `Default Amber` preset, `[chassis]`'s from
-`Annunciator`. Everything typed as a fraction runs `0.0` to `1.0` and is a
-slider by nature, and the interesting values are usually not the ends.
+`[screen]`'s and `[chassis]`'s from the `Default Amber` profile, which stands
+in the Annunciator cabinet. Everything typed as a fraction runs `0.0` to
+`1.0` and is a slider by nature, and the interesting values are usually not
+the ends.
+
+### `[profile]`
+
+Which shipped profile the screen and the cabinet start from.
+
+| Key | Default | What it does |
+|---|---|---|
+| `name` | `"Default Amber"` | Selects the profile base for `[screen]` and `[chassis]`. See above: this is not a label. |
 
 ### `[general]`
 
@@ -174,7 +183,6 @@ effects that age them.
 
 | Key | Default | What it does |
 |---|---|---|
-| `name` | `"Default Amber"` | Selects the preset base. See above: this is not a label. |
 | `background_color` | `"#000000"` | The unlit tube. |
 | `font_color` | `"#ff8100"` | The phosphor. |
 | `brightness` | `0.5` | Overall picture brightness. |
@@ -227,7 +235,6 @@ is on air.
 
 | Key | Default | What it does |
 |---|---|---|
-| `name` | `"Annunciator"` | Selects the preset base. |
 | `shell` | `"annunciator"` | Which kit paints the body: `annunciator`, `slide-rule`, or `switchboard`. Note the hyphen. |
 | `channel_indicator` | `"glow"` | How the bank marks the live channel: `glow`, `pointer`, or `switch`. |
 | `channel_display` | `"led"` | What the bank's channel windows are made of: `led` or `tape`. |
@@ -238,8 +245,9 @@ is on air.
 | `bank_font_name` | `"COZETTE_SCALED"` | The face this cabinet letters its channel bank in. Each cabinet carries its own: the lamp cabinets letter their strips in Cozette, and `Switchboard` stamps its tape in Departure Mono. A name matching no bundled face falls back to the kit's own. Bundled faces are listed under `[screen]`'s `font_name`. |
 
 The shells differ in more than colour: each has its own furniture, and
-the presets pair each with the indicator and display style it was built
-around. Mixing them works. A `slide-rule` shell with `tape` windows is a
+each comes with the indicator, display style, bezel and bank face it was
+built around. Choosing a shell in the settings window brings that kit with
+it. Mixing them works. A `slide-rule` shell with `tape` windows is a
 legitimate config, just not a combination anything shipped.
 
 ### `[ssh]`
@@ -366,23 +374,19 @@ protocol rather than a picture of a shell.
 ## A worked example
 
 ```toml
-# A quieter amber, in the wooden cabinet.
+# A quieter amber.
 [general]
 font_size = 28
 effects_frame_skip = 2
 
 [screen]
-name = "Default Amber"
 flickering = 0.0
 static_noise = 0.0
 burn_in = 0.15
-
-[chassis]
-name = "Slide Rule"
 ```
 
-Four keys moved, one screen preset and one chassis preset named. Everything
-else comes from those two presets. That means every colour, every geometry,
-and every effect not listed. That is what "the file is a diff" buys you: this file
+Five keys moved, and no profile named, so everything else comes from the
+Default Amber profile. That means every colour, every geometry, and every
+effect not listed. That is what "the file is a diff" buys you: this file
 still means the same thing after a release that retunes Default Amber, and it
 still means the same thing if you copy it to another machine.

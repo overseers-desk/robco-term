@@ -2,20 +2,25 @@
 //! config file itself does not carry.
 //!
 //! The config file is a diff against defaults (`docs/config-format.md`), so
-//! a tool showing effective values needs the defaults, the preset tables the
-//! two `name` keys select among, and the value lists for the enum-shaped
-//! keys. All of that lives in this crate (and, for the font catalogue, in
+//! a tool showing effective values needs the defaults, the shipped profiles
+//! `[profile] name` selects among, the cabinet kits, and the value lists for
+//! the enum-shaped keys. All of that lives in this crate (and, for the font catalogue, in
 //! the running binary), so `robco-term --dump-settings` prints it: the
 //! settings window reads this at open and states none of it itself.
 //!
-//! The output is TOML: `[general]` / `[screen]` / `[chassis]` / `[ssh]` /
-//! `[critters]` / `[serial]` hold the fully-resolved defaults, `[ssh_host_defaults]`
+//! The output is TOML: `[profile]` / `[general]` / `[screen]` / `[chassis]` /
+//! `[ssh]` / `[critters]` / `[serial]` hold the fully-resolved defaults,
+//! `[ssh_host_defaults]`
 //! what a fresh `[[ssh.host]]` row holds (row defaults, not a config table
 //! of its own),
-//! `[[screen_presets]]` / `[[chassis_presets]]` the built-in presets with
-//! every field resolved (a consumer never redoes the diff-against-default
-//! resolution `presets.rs` states them in), `[[fonts]]` the bundled font
-//! catalogue, and `[values]` the admissible strings for each enum key.
+//! `[[profile_screens]]` and `[[profile_chassis]]` the shipped profiles'
+//! two tables, each row its profile's `name` beside that table's keys, and
+//! `[[cabinet_kits]]` the kit each shell comes with, every field resolved (a
+//! consumer never redoes the diff-against-default resolution `presets.rs`
+//! states them in), `[[fonts]]` the bundled font catalogue, and `[values]`
+//! the admissible strings for each enum key. A profile is spelled as two
+//! flat rows rather than one row with two sub-tables because the settings
+//! window's TOML reader reads an array of tables as flat rows.
 //!
 //! What the machine has installed is [`dump_fonts_only`], a `[[fonts]]`
 //! document of its own, because that answer costs a walk of the platform's
@@ -49,8 +54,17 @@ struct Values {
     timing: Vec<CritterTiming>,
 }
 
+/// One table of a shipped profile, under the profile's name.
+#[derive(Serialize)]
+struct Named<T> {
+    name: &'static str,
+    #[serde(flatten)]
+    table: T,
+}
+
 #[derive(Serialize)]
 struct Dump {
+    profile: crate::schema::ProfileSettings,
     general: GeneralSettings,
     screen: ScreenSettings,
     chassis: ChassisSettings,
@@ -62,8 +76,9 @@ struct Dump {
     /// shipped `[ssh]` table has no rows, so the per-row defaults appear
     /// nowhere else in this dump.
     ssh_host_defaults: crate::schema::SshHost,
-    screen_presets: Vec<ScreenSettings>,
-    chassis_presets: Vec<ChassisSettings>,
+    profile_screens: Vec<Named<ScreenSettings>>,
+    profile_chassis: Vec<Named<ChassisSettings>>,
+    cabinet_kits: Vec<ChassisSettings>,
     fonts: Vec<FontListing>,
     values: Values,
 }
@@ -72,6 +87,7 @@ struct Dump {
 /// the catalogue lives in the binary, not in this crate.
 pub fn dump(fonts: Vec<FontListing>) -> String {
     let dump = Dump {
+        profile: crate::schema::ProfileSettings::default(),
         general: GeneralSettings::default(),
         screen: ScreenSettings::default(),
         chassis: ChassisSettings::default(),
@@ -80,8 +96,21 @@ pub fn dump(fonts: Vec<FontListing>) -> String {
         serial: crate::schema::SerialSettings::default(),
         bindings: crate::schema::BindingsSettings::default(),
         ssh_host_defaults: crate::schema::SshHost::default(),
-        screen_presets: crate::presets::screen_presets(),
-        chassis_presets: crate::presets::chassis_presets(),
+        profile_screens: crate::presets::shipped_profiles()
+            .into_iter()
+            .map(|(name, p)| Named {
+                name,
+                table: p.screen,
+            })
+            .collect(),
+        profile_chassis: crate::presets::shipped_profiles()
+            .into_iter()
+            .map(|(name, p)| Named {
+                name,
+                table: p.chassis,
+            })
+            .collect(),
+        cabinet_kits: crate::presets::cabinet_kits(),
         fonts,
         values: Values {
             rasterization: RASTERIZATIONS.to_vec(),
@@ -98,7 +127,7 @@ pub fn dump(fonts: Vec<FontListing>) -> String {
 /// A `[[fonts]]` table and nothing else.
 ///
 /// The catalogue half of the dump asked for on its own, because the two
-/// halves cost different things: the defaults, presets and value lists are
+/// halves cost different things: the defaults, shipped profiles and value lists are
 /// this crate's own constants, while the machine's monospace families are a
 /// walk of the platform's font directories. A tool that wants the second
 /// half says so, and a tool that wants the settings does not pay for it.
@@ -171,7 +200,7 @@ mod tests {
     }
 
     #[test]
-    fn dump_parses_back_and_carries_the_preset_lists() {
+    fn dump_parses_back_and_carries_the_profile_lists() {
         let text = dump(vec![FontListing {
             name: "TERMINESS_SCALED".into(),
             text: "Terminess".into(),
@@ -180,31 +209,46 @@ mod tests {
         }]);
         let doc: toml_edit::DocumentMut = text.parse().expect("dump is valid TOML");
 
-        let screens = doc["screen_presets"].as_array_of_tables().unwrap();
-        assert_eq!(screens.len(), crate::presets::screen_presets().len());
-        // Fully resolved: a preset table carries every screen key, not just
-        // the diff presets.rs states it as.
-        let deep_blue = screens
-            .iter()
-            .find(|t| t["name"].as_str() == Some("Deep Blue"))
-            .expect("Deep Blue is a built-in screen");
-        assert!(deep_blue.contains_key("brightness"));
-        assert!(deep_blue.contains_key("font_name"));
+        // Fully resolved: a profile's rows carry every screen and chassis
+        // key, not just the diff presets.rs states it as.
+        for (rows, key) in [
+            ("profile_screens", "brightness"),
+            ("profile_chassis", "shell"),
+        ] {
+            let rows = doc[rows].as_array_of_tables().unwrap();
+            assert_eq!(rows.len(), crate::presets::shipped_profiles().len());
+            let deep_blue = rows
+                .iter()
+                .find(|t| t["name"].as_str() == Some("Deep Blue"))
+                .expect("Deep Blue is a shipped profile");
+            assert!(deep_blue.contains_key(key));
+        }
 
-        let chassis = doc["chassis_presets"].as_array_of_tables().unwrap();
-        assert_eq!(chassis.len(), crate::presets::chassis_presets().len());
+        let kits = doc["cabinet_kits"].as_array_of_tables().unwrap();
+        assert_eq!(kits.len(), crate::presets::cabinet_kits().len());
 
-        assert_eq!(doc["screen"]["name"].as_str(), Some("Default Amber"));
-        assert_eq!(doc["chassis"]["name"].as_str(), Some("Annunciator"));
+        assert_eq!(
+            doc["profile"]["name"].as_str(),
+            Some(crate::presets::DEFAULT_PROFILE)
+        );
         assert_eq!(
             doc["fonts"].as_array_of_tables().unwrap().iter().next().unwrap()["name"].as_str(),
             Some("TERMINESS_SCALED")
         );
         let rasterizations = doc["values"]["rasterization"].as_array().unwrap();
         assert_eq!(rasterizations.len(), RASTERIZATIONS.len());
-        assert_eq!(rasterizations.iter().next().unwrap().as_str(), Some("no_rasterization"));
         assert_eq!(
-            doc["values"]["shell"].as_array().unwrap().iter().nth(1).unwrap().as_str(),
+            rasterizations.iter().next().unwrap().as_str(),
+            Some("no_rasterization")
+        );
+        assert_eq!(
+            doc["values"]["shell"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .nth(1)
+                .unwrap()
+                .as_str(),
             Some("slide-rule")
         );
     }
@@ -227,7 +271,7 @@ mod tests {
         // Nothing of the settings dump rides along: this is the answer to a
         // different question, not that answer with a font list appended.
         assert!(!doc.contains_key("screen"));
-        assert!(!doc.contains_key("screen_presets"));
+        assert!(!doc.contains_key("profile_screens"));
         assert!(!doc.contains_key("values"));
     }
 }

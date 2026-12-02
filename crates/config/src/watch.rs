@@ -71,9 +71,9 @@ where
     /// `loader` instead of a plain [`crate::toml::load`].
     ///
     /// This exists because reading the config file is not always just
-    /// deserializing it: [`crate::Config::load`] resolves each axis's named
-    /// preset first, and a `--profile` run overlays the preset the command
-    /// line named on top. Both are part of what the file *means*, so both
+    /// deserializing it: [`crate::Config::load`] resolves the named profile
+    /// first, and a `--profile` run overlays the profile the command line
+    /// named on top. Both are part of what the file *means*, so both
     /// have to happen on every reload and not only at startup -- otherwise
     /// the first live edit of a profile file would drop the resolution and
     /// the look would jump to the defaults mid-session.
