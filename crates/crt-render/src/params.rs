@@ -330,7 +330,7 @@ impl Params {
 
         // The rest of the shell's casting, when the shell's bezel is the
         // body in the frame-source slot (`crt::preset::CHASSIS_FRAME`,
-        // switched on `general.chassis_shown`). `frame_metal.slang` names 36
+        // switched on `chassis.shown`). `frame_metal.slang` names 36
         // uniforms; five of them are shared by name with `terminal_frame`
         // and are pushed above, and without this the other 31 -- bezel,
         // ridge and chassis colours, the plate's margins, the well, the
@@ -343,7 +343,7 @@ impl Params {
         // whichever ran last. The layout handed to it is the glass region
         // itself with no bank, because `normalized_screen_scale` measures
         // the screen well and `geom` already *is* the well.
-        if cfg.general.chassis_shown {
+        if cfg.chassis.shown {
             let layout = chassis::WindowLayout::new(
                 geom.output_width as f64,
                 geom.output_height as f64,

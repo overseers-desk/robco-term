@@ -469,9 +469,9 @@ radius = 12\n\
 [general]\n\
 # how many characters the strips hold\n\
 led_characters = 12  # twelve\n\
-chassis_shown = true\n\
+show_terminal_size = true\n\
 \n\
-[screen]\n\
+[profile]\n\
 name = \"Default Amber\"\n\
 ";
         fs::write(&path, original).unwrap();
@@ -504,10 +504,10 @@ name = \"Default Amber\"\n\
         );
 
         // ...and a second key lands in the table the first one built.
-        write_key(&path, "general.chassis_shown", Scalar::Boolean(false)).unwrap();
+        write_key(&path, "general.show_terminal_size", Scalar::Boolean(false)).unwrap();
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
-            "[general]\nled_characters = 20\nchassis_shown = false\n"
+            "[general]\nled_characters = 20\nshow_terminal_size = false\n"
         );
     }
 
@@ -516,7 +516,7 @@ name = \"Default Amber\"\n\
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.toml");
         write_key(&path, "general.led_characters", Scalar::Integer(20)).unwrap();
-        write_key(&path, "general.chassis_shown", Scalar::Boolean(false)).unwrap();
+        write_key(&path, "general.show_terminal_size", Scalar::Boolean(false)).unwrap();
         write_key(&path, "screen.bloom", Scalar::Float(0.25)).unwrap();
         write_key(
             &path,
@@ -530,7 +530,7 @@ name = \"Default Amber\"\n\
             #[serde(default)]
             led_characters: i64,
             #[serde(default)]
-            chassis_shown: bool,
+            show_terminal_size: bool,
             #[serde(default)]
             custom_command: String,
         }
@@ -549,7 +549,7 @@ name = \"Default Amber\"\n\
 
         let read: Both = load(&path).unwrap();
         assert_eq!(read.general.led_characters, 20);
-        assert!(!read.general.chassis_shown);
+        assert!(!read.general.show_terminal_size);
         assert_eq!(read.general.custom_command, "/bin/sh");
         assert_eq!(read.screen.bloom, 0.25);
     }

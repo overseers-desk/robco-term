@@ -187,7 +187,7 @@ fn a_press_the_seam_took_never_also_marks_the_screen() {
 #[test]
 fn a_hidden_chassis_has_no_seam_and_no_column() {
     let mut cfg = Config::default();
-    cfg.general.chassis_shown = false;
+    cfg.chassis.shown = false;
     let mut surface = surface();
     surface.set_cabinet(cabinet(&cfg));
 

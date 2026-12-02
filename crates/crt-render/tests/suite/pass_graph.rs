@@ -451,7 +451,7 @@ fn the_preset_is_the_documented_six_pass_graph() {
     let mut cfg = Config::default();
     // The bare tube, so every pass answers with the body in `PASSES`; the
     // frame-source slot's other occupant is the next test's business.
-    cfg.general.chassis_shown = false;
+    cfg.chassis.shown = false;
     let text = Structure::from_config(&cfg).preset_text();
     for (i, pass) in crt::preset::PASSES.iter().enumerate() {
         assert!(
@@ -480,18 +480,18 @@ fn the_chassis_bezel_takes_the_frame_slot_and_rebuilds_to_get_there() {
 
     let bare = Structure::from_config(&{
         let mut cfg = Config::default();
-        cfg.general.chassis_shown = false;
+        cfg.chassis.shown = false;
         cfg
     });
     let cabinet = Structure::from_config(&Config::default());
     assert!(
-        Config::default().general.chassis_shown,
+        Config::default().chassis.shown,
         "the shipped profile stands in a chassis, which is what makes the \
          bezel the default occupant"
     );
     assert_ne!(
         bare, cabinet,
-        "the two differ only in `general.chassis_shown`, and that has to be \
+        "the two differ only in `chassis.shown`, and that has to be \
          structural or the slot would never be re-mounted"
     );
 
@@ -516,11 +516,11 @@ fn the_chassis_bezel_takes_the_frame_slot_and_rebuilds_to_get_there() {
     let h = support::Harness::new("frame-slot", W, H).expect("gpu");
     h.draw_picture();
     let mut cfg = Config::default();
-    cfg.general.chassis_shown = false;
+    cfg.chassis.shown = false;
     let mut chain = Chain::from_config(&h.gpu.device, &h.gpu.queue, &h.dir, &cfg).expect("chain");
     assert_eq!(chain.loads(), 1);
 
-    cfg.general.chassis_shown = true;
+    cfg.chassis.shown = true;
     chain
         .apply_settings(&h.gpu.device, &h.gpu.queue, &cfg)
         .expect("the bezel mounts in the frame slot");
@@ -576,7 +576,7 @@ fn a_bezel_colour_change_shows_on_the_presented_frame() {
     let mut cfg = still_config();
     // The chassis's own bezel, at the depth the shipped profile cuts it, in a
     // lit room: a frame with no size and no light draws nothing to colour.
-    assert!(cfg.general.chassis_shown);
+    assert!(cfg.chassis.shown);
     cfg.chassis.frame_size = 0.45;
     cfg.screen.ambient_light = 0.3;
 

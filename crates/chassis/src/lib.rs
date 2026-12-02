@@ -352,7 +352,7 @@ mod tests {
 
         // A hidden chassis is no bank at all, and the well takes the window.
         let mut bare = cfg.clone();
-        bare.general.chassis_shown = false;
+        bare.chassis.shown = false;
         let c = Cabinet::from_config(&bare, 1024.0, 768.0);
         assert_eq!(c.bank_width(), 0);
         assert_eq!(c.layout().crt.width, 1024.0);
@@ -387,7 +387,7 @@ mod tests {
         assert_eq!(cfg.chassis.channel_display, config::ChannelDisplay::Led);
         assert_eq!(channel_indicator(&cfg), ChannelIndicator::Glow);
         assert_eq!(cfg.general.led_characters, 12);
-        assert!(cfg.general.chassis_shown);
+        assert!(cfg.chassis.shown);
 
         // And the whole composition, end to end, at this crate's own
         // default window size.

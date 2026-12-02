@@ -14,9 +14,11 @@ other. Its groups sit in two columns under the profile picker: Picture,
 Cabinet and Moulding on the left, Effects and Type on the right. The
 **Shell** row brings its kit: choosing Slide Rule sets the cabinet's channel
 indicator, channel display, bezel and bank font to the ones that shell comes
-with, each counted as a change against the profile. The **Moulding** rows
-edit the frame that is showing, the cabinet's bezel while a chassis is drawn
-and the tube's own moulding while none is.
+with, each counted as a change against the profile. Its last choice,
+**none**, takes the cabinet away (`chassis.shown`), and the rows that
+describe a bank grey out while it stands. The **Moulding** rows edit the
+frame that is showing, the cabinet's bezel while a chassis is drawn and the
+tube's own moulding while none is.
 
 The **Window** tab holds the settings that are the user's rather than a
 look's: the type's size, the window's scaling, the bank's width, what the

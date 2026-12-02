@@ -279,7 +279,7 @@ pub struct ShellConfig {
     /// furniture around twelve characters of the measured lamp cell, and a
     /// minimum width of 567. A shell whose windows are empty
     /// ([`ShellConfig::empty`], the contract harness's shape) keeps it at zero,
-    /// and so does a profile with `general.chassis_shown = false`: hiding
+    /// and so does a profile with `chassis.shown = false`: hiding
     /// the chassis takes the bank with it, so that is no bank rather than a
     /// bank of no width.
     ///

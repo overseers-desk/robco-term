@@ -28,7 +28,7 @@ namespace eval ::rcsettings::model {
     namespace export init load path set_path text reload \
         effective effective_raw base base_raw pinned profile_name \
         set_value reset switch_profile changed_count profile_state \
-        restore_profile_state set_shell default_config_path \
+        restore_profile_state shell set_shell default_config_path \
         ssh_default ssh_hosts set_ssh_default add_ssh_host remove_ssh_host \
         set_ssh_host \
         load_schema shipped has_default table_keys profile_names has_profile \
@@ -520,12 +520,22 @@ namespace eval ::rcsettings::model {
         return [commit [write_name $text [dict get $state name]]]
     }
 
+    # The Shell row's value: the shell, or `none` while no cabinet is drawn.
+    proc shell {} {
+        expr {[effective chassis shown] eq "true"
+            ? [effective chassis shell] : "none"}
+    }
+
     # A shell brings its kit: every chassis key takes the kit's value, each
-    # by the minimal edit against the profile's base, in one write.
+    # by the minimal edit against the profile's base, in one write. `none`
+    # takes the cabinet away and leaves the rest of the table as it is, so
+    # choosing a shell again is what brings a kit back.
     proc set_shell {shell} {
         set text [edit_base]
         set name [profile_name]
-        dict for {key raw} [kit $shell] {
+        set table [expr {$shell eq "none"
+            ? [dict create shown false] : [kit $shell]}]
+        dict for {key raw} $table {
             set type [::tomledit::type_of [shipped chassis $key]]
             if {[same_value $type $raw [base_raw_under chassis $name $key]]} {
                 set text [::tomledit::del $text chassis.$key]

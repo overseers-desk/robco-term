@@ -376,6 +376,7 @@ fn screens() -> Vec<(&'static str, ScreenSettings)> {
 pub fn cabinet_kits() -> Vec<ChassisSettings> {
     vec![
         ChassisSettings {
+            shown: true,
             shell: Shell::Annunciator,
             channel_indicator: ChannelIndicator::Glow,
             channel_display: ChannelDisplay::Led,
@@ -386,6 +387,7 @@ pub fn cabinet_kits() -> Vec<ChassisSettings> {
             bank_font_name: "COZETTE_SCALED".to_string(),
         },
         ChassisSettings {
+            shown: true,
             shell: Shell::SlideRule,
             channel_indicator: ChannelIndicator::Pointer,
             channel_display: ChannelDisplay::Led,
@@ -396,6 +398,7 @@ pub fn cabinet_kits() -> Vec<ChassisSettings> {
             bank_font_name: "COZETTE_SCALED".to_string(),
         },
         ChassisSettings {
+            shown: true,
             shell: Shell::Switchboard,
             channel_indicator: ChannelIndicator::Switch,
             channel_display: ChannelDisplay::Tape,

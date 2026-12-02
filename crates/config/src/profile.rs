@@ -3,10 +3,10 @@
 //! A **profile** is a whole appliance: the screen behind the glass and the
 //! chassis it stands in -- `{screen: ..., chassis: ...}` and nothing else.
 //! The app-level settings ([`GeneralSettings`]) sit outside a profile: they
-//! are the user's rather than a look's, being the strip width a hand dragged
-//! the seam to and whether a cabinet is drawn at all. The face a cabinet
-//! letters its bank in is the cabinet's, so it rides inside the profile with
-//! the rest of the axis, and taking a look therefore re-fits the bank.
+//! are the user's rather than a look's, the strip width a hand dragged the
+//! seam to among them. Whether a cabinet is drawn at all, and the face it
+//! letters its bank in, are the cabinet's, so they ride inside the profile
+//! with the rest of the axis, and taking a look therefore re-fits the bank.
 //!
 //! # Profile base plus overrides
 //!

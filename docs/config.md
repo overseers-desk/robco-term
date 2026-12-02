@@ -57,7 +57,7 @@ is quick, but it clears whatever phosphor burn-in had accumulated, so the
 ghost of your last screenful starts over. Those keys are:
 
 `general.window_scaling`, `general.font_size`, `general.bloom_quality`,
-`general.burn_in_quality`, `general.chassis_shown`,
+`general.burn_in_quality`, `chassis.shown`,
 `general.led_characters`, `screen.font_name`, `screen.font_source`,
 `screen.font_width`, `screen.line_spacing`, `screen.margin`,
 `screen.frame_size`, `chassis.shell`, `chassis.channel_indicator`,
@@ -169,7 +169,6 @@ profile switch.
 | `bloom_quality` | `0.5` | Sizes the bloom framebuffer and sets the blur radius. Costs GPU; buys a smoother glow. |
 | `burn_in_quality` | `0.5` | Sizes the burn-in accumulator. |
 | `led_characters` | `12` | How many characters wide the bank's channel strips are. Dragging the seam between the bank and the screen well writes this key for you. On a window too small to hold both this and the terminal's floor, the strips draw narrower than this; the setting itself is not touched. |
-| `chassis_shown` | `true` | Whether the cabinet is drawn around the tube at all. With it off, the tube stands bare in its own moulding, and the `[screen]` table's frame keys govern rather than `[chassis]`'s (see below). |
 | `grapheme_clustering` | `false` | Whether the grid measures text by grapheme cluster, DEC private mode 2027. Off means one column per code point, the `wcwidth` layout whiptail, tmux and shell line editors assume, so their tables and boxes line up. On means an emoji written with a variation selector, a joiner or a skin tone takes one two-column slot, as ghostty and kitty do by default. A program can ask for cluster widths at runtime with `CSI ? 2027 h` whatever this key says; the key sets what it finds and what a reset returns to. |
 | `selection_model` | `"konsole"` | Which house's selection model the pointer follows. `konsole` points at a cell and grows a range of cells. `rio` points at the seam between two cells, so a drag begun on the right half of a character leaves that character out; it brings rio's own word separators with it, and a double click on a bracket takes everything up to its partner. Read at the start of each gesture, so an edit reaches the next drag. |
 | `show_menubar` | `false` | Present in the schema; nothing in this build reads it. The bar macOS draws for every application is the platform's own and answers to no key here. |
@@ -206,15 +205,15 @@ effects that age them.
 | `font_width` | `1.0` | Cell width as a multiple of the face's own. Bitmap faces want pixel-exact ratios. |
 | `line_spacing` | `0.1` | Extra height per row, as a fraction of the glyph height the face draws. |
 | `margin` | `0.0` | Inset between the type and the bezel. |
-| `frame_size` | `0.1` | The tube's own moulding. Governs only when `general.chassis_shown` is off. |
-| `screen_radius` | `0.1` | Corner radius of that moulding, `4` to `120` pixels across the range. Governs only when `general.chassis_shown` is off. |
+| `frame_size` | `0.1` | The tube's own moulding. Governs only when `chassis.shown` is off. |
+| `screen_radius` | `0.1` | Corner radius of that moulding, `4` to `120` pixels across the range. Governs only when `chassis.shown` is off. |
 | `frame_color` | `"#cfcfcf"` | As above: the bare tube's moulding. |
 | `frame_shininess` | `0.3` | As above. |
 | `blinking_cursor` | `false` | Carried for schema parity. The cursor does not blink in this build regardless of the value. |
 
 The four frame keys exist in both `[screen]` and `[chassis]` because a tube
 has its own moulding and a cabinet has another. Whichever is showing is the
-one that governs: with `general.chassis_shown = true` the `[chassis]` values
+one that governs: with `chassis.shown = true` the `[chassis]` values
 win, and with it off the `[screen]` values do.
 
 Bundled `font_name` keys: `TERMINESS_SCALED`, `BIGBLUE_TERMINAL_SCALED`,
@@ -235,6 +234,7 @@ is on air.
 
 | Key | Default | What it does |
 |---|---|---|
+| `shown` | `true` | Whether the cabinet is drawn around the tube at all. With it off, the tube stands bare in its own moulding, no bank stands beside it, and the `[screen]` table's frame keys govern rather than `[chassis]`'s (see below). The settings window offers it as the Shell row's `none`. |
 | `shell` | `"annunciator"` | Which kit paints the body: `annunciator`, `slide-rule`, or `switchboard`. Note the hyphen. |
 | `channel_indicator` | `"glow"` | How the bank marks the live channel: `glow`, `pointer`, or `switch`. |
 | `channel_display` | `"led"` | What the bank's channel windows are made of: `led` or `tape`. |

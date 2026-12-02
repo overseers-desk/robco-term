@@ -723,7 +723,7 @@ fn a_hidden_chassis_draws_no_column_at_all() {
     // width but no bank: the well takes the whole window and nothing is
     // composited over it.
     let mut cfg = Config::default();
-    cfg.general.chassis_shown = false;
+    cfg.chassis.shown = false;
     let cabinet = Cabinet::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H));
     assert_eq!(cabinet.bank_width(), 0);
     assert!(!cabinet.is_shown());

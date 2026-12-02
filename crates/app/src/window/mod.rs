@@ -2645,7 +2645,7 @@ mod tests {
     #[test]
     fn the_grid_is_inset_by_the_distortion_margin_before_dividing_by_the_cell() {
         let mut cfg = Config::default();
-        cfg.general.chassis_shown = false;
+        cfg.chassis.shown = false;
         cfg.screen.margin = 0.4;
         cfg.screen.screen_radius = 0.7;
 

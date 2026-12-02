@@ -538,7 +538,7 @@ pub fn bank_pieces(
 /// colours that [`font_color`] and [`background_color`] compute.
 /// `crt::params` builds the same value for the frame pass.
 pub fn plastic(cfg: &Config) -> Rgba {
-    let frame = if cfg.general.chassis_shown {
+    let frame = if cfg.chassis.shown {
         &cfg.chassis.frame_color
     } else {
         &cfg.screen.frame_color
@@ -783,7 +783,7 @@ mod tests {
         // Off the pager's own edges, and on a chassis nobody drew.
         assert_eq!(cabinet.pager_at(pager.x - 1.0, y), None);
         let mut hidden = cfg.clone();
-        hidden.general.chassis_shown = false;
+        hidden.chassis.shown = false;
         assert_eq!(
             Cabinet::from_config(&hidden, 1024.0, 768.0).pager_at(pager.x + 1.0, y),
             None
@@ -1015,7 +1015,7 @@ mod tests {
     #[test]
     fn a_hidden_chassis_has_no_furniture() {
         let mut cfg = Config::default();
-        cfg.general.chassis_shown = false;
+        cfg.chassis.shown = false;
         let cabinet = Cabinet::from_config(&cfg, 1024.0, 768.0);
         assert!(cabinet.furniture(&BankStrips::cold_start(12)).is_empty());
     }

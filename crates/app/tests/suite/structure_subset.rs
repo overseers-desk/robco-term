@@ -99,7 +99,7 @@ fn both_crates_bend_by_the_same_frame_and_curvature() {
     // key the two sides read is not the same key in the two cases.
     for chassis_shown in [true, false] {
         let mut cfg = Config::default();
-        cfg.general.chassis_shown = chassis_shown;
+        cfg.chassis.shown = chassis_shown;
         cfg.chassis.frame_size = 0.45;
         cfg.screen.frame_size = 0.1;
         cfg.screen.screen_curvature = 0.2;

@@ -18,10 +18,9 @@
 use serde::{Deserialize, Serialize};
 
 /// The app-level knobs that stand apart from any screen or cabinet: window
-/// chrome, performance budget, and the two properties that are the user's
-/// rather than a look's. `chassisShown` is whether a cabinet is drawn at
-/// all, and `ledCharacters` is the strip width a hand dragged the seam to;
-/// neither is a thing a cabinet gets to choose on the user's behalf.
+/// chrome, performance budget, and the properties that are the user's rather
+/// than a look's. `ledCharacters` is the strip width a hand dragged the seam
+/// to, which is not a thing a cabinet gets to choose on the user's behalf.
 ///
 /// The face a cabinet letters its bank in is the cabinet's
 /// ([`ChassisSettings::bank_font_name`]), since a bank need not be lamps: one
@@ -56,9 +55,6 @@ pub struct GeneralSettings {
     /// Visible characters in the channel bank strip. The user's own
     /// setting, not a profile's.
     pub led_characters: i32,
-    /// Whether the chassis casting/bezel/bank is drawn around the screen at
-    /// all. The user's own setting, not a profile's.
-    pub chassis_shown: bool,
     /// Whether the grid measures text by grapheme cluster (DEC private
     /// mode 2027) rather than one column per code point.
     ///
@@ -189,6 +185,9 @@ pub enum Shell {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ChassisSettings {
+    /// Whether a cabinet is drawn around the tube at all. Without one the
+    /// tube stands bare in its own moulding, and no bank stands beside it.
+    pub shown: bool,
     pub shell: Shell,
     pub channel_indicator: ChannelIndicator,
     pub channel_display: ChannelDisplay,
@@ -220,7 +219,6 @@ impl Default for GeneralSettings {
             use_custom_command: false,
             custom_command: String::new(),
             led_characters: 12,
-            chassis_shown: true,
             grapheme_clustering: false,
             selection_model: SelectionModel::Konsole,
         }

@@ -35,12 +35,13 @@ testConstraint menuColumns [expr {[testConstraint tk] && [tk windowingsystem] ne
 
 # The keys the form deliberately does not show, and why. The first four are
 # what docs/config.md marks as read by nothing in this build;
-# `profile.name` is the profile picker rather than a row of its own.
+# `profile.name` is the profile picker rather than a row of its own, and
+# `chassis.shown` is the Shell row's `none`.
 set ::unshown {
     profile {name}
     general {show_menubar use_custom_command custom_command}
     screen  {blinking_cursor}
-    chassis {}
+    chassis {shown}
     critters {}
     serial   {}
 }
@@ -564,7 +565,7 @@ test size-8.2 {a note row is one spanning label with no reset} -constraints {tk 
     sf_reset_state
     sf_build_pages .t82
     set g [winfo parent [dict get $::rcsettings::ui::form::Rows general.font_size control]]
-    set slaves [grid slaves $g -row 4]
+    set slaves [grid slaves $g -row 3]
     list [llength $slaves] [dict get [grid info $slaves] -columnspan]
 } -cleanup {destroy .t82} -result {1 5}
 
@@ -579,16 +580,18 @@ test shell-9.1 {the shell row brings its kit and repaints the cabinet rows} -con
 } -cleanup {destroy .t91} -result {tape tape 8}
 
 test moulding-9.2 {the moulding rows write whichever frame is showing} -constraints {tk realBinary} -body {
-    sf_init "\[general\]\nchassis_shown = false\n"
+    sf_init ""
     sf_reset_state
     sf_build_pages .t92
+    ::rcsettings::ui::form::set_value chassis.shell none
     ::rcsettings::ui::form::set_value frame.frame_size 0.55
     set bare [::tomledit::get [::tomledit::read_file $::sfpath] screen.frame_size]
-    ::rcsettings::model::set_value general chassis_shown true
-    ::rcsettings::ui::form::refresh_all
+    set greyed [[dict get $::rcsettings::ui::form::Rows chassis.channel_display control] instate disabled]
+    ::rcsettings::ui::form::set_value chassis.shell annunciator
     ::rcsettings::ui::form::set_value frame.frame_size 0.45
-    list $bare [::tomledit::get [::tomledit::read_file $::sfpath] chassis.frame_size]
-} -cleanup {destroy .t92} -result {0.55 0.45}
+    list $bare $greyed [::tomledit::get [::tomledit::read_file $::sfpath] chassis.frame_size] \
+        [::rcsettings::model::shell] [::rcsettings::model::pinned chassis shown]
+} -cleanup {destroy .t92} -result {0.55 1 0.45 annunciator 0}
 
 test revert-10.1 {Revert waits for the file to move, then puts its bytes back} -constraints {tk realBinary} -body {
     sf_init "# kept\n\[screen\]\nbloom = 0.9\n"

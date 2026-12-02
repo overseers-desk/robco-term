@@ -761,7 +761,7 @@ mod tests {
     #[test]
     fn default_config_derives_the_default_margin_and_frame_size() {
         let config = Config::default();
-        assert!(config.general.chassis_shown);
+        assert!(config.chassis.shown);
         assert!(approx_eq(screen_radius(&config), 27.2, 1e-9));
         assert!(approx_eq(
             distortion_margin(&config),
@@ -776,13 +776,13 @@ mod tests {
     /// Default Amber's own frame_size/screen_radius are 0.1/0.1:
     /// `screenRadius = lint(4, 120, 0.1) = 15.6`,
     /// `frameSize = 0.1 * 0.05 = 0.005`. `margin` is unaffected by
-    /// `chassis_shown` (it reads `config.screen.margin` and the
+    /// `chassis.shown` (it reads `config.screen.margin` and the
     /// chassis-or-screen `screen_radius` either way; only the radius half
     /// of that sum changes).
     #[test]
     fn chassis_hidden_derives_from_the_screens_own_frame_and_radius() {
         let mut config = Config::default();
-        config.general.chassis_shown = false;
+        config.chassis.shown = false;
         assert!(approx_eq(screen_radius(&config), 15.6, 1e-9));
         assert!(approx_eq(unscaled_frame_size(&config), 0.005, 1e-9));
         let expected_margin = 1.0 + 39.0 * 0.0 + (1.0 - std::f64::consts::FRAC_1_SQRT_2) * 15.6;

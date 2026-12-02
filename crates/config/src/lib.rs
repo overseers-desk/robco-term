@@ -106,6 +106,11 @@ fn warn_retired_keys(doc: &::toml_edit::DocumentMut) {
             "chassis.bank_font_name, so a cabinet letters its own bank",
         ),
         (
+            "general",
+            "chassis_shown",
+            "chassis.shown, so a profile says whether its cabinet is drawn",
+        ),
+        (
             "screen",
             "name",
             "profile.name, which names the screen and the cabinet together",
@@ -135,7 +140,7 @@ impl Config {
     /// split's one home: whichever of chassis or screen is showing
     /// governs, at the pointer's end and the picture's end alike.
     pub fn raw_frame_size(&self) -> f64 {
-        if self.general.chassis_shown {
+        if self.chassis.shown {
             self.chassis.frame_size
         } else {
             self.screen.frame_size
@@ -143,7 +148,7 @@ impl Config {
     }
 
     pub fn raw_screen_radius(&self) -> f64 {
-        if self.general.chassis_shown {
+        if self.chassis.shown {
             self.chassis.screen_radius
         } else {
             self.screen.screen_radius
@@ -151,7 +156,7 @@ impl Config {
     }
 
     pub fn raw_frame_color(&self) -> &str {
-        if self.general.chassis_shown {
+        if self.chassis.shown {
             &self.chassis.frame_color
         } else {
             &self.screen.frame_color
@@ -159,7 +164,7 @@ impl Config {
     }
 
     pub fn raw_frame_shininess(&self) -> f64 {
-        if self.general.chassis_shown {
+        if self.chassis.shown {
             self.chassis.frame_shininess
         } else {
             self.screen.frame_shininess

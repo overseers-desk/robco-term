@@ -212,7 +212,7 @@ impl Cabinet {
         );
         let geometry = Self::measure(cfg, &shell, &display, width, f64::from(well_minimum.0));
         let layout =
-            WindowLayout::new(width, height, Self::footprint(cfg.general.chassis_shown, &geometry));
+            WindowLayout::new(width, height, Self::footprint(cfg.chassis.shown, &geometry));
         Cabinet {
             cfg: cfg.clone(),
             display,
@@ -287,7 +287,7 @@ impl Cabinet {
     /// bank is not folded. The one predicate every measure, draw and hit
     /// test of the bank turns on.
     fn bank_stands(&self) -> bool {
-        self.cfg.general.chassis_shown && !self.folded
+        self.cfg.chassis.shown && !self.folded
     }
 
     /// Fold the bank away, or bring it back at its configured count.
@@ -650,7 +650,7 @@ mod tests {
     #[test]
     fn a_hidden_chassis_gives_the_well_the_whole_window_and_no_seam() {
         let mut cfg = Config::default();
-        cfg.general.chassis_shown = false;
+        cfg.chassis.shown = false;
         let mut c = Cabinet::new(&cfg, Display::Led(LedMetrics::default()), 1024.0, 768.0);
         assert_eq!(c.bank_width(), 0);
         assert_eq!(c.layout().crt.width, 1024.0);

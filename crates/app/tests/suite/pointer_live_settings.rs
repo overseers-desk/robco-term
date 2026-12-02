@@ -129,7 +129,7 @@ fn a_config_edit_changes_the_pointer_mapping_without_restart() {
     // like it lands on.
     write_atomic(
         &path,
-        "[general]\nchassis_shown = false\n\
+        "[chassis]\nshown = false\n\
          [screen]\nmargin = 0.0\nscreen_curvature = 0.0\nscreen_radius = 0.0\nframe_size = 0.0\n",
     );
 
@@ -163,7 +163,7 @@ fn a_config_edit_changes_the_pointer_mapping_without_restart() {
     // shift a fixed pixel span onto different columns.
     write_atomic(
         &path,
-        "[general]\nchassis_shown = false\n\
+        "[chassis]\nshown = false\n\
          [screen]\nmargin = 1.0\nscreen_curvature = 0.0\nscreen_radius = 0.0\nframe_size = 0.0\n",
     );
     assert!(wait_until(
@@ -207,7 +207,7 @@ fn a_click_lands_on_the_same_cell_at_dpr_1_and_dpr_2() {
     let path = dir.path().join("config.toml");
     write_atomic(
         &path,
-        "[general]\nchassis_shown = false\n\
+        "[chassis]\nshown = false\n\
          [screen]\nmargin = 1.0\nscreen_curvature = 0.0\nscreen_radius = 0.0\nframe_size = 0.0\n",
     );
     let handle =
@@ -284,7 +284,8 @@ fn the_selection_model_key_reaches_the_next_drag() {
     let path = dir.path().join("config.toml");
     let with_model = |model: &str| {
         format!(
-            "[general]\nchassis_shown = false\nselection_model = \"{model}\"\n\
+            "[general]\nselection_model = \"{model}\"\n\
+             [chassis]\nshown = false\n\
              [screen]\nmargin = 0.0\nscreen_curvature = 0.0\nscreen_radius = 0.0\nframe_size = 0.0\n"
         )
     };

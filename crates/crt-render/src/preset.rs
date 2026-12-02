@@ -188,7 +188,7 @@ pub const CHASSIS_FRAME: FrameBody = FrameBody {
     file: "frame_metal.slang",
     source: chassis::shaders::FRAME_METAL_SLANG,
     note: "the shell's bezel, standing in for `terminal_frame` because a \
-           chassis is shown (`general.chassis_shown`). It is in the chain, \
+           chassis is shown (`chassis.shown`). It is in the chain, \
            not composited over it, because it distorts with the glass it \
            is set into.",
 };
@@ -280,7 +280,7 @@ pub struct Structure {
     /// burn-in *strength* is a uniform: one is a framebuffer size, the other is
     /// a number the shader multiplies by.
     pub burn_in_quality: f32,
-    /// `general.chassis_shown`. Which body sits in the frame-source slot, and
+    /// `chassis.shown`. Which body sits in the frame-source slot, and
     /// therefore structural for a reason none of the others are: it changes
     /// which shader the preset names, not how big a framebuffer is. See
     /// [`CHASSIS_FRAME`].
@@ -293,7 +293,7 @@ impl Structure {
             window_scaling: cfg.general.window_scaling as f32,
             bloom_quality: cfg.general.bloom_quality as f32,
             burn_in_quality: cfg.general.burn_in_quality as f32,
-            chassis_frame: cfg.general.chassis_shown,
+            chassis_frame: cfg.chassis.shown,
         }
     }
 

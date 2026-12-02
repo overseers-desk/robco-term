@@ -38,7 +38,8 @@ namespace eval ::rcsettings::ui::form {
     #
     # `frame.` names the moulding around the glass, which is the chassis's
     # while a cabinet is drawn and the screen's own while none is: one group,
-    # whose rows write whichever of the two is showing (`row_table`).
+    # whose rows write whichever of the two is showing (`row_table`). The
+    # Shell row offers `none` beside the shells, which is `chassis.shown`.
     variable Layout {
         profile {
             {
@@ -94,7 +95,6 @@ namespace eval ::rcsettings::ui::form {
                     general.font_size      int   "Font size"      {6 128}
                     general.window_scaling scale "Window scaling" {0.4 3.0}
                     general.led_characters int   "LED characters" {1 40}
-                    general.chassis_shown  bool  "Draw the chassis" {}
                     _ note "A pixel face draws at a whole multiple of its own size; the readout shows what the chosen face draws." {}
                 }
                 {Smoothness and cost} {
@@ -171,6 +171,12 @@ namespace eval ::rcsettings::ui::form {
     variable Rows [dict create]
     # The order rows were built in, per tab, so a repaint follows the page.
     variable Order [dict create]
+    # The rows that describe a bank, which has nothing to describe while no
+    # cabinet is drawn.
+    variable BankRows {
+        chassis.channel_indicator chassis.channel_display chassis.bank_font_name
+    }
+
     # The profile picker's menubutton, and the state of a changed profile
     # the user chose away from, which the picker offers back for as long
     # as the window is open.
@@ -443,6 +449,7 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
             # take any value of.
             set names [expr {$kind eq "choice" ? $arg
                 : [::rcsettings::model::enum $key]}]
+            if {$kind eq "shell"} { lappend names none }
             set w $g.ctl_$key
             ttk::combobox $w -state readonly -values $names -exportselection 0
             bind $w <<ComboboxSelected>> \
@@ -616,8 +623,14 @@ proc ::rcsettings::ui::form::write {id script} {
 proc ::rcsettings::ui::form::row_table {row} {
     set table [dict get $row table]
     if {$table ne "frame"} { return $table }
-    expr {[::rcsettings::model::effective general chassis_shown] eq "true"
+    expr {[::rcsettings::model::effective chassis shown] eq "true"
         ? "chassis" : "screen"}
+}
+
+# The Shell row stands for two keys, so it is pinned when either is.
+proc ::rcsettings::ui::form::shell_pinned {} {
+    expr {[::rcsettings::model::pinned chassis shell]
+        || [::rcsettings::model::pinned chassis shown]}
 }
 
 # A shell brings its kit, so the shell row's write moves every chassis row
@@ -640,9 +653,12 @@ proc ::rcsettings::ui::form::on_reset {id} {
     set row [dict get $Rows $id]
     set table [row_table $row]
     set key [dict get $row key]
-    if {![::rcsettings::model::pinned $table $key]} { return }
     if {[dict get $row kind] eq "shell"} {
-        set_value $id [::rcsettings::model::base $table $key]
+        if {![shell_pinned]} { return }
+        set_value $id [expr {[::rcsettings::model::base chassis shown] eq "true"
+            ? [::rcsettings::model::base chassis shell] : "none"}]
+    } elseif {![::rcsettings::model::pinned $table $key]} {
+        return
     } elseif {![write $id [list ::rcsettings::model::reset $table $key]]} {
         return
     }
@@ -705,9 +721,6 @@ proc ::rcsettings::ui::form::on_toggle {id} {
     # looking at it is opting in while the tab the fetch is gated on is
     # already the one showing: no need to ask the notebook which tab this is.
     if {$id eq "screen.font_source"} { maybe_fetch_system_fonts profile; update_font_menus }
-    # Which moulding the Moulding rows write follows whether a cabinet is
-    # drawn.
-    if {$id eq "general.chassis_shown"} { refresh_all }
 }
 
 proc ::rcsettings::ui::form::on_pick {id} {
@@ -784,6 +797,10 @@ proc ::rcsettings::ui::form::refresh_row {id} {
         return
     }
     set pinned [::rcsettings::model::pinned $table $key]
+    if {[dict get $row kind] eq "shell"} {
+        set value [::rcsettings::model::shell]
+        set pinned [shell_pinned]
+    }
 
     incr Repainting
     try {
@@ -843,6 +860,11 @@ proc ::rcsettings::ui::form::refresh_row {id} {
     [dict get $row pin] configure \
         -style [expr {$pinned ? "Pin.TLabel" : "Unpinned.TLabel"}]
     [dict get $row reset] state [expr {$pinned ? "!disabled" : "disabled"}]
+    variable BankRows
+    if {$id in $BankRows} {
+        $w state [expr {[::rcsettings::model::shell] eq "none"
+            ? "disabled" : "!disabled"}]
+    }
 }
 
 # What the chosen face draws at display scale 1: a pixel face is magnified by
