@@ -22,7 +22,7 @@ namespace eval ::rcsettings::ui::app {
     namespace export start
 
     # The config file exactly as this window found it, and whether it was
-    # there at all. Cancel restores both.
+    # there at all. Revert restores both.
     variable Snapshot ""
     variable Existed 0
     # mtime and size of the file at the last read this window knows about.
@@ -78,7 +78,7 @@ proc ::rcsettings::ui::app::styles {} {
     ::rcsettings::ui::form::styles
 }
 
-# The bytes Cancel puts back, and whether there were any.
+# The bytes Revert puts back, and whether there were any.
 proc ::rcsettings::ui::app::snapshot {} {
     variable Snapshot
     variable Existed

@@ -256,7 +256,7 @@ proc ::rcsettings::ui::form::page {parent tab} {
 
     # The canvas asks for the space the rows want rather than taking Tk's
     # 10c by 7c default, which is narrower than a row and shorter than any
-    # of the three pages. Both numbers are multiples of the line the text
+    # of the tabs. Both numbers are multiples of the line the text
     # actually measures, so the window opens the same shape at 100% and at
     # 300%, where a pixel count would open a third of the size.
     set line [font metrics TkDefaultFont -linespace]
@@ -283,8 +283,8 @@ proc ::rcsettings::ui::form::page {parent tab} {
     # tab is measured against whatever it names.
     if {$tab eq "profile"} { profile_picker $body }
 
-    # Columns side by side, each a stack of groups, so a tab of thirty rows
-    # stands in a window of fifteen.
+    # Columns side by side, each a stack of groups, so a long tab stands in a
+    # window half its height.
     set cols $body.cols
     ttk::frame $cols
     pack $cols -side top -fill x
@@ -389,6 +389,8 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
     ttk::label $pin -text "•" -width 2 -style Unpinned.TLabel
     ttk::label $g.lbl_$key -text $label -anchor w
     set readout $g.val_$key
+    # A minimum rather than a width: the font size readout runs longer than
+    # a number.
     ttk::label $readout -width -8 -anchor e -text ""
     set reset $g.rst_$key
     ttk::button $reset -text "↺" -width 2 -style Reset.TButton \

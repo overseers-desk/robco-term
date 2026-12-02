@@ -199,7 +199,7 @@ test layout-2.2 {every picker row has a value list, every colour row a colour} -
     set wrong
 } -result {}
 
-# The SSH tab is a list editor, so what it has to cover is not a table of
+# The server list is a list editor, so what it has to cover is not a table of
 # keys but a row's fields and the two keys of `[ssh]` itself. `default` is
 # the radio down the left of the list, and `host` is the list.
 set ::sshcontrols {default {the radio} host {the rows themselves}}

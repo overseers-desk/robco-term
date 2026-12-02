@@ -4,7 +4,7 @@ Right-clicking the glass opens `robco-settings`, a separate program shipped
 in every official package beside `robco-term`. On macOS the same window is
 also under the application menu, at **Settings…** or `Cmd`+`,`, where a Mac
 looks for it. It is the graphical face of [the config file](config.md):
-five tabs -- Profile, Window, New channels, Critters, Serial line -- with
+tabs -- Profile, Window, New channels, Critters, Serial line -- with
 sliders and pickers for every key the build reads, a marker on each value the
 file pins away from its base, and a per-row reset that unpins one.
 

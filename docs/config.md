@@ -234,7 +234,7 @@ is on air.
 
 | Key | Default | What it does |
 |---|---|---|
-| `shown` | `true` | Whether the cabinet is drawn around the tube at all. With it off, the tube stands bare in its own moulding, no bank stands beside it, and the `[screen]` table's frame keys govern rather than `[chassis]`'s (see below). The settings window offers it as the Shell row's `none`. |
+| `shown` | `true` | Whether the cabinet is drawn around the tube at all. With it off, the tube stands bare in its own moulding, no bank stands beside it, and the `[screen]` table's frame keys govern rather than `[chassis]`'s (see `[screen]`). The settings window offers it as the Shell row's `none`. |
 | `shell` | `"annunciator"` | Which kit paints the body: `annunciator`, `slide-rule`, or `switchboard`. Note the hyphen. |
 | `channel_indicator` | `"glow"` | How the bank marks the live channel: `glow`, `pointer`, or `switch`. |
 | `channel_display` | `"led"` | What the bank's channel windows are made of: `led` or `tape`. |
