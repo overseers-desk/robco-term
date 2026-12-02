@@ -27,6 +27,7 @@ if {[testConstraint tk]} {
     wm withdraw .
     source [file join $::uidir form.tcl]
     source [file join $::uidir ssh_page.tcl]
+    source [file join $::uidir app.tcl]
 }
 # Tk ignores -columnbreak on Aqua, so a long menu there is not broken into
 # columns and the test that it is has nothing to measure.
@@ -588,6 +589,21 @@ test moulding-9.2 {the moulding rows write whichever frame is showing} -constrai
     ::rcsettings::ui::form::set_value frame.frame_size 0.45
     list $bare [::tomledit::get [::tomledit::read_file $::sfpath] chassis.frame_size]
 } -cleanup {destroy .t92} -result {0.55 0.45}
+
+test revert-10.1 {Revert waits for the file to move, then puts its bytes back} -constraints {tk realBinary} -body {
+    sf_init "# kept\n\[screen\]\nbloom = 0.9\n"
+    ::rcsettings::ui::app::snapshot
+    ::rcsettings::ui::app::build
+    set opened [.buttons.revert instate disabled]
+    ::rcsettings::ui::form::set_value screen.bloom 0.4
+    set moved [.buttons.revert instate disabled]
+    ::rcsettings::ui::app::revert
+    list $opened $moved [.buttons.revert instate disabled] \
+        [::tomledit::read_file $::sfpath] \
+        [::rcsettings::model::effective screen bloom]
+} -cleanup {
+    destroy .nb .sep .buttons .status
+} -result [list 1 0 1 "# kept\n\[screen\]\nbloom = 0.9\n" 0.9]
 
 if {[testConstraint tk]} {
     file delete -force $::sfdir

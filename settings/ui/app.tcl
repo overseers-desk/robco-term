@@ -1,11 +1,11 @@
 # ::rcsettings::ui::app - the window, and the two things it owns that no row
-# does: the snapshot Cancel restores, and the watch on the file the rows are
+# does: the snapshot Revert restores, and the watch on the file the rows are
 # not the only writer of.
 #
 # There is no Apply button because there is nothing to apply: every row has
-# already written, and the terminal has already redrawn. What OK and Cancel
-# choose between is therefore not "save or discard" but "keep the file as it
-# now stands, or put back the bytes it had when this window opened". The
+# already written, and the terminal has already redrawn. So the window closes
+# with Close, as a window that applies at once does, and Revert puts back the
+# bytes the file had when this window opened, leaving the window open. The
 # snapshot is taken as bytes rather than as settings, so restoring it returns
 # the user's comments, key order and spacing along with their values, and an
 # absent file is restored by deleting the one this window created.
@@ -93,7 +93,7 @@ proc ::rcsettings::ui::app::build {} {
     # The window manager's close button keeps what has been written, because
     # every change is already on the glass and closing the window is not the
     # gesture that means "undo the afternoon".
-    wm protocol . WM_DELETE_WINDOW [list ::rcsettings::ui::app::ok]
+    wm protocol . WM_DELETE_WINDOW [list ::rcsettings::ui::app::close_window]
 
     # The status line is built before the pages, because building a page
     # repaints its rows and a row that cannot be read reports through here.
@@ -106,12 +106,12 @@ proc ::rcsettings::ui::app::build {} {
     ttk::label $Status -anchor w -width 40 -padding {8 3}
     ttk::separator .sep -orient horizontal
     ttk::frame .buttons -padding {10 8}
-    ttk::button .buttons.cancel -text "Cancel" \
-        -command [list ::rcsettings::ui::app::cancel]
-    ttk::button .buttons.ok -text "OK" \
-        -command [list ::rcsettings::ui::app::ok]
-    pack .buttons.ok -side right
-    pack .buttons.cancel -side right -padx {0 8}
+    ttk::button .buttons.revert -text "Revert" \
+        -command [list ::rcsettings::ui::app::revert]
+    ttk::button .buttons.close -text "Close" \
+        -command [list ::rcsettings::ui::app::close_window]
+    pack .buttons.close -side right
+    pack .buttons.revert -side right -padx {0 8}
 
     ::rcsettings::ui::form::init \
         [list ::rcsettings::ui::app::say] [list ::rcsettings::ui::app::wrote]
@@ -139,6 +139,7 @@ proc ::rcsettings::ui::app::build {} {
     grid rowconfigure    . 0 -weight 1
 
     rest
+    update_revert
     bind . <FocusIn> [list ::rcsettings::ui::app::on_focus %W]
 }
 
@@ -190,6 +191,22 @@ proc ::rcsettings::ui::app::stamp {} {
 # not read back as somebody else's.
 proc ::rcsettings::ui::app::wrote {} {
     note_stamp
+    update_revert
+}
+
+# Whether the file still holds what the window opened on.
+proc ::rcsettings::ui::app::as_opened {} {
+    variable Snapshot
+    variable Existed
+    set path [::rcsettings::model::path]
+    if {!$Existed} { return [expr {![file exists $path]}] }
+    expr {[file exists $path] && [::tomledit::read_file $path] eq $Snapshot}
+}
+
+# Revert has something to do only once the file has moved.
+proc ::rcsettings::ui::app::update_revert {} {
+    if {![winfo exists .buttons.revert]} { return }
+    .buttons.revert state [expr {[as_opened] ? "disabled" : "!disabled"}]
 }
 
 proc ::rcsettings::ui::app::note_stamp {} {
@@ -215,12 +232,13 @@ proc ::rcsettings::ui::app::on_focus {w} {
     }
     ::rcsettings::ui::form::refresh_all
     ::rcsettings::ui::ssh_page::refresh
+    update_revert
     say "reloaded: the file changed outside this window"
 }
 
 # ---------------------------------------------------------------- the exits --
 
-proc ::rcsettings::ui::app::ok {} {
+proc ::rcsettings::ui::app::close_window {} {
     destroy .
     exit 0
 }
@@ -230,7 +248,7 @@ proc ::rcsettings::ui::app::ok {} {
 # absent file and an empty file mean the same settings, but only the absent
 # one is what the user had. The directory this window may have created is
 # left standing, the terminal making it itself in any case.
-proc ::rcsettings::ui::app::cancel {} {
+proc ::rcsettings::ui::app::revert {} {
     variable Snapshot
     variable Existed
     set path [::rcsettings::model::path]
@@ -240,12 +258,14 @@ proc ::rcsettings::ui::app::cancel {} {
         } elseif {[file exists $path]} {
             file delete -- $path
         }
+        ::rcsettings::model::reload
     } err]} {
-        # The window stays open on a failed restore: closing it would leave
-        # the user with changes they asked to have undone and no way back.
         say "cannot restore $path: $err" 1
         return
     }
-    destroy .
-    exit 0
+    note_stamp
+    ::rcsettings::ui::form::refresh_all
+    ::rcsettings::ui::ssh_page::refresh
+    update_revert
+    say "reverted to the file as it was when this window opened"
 }
