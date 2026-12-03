@@ -570,7 +570,7 @@ test size-8.2 {a note row is one spanning label with no reset} -constraints {tk 
     sf_reset_state
     sf_build_pages .t82
     set g [winfo parent [dict get $::rcsettings::ui::form::Rows general.font_size control]]
-    set slaves [grid slaves $g -row 3]
+    set slaves [grid slaves $g -row 6]
     list [llength $slaves] [dict get [grid info $slaves] -columnspan]
 } -cleanup {destroy .t82} -result {1 5}
 

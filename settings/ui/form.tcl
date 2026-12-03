@@ -33,8 +33,10 @@ namespace eval ::rcsettings::ui::form {
     # and screen.blinking_cursor would be three controls that move nothing and
     # one that lies about a cursor that does not blink. `profile.name` is
     # absent too, being the profile picker at the head of the Profile tab
-    # rather than a row. The Profile tab holds every key a profile sets and
-    # nothing else, so choosing a profile changes that tab and no other.
+    # rather than a row. The Profile tab holds every key a profile sets, and
+    # beside them the font size and the bank's width, which are the user's:
+    # they sit where people look for them, and choosing a profile leaves them
+    # alone.
     #
     # `frame.` names the moulding around the glass, which is the chassis's
     # while a cabinet is drawn and the screen's own while none is: one group,
@@ -58,6 +60,7 @@ namespace eval ::rcsettings::ui::form {
                     chassis.channel_indicator enum  "Channel indicator" {}
                     chassis.channel_display   enum  "Channel display"   {}
                     chassis.bank_font_name    font  "Bank font"         {}
+                    general.led_characters    int   "LED characters"    {1 40}
                 }
                 {Moulding} {
                     frame.frame_size      frac  "Frame size"    {}
@@ -81,22 +84,21 @@ namespace eval ::rcsettings::ui::form {
                 }
                 {Type} {
                     screen.font_name    font  "Font"         {}
+                    general.font_size   int   "Font size"    {6 128}
                     screen.font_source  bool  "Also offer installed system fonts"
                         {system_fonts bundled_fonts}
                     screen.font_width   named "Font width"
                         {1.0 "Standard" 1.25 "Wide, as the PET and Apple \]\[ drew it"}
                     screen.line_spacing frac  "Line spacing" {}
                     screen.margin       frac  "Margin"       {}
+                    _ note "A pixel face draws at a whole multiple of its own size; the readout shows what the chosen face draws." {}
                 }
             }
         }
         window {
             {
                 {Size} {
-                    general.font_size      int   "Font size"      {6 128}
                     general.window_scaling scale "Window scaling" {0.4 3.0}
-                    general.led_characters int   "LED characters" {1 40}
-                    _ note "A pixel face draws at a whole multiple of its own size; the readout shows what the chosen face draws." {}
                 }
                 {Smoothness and cost} {
                     general.effects_frame_skip int  "Effects frame skip" {1 10}
@@ -176,6 +178,7 @@ namespace eval ::rcsettings::ui::form {
     # cabinet is drawn.
     variable BankRows {
         chassis.channel_indicator chassis.channel_display chassis.bank_font_name
+        general.led_characters
     }
 
     # The profile picker's menubutton, and the state of a changed profile
@@ -263,7 +266,7 @@ proc ::rcsettings::ui::form::page {parent tab} {
     set line [font metrics TkDefaultFont -linespace]
     set canvas $outer.canvas
     canvas $canvas -highlightthickness 0 -borderwidth 0 \
-        -width [expr {56 * $line}] -height [expr {30 * $line}] \
+        -width [expr {56 * $line}] -height [expr {32 * $line}] \
         -background [ttk::style lookup TFrame -background] \
         -yscrollcommand [list $outer.sb set]
     ttk::scrollbar $outer.sb -orient vertical -command [list $canvas yview]

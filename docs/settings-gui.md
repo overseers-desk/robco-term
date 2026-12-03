@@ -9,8 +9,9 @@ sliders and pickers for every key the build reads, a marker on each value the
 file pins away from its base, and a per-row reset that unpins one.
 
 The **Profile** tab holds every key a profile sets, `[screen]` and
-`[chassis]`, and nothing else, so choosing a profile changes that tab and no
-other. Its groups sit in two columns under the profile picker: Picture,
+`[chassis]`, and beside them two of the user's own: the font size under
+Font, and the bank's width under the cabinet. Choosing a profile leaves
+those two alone and changes nothing on another tab. Its groups sit in two columns under the profile picker: Picture,
 Cabinet and Moulding on the left, Effects and Type on the right. The
 **Shell** row brings its kit: choosing Slide Rule sets the cabinet's channel
 indicator, channel display, bezel and bank font to the ones that shell comes
@@ -20,10 +21,9 @@ describe a bank grey out while it stands. The **Moulding** rows edit the
 frame that is showing, the cabinet's bezel while a chassis is drawn and the
 tube's own moulding while none is.
 
-The **Window** tab holds the settings that are the user's rather than a
-look's: the type's size, the window's scaling, the bank's width, what the
-effects cost the GPU, and two behaviours headed by the moment they act at,
-when you drag to select and when you resize the window.
+The **Window** tab holds the window's scaling, what the effects cost the
+GPU, and two behaviours headed by the moment they act at, when you drag to
+select and when you resize the window.
 
 The **New channels** tab holds what decides how a channel starts, and
 nothing there touches a channel already open. Its first group is the server
@@ -64,7 +64,7 @@ tears it off into a window that stays open, so face after face can be tried
 on the running terminal; on macOS, where menus cannot be torn off, the menu
 closes after each pick.
 
-The **Font size** row sits on the Window tab, as a number typed in pixels.
+The **Font size** row sits under Font, as a number typed in pixels.
 It writes a `[general]` key, so choosing a profile leaves it alone. Its
 readout says what the chosen face draws, `24 px (12 × 2)` for Terminess,
 and a note under the group states the rule.
