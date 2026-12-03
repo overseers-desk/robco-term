@@ -276,9 +276,7 @@ fn main() -> ExitCode {
     // (below), so the pointer's inverse-distortion transform reads live
     // margin/frame/curvature settings rather than the identity
     // placeholder.
-    // Where the watcher reaches the event loop to ask for a frame after the
-    // file changes. The watch starts before the loop exists, so the way in
-    // is filled once the loop is built.
+    // Filled once the event loop exists; the watch starts before it.
     let settings_wake: Arc<OnceLock<winit::event_loop::EventLoopProxy<ShellEvent>>> =
         Arc::new(OnceLock::new());
     let settings_handle = if options.default_settings {

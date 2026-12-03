@@ -688,8 +688,6 @@ proc ::rcsettings::ui::form::on_drop {id} {
     flush_slide $id
 }
 
-# Land every write still waiting on its timer, so leaving the window loses
-# nothing a slider was dragged to.
 proc ::rcsettings::ui::form::flush_pending {} {
     variable Pending
     foreach id [array names Pending] {

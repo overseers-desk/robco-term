@@ -141,7 +141,6 @@ proc ::rcsettings::ui::app::build {} {
     rest
     update_revert
     bind . <FocusIn> [list ::rcsettings::ui::app::on_focus %W]
-    # Escape leaves the way Close does: everything is already written.
     bind . <Escape> [list ::rcsettings::ui::app::close_window]
 }
 
@@ -240,8 +239,7 @@ proc ::rcsettings::ui::app::on_focus {w} {
 
 # ---------------------------------------------------------------- the exits --
 
-# A number typed into a box is written when the box loses focus, so the focus
-# is taken first and the write it triggers lands before the window goes.
+# A typed number is written on focus-out, so focus moves before the window goes.
 proc ::rcsettings::ui::app::close_window {} {
     focus .
     update

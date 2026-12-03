@@ -238,11 +238,8 @@ pub enum ShellEvent {
     /// remove, and which window is the shell's answer, as for
     /// [`ShellEvent::OpenSettings`].
     CloseWindow,
-    /// The config file changed. Every window is asked for a frame, because a
-    /// window applies settings when it draws and an unfocused one draws
-    /// nothing of its own accord: without this, a change made in the
-    /// settings window, which holds the focus, would wait for the terminal
-    /// to have it back.
+    /// The config file changed. A window applies settings only when it draws,
+    /// and an unfocused one draws nothing on its own.
     SettingsChanged,
     /// The application menu's Quit item was chosen ([`crate::menu`]).
     ///
