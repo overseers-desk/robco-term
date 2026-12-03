@@ -77,8 +77,8 @@ because there is nothing to apply: each change is one minimal edit to
 [`config-format.md`](config-format.md), and the running terminal's own file
 watch carries it to the glass. The terminal is the preview.
 
-**Close** closes the window, and what you see stays, as it already is in
-the file. **Revert** writes back the exact bytes the file held when the
+**Close**, or Esc, closes the window, and what you see stays, as it
+already is in the file. **Revert** writes back the exact bytes the file held when the
 window opened (or removes the file it created), the glass follows, and the
 window stays open; it is greyed out until the file has moved. An edit made
 by another hand while the window is open, your editor included, is picked

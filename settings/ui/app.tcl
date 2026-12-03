@@ -141,6 +141,8 @@ proc ::rcsettings::ui::app::build {} {
     rest
     update_revert
     bind . <FocusIn> [list ::rcsettings::ui::app::on_focus %W]
+    # Escape leaves the way Close does: everything is already written.
+    bind . <Escape> [list ::rcsettings::ui::app::close_window]
 }
 
 # The tab a page's own widget path names.
@@ -238,7 +240,12 @@ proc ::rcsettings::ui::app::on_focus {w} {
 
 # ---------------------------------------------------------------- the exits --
 
+# A number typed into a box is written when the box loses focus, so the focus
+# is taken first and the write it triggers lands before the window goes.
 proc ::rcsettings::ui::app::close_window {} {
+    focus .
+    update
+    ::rcsettings::ui::form::flush_pending
     destroy .
     exit 0
 }

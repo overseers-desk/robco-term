@@ -238,6 +238,12 @@ pub enum ShellEvent {
     /// remove, and which window is the shell's answer, as for
     /// [`ShellEvent::OpenSettings`].
     CloseWindow,
+    /// The config file changed. Every window is asked for a frame, because a
+    /// window applies settings when it draws and an unfocused one draws
+    /// nothing of its own accord: without this, a change made in the
+    /// settings window, which holds the focus, would wait for the terminal
+    /// to have it back.
+    SettingsChanged,
     /// The application menu's Quit item was chosen ([`crate::menu`]).
     ///
     /// Deliberately not AppKit's `terminate:`, which ends the process with
@@ -662,6 +668,11 @@ impl ApplicationHandler<ShellEvent> for Shell {
                     if self.windows.is_empty() {
                         event_loop.exit();
                     }
+                }
+            }
+            ShellEvent::SettingsChanged => {
+                for state in self.windows.values() {
+                    state.window.request_redraw();
                 }
             }
             ShellEvent::Quit => event_loop.exit(),

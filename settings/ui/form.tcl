@@ -688,6 +688,16 @@ proc ::rcsettings::ui::form::on_drop {id} {
     flush_slide $id
 }
 
+# Land every write still waiting on its timer, so leaving the window loses
+# nothing a slider was dragged to.
+proc ::rcsettings::ui::form::flush_pending {} {
+    variable Pending
+    foreach id [array names Pending] {
+        after cancel $Pending($id)
+        flush_slide $id
+    }
+}
+
 # Two decimals, because a slider's pixel is worth about a hundredth of its
 # travel and the file is a document a person reads: 0.35 is a value someone
 # chose, 0.3499999940395355 is a widget's internal state leaking into it.

@@ -23,7 +23,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 use std::process::ExitCode;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use app::cli::{self, Outcome};
 use app::instance::{self, NewWindow, Role};
@@ -276,6 +276,11 @@ fn main() -> ExitCode {
     // (below), so the pointer's inverse-distortion transform reads live
     // margin/frame/curvature settings rather than the identity
     // placeholder.
+    // Where the watcher reaches the event loop to ask for a frame after the
+    // file changes. The watch starts before the loop exists, so the way in
+    // is filled once the loop is built.
+    let settings_wake: Arc<OnceLock<winit::event_loop::EventLoopProxy<ShellEvent>>> =
+        Arc::new(OnceLock::new());
     let settings_handle = if options.default_settings {
         None
     } else {
@@ -283,15 +288,19 @@ fn main() -> ExitCode {
             Some(selection) => selection.config_path(),
             None => settings::config_path(),
         };
+        let wake = Arc::clone(&settings_wake);
         match settings::SettingsHandle::spawn_with_profile(
             path.clone(),
             profile.clone(),
-            |_old, new, class| {
+            move |_old, new, class| {
                 log::debug!(
                     "settings applied ({class:?}); font_size={} bloom={}",
                     new.general.font_size,
                     new.screen.bloom
                 );
+                if let Some(proxy) = wake.get() {
+                    let _ = proxy.send_event(ShellEvent::SettingsChanged);
+                }
             },
         ) {
             Ok(handle) => {
@@ -386,6 +395,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let _ = settings_wake.set(event_loop.create_proxy());
 
     // Start serving new-window requests only once there is an event loop
     // to hand them to. Until this line a second launch finds the lock
