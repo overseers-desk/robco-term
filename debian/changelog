@@ -13,6 +13,8 @@ robco-term (0.3.6) unstable; urgency=medium
   * Every change made in the settings window shows on the glass at once,
     even while the window has the focus. Close and Esc close it; Revert
     puts the file back as it was when the window opened.
+  * `--font` sets the font the glass starts in; a font chosen later, in
+    the settings window or the file, takes over from it.
 
  -- Weiwu Zhang <a@colourful.land>  Thu, 03 Dec 2026 18:18:51 +1000
 

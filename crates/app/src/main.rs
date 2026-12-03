@@ -358,7 +358,7 @@ fn main() -> ExitCode {
     // what keeps `--dump-settings` scan-free.
     // Before any window is built, so the first frame is already drawn in
     // the face the flag named.
-    app::window::set_font_override(options.font.clone());
+    app::window::set_font_override(options.font.clone(), &initial_config.screen.font_name);
 
     term::fonts::system::allow_system_lettering(
         initial_config.screen.font_source == config::FontSource::SystemFonts,

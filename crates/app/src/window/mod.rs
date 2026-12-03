@@ -234,14 +234,14 @@ fn bank_physical(cabinet: &Cabinet, scale_factor: f64, window_width: u32) -> u32
 /// the whole point of the source key is that a bundled profile does not
 /// enumerate the machine to find out what it is missing.
 fn font_entry(cfg: &Config) -> &'static FontEntry {
-    // `--font` outranks the profile and every later reload of it. The
+    // `--font` outranks the profile until the config's font changes. The
     // machine's catalogue is searched rather than the one the profile
     // selects, because it holds the bundled faces as well, so one flag
     // takes either kind of name. A name that is in neither falls through to
     // the profile's own answer below, with the family said out loud: a
     // misspelt flag that silently drew the default font would be a run
     // whose picture disagrees with the command that asked for it.
-    if let Some(name) = font_override() {
+    if let Some(name) = font_override(cfg) {
         match term::font_by_name(name, term::FontSource::System) {
             Some(entry) => return entry,
             None => log::error!("--font {name:?}: no such family on this machine"),
@@ -263,22 +263,39 @@ fn font_entry(cfg: &Config) -> &'static FontEntry {
     .expect("the bundled catalogue always contains the default font")
 }
 
-/// The family `--font` named, for the life of the process.
+/// The family `--font` named, and the config's own font when the process
+/// started.
 ///
 /// A `OnceLock` above the windows rather than a field on one: the flag is the
 /// process's, every window this process opens draws in it, and a window
 /// opened by a later `--new-window` handoff would have no argument list of
 /// its own to read it from.
-static FONT_OVERRIDE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+static FONT_OVERRIDE: std::sync::OnceLock<Option<(String, String)>> = std::sync::OnceLock::new();
 
-/// Record what `--font` named. The first call wins, which is the one the
-/// command line makes before any window exists.
-pub fn set_font_override(family: Option<String>) {
-    let _ = FONT_OVERRIDE.set(family);
+/// Set once the config's font moves away from the one the process started
+/// with: a font chosen later, in the settings window or the file, is the
+/// latest word and stands over the flag for the rest of the run.
+static FONT_OVERRIDE_RELEASED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Record what `--font` named, beside the config font it stands over. The
+/// first call wins, which is the one the command line makes before any
+/// window exists.
+pub fn set_font_override(family: Option<String>, config_font: &str) {
+    let _ = FONT_OVERRIDE.set(family.map(|f| (f, config_font.to_string())));
 }
 
-fn font_override() -> Option<&'static str> {
-    FONT_OVERRIDE.get()?.as_deref()
+fn font_override(cfg: &Config) -> Option<&'static str> {
+    use std::sync::atomic::Ordering;
+    let (family, launched_with) = FONT_OVERRIDE.get()?.as_ref()?;
+    if FONT_OVERRIDE_RELEASED.load(Ordering::Relaxed) {
+        return None;
+    }
+    if cfg.screen.font_name != *launched_with {
+        FONT_OVERRIDE_RELEASED.store(true, Ordering::Relaxed);
+        return None;
+    }
+    Some(family)
 }
 
 /// What a channel slot holds in this binary: a PTY session carrying the
