@@ -83,7 +83,8 @@ namespace eval ::rcsettings::ui::form {
                     screen.font_name    font  "Font"         {}
                     screen.font_source  bool  "Also offer installed system fonts"
                         {system_fonts bundled_fonts}
-                    screen.font_width   scale "Font width"   {0.3 2.0}
+                    screen.font_width   named "Font width"
+                        {1.0 "Standard" 1.25 "Wide, as the PET and Apple \]\[ drew it"}
                     screen.line_spacing frac  "Line spacing" {}
                     screen.margin       frac  "Margin"       {}
                 }
@@ -442,6 +443,16 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
                 -onvalue $on -offvalue $off -text "" \
                 -command [list ::rcsettings::ui::form::on_toggle $id]
         }
+        named {
+            # A number offered as a few named settings: the arg pairs each
+            # value with the words the menu shows for it.
+            set w $g.ctl_$key
+            ttk::combobox $w -state readonly -exportselection 0 \
+                -values [dict values $arg]
+            bind $w <<ComboboxSelected>> \
+                [list ::rcsettings::ui::form::on_pick $id]
+            dict set row names [dict keys $arg]
+        }
         enum - choice - shell {
             # `enum` is a key the schema states as an enum, and its names
             # come from the dump's own list. `choice` is a key of ordinary
@@ -489,7 +500,7 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
     grid $pin          -row $r -column 0 -sticky w
     grid $g.lbl_$key   -row $r -column 1 -sticky w -padx {0 10}
     grid $w            -row $r -column 2 -sticky [expr {
-        $kind in {frac scale enum shell font} ? "ew" : "w"}] -pady 1
+        $kind in {frac scale enum shell named font} ? "ew" : "w"}] -pady 1
     grid $readout      -row $r -column 3 -sticky e -padx {8 4}
     grid $reset        -row $r -column 4 -sticky e
 
@@ -834,6 +845,11 @@ proc ::rcsettings::ui::form::refresh_row {id} {
                 } else {
                     set Value($id) $value
                 }
+                [dict get $row readout] configure -text ""
+            }
+            named {
+                set i [lsearch -real -exact [dict get $row names] $value]
+                if {$i >= 0} { $w current $i } else { $w set $value }
                 [dict get $row readout] configure -text ""
             }
             enum - choice - shell - font {

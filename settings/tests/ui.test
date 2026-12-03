@@ -141,7 +141,7 @@ test layout-2.1 {each row's widget matches the type of the key it writes} -const
     # string enum of two names, not a TOML boolean, which is what the arg
     # itself tells apart from the plain 1/0 checkbutton.
     set want {frac float scale float int int bool bool color string enum string \
-        font string choice int}
+        font string choice int named float}
     set wrong {}
     foreach row [layout_rows] {
         lassign $row table key kind arg
@@ -172,6 +172,11 @@ test layout-2.2 {every picker row has a value list, every colour row a colour} -
                 if {$arg eq ""} {
                     lappend wrong "$table.$key has no values on its row"
                 } elseif {$value ni $arg} {
+                    lappend wrong "$table.$key defaults outside its own list"
+                }
+            }
+            named {
+                if {[lsearch -real -exact [dict keys $arg] $value] < 0} {
                     lappend wrong "$table.$key defaults outside its own list"
                 }
             }
@@ -607,6 +612,17 @@ test revert-10.1 {Revert waits for the file to move, then puts its bytes back} -
 } -cleanup {
     destroy .nb .sep .buttons .status
 } -result [list 1 0 1 "# kept\n\[screen\]\nbloom = 0.9\n" 0.9]
+
+test named-11.1 {a named row shows the words and writes the number} -constraints {tk realBinary} -body {
+    sf_init "\[profile\]\nname = \"Apple \]\[\"\n"
+    sf_reset_state
+    sf_build_pages .t111
+    set w [dict get $::rcsettings::ui::form::Rows screen.font_width control]
+    set shipped [$w get]
+    $w current 0
+    event generate $w <<ComboboxSelected>>
+    list $shipped [$w get] [::tomledit::get [::tomledit::read_file $::sfpath] screen.font_width]
+} -cleanup {destroy .t111} -result {{Wide, as the PET and Apple ][ drew it} Standard 1.0}
 
 if {[testConstraint tk]} {
     file delete -force $::sfdir

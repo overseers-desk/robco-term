@@ -8,8 +8,9 @@ robco-term (0.3.6) unstable; urgency=medium
   * The settings window's tabs are Profile, Window, New channels, Critters
     and Serial line, and the Profile tab fits without scrolling. Choosing a
     shell brings that cabinet's indicator, display, bezel and bank face;
-    choosing none takes the cabinet away. `general.chassis_shown` is now
-    `chassis.shown`.
+    choosing none takes the cabinet away. Font width is a choice between
+    Standard and Wide, as the PET and Apple ][ drew it, rather than a
+    slider. `general.chassis_shown` is now `chassis.shown`.
   * Every change made in the settings window shows on the glass at once,
     even while the window has the focus. Close and Esc close it; Revert
     puts the file back as it was when the window opened.
