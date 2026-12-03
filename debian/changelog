@@ -1,3 +1,21 @@
+robco-term (0.3.6) unstable; urgency=medium
+
+  * The settings window has one Profile picker where Screen and Chassis
+    each had their own. A profile is a screen in its cabinet; choosing one
+    shows it whole, and the picker says how many of its settings have been
+    changed. `[profile] name` in the config file replaces `[screen] name`
+    and `[chassis] name`, which are now ignored with a warning.
+  * The settings window's tabs are Profile, Window, New channels, Critters
+    and Serial line, and the Profile tab fits without scrolling. Choosing a
+    shell brings that cabinet's indicator, display, bezel and bank face;
+    choosing none takes the cabinet away. `general.chassis_shown` is now
+    `chassis.shown`.
+  * Every change made in the settings window shows on the glass at once,
+    even while the window has the focus. Close and Esc close it; Revert
+    puts the file back as it was when the window opened.
+
+ -- Weiwu Zhang <a@colourful.land>  Thu, 03 Dec 2026 18:18:51 +1000
+
 robco-term (0.3.5) unstable; urgency=medium
 
   * A key the terminal cannot answer raises a card saying why: a shell
