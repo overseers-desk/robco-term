@@ -103,11 +103,12 @@ pub fn profile_path_in(dir: &std::path::Path, name: &str) -> PathBuf {
 
 /// What `--profile <name>` resolved to.
 ///
-/// The rule: a name on the command line is looked up in the user's saved
-/// profiles first, since that is what the user saved under a name of their
-/// own, then in the shipped profiles. Either way it is a whole appliance, a
-/// screen and the cabinet it stands in. A saved profile is a TOML file
-/// beside the config file.
+/// The rule: a name on the command line is read as a whole appliance first,
+/// since that is what the user saved under a name of their own; failing
+/// that it is a screen, which the cabinet standing takes without change. So
+/// the name is looked up in the user's saved profiles, then in the built-in
+/// screens, in that order. A saved appliance is a TOML file beside the
+/// config file.
 ///
 /// One deliberate choice: an unknown name refuses to start (contract item 9,
 /// `xtask verify`) rather than logging a warning and coming up wearing
@@ -118,7 +119,7 @@ pub fn profile_path_in(dir: &std::path::Path, name: &str) -> PathBuf {
 /// cannot lose a look silently.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ProfileSelection {
-    /// A saved profile: `config.<name>.toml` beside the config file.
+    /// A saved appliance: `config.<name>.toml` beside the config file.
     ///
     /// A look, not a config. The file holds the two axes and nothing else
     /// (that is exactly what [`SettingsHandle::save_profile_as`] writes),
@@ -126,21 +127,17 @@ pub enum ProfileSelection {
     /// settings: those are established once from the config file and
     /// `--profile` is applied over them afterwards. So this is an overlay on
     /// the user's own config, the same shape as
-    /// [`ProfileSelection::ShippedProfile`], and the user's config is what
-    /// gets watched.
+    /// [`ProfileSelection::ScreenPreset`], and the user's config is what gets
+    /// watched.
     SavedProfile {
         /// Where the look was read from, for the `--verbose` line.
         path: PathBuf,
         look: Box<config::Profile>,
     },
-    /// A shipped profile: applying it moves both axes and leaves the
-    /// general settings standing, an overlay on the user's own config rather
-    /// than a replacement for it.
-    ShippedProfile {
-        /// The name it was chosen by, for the `--verbose` line.
-        name: String,
-        look: Box<config::Profile>,
-    },
+    /// A built-in screen preset: applying it takes the screen and leaves the
+    /// cabinet standing, so this is an overlay on the user's own config
+    /// rather than a replacement for it.
+    ScreenPreset(Box<config::ScreenSettings>),
 }
 
 /// Why a `--profile <name>` could not be honored. There is only one
@@ -148,24 +145,24 @@ pub enum ProfileSelection {
 #[derive(Debug, Clone)]
 pub struct UnknownProfile {
     pub name: String,
-    /// The shipped profile names, for the message the binary prints.
-    pub known_profiles: Vec<String>,
+    /// The built-in screen names, for the message the binary prints.
+    pub known_screens: Vec<String>,
 }
 
-/// Resolve `--profile <name>`: saved profile, then shipped profile, then
+/// Resolve `--profile <name>`: saved appliance, then built-in screen, then
 /// refuse.
 ///
 /// `user_files` is false under `--default-settings`, whose contract line
 /// is "starts fresh, ignoring any real user config" (`xtask snap`'s
 /// `CONTRACT`, item 1). A saved profile is real user config, so that run
-/// can only name a shipped profile -- and item 1's other half, "seeded from
+/// can only name a built-in screen -- and item 1's other half, "seeded from
 /// the named built-in profile", is exactly the overlay this returns.
 pub fn select_profile(name: &str, user_files: bool) -> Result<ProfileSelection, UnknownProfile> {
     if user_files {
         let path = config_path_for_profile(name);
         if path.is_file() {
-            // Read as a config so its `[profile] name` still selects the
-            // profile it was struck from (`config::toml::resolve_profile`),
+            // Read as a config so each table's selector still picks the
+            // base it was struck from (`config::toml::resolve_bases`),
             // then keep only the two axes: the general settings a saved
             // profile does not carry must come from the user's own config,
             // not from this file's absent `[general]`.
@@ -177,8 +174,8 @@ pub fn select_profile(name: &str, user_files: bool) -> Result<ProfileSelection, 
                     })
                 }
                 // A file that will not parse is not a look this run can wear.
-                // Falling through rather than returning lets a shipped
-                // profile of the same name still answer, and refuses out loud
+                // Falling through rather than returning lets a built-in
+                // screen of the same name still answer, and refuses out loud
                 // if none does -- the same posture as an unknown name, for
                 // the same reason: a silent fallback would file the wrong
                 // picture under the right name.
@@ -189,16 +186,13 @@ pub fn select_profile(name: &str, user_files: bool) -> Result<ProfileSelection, 
             }
         }
     }
-    let shipped = config::presets::shipped_profiles();
-    if let Some((_, look)) = shipped.iter().find(|(n, _)| *n == name) {
-        return Ok(ProfileSelection::ShippedProfile {
-            name: name.to_string(),
-            look: Box::new(look.clone()),
-        });
+    let presets = config::presets::screen_presets();
+    if let Some(preset) = presets.iter().find(|p| p.name == name) {
+        return Ok(ProfileSelection::ScreenPreset(Box::new(preset.clone())));
     }
     Err(UnknownProfile {
         name: name.to_string(),
-        known_profiles: shipped.into_iter().map(|(n, _)| n.to_string()).collect(),
+        known_screens: presets.into_iter().map(|p| p.name).collect(),
     })
 }
 
@@ -219,13 +213,15 @@ impl ProfileSelection {
     /// `--profile` selection is a later word than the file, and a live edit
     /// of the config file must not quietly take the named look back off.
     ///
-    /// Both arms move the two axes and leave the general settings alone,
-    /// which is why editing a general key in the config file still reaches a
-    /// run launched under `--profile`.
+    /// The two arms both leave the general settings alone: a screen preset
+    /// moves the screen and leaves the cabinet standing, a saved appliance
+    /// moves both axes and leaves the general settings standing. Neither
+    /// touches a general key, which is why editing one in the config file
+    /// still reaches a run launched under `--profile`.
     pub fn overlay(&self, config: &mut Config) {
         match self {
-            ProfileSelection::ShippedProfile { look, .. }
-            | ProfileSelection::SavedProfile { look, .. } => look.apply_to(config),
+            ProfileSelection::ScreenPreset(preset) => config.screen = (**preset).clone(),
+            ProfileSelection::SavedProfile { look, .. } => look.apply_to(config),
         }
     }
 }
@@ -370,9 +366,10 @@ impl SettingsHandle {
     ///
     /// The selection is a *loader* rather than a one-off startup step
     /// because it is part of what the file means for this run: see
-    /// [`ProfileSelection::overlay`]. Both kinds of selection move the two
-    /// axes and neither moves a general key, so the file being read stays the
-    /// authority on those for as long as the run lasts.
+    /// [`ProfileSelection::overlay`]. Both kinds of selection do work here --
+    /// a saved appliance moves two axes, a named screen one -- and neither
+    /// moves a general key, so the file being read stays the authority on
+    /// those for as long as the run lasts.
     pub fn spawn_with_profile(
         path: PathBuf,
         profile: Option<ProfileSelection>,
@@ -385,12 +382,12 @@ impl SettingsHandle {
             let _ = std::fs::create_dir_all(dir);
         }
 
-        // `Config::load`, not `toml::load`: `[profile] name` selects the
-        // shipped profile the file was struck from, and the file's other
-        // keys override it (`config::toml::resolve_profile`). That
-        // resolution is what makes a profile "a shipped profile plus
-        // overrides" rather than a full blob, and it has to run on every
-        // reload, not only here, or the first live edit would drop it.
+        // `Config::load`, not `toml::load`: each table's selector picks the
+        // base it was struck from, and the file's other keys override it
+        // (`config::toml::resolve_bases`). That resolution is what makes a
+        // profile "a screen and a kit plus overrides" rather than a full
+        // blob, and it has to run on every reload, not only here, or the
+        // first live edit would drop it.
         let load = move |path: &std::path::Path| {
             let mut config = Config::load(path)?;
             if let Some(profile) = &profile {

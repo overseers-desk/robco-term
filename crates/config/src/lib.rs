@@ -10,7 +10,7 @@
 //!
 //! The schema half models the persisted settings tables. See
 //! `src/schema.rs` for the boundary rule and the types, and
-//! `src/presets.rs` for the shipped profiles and the cabinet kits.
+//! `src/presets.rs` for the built-in screens and the cabinet kits.
 //!
 //! The plumbing half (`src/toml.rs`, `src/watch.rs`) is deliberately
 //! schema-agnostic: it operates on `toml_edit::DocumentMut` and on
@@ -34,8 +34,8 @@ pub use profile::Profile;
 
 pub use schema::{
     BindingsSettings, ChannelDisplay, ChannelIndicator, ChassisSettings, CritterSettings,
-    CritterTiming, FontSource, GeneralSettings, KeyBinding, ProfileSettings, Rasterization,
-    ScreenSettings, SerialSettings, Shell, SshHost, SshSettings,
+    CritterTiming, FontSource, GeneralSettings, KeyBinding, Rasterization, ScreenSettings,
+    SerialSettings, Shell, SshHost, SshSettings,
 };
 
 /// Every settings table together: the shape a config file written by this
@@ -58,7 +58,6 @@ pub use schema::{
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Config {
-    pub profile: ProfileSettings,
     pub general: GeneralSettings,
     pub screen: ScreenSettings,
     pub chassis: ChassisSettings,
@@ -69,9 +68,10 @@ pub struct Config {
 }
 
 impl Config {
-    /// Read a config file and resolve it: `[profile] name` selects the
-    /// shipped profile both axes stand on, and every other key present
-    /// overrides it ([`toml::resolve_profile`]).
+    /// Read a config file and resolve it: `[screen] name` selects the
+    /// built-in screen and `[chassis] shell` the cabinet kit, each the base
+    /// of its own table, and every other key present overrides it
+    /// ([`toml::resolve_bases`]).
     ///
     /// This is the load path for *every* config file, the user's own and a
     /// `--profile` file alike, and it is one function on purpose. The same
@@ -85,7 +85,7 @@ impl Config {
     pub fn load(path: &std::path::Path) -> Result<Config, toml::ConfigError> {
         let mut doc = toml::read_document(path)?;
         warn_retired_keys(&doc);
-        toml::resolve_profile(&mut doc);
+        toml::resolve_bases(&mut doc);
         toml::deserialize(doc)
     }
 }
@@ -108,17 +108,17 @@ fn warn_retired_keys(doc: &::toml_edit::DocumentMut) {
         (
             "general",
             "chassis_shown",
-            "chassis.shown, so a profile says whether its cabinet is drawn",
-        ),
-        (
-            "screen",
-            "name",
-            "profile.name, which names the screen and the cabinet together",
+            "chassis.shown, so a cabinet says whether it is drawn",
         ),
         (
             "chassis",
             "name",
-            "profile.name, which names the screen and the cabinet together",
+            "chassis.shell, which names the cabinet's kit",
+        ),
+        (
+            "profile",
+            "name",
+            "screen.name, which names the screen and leaves the cabinet alone",
         ),
     ];
     for (table, key, moved_to) in RETIRED {
@@ -348,26 +348,23 @@ key = "/home/overseer/.ssh/id_gw"
     }
 
     #[test]
-    fn the_default_profile_is_the_schema_default() {
-        // A file with no `[profile] name` wears exactly the first shipped
-        // profile: Default Amber in the Annunciator cabinet.
-        let (name, first) = presets::shipped_profiles().remove(0);
-        assert_eq!(name, presets::DEFAULT_PROFILE);
-        assert_eq!(ProfileSettings::default().name, presets::DEFAULT_PROFILE);
-        assert_eq!(first.screen, ScreenSettings::default());
-        assert_eq!(first.chassis, ChassisSettings::default());
-        assert_eq!(ChassisSettings::default().shell, Shell::Annunciator);
+    fn default_screen_is_default_amber() {
+        // Startup loads this exact screen every first run, so it -- not just
+        // the first list entry in the abstract -- is the schema default.
+        assert_eq!(ScreenSettings::default().name, "Default Amber");
+        assert_eq!(
+            ScreenSettings::default(),
+            presets::screen_presets()[0].clone()
+        );
     }
 
     #[test]
-    fn every_shipped_profile_stands_in_the_annunciator() {
-        for (name, profile) in presets::shipped_profiles() {
-            assert_eq!(
-                profile.chassis,
-                presets::cabinet_kit(Shell::Annunciator),
-                "{name}"
-            );
-        }
+    fn default_chassis_is_the_annunciator_kit() {
+        assert_eq!(ChassisSettings::default().shell, Shell::Annunciator);
+        assert_eq!(
+            ChassisSettings::default(),
+            presets::cabinet_kits()[0].clone()
+        );
     }
 
     #[test]
@@ -380,13 +377,18 @@ key = "/home/overseer/.ssh/id_gw"
     }
 
     #[test]
-    fn every_shipped_screen_round_trips_through_toml() {
-        for (name, profile) in presets::shipped_profiles() {
-            let toml_string = toml::to_string(&profile.screen).unwrap();
+    fn every_screen_preset_round_trips_through_toml() {
+        for preset in presets::screen_presets() {
+            let toml_string = toml::to_string(&preset).unwrap();
             let restored: ScreenSettings = toml::from_str(&toml_string).unwrap();
-            assert_eq!(profile.screen, restored, "{name} failed to round-trip");
+            assert_eq!(
+                preset, restored,
+                "preset {:?} failed to round-trip",
+                preset.name
+            );
         }
     }
+
     #[test]
     fn every_cabinet_kit_round_trips_through_toml() {
         for kit in presets::cabinet_kits() {
@@ -398,9 +400,9 @@ key = "/home/overseer/.ssh/id_gw"
 
     /// `docs/config.md` documents every key and its shipped default. That
     /// table is a hand-written home for facts whose authority is the schema
-    /// and the shipped profiles, so it drifts silently: a field added, a
+    /// and the built-in screens, so it drifts silently: a field added, a
     /// default changed, and the doc still says the old thing. This pins it.
-    /// `Config::default()` is the shipped profile (Default Amber over
+    /// `Config::default()` is the shipped appliance (Default Amber over
     /// Annunciator), so its serialized keys and values are the ground truth
     /// the three tables must match, key for key and default for default.
     /// Prose descriptions stay hand-written and unchecked; only the key and
@@ -435,14 +437,11 @@ key = "/home/overseer/.ssh/id_gw"
         let mut section = String::new();
         for line in doc.lines() {
             if line.starts_with("### ") {
-                section = [
-                    "profile", "general", "screen", "chassis", "ssh", "critters", "serial",
-                    "bindings",
-                ]
-                .into_iter()
-                .find(|s| line.contains(&format!("[{s}]")))
-                .unwrap_or("")
-                .to_string();
+                section = ["general", "screen", "chassis", "ssh", "critters", "serial", "bindings"]
+                    .into_iter()
+                    .find(|s| line.contains(&format!("[{s}]")))
+                    .unwrap_or("")
+                    .to_string();
             } else if !section.is_empty() && line.starts_with("| `") {
                 let cols: Vec<&str> = line.trim_matches('|').split('|').collect();
                 if cols.len() >= 2 {

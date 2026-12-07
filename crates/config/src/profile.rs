@@ -8,28 +8,28 @@
 //! letters its bank in, are the cabinet's, so they ride inside the profile
 //! with the rest of the axis, and taking a look therefore re-fits the bank.
 //!
-//! # Profile base plus overrides
+//! # A base plus overrides, per table
 //!
-//! A shipped profile is a full blob: every measure of a screen and a chassis
-//! is named ([`crate::presets::shipped_profiles`]). The config file is a
-//! diff against defaults (`docs/config-format.md`), so it carries the same
-//! fact the other way round: `[profile] name` *selects the base*, and every
-//! `[screen]` and `[chassis]` key present is an override on top of it.
-//! [`crate::toml::resolve_profile`] is that rule, applied to the document
+//! A built-in screen is a full blob: every measure of a screen is named,
+//! and a cabinet kit likewise names every measure of a chassis
+//! ([`crate::presets`]). The config file is a diff against defaults
+//! (`docs/config-format.md`), so it carries the same fact the other way
+//! round: `[screen] name` *selects the screen's base* and `[chassis] shell`
+//! the cabinet's, and every other key present is an override on top.
+//! [`crate::toml::resolve_bases`] is that rule, applied to the document
 //! before it is deserialized, so
 //!
 //! ```toml
-//! [profile]
-//! name = "Deep Blue"
-//!
 //! [screen]
+//! name = "Deep Blue"
 //! bloom = 0.9
 //! ```
 //!
-//! is the Deep Blue profile with one measure moved, rather than the default
-//! profile wearing Deep Blue's name. A file that names every measure (a
-//! saved look, say) resolves to itself, since every key is an override; a
-//! name matching no shipped profile resolves against the schema default.
+//! is the Deep Blue screen with one measure moved, rather than the default
+//! screen wearing Deep Blue's name. The two tables resolve independently:
+//! any screen can sit in any cabinet. A file that names every measure (a
+//! saved profile, say) resolves to itself, since every key is an override;
+//! a name matching no built-in screen resolves against the schema default.
 //!
 //! A saved look is one profile per TOML file beside the config file
 //! ([`save_to`]), because the file is the source of truth here and a roster
@@ -80,8 +80,8 @@ impl Profile {
 /// atomic rename, and still nothing but a closed list of named scalars, so
 /// there is no general mutation path into the file.
 ///
-/// Every measure is written, not just the ones that differ from the shipped
-/// profile it was struck from: a saved profile is a complete statement of a look,
+/// Every measure is written, not just the ones that differ from the bases
+/// the profile names: a saved profile is a complete statement of a look,
 /// so it must not shift underneath the user when a later version changes a
 /// default. The general settings are not touched, because they are not
 /// part of a profile. The schema's own serialization supplies the keys and
@@ -129,9 +129,7 @@ mod tests {
     use crate::schema::{ChannelDisplay, Rasterization};
 
     fn deep_blue() -> ScreenSettings {
-        presets::shipped_profile("Deep Blue")
-            .expect("Deep Blue is a shipped profile")
-            .screen
+        presets::screen_preset("Deep Blue").expect("Deep Blue is a built-in screen")
     }
 
     fn slide_rule() -> ChassisSettings {

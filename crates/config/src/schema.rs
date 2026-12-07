@@ -6,8 +6,6 @@
 //! - [`GeneralSettings`], the `[general]` table: the user's own settings.
 //! - [`ScreenSettings`], the `[screen]` table: everything behind the glass.
 //! - [`ChassisSettings`], the `[chassis]` table: the cabinet.
-//! - [`ProfileSettings`], the `[profile]` table: which shipped profile the
-//!   screen and chassis tables are a diff against.
 //!
 //! Everything else -- values derived from other properties
 //! (e.g. a frame color computed from a hex string, a screen radius computed
@@ -113,6 +111,10 @@ pub enum FontSource {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ScreenSettings {
+    /// Which built-in screen the rest of the table is a diff against. A name
+    /// matching none (one the user made up) leaves the default screen as
+    /// the base.
+    pub name: String,
     /// Hex color string, e.g. `"#000000"`, stored under the key
     /// `backgroundColor`.
     pub background_color: String,
@@ -188,6 +190,8 @@ pub struct ChassisSettings {
     /// Whether a cabinet is drawn around the tube at all. Without one the
     /// tube stands bare in its own moulding, and no bank stands beside it.
     pub shown: bool,
+    /// Which kit paints the body, and the kit the rest of the table is a
+    /// diff against ([`crate::presets::cabinet_kit`]).
     pub shell: Shell,
     pub channel_indicator: ChannelIndicator,
     pub channel_display: ChannelDisplay,
@@ -204,9 +208,8 @@ pub struct ChassisSettings {
 }
 
 impl Default for GeneralSettings {
-    /// The values in force before a profile is loaded over them. Unlike
-    /// screen/chassis, general settings have no shipped profile to fall back
-    /// to, so these are the real default.
+    /// Unlike screen and chassis, general settings have no built-in list to
+    /// fall back to, so these are the real default.
     fn default() -> Self {
         GeneralSettings {
             effects_frame_skip: 3,
@@ -226,11 +229,12 @@ impl Default for GeneralSettings {
 }
 
 impl Default for ScreenSettings {
-    /// The default profile's screen, the first in the shipped list and the
-    /// one a file with no `[profile] name` wears (and `--default-settings`).
-    /// The other built-in screens state themselves as diffs against this.
+    /// "Default Amber", the first built-in screen and the one a file with no
+    /// `[screen] name` wears (and `--default-settings`). The other built-in
+    /// screens state themselves as diffs against this.
     fn default() -> Self {
         ScreenSettings {
+            name: "Default Amber".to_string(),
             background_color: "#000000".to_string(),
             font_color: "#ff8100".to_string(),
             flickering: 0.1,
@@ -264,26 +268,10 @@ impl Default for ScreenSettings {
 }
 
 impl Default for ChassisSettings {
-    /// The Annunciator kit, the cabinet every shipped profile stands in.
+    /// The Annunciator kit, the cabinet a file with no `[chassis] shell`
+    /// stands in.
     fn default() -> Self {
         crate::presets::cabinet_kit(Shell::Annunciator)
-    }
-}
-
-/// The `[profile]` table: which shipped profile the `[screen]` and
-/// `[chassis]` tables are a diff against. A name matching no shipped
-/// profile (one the user made up) leaves the schema defaults as the base.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ProfileSettings {
-    pub name: String,
-}
-
-impl Default for ProfileSettings {
-    fn default() -> Self {
-        ProfileSettings {
-            name: crate::presets::DEFAULT_PROFILE.to_string(),
-        }
     }
 }
 

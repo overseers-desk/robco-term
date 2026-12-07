@@ -1,5 +1,6 @@
-# The model: resolution (pinned, then the named profile, then the shipped
-# default), the edits of a flat table, the profile's own edits, and the
+# The model: resolution (pinned, then the table's base, then the shipped
+# default), the edits of a flat table, the screen's and the shell's own
+# edits, and the
 # ssh rows, each held to
 # the machine-write contract's bar that one changed key is one changed
 # line. A row that is added or removed is one added or removed block, and
@@ -47,9 +48,9 @@ proc look {} {
     return $out
 }
 
-test schema-1.1 {defaults are raw TOML, profiles in declaration order} -constraints realBinary -body {
+test schema-1.1 {defaults are raw TOML, screens in declaration order} -constraints realBinary -body {
     list [::rcsettings::model::shipped screen bloom] \
-        [lrange [::rcsettings::model::profile_names] 0 2] \
+        [lrange [::rcsettings::model::screen_names] 0 2] \
         [dict get [::rcsettings::model::kit switchboard] channel_display]
 } -result {0.6 {{Default Amber} {Monochrome Green} {Deep Blue}} {"tape"}}
 
@@ -67,7 +68,7 @@ test schema-1.4 {an unknown key or kit is an error, never a guess} -constraints 
         [catch {::rcsettings::model::shipped screen no_such_key}]
 } -result {1 1}
 
-test effective-2.1 {pinned, then the named profile, then the default} -constraints realBinary -setup {
+test effective-2.1 {pinned, then the named screen, then the default} -constraints realBinary -setup {
     with_config $::fixture
 } -body {
     list [::rcsettings::model::effective screen bloom] \
@@ -75,26 +76,26 @@ test effective-2.1 {pinned, then the named profile, then the default} -constrain
         [::rcsettings::model::effective general led_characters]
 } -result {0.9 #7fb4ff 12}
 
-test effective-2.2 {the base of an unpinned key is the profile's value} -constraints realBinary -setup {
+test effective-2.2 {the base of an unpinned key is the screen's value} -constraints realBinary -setup {
     with_config $::fixture
 } -body {
     list [::rcsettings::model::base screen ambient_light] \
         [::rcsettings::model::pinned screen bloom] \
         [::rcsettings::model::pinned screen font_color] \
-        [::rcsettings::model::profile_name]
+        [::rcsettings::model::screen_name]
 } -result {0.0 1 0 {Deep Blue}}
 
-test effective-2.3 {a name matching no shipped profile falls back to the default} -constraints realBinary -setup {
-    with_config "\[profile\]\nname = \"my workshop\"\n"
+test effective-2.3 {a name matching no built-in screen falls back to the default} -constraints realBinary -setup {
+    with_config "\[screen\]\nname = \"my workshop\"\n"
 } -body {
     list [::rcsettings::model::effective screen bloom] \
         [::rcsettings::model::effective screen font_name]
 } -result {0.6 TERMINESS_SCALED}
 
-test effective-2.4 {a file naming no profile resolves against the shipped default} -constraints realBinary -setup {
+test effective-2.4 {a file naming no screen resolves against the shipped default} -constraints realBinary -setup {
     without_config
 } -body {
-    list [::rcsettings::model::profile_name] \
+    list [::rcsettings::model::screen_name] \
         [::rcsettings::model::effective screen bloom] \
         [::rcsettings::model::effective chassis shell]
 } -result {{Default Amber} 0.6 annunciator}
@@ -115,7 +116,7 @@ test set-3.2 {a value equal to the base is written by removing the key} -constra
         [::rcsettings::model::effective screen bloom]
 } -result {{{{bloom = 0.9}} {}} 0 0.6}
 
-test set-3.3 {the base is the profile's value, not the shipped default} -constraints realBinary -setup {
+test set-3.3 {the base is the screen's value, not the shipped default} -constraints realBinary -setup {
     with_config $::fixture
 } -body {
     # Deep Blue turns the ambient light off; the shipped default is 0.3,
@@ -166,19 +167,29 @@ test set-3.7 {the file is re-read before each write} -constraints realBinary -se
         [::tomledit::get [on_disk] screen.bloom]
 } -result {20 0.4}
 
-test reset-4.1 {reset unpins, leaving the profile's value showing} -constraints realBinary -setup {
+test reset-4.1 {reset unpins, leaving the screen's value showing} -constraints realBinary -setup {
     set before [with_config $::fixture]
 } -body {
     ::rcsettings::model::reset screen bloom
     list [surgery $before [on_disk]] [::rcsettings::model::effective screen bloom]
 } -result {{{{bloom = 0.9}} {}} 0.6}
 
-test switch-5.1 {switching profiles drops both tables' known keys only} -constraints realBinary -setup {
-    with_config "$::fixture\n\[chassis\]\nshell = \"switchboard\"\n"
+test effective-2.5 {a chassis key falls back to the kit of the named shell} -constraints realBinary -setup {
+    with_config "\[chassis\]\nshell = \"switchboard\"\n"
 } -body {
-    ::rcsettings::model::switch_profile E-Ink
+    list [::rcsettings::model::effective chassis channel_display] \
+        [::rcsettings::model::effective chassis bank_font_name] \
+        [::rcsettings::model::pinned chassis channel_display] \
+        [::rcsettings::model::effective screen bloom]
+} -result {tape DEPARTURE_MONO_SCALED 0 0.6}
+
+test switch-5.1 {switching screens drops the screen's known keys and nothing else} -constraints realBinary -setup {
+    with_config "$::fixture\n\[chassis\]\nshell = \"switchboard\"\nframe_color = \"#123456\"\n"
+} -body {
+    ::rcsettings::model::switch_screen E-Ink
     list [on_disk] [::rcsettings::model::effective screen bloom] \
-        [::rcsettings::model::effective chassis shell]
+        [::rcsettings::model::effective chassis shell] \
+        [::rcsettings::model::effective chassis frame_color]
 } -result "{# The workshop terminal.
 # Do not let the bloom get away from you again.
 
@@ -188,24 +199,24 @@ effects_frame_skip = 2
 
 
 # the look
-\[profile\]
-name = \"E-Ink\"
-
 \[screen\]
+name = \"E-Ink\"
 mystery_key = \"kept\"
 
 \[dotfiles_tool\]
 generated_at = \"2026-08-01\"
 
 \[chassis\]
-} 0.0 annunciator"
+shell = \"switchboard\"
+frame_color = \"#123456\"
+} 0.0 switchboard #123456"
 
 test switch-5.2 {naming the shipped default removes the name key} -constraints realBinary -setup {
     with_config $::fixture
 } -body {
-    ::rcsettings::model::switch_profile {Default Amber}
-    list [::rcsettings::model::pinned profile name] \
-        [::rcsettings::model::profile_name] \
+    ::rcsettings::model::switch_screen {Default Amber}
+    list [::rcsettings::model::pinned screen name] \
+        [::rcsettings::model::screen_name] \
         [::rcsettings::model::effective screen bloom] \
         [::tomledit::get [on_disk] screen.mystery_key]
 } -result {0 {Default Amber} 0.6 {"kept"}}
@@ -213,47 +224,57 @@ test switch-5.2 {naming the shipped default removes the name key} -constraints r
 test switch-5.3 {switching with no file writes the name alone} -constraints realBinary -setup {
     without_config
 } -body {
-    ::rcsettings::model::switch_profile {Deep Blue}
+    ::rcsettings::model::switch_screen {Deep Blue}
     list [on_disk] [::rcsettings::model::effective screen font_color]
-} -result "{\[profile\]\nname = \"Deep Blue\"\n} #7fb4ff"
+} -result "{\[screen\]\nname = \"Deep Blue\"\n} #7fb4ff"
 
-test changed-6.1 {the count is the profile tables' known keys the file pins} -constraints realBinary -setup {
+test changed-6.1 {the count is the screen's known keys the file pins, the name aside} -constraints realBinary -setup {
     with_config "$::fixture\n\[chassis\]\nshell = \"switchboard\"\n"
 } -body {
-    # bloom and shell count; mystery_key is someone else's and does not.
+    # bloom counts; the name, mystery_key and the cabinet's shell do not.
     ::rcsettings::model::changed_count
-} -result 2
+} -result 1
 
-test stash-6.2 {a taken state put back is the look it was} -constraints realBinary -setup {
+test stash-6.2 {a taken state put back is the screen it was} -constraints realBinary -setup {
     with_config "$::fixture\n\[chassis\]\nshell = \"switchboard\"\n"
 } -body {
     set was [look]
-    set state [::rcsettings::model::profile_state]
-    ::rcsettings::model::switch_profile E-Ink
+    set state [::rcsettings::model::screen_state]
+    ::rcsettings::model::switch_screen E-Ink
     set moved [expr {[look] ne $was}]
-    ::rcsettings::model::restore_profile_state $state
-    list $moved [string equal $was [look]] [::rcsettings::model::profile_name] \
+    ::rcsettings::model::restore_screen_state $state
+    list $moved [string equal $was [look]] [::rcsettings::model::screen_name] \
         [::rcsettings::model::changed_count]
-} -result {1 1 {Deep Blue} 2}
+} -result {1 1 {Deep Blue} 1}
 
-test shell-7.1 {a shell brings its kit, each key against the profile} -constraints realBinary -setup {
-    with_config $::fixture
+test shell-7.1 {a shell is one key, and its kit comes with it} -constraints realBinary -setup {
+    set before [with_config $::fixture]
 } -body {
     ::rcsettings::model::set_shell switchboard
-    list [::rcsettings::model::effective chassis channel_display] \
-        [::rcsettings::model::effective chassis bank_font_name] \
-        [::rcsettings::model::pinned chassis channel_display] \
+    list [surgery $before [on_disk]] \
+        [::rcsettings::model::effective chassis channel_display] \
+        [::rcsettings::model::effective screen bloom] \
         [::rcsettings::model::changed_count]
-} -result {tape DEPARTURE_MONO_SCALED 1 9}
+} -result {{{} {{[chassis]} {shell = "switchboard"} {}}} tape 0.9 1}
 
-test shell-7.2 {going back to the profile's own shell unpins the kit} -constraints realBinary -setup {
-    with_config $::fixture
+test shell-7.2 {choosing a shell drops what was tuned on the last one} -constraints realBinary -setup {
+    with_config "\[chassis\]\nshell = \"switchboard\"\nframe_color = \"#123456\"\n"
 } -body {
     ::rcsettings::model::set_shell slide-rule
+    set wood [::rcsettings::model::effective chassis frame_color]
     ::rcsettings::model::set_shell annunciator
-    list [::rcsettings::model::changed_count] \
-        [::tomledit::get [on_disk] chassis.shell]
-} -result {1 {}}
+    list $wood [::tomledit::get [on_disk] chassis.shell] \
+        [::rcsettings::model::effective chassis frame_color]
+} -result {{#a77d37} {} #001735}
+
+test shell-7.3 {none takes the cabinet away and keeps its table} -constraints realBinary -setup {
+    with_config "\[chassis\]\nshell = \"switchboard\"\nframe_color = \"#123456\"\n"
+} -body {
+    ::rcsettings::model::set_shell none
+    list [::rcsettings::model::shell] \
+        [::rcsettings::model::effective chassis shell] \
+        [::rcsettings::model::effective chassis frame_color]
+} -result {none switchboard #123456}
 
 # The rows as the tab draws them: the host of each, and which one the
 # file's `default` puts the check on.

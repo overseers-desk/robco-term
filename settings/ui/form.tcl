@@ -9,10 +9,10 @@
 #
 # What a row shows is never a widget's own memory of what it was set to. After
 # any model call the row is repainted from ::rcsettings::model::effective,
-# which is the file's value if the file pins the key and the named profile's
+# which is the file's value if the file pins the key and its base's
 # otherwise. That is the only way the display can be right about a key the
 # user just set back to its base: the minimal edit removed the key, and what
-# stands in its place is the profile's value, not the value that was typed.
+# stands in its place is the base's value, not the value that was typed.
 #
 # The numeric ranges below are affordances of this window and not schema. The
 # terminal clamps and interprets what it reads; a range here only says how far
@@ -26,17 +26,21 @@ namespace eval ::rcsettings::ui::form {
     namespace export init page refresh_table refresh_all \
         maybe_fetch_system_fonts
 
-    # tab -> its columns, each a list of {group-title rows}, where rows is a
-    # flat list of {table.key kind label argument} quadruples. Keys the docs
-    # mark as read by nothing in this build are absent on purpose:
-    # general.show_menubar, general.use_custom_command, general.custom_command
-    # and screen.blinking_cursor would be three controls that move nothing and
-    # one that lies about a cursor that does not blink. `profile.name` is
-    # absent too, being the profile picker at the head of the Profile tab
-    # rather than a row. The Profile tab holds every key a profile sets, and
-    # beside them the font size and the bank's width, which are the user's:
-    # they sit where people look for them, and choosing a profile leaves them
-    # alone.
+    # tab -> its bands, top to bottom; a band is a row of columns, and a
+    # column a list of {group-title rows}, where rows is a flat list of
+    # {table.key kind label argument} quadruples. Keys the docs mark as read
+    # by nothing in this build are absent on purpose: general.show_menubar,
+    # general.use_custom_command, general.custom_command and
+    # screen.blinking_cursor would be three controls that move nothing and
+    # one that lies about a cursor that does not blink. `screen.name` is
+    # absent too, being the screen picker rather than a row.
+    #
+    # The Profile tab is the appliance: the screen, and under a rule the
+    # cabinet it stands in. Each is chosen on its own. The screen picker
+    # heads the first band, every group of which is the screen's; the Shell
+    # row heads the cabinet's. The font size and the bank's width are the
+    # user's and no choice here moves them; they sit where people look for
+    # them.
     #
     # `frame.` names the moulding around the glass, which is the chassis's
     # while a cabinet is drawn and the screen's own while none is: one group,
@@ -45,115 +49,133 @@ namespace eval ::rcsettings::ui::form {
     variable Layout {
         profile {
             {
-                {Picture} {
-                    screen.background_color color "Background"      {}
-                    screen.font_color       color "Phosphor"        {}
-                    screen.brightness       frac  "Brightness"      {}
-                    screen.contrast         frac  "Contrast"        {}
-                    screen.ambient_light    frac  "Ambient light"   {}
-                    screen.saturation_color frac  "Saturation"      {}
-                    screen.chroma_color     frac  "Chroma"          {}
-                    screen.window_opacity   frac  "Window opacity"  {}
+                {
+                    {Picture} {
+                        screen.background_color color "Background"      {}
+                        screen.font_color       color "Phosphor"        {}
+                        screen.brightness       frac  "Brightness"      {}
+                        screen.contrast         frac  "Contrast"        {}
+                        screen.ambient_light    frac  "Ambient light"   {}
+                        screen.saturation_color frac  "Saturation"      {}
+                        screen.chroma_color     frac  "Chroma"          {}
+                        screen.window_opacity   frac  "Window opacity"  {}
+                    }
                 }
-                {Cabinet} {
-                    chassis.shell             shell "Shell"             {}
-                    chassis.channel_indicator enum  "Channel indicator" {}
-                    chassis.channel_display   enum  "Channel display"   {}
-                    chassis.bank_font_name    font  "Bank font"         {}
-                    general.led_characters    int   "LED characters"    {1 40}
+                {
+                    {Effects} {
+                        screen.flickering       frac "Flickering"       {}
+                        screen.horizontal_sync  frac "Horizontal sync"  {}
+                        screen.static_noise     frac "Static noise"     {}
+                        screen.jitter           frac "Jitter"           {}
+                        screen.rgb_shift        frac "RGB shift"        {}
+                        screen.glowing_line     frac "Glowing line"     {}
+                        screen.burn_in          frac "Burn-in"          {}
+                        screen.bloom            frac "Bloom"            {}
+                        screen.screen_curvature frac "Screen curvature" {}
+                        screen.rasterization    enum "Rasterization"    {}
+                    }
                 }
-                {Moulding} {
-                    frame.frame_size      frac  "Frame size"    {}
-                    frame.screen_radius   frac  "Corner radius" {}
-                    frame.frame_color     color "Frame colour"  {}
-                    frame.frame_shininess frac  "Shininess"     {}
+                {
+                    {Type} {
+                        screen.font_name    font  "Font"         {}
+                        general.font_size   int   "Font size"    {6 128}
+                        screen.font_source  bool  "Also offer installed system fonts"
+                            {system_fonts bundled_fonts}
+                        screen.font_width   named "Font width"
+                            {1.0 "Standard" 1.25 "Wide, as the PET and Apple \]\[ drew it"}
+                        screen.line_spacing frac  "Line spacing" {}
+                        screen.margin       frac  "Margin"       {}
+                        _ note "A pixel face draws at a whole multiple of its own size; the readout shows what the chosen face draws." {}
+                    }
                 }
             }
             {
-                {Effects} {
-                    screen.flickering       frac "Flickering"       {}
-                    screen.horizontal_sync  frac "Horizontal sync"  {}
-                    screen.static_noise     frac "Static noise"     {}
-                    screen.jitter           frac "Jitter"           {}
-                    screen.rgb_shift        frac "RGB shift"        {}
-                    screen.glowing_line     frac "Glowing line"     {}
-                    screen.burn_in          frac "Burn-in"          {}
-                    screen.bloom            frac "Bloom"            {}
-                    screen.screen_curvature frac "Screen curvature" {}
-                    screen.rasterization    enum "Rasterization"    {}
+                {
+                    {Cabinet} {
+                        chassis.shell             shell "Shell"             {}
+                        chassis.channel_indicator enum  "Channel indicator" {}
+                        chassis.channel_display   enum  "Channel display"   {}
+                        chassis.bank_font_name    font  "Bank font"         {}
+                        general.led_characters    int   "LED characters"    {1 40}
+                    }
                 }
-                {Type} {
-                    screen.font_name    font  "Font"         {}
-                    general.font_size   int   "Font size"    {6 128}
-                    screen.font_source  bool  "Also offer installed system fonts"
-                        {system_fonts bundled_fonts}
-                    screen.font_width   named "Font width"
-                        {1.0 "Standard" 1.25 "Wide, as the PET and Apple \]\[ drew it"}
-                    screen.line_spacing frac  "Line spacing" {}
-                    screen.margin       frac  "Margin"       {}
-                    _ note "A pixel face draws at a whole multiple of its own size; the readout shows what the chosen face draws." {}
+                {
+                    {Moulding} {
+                        frame.frame_size      frac  "Frame size"    {}
+                        frame.screen_radius   frac  "Corner radius" {}
+                        frame.frame_color     color "Frame colour"  {}
+                        frame.frame_shininess frac  "Shininess"     {}
+                    }
                 }
             }
         }
         window {
             {
-                {Size} {
-                    general.window_scaling scale "Window scaling" {0.4 3.0}
+                {
+                    {Size} {
+                        general.window_scaling scale "Window scaling" {0.4 3.0}
+                    }
+                    {Smoothness and cost} {
+                        general.effects_frame_skip int  "Effects frame skip" {1 10}
+                        general.bloom_quality      frac "Bloom quality"      {}
+                        general.burn_in_quality    frac "Burn-in quality"    {}
+                    }
                 }
-                {Smoothness and cost} {
-                    general.effects_frame_skip int  "Effects frame skip" {1 10}
-                    general.bloom_quality      frac "Bloom quality"      {}
-                    general.burn_in_quality    frac "Burn-in quality"    {}
-                }
-            }
-            {
-                {When you drag to select} {
-                    general.selection_model bool "Between-character selection (rio)"
-                        {rio konsole}
-                }
-                {When you resize the window} {
-                    general.show_terminal_size bool "Show terminal size" {}
+                {
+                    {When you drag to select} {
+                        general.selection_model bool "Between-character selection (rio)"
+                            {rio konsole}
+                    }
+                    {When you resize the window} {
+                        general.show_terminal_size bool "Show terminal size" {}
+                    }
                 }
             }
         }
         channels {
             {
-                {New channels start on} {
-                    _ ssh "" {}
-                }
-                {Channels you open from now on} {
-                    general.grapheme_clustering bool "Grapheme clustering" {}
-                    _ note "Channels already open keep the widths they were drawn with." {}
+                {
+                    {New channels start on} {
+                        _ ssh "" {}
+                    }
+                    {Channels you open from now on} {
+                        general.grapheme_clustering bool "Grapheme clustering" {}
+                        _ note "Channels already open keep the widths they were drawn with." {}
+                    }
                 }
             }
         }
         critters {
             {
-                {When they visit} {
-                    critters.enabled bool  "Let them visit" {}
-                    critters.timing  enum  "Timing"         {}
-                    critters.minutes scale "Minutes"        {1.0 120.0}
+                {
+                    {When they visit} {
+                        critters.enabled bool  "Let them visit" {}
+                        critters.timing  enum  "Timing"         {}
+                        critters.minutes scale "Minutes"        {1.0 120.0}
+                    }
                 }
-            }
-            {
-                {Who visits} {
-                    critters.dolphins   bool "Dolphins"    {}
-                    critters.ducks      bool "Ducks"       {}
-                    critters.swan       bool "Swan"        {}
-                    critters.whale      bool "Whale"       {}
-                    critters.ship       bool "Ship"        {}
-                    critters.monster    bool "Sea monster" {}
-                    critters.pacman     bool "Pac-Man"     {}
-                    critters.locomotive bool "Locomotive"  {}
+                {
+                    {Who visits} {
+                        critters.dolphins   bool "Dolphins"    {}
+                        critters.ducks      bool "Ducks"       {}
+                        critters.swan       bool "Swan"        {}
+                        critters.whale      bool "Whale"       {}
+                        critters.ship       bool "Ship"        {}
+                        critters.monster    bool "Sea monster" {}
+                        critters.pacman     bool "Pac-Man"     {}
+                        critters.locomotive bool "Locomotive"  {}
+                    }
                 }
             }
         }
         serial {
             {
-                {The line} {
-                    serial.enabled bool   "Slow the line" {}
-                    serial.baud    choice "Baud"
-                        {300 1200 2400 4800 9600 19200 38400 57600 115200}
+                {
+                    {The line} {
+                        serial.enabled bool   "Slow the line" {}
+                        serial.baud    choice "Baud"
+                            {300 1200 2400 4800 9600 19200 38400 57600 115200}
+                    }
                 }
             }
         }
@@ -181,7 +203,7 @@ namespace eval ::rcsettings::ui::form {
         general.led_characters
     }
 
-    # The profile picker's menubutton, and the state of a changed profile
+    # The screen picker's menubutton, and the state of a changed screen
     # the user chose away from, which the picker offers back for as long
     # as the window is open.
     variable Picker ""
@@ -266,7 +288,7 @@ proc ::rcsettings::ui::form::page {parent tab} {
     set line [font metrics TkDefaultFont -linespace]
     set canvas $outer.canvas
     canvas $canvas -highlightthickness 0 -borderwidth 0 \
-        -width [expr {56 * $line}] -height [expr {32 * $line}] \
+        -width [expr {64 * $line}] -height [expr {28 * $line}] \
         -background [ttk::style lookup TFrame -background] \
         -yscrollcommand [list $outer.sb set]
     ttk::scrollbar $outer.sb -orient vertical -command [list $canvas yview]
@@ -283,37 +305,51 @@ proc ::rcsettings::ui::form::page {parent tab} {
         [list ::rcsettings::ui::form::fit_window $canvas $item %w]
     wheel_scrolls $canvas $body
 
-    # The profile picker heads the Profile tab, because every row of that
-    # tab is measured against whatever it names.
-    if {$tab eq "profile"} { profile_picker $body }
+    # The screen picker sits directly above the band it governs.
+    if {$tab eq "profile"} { screen_picker $body }
 
-    # Columns side by side, each a stack of groups, so a long tab stands in a
-    # window half its height.
+    # One grid for the whole tab, so the columns of every band line up. A
+    # band is a row of it; a rule parts one band from the next.
     set cols $body.cols
     ttk::frame $cols
     pack $cols -side top -fill x
-    set c 0
-    set n 0
-    foreach column [dict get $Layout $tab] {
-        set col $cols.c$c
-        ttk::frame $col
-        grid $col -row 0 -column $c -sticky new \
-            -padx [expr {$c ? {10 0} : {0 0}}]
+    set bands [dict get $Layout $tab]
+    set width 0
+    foreach band $bands { set width [expr {max($width, [llength $band])}] }
+    for {set c 0} {$c < $width} {incr c} {
         grid columnconfigure $cols $c -weight 1 -uniform col
-        incr c
-        foreach {title rows} $column {
-            set g $col.g[incr n]
-            ttk::labelframe $g -text $title -padding {10 6 10 8}
-            pack $g -side top -fill x -pady {0 10}
-            grid columnconfigure $g 2 -weight 1
-            set r 0
-            foreach {key kind label arg} $rows {
-                set rowtable ""
-                regexp {^(\w+)\.(.+)$} $key - rowtable key
-                build_row $g $r $rowtable $key $kind $label $arg $tab
-                incr r
+    }
+    set r 0
+    set n 0
+    foreach band $bands {
+        if {$r > 0} {
+            ttk::separator $cols.rule$r -orient horizontal
+            grid $cols.rule$r -row $r -column 0 -columnspan $width \
+                -sticky ew -pady {2 12}
+            incr r
+        }
+        set c 0
+        foreach column $band {
+            set col $cols.r${r}c$c
+            ttk::frame $col
+            grid $col -row $r -column $c -sticky new \
+                -padx [expr {$c ? {10 0} : {0 0}}]
+            incr c
+            foreach {title rows} $column {
+                set g $col.g[incr n]
+                ttk::labelframe $g -text $title -padding {10 6 10 8}
+                pack $g -side top -fill x -pady {0 10}
+                grid columnconfigure $g 2 -weight 1
+                set i 0
+                foreach {key kind label arg} $rows {
+                    set rowtable ""
+                    regexp {^(\w+)\.(.+)$} $key - rowtable key
+                    build_row $g $i $rowtable $key $kind $label $arg $tab
+                    incr i
+                }
             }
         }
+        incr r
     }
     variable Notes
     if {[dict exists $Notes $tab]} {
@@ -378,7 +414,7 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
     set id $table.$key
     if {$kind eq "note"} {
         ttk::label $g.note_$r -text $label -justify left -wraplength \
-            [expr {26 * [font metrics TkDefaultFont -linespace]}]
+            [expr {19 * [font metrics TkDefaultFont -linespace]}]
         grid $g.note_$r -row $r -column 0 -columnspan 5 -sticky w -pady {4 0}
         return
     }
@@ -443,7 +479,7 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
             lassign [expr {$arg eq "" ? "1 0" : $arg}] on off
             set w $g.ctl_$key
             ttk::checkbutton $w -variable ::rcsettings::ui::form::Value($id) \
-                -onvalue $on -offvalue $off -text "" \
+                -onvalue $on -offvalue $off -text $label \
                 -command [list ::rcsettings::ui::form::on_toggle $id]
         }
         named {
@@ -500,12 +536,38 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
     }
     dict set row control $w
 
-    grid $pin          -row $r -column 0 -sticky w
-    grid $g.lbl_$key   -row $r -column 1 -sticky w -padx {0 10}
-    grid $w            -row $r -column 2 -sticky [expr {
-        $kind in {frac scale enum shell named font} ? "ew" : "w"}] -pady 1
-    grid $readout      -row $r -column 3 -sticky e -padx {8 4}
-    grid $reset        -row $r -column 4 -sticky e
+    # A control with no readout takes the readout's column too, and a
+    # checkbutton, which carries its own words, the label's as well, so a
+    # long one does not widen every label beside it.
+    grid $pin -row $r -column 0 -sticky w
+    if {$kind ne "bool"} {
+        grid $g.lbl_$key -row $r -column 1 -sticky w -padx {0 10}
+    }
+    switch -exact -- $kind {
+        bool {
+            grid $w -row $r -column 1 -columnspan 3 -sticky w -pady 1
+        }
+        enum - shell - named - font {
+            grid $w -row $r -column 2 -columnspan 2 -sticky ew -pady 1 \
+                -padx {0 4}
+        }
+        choice {
+            grid $w -row $r -column 2 -columnspan 2 -sticky w -pady 1
+        }
+        int {
+            # The size readout runs long, so it shares the control's cell
+            # from the far side, the box being short.
+            grid $w -row $r -column 2 -sticky w -pady 1
+            grid $readout -row $r -column 2 -columnspan 2 -sticky e \
+                -padx {8 4}
+        }
+        default {
+            grid $w -row $r -column 2 -pady 1 \
+                -sticky [expr {$kind eq "color" ? "w" : "ew"}]
+            grid $readout -row $r -column 3 -sticky e -padx {8 4}
+        }
+    }
+    grid $reset -row $r -column 4 -sticky e
 
     dict set Rows $id $row
     dict lappend Order $page $id
@@ -678,7 +740,7 @@ proc ::rcsettings::ui::form::on_reset {id} {
     } elseif {![write $id [list ::rcsettings::model::reset $table $key]]} {
         return
     }
-    say "$table.$key back to [::rcsettings::model::profile_name]"
+    say "$table.$key reset"
 }
 
 # A slider being dragged: the readout follows the pointer at once, because a
@@ -912,14 +974,14 @@ proc ::rcsettings::ui::form::show_number {id value} {
     [dict get $Rows $id readout] configure -text [format %.2f $value]
 }
 
-# ------------------------------------------------------------- the profile --
+# -------------------------------------------------------------- the screen --
 
-proc ::rcsettings::ui::form::profile_picker {body} {
+proc ::rcsettings::ui::form::screen_picker {body} {
     variable Picker
-    set f $body.profile
+    set f $body.screen
     ttk::frame $f
     pack $f -side top -fill x -pady {0 10}
-    ttk::label $f.lbl -text "Profile" -anchor w
+    ttk::label $f.lbl -text "Screen" -anchor w
     ttk::menubutton $f.mb -menu $f.mb.m -direction below
     menu $f.mb.m -tearoff 0
     ttk::button $f.undo -text "Undo changes" \
@@ -934,22 +996,21 @@ proc ::rcsettings::ui::form::picker_label {name count} {
     expr {$count > 0 ? "$name, changed ($count)" : $name}
 }
 
-# The picker names the profile the file stands on and how many of its keys
-# the file has moved. Its menu offers the changed profile first, under
-# "Your profile": the one on the glass, or else the one the user chose away
-# from, so leaving a changed profile to look at the shipped ones is never a
-# loss.
+# The picker names the screen the file stands on and how many of its keys
+# the file has moved. Its menu offers the changed screen first, under "Your
+# screen": the one on the glass, or else the one the user chose away from,
+# so leaving a changed screen to look at the built-in ones is never a loss.
 proc ::rcsettings::ui::form::refresh_picker {} {
     variable Picker
     variable Stash
     if {$Picker eq "" || ![winfo exists $Picker]} { return }
-    set name [::rcsettings::model::profile_name]
+    set name [::rcsettings::model::screen_name]
     set count [::rcsettings::model::changed_count]
     $Picker configure -text [picker_label $name $count]
     set m [$Picker cget -menu]
     $m delete 0 end
     if {$count > 0 || $Stash ne ""} {
-        $m add command -label "Your profile" -state disabled
+        $m add command -label "Your screen" -state disabled
         if {$count > 0} {
             $m add command -label [picker_label $name $count]
         } else {
@@ -959,22 +1020,22 @@ proc ::rcsettings::ui::form::refresh_picker {} {
         }
         $m add separator
     }
-    $m add command -label "Shipped profiles" -state disabled
-    foreach p [::rcsettings::model::profile_names] {
+    $m add command -label "Built-in screens" -state disabled
+    foreach p [::rcsettings::model::screen_names] {
         $m add command -label $p \
-            -command [list ::rcsettings::ui::form::choose_profile $p]
+            -command [list ::rcsettings::ui::form::choose_screen $p]
     }
     [winfo parent $Picker].undo state \
         [expr {$count > 0 ? "!disabled" : "disabled"}]
 }
 
-# Run one of the model's profile edits, keeping a changed profile it is
-# about to leave, and repaint everything: the edit rewrites what every key
-# of both tables falls back to.
-proc ::rcsettings::ui::form::profile_edit {script message} {
+# Run one of the model's screen edits, keeping a changed screen it is about
+# to leave, and repaint everything: the edit rewrites what every screen key
+# falls back to.
+proc ::rcsettings::ui::form::screen_edit {script message} {
     variable Stash
     variable WroteCmd
-    set before [::rcsettings::model::profile_state]
+    set before [::rcsettings::model::screen_state]
     if {[catch {uplevel 1 $script} err]} {
         say "cannot write [::rcsettings::model::path]: $err" 1
         refresh_all
@@ -986,14 +1047,14 @@ proc ::rcsettings::ui::form::profile_edit {script message} {
     refresh_all
 }
 
-proc ::rcsettings::ui::form::choose_profile {name} {
-    profile_edit [list ::rcsettings::model::switch_profile $name] \
-        "profile is now $name"
+proc ::rcsettings::ui::form::choose_screen {name} {
+    screen_edit [list ::rcsettings::model::switch_screen $name] \
+        "screen is now $name"
 }
 
 proc ::rcsettings::ui::form::undo_changes {} {
-    set name [::rcsettings::model::profile_name]
-    profile_edit [list ::rcsettings::model::switch_profile $name] \
+    set name [::rcsettings::model::screen_name]
+    screen_edit [list ::rcsettings::model::switch_screen $name] \
         "back to $name"
 }
 
@@ -1001,6 +1062,6 @@ proc ::rcsettings::ui::form::restore_stash {} {
     variable Stash
     set state $Stash
     set Stash {}
-    profile_edit [list ::rcsettings::model::restore_profile_state $state] \
-        "your profile is back"
+    screen_edit [list ::rcsettings::model::restore_screen_state $state] \
+        "your screen is back"
 }

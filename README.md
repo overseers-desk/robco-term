@@ -20,7 +20,7 @@ bank, and the tmux integration below are this project's own.
 **The glass.** A phosphor screen you configure rather than choose from a
 menu: colour, curvature, bloom, burn-in persistence, static, flicker,
 horizontal sync wobble, jitter, and which scanline or pixel grid is laid over
-the type. Profiles come built in, from `Default Amber` through `Commodore 64`,
+the type. Screens come built in, from `Default Amber` through `Commodore 64`,
 `Apple ][`, `IBM VGA 8x16` and `E-Ink`, and each one is a starting point you
 adjust rather than a fixed skin.
 
@@ -187,7 +187,7 @@ When you do want to change something, right-click the glass (on a Mac,
 `Ctrl`+click or `Cmd`+`,`). That opens
 the settings window, a small companion program every binary package
 carries (on Windows it lives inside the terminal's own exe), with the
-profiles, sliders and pickers for everything the glass and the cabinet
+screens, cabinets, sliders and pickers for everything the glass and the cabinet
 do; each change lands the moment you make it, and Revert
 puts everything back. Underneath, all it does is edit one TOML file the
 terminal watches, so the editor path is just as good: open the file, change
@@ -205,30 +205,30 @@ It is a diff against the defaults, so a real one is short:
 [general]
 font_size = 28
 
-[profile]
-name = "Deep Blue"
-
 [screen]
+name = "Deep Blue"
 bloom = 0.9
+
+[chassis]
+shell = "slide-rule"
 ```
 
-The `[profile] name` key is the part worth knowing about. It is not a label.
-It picks which shipped profile, a screen and the cabinet it stands in, the
-`[screen]` and `[chassis]` tables are measured against, so the file above
-means the Deep Blue profile with its bloom turned up. Everything not named
-comes from that profile, which is what keeps the file this short and what
-keeps it meaning the same thing on another machine.
+The `name` key and the `shell` key are the part worth knowing about. Neither
+is a label. Each picks what the rest of its table is measured against, a
+built-in screen and the kit a cabinet comes with, so the file above means the
+Deep Blue screen with its bloom turned up, standing in the Slide Rule cabinet.
+Everything not named comes from those two, which is what keeps the file this
+short and what keeps it meaning the same thing on another machine.
 
-Keep a look under a name of your own by putting its `[screen]` and
-`[chassis]` tables in `config.<name>.toml` beside your config file, then
-start under it:
+Keep a look under a name of your own by putting the two tables in
+`config.<name>.toml` beside your config file, then start under it:
 
 ```console
 $ robco-term --profile workshop
 ```
 
-The name is read as one of your saved looks first, then as a shipped
-profile, so `--profile "Deep Blue"` works without saving anything. A name that is
+The name is read as one of your saved looks first, then as a built-in screen,
+so `--profile "Deep Blue"` works without saving anything. A name that is
 neither is refused rather than quietly ignored, so you never get the wrong
 picture under the right name.
 
@@ -253,7 +253,7 @@ argument after itself, so put it last; `--program` does the same for a plain
 program with no arguments; `--workdir` sets the starting directory;
 `--fullscreen`, `--profile` and `--settings` do what they say; `--default-settings`
 starts from the built-in defaults without reading your config file; and
-`--dump-settings` prints the defaults, shipped profiles, cabinet kits,
+`--dump-settings` prints the defaults, built-in screens, cabinet kits,
 bundled fonts and value lists as TOML for external tools, the settings window among them, with
 `--list-renderable-fonts` beside it for the machine's own monospace families, the ones this terminal's renderer can actually load.
 

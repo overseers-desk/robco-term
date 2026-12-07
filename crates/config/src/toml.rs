@@ -11,7 +11,7 @@
 //! Most of what follows operates on [`toml_edit::DocumentMut`] and on
 //! `T: serde::de::DeserializeOwned`, knowing nothing of the shape of the
 //! settings themselves; that shape lives in a sibling module. The one
-//! exception is [`resolve_profile`], which is here because it takes a
+//! exception is [`resolve_bases`], which is here because it takes a
 //! document, and so would otherwise put a `toml_edit` type on the surface
 //! of a module that has no other business with the format.
 
@@ -322,49 +322,52 @@ fn temp_path_for(path: &Path) -> PathBuf {
     dir.join(format!(".{file_name}.{pid}.{nanos}.{n}.tmp"))
 }
 
-/// Resolve `[profile] name` to the shipped profile it selects, then let
-/// every `[screen]` and `[chassis]` key the document already carries stand
-/// as an override.
+/// Resolve each table's selector to the base it names, then let every key
+/// the document already carries stand as an override: `[screen] name` picks
+/// a built-in screen, and `[chassis] shell` picks that shell's kit.
 ///
-/// See `profile.rs`'s module comment for why the config file spells "which
-/// profile was this struck from" as a key rather than as a row. Applied to
-/// the parsed document before deserialization, so the file on disk stays
-/// the diff it is: nothing here writes anything.
+/// See `profile.rs`'s module comment for why the config file spells "what
+/// was this struck from" as a key rather than as a row. Applied to the
+/// parsed document before deserialization, so the file on disk stays the
+/// diff it is: nothing here writes anything.
 ///
-/// A name that matches no shipped profile leaves both tables exactly as the
-/// document has them, which resolves to the schema default plus the file's
-/// own keys, so a user's own profile name is not a way to lose settings.
-pub fn resolve_profile(doc: &mut DocumentMut) {
-    let Some(name) = doc
-        .get("profile")
-        .and_then(|item| item.as_table_like())
-        .and_then(|table| table.get("name"))
-        .and_then(|item| item.as_str())
-        .map(str::to_string)
-    else {
-        return;
-    };
-    let Some(profile) = presets::shipped_profile(&name) else {
-        return;
-    };
-    if let Ok(base) = toml_edit::ser::to_document(&profile.screen) {
-        fill_axis(doc, "screen", &base);
-    }
-    if let Ok(base) = toml_edit::ser::to_document(&profile.chassis) {
-        fill_axis(doc, "chassis", &base);
-    }
+/// A selector that matches nothing built in leaves its table exactly as the
+/// document has it, which resolves to the schema default plus the file's own
+/// keys, so a name the user made up is not a way to lose settings.
+pub fn resolve_bases(doc: &mut DocumentMut) {
+    resolve_table(doc, "screen", "name", |name| {
+        presets::screen_preset(name).and_then(|p| toml_edit::ser::to_document(&p).ok())
+    });
+    resolve_table(doc, "chassis", "shell", |shell| {
+        presets::cabinet_kits()
+            .iter()
+            .filter_map(|kit| toml_edit::ser::to_document(kit).ok())
+            .find(|kit| kit.get("shell").and_then(|item| item.as_str()) == Some(shell))
+    });
 }
 
-fn fill_axis(doc: &mut DocumentMut, axis: &str, base: &DocumentMut) {
-    if doc.get(axis).is_none() {
-        doc.insert(axis, toml_edit::Item::Table(toml_edit::Table::new()));
-    }
-    let Some(table) = doc.get_mut(axis).and_then(|item| item.as_table_like_mut()) else {
+fn resolve_table(
+    doc: &mut DocumentMut,
+    table: &str,
+    selector: &str,
+    lookup: impl Fn(&str) -> Option<DocumentMut>,
+) {
+    let selected = match doc
+        .get(table)
+        .and_then(|item| item.as_table_like())
+        .and_then(|t| t.get(selector))
+        .and_then(|item| item.as_str())
+    {
+        Some(selected) => selected.to_string(),
+        None => return,
+    };
+    let Some(base) = lookup(&selected) else { return };
+    let Some(t) = doc.get_mut(table).and_then(|item| item.as_table_like_mut()) else {
         return;
     };
     for (key, value) in base.as_table().iter() {
-        if table.get(key).is_none() {
-            table.insert(key, value.clone());
+        if t.get(key).is_none() {
+            t.insert(key, value.clone());
         }
     }
 }
@@ -471,7 +474,7 @@ radius = 12\n\
 led_characters = 12  # twelve\n\
 show_terminal_size = true\n\
 \n\
-[profile]\n\
+[screen]\n\
 name = \"Default Amber\"\n\
 ";
         fs::write(&path, original).unwrap();
@@ -593,8 +596,6 @@ led_characters = 12  # twelve\n\
 \n\
 [screen]\n\
 bloom = 0.5\n\
-\n\
-[profile]\n\
 name = \"Default Amber\"\n\
 ";
         fs::write(&path, original).unwrap();
@@ -604,7 +605,7 @@ name = \"Default Amber\"\n\
             &[
                 ("screen.bloom".to_string(), Scalar::Float(0.9)),
                 (
-                    "profile.name".to_string(),
+                    "screen.name".to_string(),
                     Scalar::String("Deep Blue".to_string()),
                 ),
                 ("chassis.frame_size".to_string(), Scalar::Float(0.45)),
@@ -636,61 +637,86 @@ name = \"Default Amber\"\n\
         assert!(updated.contains("bloom = 0.9"));
     }
 
-    // PROFILE BASE PLUS OVERRIDES ////////////////////////////////////////
+    // A BASE PLUS OVERRIDES //////////////////////////////////////////////
 
     use crate::schema::{ChassisSettings, ScreenSettings, Shell};
     use crate::Config;
 
-    fn deep_blue() -> crate::Profile {
-        presets::shipped_profile("Deep Blue").expect("Deep Blue is a shipped profile")
+    fn deep_blue() -> ScreenSettings {
+        presets::screen_preset("Deep Blue").expect("Deep Blue is a built-in screen")
     }
 
     fn resolved(text: &str) -> Config {
         let mut doc: toml_edit::DocumentMut = text.parse().expect("test TOML should parse");
-        resolve_profile(&mut doc);
+        resolve_bases(&mut doc);
         deserialize(doc).expect("resolved document should deserialize")
     }
 
-    /// The heart of "a file names a profile plus overrides": naming a
-    /// profile takes that profile's measures on both axes, not the
-    /// default's under a borrowed name.
+    /// Naming a screen takes that screen's measures, not the default's
+    /// under a borrowed name.
     #[test]
-    fn naming_a_profile_takes_its_measures() {
-        let config = resolved("[profile]\nname = \"Deep Blue\"\n");
-        assert_eq!(config.screen, deep_blue().screen);
-        assert_eq!(config.chassis, deep_blue().chassis);
+    fn naming_a_screen_takes_its_measures() {
+        let config = resolved("[screen]\nname = \"Deep Blue\"\n");
+        assert_eq!(config.screen, deep_blue());
         assert_ne!(config.screen, ScreenSettings::default());
     }
 
     #[test]
-    fn keys_beside_the_name_override_the_profile() {
-        let config = resolved(
-            "[profile]\nname = \"Deep Blue\"\n\n[screen]\nbloom = 0.9\n\n[chassis]\nshell = \"slide-rule\"\n",
-        );
-        let mut screen = deep_blue().screen;
-        screen.bloom = 0.9;
-        assert_eq!(config.screen, screen);
-        let mut chassis = deep_blue().chassis;
-        chassis.shell = Shell::SlideRule;
-        assert_eq!(config.chassis, chassis);
+    fn keys_beside_the_name_override_the_screen() {
+        let config = resolved("[screen]\nname = \"Deep Blue\"\nbloom = 0.9\n");
+        let mut expected = deep_blue();
+        expected.bloom = 0.9;
+        assert_eq!(config.screen, expected);
     }
 
-    /// A name that is no shipped profile -- one the user made up -- resolves
+    /// A shell names its kit: the rest of the cabinet comes with it, and a
+    /// key beside it overrides the kit.
+    #[test]
+    fn naming_a_shell_takes_its_kit() {
+        let config = resolved("[chassis]\nshell = \"slide-rule\"\nframe_shininess = 0.2\n");
+        let mut expected = presets::cabinet_kit(Shell::SlideRule);
+        expected.frame_shininess = 0.2;
+        assert_eq!(config.chassis, expected);
+    }
+
+    /// Any screen in any cabinet: neither selector reaches the other table.
+    #[test]
+    fn the_screen_and_the_cabinet_resolve_independently() {
+        let config =
+            resolved("[screen]\nname = \"Deep Blue\"\n\n[chassis]\nshell = \"switchboard\"\n");
+        assert_eq!(config.screen, deep_blue());
+        assert_eq!(config.chassis, presets::cabinet_kit(Shell::Switchboard));
+
+        let screen_only = resolved("[screen]\nname = \"Deep Blue\"\n");
+        assert_eq!(screen_only.chassis, ChassisSettings::default());
+        let cabinet_only = resolved("[chassis]\nshell = \"switchboard\"\n");
+        assert_eq!(cabinet_only.screen, ScreenSettings::default());
+    }
+
+    /// A cabinet that is not drawn keeps the kit its shell names.
+    #[test]
+    fn a_hidden_cabinet_keeps_its_kit() {
+        let config = resolved("[chassis]\nshown = false\nshell = \"slide-rule\"\n");
+        let mut expected = presets::cabinet_kit(Shell::SlideRule);
+        expected.shown = false;
+        assert_eq!(config.chassis, expected);
+    }
+
+    /// A name that is no built-in screen -- one the user made up -- resolves
     /// the way the file already meant, so this rule cannot lose a setting.
     #[test]
     fn an_unknown_name_leaves_the_file_meaning_what_it_meant() {
-        let config = resolved("[profile]\nname = \"My Own Look\"\n\n[screen]\nbloom = 0.9\n");
+        let config = resolved("[screen]\nname = \"My Own Look\"\nbloom = 0.9\n");
         let expected = ScreenSettings {
+            name: "My Own Look".to_string(),
             bloom: 0.9,
             ..ScreenSettings::default()
         };
         assert_eq!(config.screen, expected);
-        assert_eq!(config.chassis, ChassisSettings::default());
-        assert_eq!(config.profile.name, "My Own Look");
     }
 
-    /// The zero-config launch: no name, nothing to resolve, the default
-    /// profile. This rule must be invisible to a file that does not use it.
+    /// The zero-config launch: no selector, nothing to resolve, the
+    /// defaults. This rule must be invisible to a file that does not use it.
     #[test]
     fn an_empty_document_resolves_to_the_default() {
         assert_eq!(resolved(""), Config::default());
@@ -701,14 +727,15 @@ name = \"Default Amber\"\n\
     }
 
     /// A full blob (every measure named) resolves to itself: the base is
-    /// entirely overridden, so writing a whole screen out as TOML under any
-    /// profile name is a fixed point.
+    /// entirely overridden, so writing a whole screen out as TOML is a
+    /// fixed point.
     #[test]
     fn a_full_blob_resolves_to_itself() {
-        let mut screen = deep_blue().screen;
+        let mut screen = deep_blue();
+        screen.name = "Default Amber".to_string(); // names one screen, is another
         screen.bloom = 0.123;
         let text = toml_edit::ser::to_document(&screen).unwrap().to_string();
-        let config = resolved(&format!("[profile]\nname = \"Plasma\"\n\n[screen]\n{text}"));
+        let config = resolved(&format!("[screen]\n{text}"));
         assert_eq!(config.screen, screen);
     }
 
@@ -716,12 +743,12 @@ name = \"Default Amber\"\n\
     /// file: the document the user keeps stays the diff they wrote.
     #[test]
     fn resolution_does_not_touch_the_document_the_user_keeps() {
-        let original = "[profile]\nname = \"Deep Blue\"  # my favourite\n\n[screen]\nbloom = 0.9\n";
+        let original = "[screen]\nname = \"Deep Blue\"  # my favourite\nbloom = 0.9\n";
         let doc: toml_edit::DocumentMut = original.parse().unwrap();
         // The saved file is whatever was parsed; only the *copy* handed to
         // deserialization is resolved.
         let mut copy = doc.clone();
-        resolve_profile(&mut copy);
+        resolve_bases(&mut copy);
         assert_eq!(doc.to_string(), original);
         assert!(copy.to_string().len() > original.len());
     }

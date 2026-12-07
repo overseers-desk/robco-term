@@ -39,31 +39,38 @@ Every setting has a built-in default. A key's absence from the file means
   The same goes for the directory: if it isn't there yet, make it. A
   fresh install has no config directory until something writes one.
 
-### What "the default" is depends on one key
+### What "the default" is depends on two keys
 
-The `[profile]` table has a `name` key, and it is not a label: it **selects
-which shipped profile the `[screen]` and `[chassis]` tables are a diff
-against**. `[profile] name = "Deep Blue"` followed by nothing else means the
-whole Deep Blue profile; add `[screen] bloom = 0.9` and it means Deep Blue
-with one value moved. A `name` naming no shipped profile (one the user made
-up) falls back to the shipped default as the base.
+Two tables each have a key that is not a label but a selector: it **selects
+the base the rest of that table is a diff against**. In `[screen]` it is
+`name`, which picks a built-in screen: `[screen] name = "Deep Blue"`
+followed by nothing else means the whole Deep Blue screen; add
+`bloom = 0.9` and it means Deep Blue with one value moved. In `[chassis]`
+it is `shell`, which picks the kit that shell comes with: `[chassis]
+shell = "slide-rule"` means the whole Slide Rule cabinet. A selector naming
+nothing built in (a screen name the user made up) falls back to the shipped
+default as the base.
 
 Two consequences for a writer, and they are the ones that bite:
 
 - **Removing a key does not always restore the shipped default.** The
   rule above ("the minimal edit for setting a key back to its default is
   to remove it") still holds, but "its default" means *the value the
-  named profile gives it*, not the value a file with no `[profile]` would
-  give it. If your tool wants a specific value regardless of the profile,
+  table's base gives it*, not the value a table with no selector would
+  give it. If your tool wants a specific value regardless of the base,
   write that value explicitly.
-- **Writing `[profile] name` rewrites the meaning of every screen and
-  chassis key.** Changing it from `"Deep Blue"` to `"Commodore 64"` does
-  not just relabel the look: every screen and chassis key the file does
-  *not* pin now resolves to Commodore 64's value instead of Deep Blue's. A
-  tool offering the user a profile picker should therefore decide
-  deliberately what choosing a profile does to the keys the file pins. The
-  terminal's own settings window switches: it drops the pinned screen and
-  chassis keys and writes the name, so the chosen profile shows whole.
+- **Writing a selector rewrites the meaning of every other key in its
+  table.** Changing `screen.name` from `"Deep Blue"` to `"Commodore 64"`
+  does not just relabel the screen: every screen key the file does *not*
+  pin now resolves to Commodore 64's value instead of Deep Blue's. A tool
+  offering the user a picker should therefore decide deliberately what
+  choosing does to the keys the file pins. The terminal's own settings
+  window switches: it drops the table's pinned keys and writes the
+  selector, so what was chosen shows whole.
+
+The two tables resolve independently, which is what makes a look two
+choices: any screen can sit in any cabinet. A writer that changes one
+selector has no business touching the other table.
 
 ## Writers write atomically
 

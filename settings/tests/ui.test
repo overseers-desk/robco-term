@@ -35,12 +35,11 @@ testConstraint menuColumns [expr {[testConstraint tk] && [tk windowingsystem] ne
 
 # The keys the form deliberately does not show, and why. The first four are
 # what docs/config.md marks as read by nothing in this build;
-# `profile.name` is the profile picker rather than a row of its own, and
+# `screen.name` is the screen picker rather than a row of its own, and
 # `chassis.shown` is the Shell row's `none`.
 set ::unshown {
-    profile {name}
     general {show_menubar use_custom_command custom_command}
-    screen  {blinking_cursor}
+    screen  {blinking_cursor name}
     chassis {shown}
     critters {}
     serial   {}
@@ -51,16 +50,18 @@ set ::unshown {
 # both; a note and the server list name no key.
 proc layout_rows {} {
     set out {}
-    dict for {tab columns} $::rcsettings::ui::form::Layout {
-        foreach column $columns {
-            foreach {title rows} $column {
-                foreach {id kind label arg} $rows {
-                    if {$kind in {note ssh}} { continue }
-                    regexp {^(\w+)\.(.+)$} $id - owner key
-                    set kind [expr {$kind eq "shell" ? "enum" : $kind}]
-                    set owners [expr {$owner eq "frame" ? {screen chassis} : $owner}]
-                    foreach owner $owners {
-                        lappend out [list $owner $key $kind $arg]
+    dict for {tab bands} $::rcsettings::ui::form::Layout {
+        foreach band $bands {
+            foreach column $band {
+                foreach {title rows} $column {
+                    foreach {id kind label arg} $rows {
+                        if {$kind in {note ssh}} { continue }
+                        regexp {^(\w+)\.(.+)$} $id - owner key
+                        set kind [expr {$kind eq "shell" ? "enum" : $kind}]
+                        set owners [expr {$owner eq "frame" ? {screen chassis} : $owner}]
+                        foreach owner $owners {
+                            lappend out [list $owner $key $kind $arg]
+                        }
                     }
                 }
             }
@@ -77,7 +78,7 @@ test layout-1.1 {every key the schema carries is either a row or a named omissio
     tk realBinary
 } -body {
     set missing {}
-    foreach table {profile general screen chassis critters serial} {
+    foreach table {general screen chassis critters serial} {
         set shown [layout_keys $table]
         foreach key [::rcsettings::model::table_keys $table] {
             if {$key in $shown} { continue }
@@ -574,15 +575,27 @@ test size-8.2 {a note row is one spanning label with no reset} -constraints {tk 
     list [llength $slaves] [dict get [grid info $slaves] -columnspan]
 } -cleanup {destroy .t82} -result {1 5}
 
-test shell-9.1 {the shell row brings its kit and repaints the cabinet rows} -constraints {tk realBinary} -body {
-    sf_init "\[profile\]\nname = \"Deep Blue\"\n"
+test shell-9.1 {the shell row brings its kit, repaints the cabinet rows and leaves the screen} -constraints {tk realBinary} -body {
+    sf_init "\[screen\]\nname = \"Deep Blue\"\nbloom = 0.9\n"
     sf_reset_state
     sf_build_pages .t91
     ::rcsettings::ui::form::set_value chassis.shell switchboard
     list [::rcsettings::model::effective chassis channel_display] \
         [[dict get $::rcsettings::ui::form::Rows chassis.channel_display control] get] \
-        [::rcsettings::model::changed_count]
-} -cleanup {destroy .t91} -result {tape tape 8}
+        [::rcsettings::model::screen_name] [::rcsettings::model::changed_count]
+} -cleanup {destroy .t91} -result {tape tape {Deep Blue} 1}
+
+test screen-9.3 {choosing a screen leaves the cabinet as it stands} -constraints {tk realBinary} -body {
+    sf_init "\[chassis\]\nshell = \"slide-rule\"\nframe_color = \"#123456\"\n"
+    sf_reset_state
+    sf_build_pages .t93
+    ::rcsettings::ui::form::choose_screen {Commodore 64}
+    list [::rcsettings::model::screen_name] \
+        [::rcsettings::model::effective screen background_color] \
+        [::rcsettings::model::shell] \
+        [::rcsettings::model::effective chassis frame_color] \
+        [[dict get $::rcsettings::ui::form::Rows chassis.shell control] get]
+} -cleanup {destroy .t93} -result {{Commodore 64} #3b3b8f slide-rule #123456 slide-rule}
 
 test moulding-9.2 {the moulding rows write whichever frame is showing} -constraints {tk realBinary} -body {
     sf_init ""
@@ -614,7 +627,7 @@ test revert-10.1 {Revert waits for the file to move, then puts its bytes back} -
 } -result [list 1 0 1 "# kept\n\[screen\]\nbloom = 0.9\n" 0.9]
 
 test named-11.1 {a named row shows the words and writes the number} -constraints {tk realBinary} -body {
-    sf_init "\[profile\]\nname = \"Apple \]\[\"\n"
+    sf_init "\[screen\]\nname = \"Apple \]\[\"\n"
     sf_reset_state
     sf_build_pages .t111
     set w [dict get $::rcsettings::ui::form::Rows screen.font_width control]

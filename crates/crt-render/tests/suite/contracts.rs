@@ -332,7 +332,7 @@ fn a_parameter_can_be_overridden_after_it_is_built() {
 #[test]
 fn the_shipped_profile_colour_matches_the_recorded_endpoints() {
     let cfg = Config::default();
-    assert_eq!(cfg.profile.name, "Default Amber");
+    assert_eq!(cfg.screen.name, "Default Amber");
     assert_eq!(cfg.screen.font_color, "#ff8100");
     assert_eq!(cfg.screen.saturation_color, 0.2);
     assert_eq!(cfg.screen.contrast, 0.8);

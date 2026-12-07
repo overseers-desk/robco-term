@@ -15,7 +15,7 @@ proc force_test_binary {} {
 }
 
 # The schema is asked of the binary at open, so a test that reads a
-# default, a shipped profile or a value list needs one to run against. The suites
+# default, a built-in screen or a value list needs one to run against. The suites
 # set the realBinary constraint from the discovery the window itself
 # uses, and the tests carrying that constraint skip where there is no
 # build to ask. $::binpath is the binary found, for a test that runs it
@@ -63,10 +63,8 @@ effects_frame_skip = 2
 
 
 # the look
-[profile]
-name = "Deep Blue"
-
 [screen]
+name = "Deep Blue"
 bloom = 0.9
 mystery_key = "kept"
 

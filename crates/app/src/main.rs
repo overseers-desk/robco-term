@@ -217,8 +217,8 @@ fn main() -> ExitCode {
         }
     }
 
-    // `--profile <name>` names a saved profile or a shipped one, in that
-    // order, and an unknown name is refused rather than papered over
+    // `--profile <name>` names a saved profile or a built-in screen, in
+    // that order, and an unknown name is refused rather than papered over
     // with the default (see `settings::ProfileSelection` for both halves of
     // that). Resolved before the single-instance handoff, so a bad name is
     // a bad name whether or not another instance is already up.
@@ -233,7 +233,7 @@ fn main() -> ExitCode {
             Err(unknown) => {
                 eprintln!("unknown profile: {}", unknown.name);
                 eprintln!("available profiles:");
-                for name in unknown.known_profiles {
+                for name in unknown.known_screens {
                     eprintln!("  {name}");
                 }
                 return ExitCode::FAILURE;
@@ -245,8 +245,8 @@ fn main() -> ExitCode {
             Some(settings::ProfileSelection::SavedProfile { path, .. }) => {
                 eprintln!("profile: saved {}", path.display());
             }
-            Some(settings::ProfileSelection::ShippedProfile { name, .. }) => {
-                eprintln!("profile: shipped {name:?}");
+            Some(settings::ProfileSelection::ScreenPreset(preset)) => {
+                eprintln!("profile: built-in screen {:?}", preset.name);
             }
             None => {}
         }
@@ -309,9 +309,10 @@ fn main() -> ExitCode {
                 if options.verbose {
                     let initial = handle.current();
                     eprintln!(
-                        "settings: {} (profile={:?})",
+                        "settings: {} (screen={:?} shell={:?})",
                         path.display(),
-                        initial.profile.name
+                        initial.screen.name,
+                        initial.chassis.shell
                     );
                 }
                 Some(handle)
@@ -368,11 +369,12 @@ fn main() -> ExitCode {
     // profile and the defaults have all had their say. Printed because it
     // is the only place the three meet: `--profile` is honored through two
     // different paths depending on `--default-settings`, and a line naming
-    // what the resolved look draws is what makes "the flag changed the look"
-    // a thing that can be checked rather than assumed.
+    // the resolved screen is what makes "the flag changed the look" a thing
+    // that can be checked rather than assumed.
     if options.verbose {
         eprintln!(
-            "look: shell={:?} font_color={:?} background_color={:?}",
+            "look: screen={:?} shell={:?} font_color={:?} background_color={:?}",
+            initial_config.screen.name,
             initial_config.chassis.shell,
             initial_config.screen.font_color,
             initial_config.screen.background_color,

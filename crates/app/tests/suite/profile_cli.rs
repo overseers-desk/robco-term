@@ -1,5 +1,5 @@
 //! The done-test for the `--profile` decision: the flag names a
-//! saved profile or a shipped one, it visibly changes the look the
+//! saved appliance or a built-in screen, it visibly changes the look the
 //! binary comes up wearing, and a name that is neither is refused.
 //!
 //! The look assert is made against the real binary rather than against a
@@ -111,8 +111,8 @@ fn launched_look(dir: &Path, args: &[&str]) -> String {
 /// look.
 ///
 /// Two launches differing only in the flag, and the screen they come up
-/// wearing differs accordingly -- in its measures, so this cannot pass on a
-/// relabelled default. `--default-settings` is on for both, which
+/// wearing differs accordingly -- name *and* a measure, so this cannot pass
+/// on a relabelled default. `--default-settings` is on for both, which
 /// makes the comparison a statement about the flag alone: no config file
 /// exists in either scratch directory, so the only thing that could have
 /// moved the look is the profile.
@@ -122,8 +122,8 @@ fn a_known_profile_changes_the_launched_look() {
 
     let plain = launched_look(dir.path(), &["--default-settings"]);
     assert!(
-        plain.contains(r##"font_color="#ff8100""##),
-        "the unflagged launch should wear the default profile; got: {plain}"
+        plain.contains(r#"screen="Default Amber""#) && plain.contains(r##"font_color="#ff8100""##),
+        "the unflagged launch should wear the shipped screen; got: {plain}"
     );
 
     let named = launched_look(
@@ -131,12 +131,18 @@ fn a_known_profile_changes_the_launched_look() {
         &["--default-settings", "--profile", "Deep Blue"],
     );
     assert!(
+        named.contains(r#"screen="Deep Blue""#),
+        "--profile did not reach the look; got: {named}"
+    );
+    assert!(
         named.contains(r##"font_color="#7fb4ff""##),
-        "--profile did not reach the look's measures; got: {named}"
+        "--profile moved the name but not the measures, which is the defect \
+         this test exists to catch; got: {named}"
     );
     assert_ne!(plain, named);
 
-    // The shipped profile stands in its cabinet.
+    // The chassis stands: applying a screen preset moves the screen and
+    // leaves the cabinet alone.
     assert!(named.contains("shell=Annunciator"), "got: {named}");
 }
 
@@ -168,10 +174,11 @@ fn an_unknown_profile_is_refused() {
     );
 }
 
-/// A saved profile outranks a shipped one of the same name: it is what the
-/// user saved under a name of their own.
+/// A saved appliance outranks a built-in screen of the same name: it is read
+/// as a whole appliance first, since that is what the user saved under a
+/// name of their own; failing that it is a screen.
 #[test]
-fn a_saved_profile_outranks_a_shipped_one_of_the_same_name() {
+fn a_saved_appliance_outranks_a_built_in_screen_of_the_same_name() {
     let _guard = XDG_CONFIG_HOME_LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
@@ -181,13 +188,13 @@ fn a_saved_profile_outranks_a_shipped_one_of_the_same_name() {
     let profile_dir = settings::config_path().parent().unwrap().to_path_buf();
     std::fs::create_dir_all(&profile_dir).unwrap();
 
-    // No file yet: "Deep Blue" is the shipped profile.
+    // No file yet: "Deep Blue" is the built-in screen.
     assert!(matches!(
         settings::select_profile("Deep Blue", true),
-        Ok(ProfileSelection::ShippedProfile { .. })
+        Ok(ProfileSelection::ScreenPreset(_))
     ));
 
-    // Save a profile under that same name, and it wins.
+    // Save an appliance under that same name, and it wins.
     std::fs::write(profile_dir.join("config.Deep Blue.toml"), "").unwrap();
     assert!(matches!(
         settings::select_profile("Deep Blue", true),
@@ -195,10 +202,10 @@ fn a_saved_profile_outranks_a_shipped_one_of_the_same_name() {
     ));
 
     // ...except under `--default-settings`, which ignores real user config
-    // and so falls through to the shipped profile.
+    // and so falls through to the built-in screen.
     assert!(matches!(
         settings::select_profile("Deep Blue", false),
-        Ok(ProfileSelection::ShippedProfile { .. })
+        Ok(ProfileSelection::ScreenPreset(_))
     ));
 
     // And a name that is neither is refused either way.
@@ -206,16 +213,44 @@ fn a_saved_profile_outranks_a_shipped_one_of_the_same_name() {
     assert!(settings::select_profile("No Such Profile", false).is_err());
 }
 
-/// A saved profile is a shipped profile plus overrides, and it reaches the
-/// live handle that way: the file names a profile and moves two measures,
-/// and what the app reads is that profile with those measures moved.
+/// A built-in screen named on the command line takes the screen and leaves
+/// the cabinet the file chose standing, tuned values and all.
 #[test]
-fn a_saved_profile_resolves_as_a_shipped_profile_plus_overrides() {
+fn a_named_screen_leaves_the_cabinet_standing() {
+    let _guard = XDG_CONFIG_HOME_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().unwrap();
+    std::env::set_var("XDG_CONFIG_HOME", dir.path().join("config"));
+    let path = dir.path().join("config.toml");
+    std::fs::write(
+        &path,
+        "[chassis]\nshell = \"slide-rule\"\nframe_color = \"#123456\"\n",
+    )
+    .unwrap();
+
+    let selection = settings::select_profile("Deep Blue", false).expect("a built-in screen");
+    let handle =
+        settings::SettingsHandle::spawn_with_profile(path, Some(selection), |_, _, _| {})
+            .expect("watcher should start");
+    let config = handle.current();
+
+    assert_eq!(config.screen.name, "Deep Blue");
+    let mut cabinet = config::presets::cabinet_kit(config::Shell::SlideRule);
+    cabinet.frame_color = "#123456".to_string();
+    assert_eq!(config.chassis, cabinet);
+}
+
+/// A saved appliance is a screen and a kit plus overrides, and it reaches
+/// the live handle that way: the file names a screen and a shell and moves
+/// one measure, and what the app reads is those two with that measure moved.
+#[test]
+fn a_saved_appliance_resolves_as_a_screen_and_a_kit_plus_overrides() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.workshop.toml");
     std::fs::write(
         &path,
-        "[profile]\nname = \"Deep Blue\"\n\n[screen]\nbloom = 0.9\n\n[chassis]\nshell = \"slide-rule\"\n",
+        "[screen]\nname = \"Deep Blue\"\nbloom = 0.9\n\n[chassis]\nshell = \"slide-rule\"\n",
     )
     .unwrap();
 
@@ -223,17 +258,16 @@ fn a_saved_profile_resolves_as_a_shipped_profile_plus_overrides() {
         settings::SettingsHandle::spawn(path.clone(), |_, _, _| {}).expect("watcher should start");
     let config = handle.current();
 
-    let deep_blue = config::presets::shipped_profile("Deep Blue").unwrap();
+    let deep_blue = config::presets::screen_presets()
+        .into_iter()
+        .find(|p| p.name == "Deep Blue")
+        .unwrap();
+    let slide_rule = config::presets::cabinet_kit(config::Shell::SlideRule);
 
-    assert_eq!(config.screen.font_color, deep_blue.screen.font_color);
-    assert_eq!(
-        config.screen.screen_curvature,
-        deep_blue.screen.screen_curvature
-    );
+    assert_eq!(config.screen.font_color, deep_blue.font_color);
+    assert_eq!(config.screen.screen_curvature, deep_blue.screen_curvature);
     assert_eq!(config.screen.bloom, 0.9, "the override should stand");
-    let mut chassis = deep_blue.chassis;
-    chassis.shell = config::Shell::SlideRule;
-    assert_eq!(config.chassis, chassis);
+    assert_eq!(config.chassis, slide_rule);
 }
 
 /// The resolution is not a startup trick: it survives a live edit, because
@@ -241,25 +275,22 @@ fn a_saved_profile_resolves_as_a_shipped_profile_plus_overrides() {
 /// time a user touched their profile file the look would fall back to the
 /// defaults -- settings lost silently, mid-session.
 #[test]
-fn the_profile_resolution_survives_a_live_edit() {
+fn the_preset_resolution_survives_a_live_edit() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.workshop.toml");
-    std::fs::write(&path, "[profile]\nname = \"Deep Blue\"\n").unwrap();
+    std::fs::write(&path, "[screen]\nname = \"Deep Blue\"\n").unwrap();
 
     let handle =
         settings::SettingsHandle::spawn(path.clone(), |_, _, _| {}).expect("watcher should start");
-    let deep_blue = config::presets::shipped_profile("Deep Blue")
-        .unwrap()
-        .screen;
+    let deep_blue = config::presets::screen_presets()
+        .into_iter()
+        .find(|p| p.name == "Deep Blue")
+        .unwrap();
     assert_eq!(handle.current().screen, deep_blue);
 
     // Edit the file the way every compliant writer does.
     let tmp = dir.path().join(".config.workshop.toml.tmp");
-    std::fs::write(
-        &tmp,
-        "[profile]\nname = \"Deep Blue\"\n\n[screen]\nbloom = 0.15\n",
-    )
-    .unwrap();
+    std::fs::write(&tmp, "[screen]\nname = \"Deep Blue\"\nbloom = 0.15\n").unwrap();
     std::fs::rename(&tmp, &path).unwrap();
 
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -271,9 +302,9 @@ fn the_profile_resolution_survives_a_live_edit() {
     assert_eq!(after.screen.bloom, 0.15, "the edit should arrive");
     assert_eq!(
         after.screen.font_color, deep_blue.font_color,
-        "the named profile must survive the reload, not be dropped for the default"
+        "the named preset must survive the reload, not be dropped for the default"
     );
-    assert_eq!(after.profile.name, "Deep Blue");
+    assert_eq!(after.screen.name, "Deep Blue");
 }
 
 /// Keeping the look on air under a name, then coming back to it: the save
@@ -299,7 +330,7 @@ fn a_saved_look_is_what_the_flag_finds_and_reloads_as_itself() {
     std::fs::create_dir_all(live.parent().unwrap()).unwrap();
     std::fs::write(
         &live,
-        "[profile]\nname = \"Deep Blue\"\n\n[screen]\nbloom = 0.9\njitter = 0.65\n\n[chassis]\nshell = \"slide-rule\"\n",
+        "[screen]\nname = \"Deep Blue\"\nbloom = 0.9\njitter = 0.65\n\n[chassis]\nshell = \"slide-rule\"\n",
     )
     .unwrap();
     let handle = settings::SettingsHandle::spawn(live, |_, _, _| {}).expect("watcher should start");
@@ -309,7 +340,7 @@ fn a_saved_look_is_what_the_flag_finds_and_reloads_as_itself() {
         .expect("saving the current look should succeed");
     let saved = Profile::from_config(&handle.current());
 
-    // The flag now finds it as a saved profile.
+    // The flag now finds it as a saved appliance.
     match settings::select_profile("workshop", true) {
         Ok(ProfileSelection::SavedProfile { look, .. }) => {
             // The selection carries the look already, read off the file the
@@ -324,7 +355,7 @@ fn a_saved_look_is_what_the_flag_finds_and_reloads_as_itself() {
             assert_eq!(reloaded.screen.jitter, 0.65);
             assert_eq!(reloaded.chassis.shell, config::Shell::SlideRule);
         }
-        other => panic!("expected a saved profile, got {other:?}"),
+        other => panic!("expected a saved appliance, got {other:?}"),
     }
 }
 
@@ -353,7 +384,7 @@ fn a_general_key_survives_a_relaunch_under_a_saved_profile() {
     std::fs::create_dir_all(live.parent().unwrap()).unwrap();
     std::fs::write(
         &live,
-        "[general]\nfont_size = 30\n\n[profile]\nname = \"Deep Blue\"\n\n[screen]\nbloom = 0.9\n",
+        "[general]\nfont_size = 30\n\n[screen]\nname = \"Deep Blue\"\nbloom = 0.9\n",
     )
     .unwrap();
 
@@ -384,13 +415,7 @@ fn a_general_key_survives_a_relaunch_under_a_saved_profile() {
     );
     // ...and the look the flag named is on.
     assert_eq!(config.screen.bloom, 0.9);
-    assert_eq!(
-        config.screen.font_color,
-        config::presets::shipped_profile("Deep Blue")
-            .unwrap()
-            .screen
-            .font_color
-    );
+    assert_eq!(config.screen.name, "Deep Blue");
 
     // The file being watched is the user's own config, not the profile: that
     // is where a general key lives, so that is what a live edit must reach.

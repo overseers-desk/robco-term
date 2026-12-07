@@ -8,18 +8,19 @@ tabs -- Profile, Window, New channels, Critters, Serial line -- with
 sliders and pickers for every key the build reads, a marker on each value the
 file pins away from its base, and a per-row reset that unpins one.
 
-The **Profile** tab holds every key a profile sets, `[screen]` and
-`[chassis]`, and beside them two of the user's own: the font size under
-Font, and the bank's width under the cabinet. Choosing a profile leaves
-those two alone and changes nothing on another tab. Its groups sit in two columns under the profile picker: Picture,
-Cabinet and Moulding on the left, Effects and Type on the right. The
-**Shell** row brings its kit: choosing Slide Rule sets the cabinet's channel
-indicator, channel display, bezel and bank font to the ones that shell comes
-with, each counted as a change against the profile. Its last choice,
-**none**, takes the cabinet away (`chassis.shown`), and the rows that
-describe a bank grey out while it stands. The **Moulding** rows edit the
-frame that is showing, the cabinet's bezel while a chassis is drawn and the
-tube's own moulding while none is.
+The **Profile** tab is the appliance: the screen, and the cabinet it stands
+in. The two are chosen separately, and neither choice touches the other.
+The **Screen** picker heads the tab, directly above the three groups it
+governs: Picture, Effects and Type. Below a rule sit the cabinet's two
+groups, Cabinet and Moulding, headed by the **Shell** row. Choosing a shell
+shows its kit whole: the cabinet's channel indicator, channel display,
+bezel and bank font become the ones that shell comes with, and anything
+tuned on the last cabinet goes. Its last choice, **none**, takes the
+cabinet away (`chassis.shown`), and the rows that describe a bank grey out
+while it stands. The **Moulding** rows edit the frame that is showing, the
+cabinet's bezel while a chassis is drawn and the tube's own moulding while
+none is. Two rows on the tab are the user's own and move with neither
+choice: the font size under Font, and the bank's width under the cabinet.
 
 The **Window** tab holds the window's scaling, what the effects cost the
 GPU, and two behaviours headed by the moment they act at, when you drag to
@@ -65,7 +66,7 @@ on the running terminal; on macOS, where menus cannot be torn off, the menu
 closes after each pick.
 
 The **Font size** row sits under Font, as a number typed in pixels.
-It writes a `[general]` key, so choosing a profile leaves it alone. Its
+It writes a `[general]` key, so choosing a screen leaves it alone. Its
 readout says what the chosen face draws, `24 px (12 × 2)` for Terminess,
 and a note under the group states the rule.
 
@@ -84,15 +85,15 @@ window stays open; it is greyed out until the file has moved. An edit made
 by another hand while the window is open, your editor included, is picked
 up when the window regains focus.
 
-The profile picker names the profile the file stands on and, once the file
-pins any screen or chassis key, how many: `Deep Blue, changed (2)`.
-Choosing a shipped profile shows it whole: the pinned screen and chassis
-keys go and `[profile] name` moves, in one write, with no question asked.
-A changed profile the user chooses away from stays in the picker's menu
-under **Your profile** for as long as the window is open, so looking
-through the shipped ones and coming back costs one choice. **Undo changes**
-drops the pinned keys and keeps the name, and what it dropped waits under
-Your profile the same way.
+The Screen picker names the screen the file stands on and, once the file
+pins any screen key, how many: `Deep Blue, changed (2)`. Choosing a
+built-in screen shows it whole: the pinned screen keys go and `[screen]
+name` moves, in one write, with no question asked, and the cabinet stays
+exactly as it stands. A changed screen the user chooses away from stays in
+the picker's menu under **Your screen** for as long as the window is open,
+so looking through the built-in ones and coming back costs one choice.
+**Undo changes** drops the pinned screen keys and keeps the name, and what
+it dropped waits under Your screen the same way.
 
 Comments, formatting and keys the app does not know stay byte-identical
 through every edit; the tests in `settings/tests/` hold it to that.
@@ -115,7 +116,7 @@ macOS menu's Settings item, which names the focused window and reaches the
 same spawn (a sibling binary first, then `$PATH`); a second is declined
 while one runs.
 The app asks the terminal for the schema when it opens: `robco-term
---dump-settings` prints the defaults, the shipped profiles and the cabinet
+--dump-settings` prints the defaults, the built-in screens and the cabinet
 kits with every field resolved, the enum value lists and the bundled font catalogue, with
 each face's native pixel size and class beside its name, and
 `settings/lib/model.tcl` reads them from that. The Rust source is
