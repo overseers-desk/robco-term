@@ -10,7 +10,7 @@
 //!
 //! The schema half models the persisted settings tables. See
 //! `src/schema.rs` for the boundary rule and the types, and
-//! `src/presets.rs` for the built-in screens and the cabinet kits.
+//! `src/presets.rs` for the built-in screens and the chassis kits.
 //!
 //! The plumbing half (`src/toml.rs`, `src/watch.rs`) is deliberately
 //! schema-agnostic: it operates on `toml_edit::DocumentMut` and on
@@ -69,7 +69,7 @@ pub struct Config {
 
 impl Config {
     /// Read a config file and resolve it: `[screen] name` selects the
-    /// built-in screen and `[chassis] shell` the cabinet kit, each the base
+    /// built-in screen and `[chassis] shell` the chassis kit, each the base
     /// of its own table, and every other key present overrides it
     /// ([`toml::resolve_bases`]).
     ///
@@ -103,22 +103,22 @@ fn warn_retired_keys(doc: &::toml_edit::DocumentMut) {
         (
             "general",
             "led_font_name",
-            "chassis.bank_font_name, so a cabinet letters its own bank",
+            "chassis.bank_font_name, so a chassis letters its own bank",
         ),
         (
             "general",
             "chassis_shown",
-            "chassis.shown, so a cabinet says whether it is drawn",
+            "chassis.shown, so a chassis says whether it is drawn",
         ),
         (
             "chassis",
             "name",
-            "chassis.shell, which names the cabinet's kit",
+            "chassis.shell, which names the chassis's kit",
         ),
         (
             "profile",
             "name",
-            "screen.name, which names the screen and leaves the cabinet alone",
+            "screen.name, which names the screen and leaves the chassis alone",
         ),
     ];
     for (table, key, moved_to) in RETIRED {
@@ -363,13 +363,13 @@ key = "/home/overseer/.ssh/id_gw"
         assert_eq!(ChassisSettings::default().shell, Shell::Annunciator);
         assert_eq!(
             ChassisSettings::default(),
-            presets::cabinet_kits()[0].clone()
+            presets::chassis_kits()[0].clone()
         );
     }
 
     #[test]
     fn there_is_one_kit_per_shell() {
-        let shells: Vec<Shell> = presets::cabinet_kits().iter().map(|k| k.shell).collect();
+        let shells: Vec<Shell> = presets::chassis_kits().iter().map(|k| k.shell).collect();
         assert_eq!(
             shells,
             vec![Shell::Annunciator, Shell::SlideRule, Shell::Switchboard]
@@ -390,8 +390,8 @@ key = "/home/overseer/.ssh/id_gw"
     }
 
     #[test]
-    fn every_cabinet_kit_round_trips_through_toml() {
-        for kit in presets::cabinet_kits() {
+    fn every_chassis_kit_round_trips_through_toml() {
+        for kit in presets::chassis_kits() {
             let toml_string = toml::to_string(&kit).unwrap();
             let restored: ChassisSettings = toml::from_str(&toml_string).unwrap();
             assert_eq!(kit, restored, "{:?} failed to round-trip", kit.shell);

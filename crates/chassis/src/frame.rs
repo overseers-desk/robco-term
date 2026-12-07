@@ -15,7 +15,7 @@
 //! bezel (the one a screen wears when no chassis stands around it) tints
 //! itself from the profile's frame colour. The shell frames do not: their
 //! bezel, ridge and chassis colours are the shell's own casting, because a
-//! cabinet is one poured piece and its metal is not a per-profile tint. What
+//! chassis is one poured piece and its metal is not a per-profile tint. What
 //! the profile still moves is the *light* on it: ambient light, shininess,
 //! frame size, radius and curvature all come from the settings.
 //!

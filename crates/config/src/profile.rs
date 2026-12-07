@@ -4,18 +4,18 @@
 //! chassis it stands in -- `{screen: ..., chassis: ...}` and nothing else.
 //! The app-level settings ([`GeneralSettings`]) sit outside a profile: they
 //! are the user's rather than a look's, the strip width a hand dragged the
-//! seam to among them. Whether a cabinet is drawn at all, and the face it
-//! letters its bank in, are the cabinet's, so they ride inside the profile
+//! seam to among them. Whether a chassis is drawn at all, and the face it
+//! letters its bank in, are the chassis's, so they ride inside the profile
 //! with the rest of the axis, and taking a look therefore re-fits the bank.
 //!
 //! # A base plus overrides, per table
 //!
 //! A built-in screen is a full blob: every measure of a screen is named,
-//! and a cabinet kit likewise names every measure of a chassis
+//! and a chassis kit likewise names every measure of a chassis
 //! ([`crate::presets`]). The config file is a diff against defaults
 //! (`docs/config-format.md`), so it carries the same fact the other way
 //! round: `[screen] name` *selects the screen's base* and `[chassis] shell`
-//! the cabinet's, and every other key present is an override on top.
+//! the chassis's, and every other key present is an override on top.
 //! [`crate::toml::resolve_bases`] is that rule, applied to the document
 //! before it is deserialized, so
 //!
@@ -27,7 +27,7 @@
 //!
 //! is the Deep Blue screen with one measure moved, rather than the default
 //! screen wearing Deep Blue's name. The two tables resolve independently:
-//! any screen can sit in any cabinet. A file that names every measure (a
+//! any screen can sit in any chassis. A file that names every measure (a
 //! saved profile, say) resolves to itself, since every key is an override;
 //! a name matching no built-in screen resolves against the schema default.
 //!
@@ -133,7 +133,7 @@ mod tests {
     }
 
     fn slide_rule() -> ChassisSettings {
-        presets::cabinet_kit(crate::Shell::SlideRule)
+        presets::chassis_kit(crate::Shell::SlideRule)
     }
     /// A saved profile is a complete statement of a look: every measure,
     /// written in one atomic edit, and nothing outside the two axes.

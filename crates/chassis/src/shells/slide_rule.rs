@@ -592,7 +592,7 @@ pub fn pager(
 ///
 /// Only the LED kit is built: `chassis::display_kit` and `displays::led` are
 /// the pieces this reaches, per this module's own scope. What this shell
-/// ships with (`config::presets::cabinet_kit`) is the LED display, so a
+/// ships with (`config::presets::chassis_kit`) is the LED display, so a
 /// profile parked here with the tape display chosen instead is an unshipped
 /// combination; `None` leaves the window dark rather than drawing a kit this
 /// pass does not carry.

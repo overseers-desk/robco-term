@@ -4,13 +4,13 @@
 //! than a jump.
 //!
 //! Every piece is proven one crate down: `chassis::seam` holds the drag law,
-//! `chassis::Cabinet` holds the re-measurement, `config::toml::write_key` holds
+//! `chassis::Chassis` holds the re-measurement, `config::toml::write_key` holds
 //! the file mechanics. What is
 //! not proven down there is that they are wired to each other and to a real
 //! settings handle, which is what this drives.
 //!
 //! No window and no display: `TerminalSurface::headless` plus an explicit
-//! cabinet is the whole rig, the same way `pointer.rs` drives the grid.
+//! chassis is the whole rig, the same way `pointer.rs` drives the grid.
 
 use std::fs;
 use std::sync::Arc;
@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use app::settings::SettingsHandle;
 use app::shell::Surface;
 use app::window::TerminalSurface;
-use chassis::Cabinet;
+use chassis::Chassis;
 use config::Config;
 use term::{CellSize, SessionConfig, Viewport};
 use winit::dpi::PhysicalPosition;
@@ -41,7 +41,7 @@ const WINDOW_H: u32 = 768;
 const WELL_MINIMUM: (i32, i32) = (720 + 18, 432 + 18);
 
 /// The shipped profile's bank: the annunciator's furniture around twelve
-/// characters of the measured Cozette cell, the face that cabinet letters
+/// characters of the measured Cozette cell, the face that chassis letters
 /// its bank in.
 const STOCK_BANK: u32 = 205;
 
@@ -78,8 +78,8 @@ fn at(x: f64) -> PhysicalPosition<f64> {
     PhysicalPosition::new(x, f64::from(WINDOW_H) / 2.0)
 }
 
-fn cabinet(cfg: &Config) -> Cabinet {
-    Cabinet::from_config(cfg, f64::from(WINDOW_W), f64::from(WINDOW_H))
+fn chassis(cfg: &Config) -> Chassis {
+    Chassis::from_config(cfg, f64::from(WINDOW_W), f64::from(WINDOW_H))
 }
 
 /// Drag the seam from where it stands to `to`, the way a hand does it.
@@ -124,13 +124,13 @@ fn a_drag_re_fits_the_bank_writes_the_count_and_survives_the_reload() {
 
     let mut surface = surface();
     surface.set_settings(Arc::clone(&settings));
-    surface.set_cabinet(cabinet(&cfg));
+    surface.set_chassis(chassis(&cfg));
 
     // The window is divided: the bank takes its column and the glass takes the
     // rest, which is what the session was resized to.
-    assert_eq!(surface.cabinet().unwrap().bank_width(), STOCK_BANK);
+    assert_eq!(surface.chassis().unwrap().bank_width(), STOCK_BANK);
     assert_eq!(
-        surface.cabinet().unwrap().layout().crt.width,
+        surface.chassis().unwrap().layout().crt.width,
         f64::from(WINDOW_W - STOCK_BANK)
     );
 
@@ -139,7 +139,7 @@ fn a_drag_re_fits_the_bank_writes_the_count_and_survives_the_reload() {
     // characters, and the bank width that count implies is
     // 3 + 46 + 16 + round(6 * 36 * 1.5) + 14 = 403.
     drag(&mut surface, f64::from(STOCK_BANK), 400.0);
-    assert_eq!(surface.cabinet().unwrap().bank_width(), 403);
+    assert_eq!(surface.chassis().unwrap().bank_width(), 403);
 
     // The file is the source of truth, so the drag is not real until it is
     // there -- and it is there as one changed value in a file otherwise
@@ -155,33 +155,33 @@ fn a_drag_re_fits_the_bank_writes_the_count_and_survives_the_reload() {
     );
 
     // ...and it comes back through the ordinary reload, carrying what the
-    // cabinet already holds, so nothing jumps.
+    // chassis already holds, so nothing jumps.
     wait_until(
         || settings.current().general.led_characters == 34,
         "the watcher to publish the new count",
     );
     surface.redraw();
-    assert_eq!(surface.cabinet().unwrap().bank_width(), 403);
+    assert_eq!(surface.chassis().unwrap().bank_width(), 403);
 }
 
 #[test]
 fn a_press_the_seam_took_never_also_marks_the_screen() {
     let mut surface = surface();
-    surface.set_cabinet(cabinet(&Config::default()));
+    surface.set_chassis(chassis(&Config::default()));
 
     // On the grab strip: the seam's, and the grid sees nothing.
     surface.mouse_pressed(MouseButton::Left, at(f64::from(STOCK_BANK)), none());
     surface.cursor_moved(at(500.0), none());
     surface.mouse_released(MouseButton::Left, at(500.0), none());
     assert_eq!(surface.last_selection(), None);
-    assert!(surface.cabinet().unwrap().bank_width() > STOCK_BANK);
+    assert!(surface.chassis().unwrap().bank_width() > STOCK_BANK);
 
     // Off it, out on the glass: the grid's, and the bank does not move.
-    let width = surface.cabinet().unwrap().bank_width();
+    let width = surface.chassis().unwrap().bank_width();
     surface.mouse_pressed(MouseButton::Left, at(700.0), none());
     surface.cursor_moved(at(800.0), none());
     surface.mouse_released(MouseButton::Left, at(800.0), none());
-    assert_eq!(surface.cabinet().unwrap().bank_width(), width);
+    assert_eq!(surface.chassis().unwrap().bank_width(), width);
 }
 
 #[test]
@@ -189,13 +189,13 @@ fn a_hidden_chassis_has_no_seam_and_no_column() {
     let mut cfg = Config::default();
     cfg.chassis.shown = false;
     let mut surface = surface();
-    surface.set_cabinet(cabinet(&cfg));
+    surface.set_chassis(chassis(&cfg));
 
-    let bank = surface.cabinet().unwrap();
+    let bank = surface.chassis().unwrap();
     assert_eq!(bank.bank_width(), 0);
     assert!(!bank.is_shown());
     // The well is the whole window, which is the geometry a surface with no
-    // cabinet at all has.
+    // chassis at all has.
     assert_eq!(bank.layout().crt.width, f64::from(WINDOW_W));
     // No bank, so the window's floor is the well's floor and nothing else.
     assert_eq!(bank.min_inner_size(), WELL_MINIMUM);
@@ -204,9 +204,9 @@ fn a_hidden_chassis_has_no_seam_and_no_column() {
     // the boundary would have been moves nothing.
     assert_eq!(bank.geometry().implicit_width, STOCK_BANK as i32);
     drag(&mut surface, f64::from(STOCK_BANK), 400.0);
-    assert_eq!(surface.cabinet().unwrap().bank_width(), 0);
+    assert_eq!(surface.chassis().unwrap().bank_width(), 0);
     assert_eq!(
-        surface.cabinet().unwrap().layout().crt.width,
+        surface.chassis().unwrap().layout().crt.width,
         f64::from(WINDOW_W)
     );
 }
@@ -214,11 +214,11 @@ fn a_hidden_chassis_has_no_seam_and_no_column() {
 #[test]
 fn a_fold_gives_the_well_the_whole_window_and_an_unfold_the_bank_back() {
     let mut surface = surface();
-    surface.set_cabinet(cabinet(&Config::default()));
-    assert_eq!(surface.cabinet().unwrap().bank_width(), STOCK_BANK);
+    surface.set_chassis(chassis(&Config::default()));
+    assert_eq!(surface.chassis().unwrap().bank_width(), STOCK_BANK);
 
     assert!(surface.toggle_bank_fold());
-    let bank = surface.cabinet().unwrap();
+    let bank = surface.chassis().unwrap();
     assert!(bank.is_folded());
     assert!(!bank.is_shown());
     assert_eq!(bank.bank_width(), 0);
@@ -226,16 +226,16 @@ fn a_fold_gives_the_well_the_whole_window_and_an_unfold_the_bank_back() {
     assert_eq!(bank.min_inner_size(), WELL_MINIMUM);
     // A drag where the seam stood moves nothing while the bank is folded.
     drag(&mut surface, f64::from(STOCK_BANK), 400.0);
-    assert_eq!(surface.cabinet().unwrap().bank_width(), 0);
+    assert_eq!(surface.chassis().unwrap().bank_width(), 0);
 
     assert!(surface.toggle_bank_fold());
-    let bank = surface.cabinet().unwrap();
+    let bank = surface.chassis().unwrap();
     assert!(!bank.is_folded());
     assert_eq!(bank.bank_width(), STOCK_BANK);
 }
 
 #[test]
-fn a_fold_with_no_cabinet_declines() {
+fn a_fold_with_no_chassis_declines() {
     let mut surface = surface();
     assert!(!surface.toggle_bank_fold());
 }
@@ -246,7 +246,7 @@ fn a_drag_with_no_settings_moves_the_bank_and_writes_nothing() {
     // config" switch, and a surface run under it has no handle at all. The
     // appliance still resizes; the drag simply does not outlive the process.
     let mut surface = surface();
-    surface.set_cabinet(cabinet(&Config::default()));
+    surface.set_chassis(chassis(&Config::default()));
     drag(&mut surface, f64::from(STOCK_BANK), 400.0);
-    assert_eq!(surface.cabinet().unwrap().bank_width(), 403);
+    assert_eq!(surface.chassis().unwrap().bank_width(), 403);
 }

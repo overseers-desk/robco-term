@@ -8,19 +8,19 @@ tabs -- Profile, Window, New channels, Critters, Serial line -- with
 sliders and pickers for every key the build reads, a marker on each value the
 file pins away from its base, and a per-row reset that unpins one.
 
-The **Profile** tab is the appliance: the screen, and the cabinet it stands
+The **Profile** tab is the appliance: the screen, and the chassis it stands
 in. The two are chosen separately, and neither choice touches the other.
 The **Screen** picker heads the tab, directly above the three groups it
-governs: Picture, Effects and Type. Below a rule sit the cabinet's two
-groups, Cabinet and Moulding, headed by the **Shell** row. Choosing a shell
-shows its kit whole: the cabinet's channel indicator, channel display,
+governs: Picture, Effects and Type. Below a rule sit the chassis's two
+groups, Chassis and Moulding, headed by the **Shell** row. Choosing a shell
+shows its kit whole: the chassis's channel indicator, channel display,
 bezel and bank font become the ones that shell comes with, and anything
-tuned on the last cabinet goes. Its last choice, **none**, takes the
-cabinet away (`chassis.shown`), and the rows that describe a bank grey out
+tuned on the last chassis goes. Its last choice, **none**, takes the
+chassis away (`chassis.shown`), and the rows that describe a bank grey out
 while it stands. The **Moulding** rows edit the frame that is showing, the
-cabinet's bezel while a chassis is drawn and the tube's own moulding while
+chassis's bezel while one is drawn and the tube's own moulding while
 none is. Two rows on the tab are the user's own and move with neither
-choice: the font size under Font, and the bank's width under the cabinet.
+choice: the font size under Font, and the bank's width under the chassis.
 
 The **Window** tab holds the window's scaling, what the effects cost the
 GPU, and two behaviours headed by the moment they act at, when you drag to
@@ -88,7 +88,7 @@ up when the window regains focus.
 The Screen picker names the screen the file stands on and, once the file
 pins any screen key, how many: `Deep Blue, changed (2)`. Choosing a
 built-in screen shows it whole: the pinned screen keys go and `[screen]
-name` moves, in one write, with no question asked, and the cabinet stays
+name` moves, in one write, with no question asked, and the chassis stays
 exactly as it stands. A changed screen the user chooses away from stays in
 the picker's menu under **Your screen** for as long as the window is open,
 so looking through the built-in ones and coming back costs one choice.
@@ -116,7 +116,7 @@ macOS menu's Settings item, which names the focused window and reaches the
 same spawn (a sibling binary first, then `$PATH`); a second is declined
 while one runs.
 The app asks the terminal for the schema when it opens: `robco-term
---dump-settings` prints the defaults, the built-in screens and the cabinet
+--dump-settings` prints the defaults, the built-in screens and the chassis
 kits with every field resolved, the enum value lists and the bundled font catalogue, with
 each face's native pixel size and class beside its name, and
 `settings/lib/model.tcl` reads them from that. The Rust source is

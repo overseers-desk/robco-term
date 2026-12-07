@@ -5,7 +5,7 @@
 # screen `[screen] name` picks, the kit `[chassis] shell` picks), otherwise
 # the shipped default.
 #
-# The schema - defaults, built-in screens, cabinet kits, enum value lists,
+# The schema - defaults, built-in screens, chassis kits, enum value lists,
 # the bundled font
 # catalogue - is asked of the terminal when the window opens: `init` runs
 # `robco-term --dump-settings` and reads what it prints, so the terminal's
@@ -54,7 +54,7 @@ namespace eval ::rcsettings::model {
     # after its default's own spelling. `[ssh_host_defaults]` is not a
     # table of the config file: it is what one `[[ssh.host]]` row's fields
     # fall back to. Built-in screens arrive with every field resolved, one
-    # row per screen in the dump's own order; the cabinet kits likewise, one
+    # row per screen in the dump's own order; the chassis kits likewise, one
     # row per shell.
 
     variable Defaults [dict create]
@@ -94,7 +94,7 @@ namespace eval ::rcsettings::model {
             dict set Screens [::tomledit::plain [dict get $entry name]] $entry
         }
         set Kits [dict create]
-        foreach entry [dict get $parsed arrays cabinet_kits] {
+        foreach entry [dict get $parsed arrays chassis_kits] {
             dict set Kits [::tomledit::plain [dict get $entry shell]] $entry
         }
         set Values [dict create]
@@ -165,7 +165,7 @@ namespace eval ::rcsettings::model {
     proc kit {shell} {
         variable Kits
         if {![dict exists $Kits $shell]} {
-            error "no cabinet kit for shell \"$shell\""
+            error "no chassis kit for shell \"$shell\""
         }
         return [dict get $Kits $shell]
     }
@@ -497,7 +497,7 @@ namespace eval ::rcsettings::model {
     }
 
     # Choosing a screen shows it whole: `[screen]` loses every key this
-    # tool knows and the name moves, in one write. The cabinet is another
+    # tool knows and the name moves, in one write. The chassis is another
     # choice and is left as it stands.
     proc switch_screen {name} {
         return [restore_screen_state [dict create name $name pins {}]]
@@ -525,7 +525,7 @@ namespace eval ::rcsettings::model {
         return [commit $text]
     }
 
-    # The Shell row's value: the shell, or `none` while no cabinet is drawn.
+    # The Shell row's value: the shell, or `none` while no chassis is drawn.
     proc shell {} {
         expr {[effective chassis shown] eq "true"
             ? [effective chassis shell] : "none"}
@@ -533,7 +533,7 @@ namespace eval ::rcsettings::model {
 
     # Choosing a shell shows its kit whole: `[chassis]` loses every key
     # this tool knows and the shell moves, in one write. `none` takes the
-    # cabinet away and leaves the rest of the table as it is, so choosing a
+    # chassis away and leaves the rest of the table as it is, so choosing a
     # shell again is what brings a kit back.
     proc set_shell {shell} {
         set text [edit_base]

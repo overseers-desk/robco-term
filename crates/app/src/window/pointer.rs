@@ -301,8 +301,8 @@ impl TerminalSurface {
             button
         };
 
-        // The seam first: a press it took is the cabinet's and must not also
-        // mark the screen (`chassis::cabinet`'s wiring sketch). The bank's own
+        // The seam first: a press it took is the chassis's and must not also
+        // mark the screen (`chassis::chassis`'s wiring sketch). The bank's own
         // windows come next, for the same reason and in the same order: the
         // grab strip lies over the bank's right edge, so the seam is the
         // narrower claim and gets first refusal. The pager's keys at the
@@ -313,10 +313,10 @@ impl TerminalSurface {
             || self.strip_pressed(button, position)
             || self.pager_pressed(button, position)
         {
-            log::debug!("{button:?} press at {position:?} taken by the cabinet");
+            log::debug!("{button:?} press at {position:?} taken by the chassis");
             return;
         }
-        // The last claim before the grid: a left press on the cabinet
+        // The last claim before the grid: a left press on the chassis
         // anywhere else -- the margin, the bezel, the bank's casting -- is
         // the handle the window is picked up by. The window manager takes
         // the gesture from here, and may keep the release.
@@ -418,7 +418,7 @@ impl TerminalSurface {
         if button == MouseButton::Left && self.strip_released() {
             return;
         }
-        // A release on the cabinet is the cabinet's, as the press was: it
+        // A release on the chassis is the chassis's, as the press was: it
         // ends no mark and reaches no program. A drag that began on the
         // glass is the exception, and ends at the edge it ran off.
         if button == MouseButton::Left && !self.dragging && self.off_grid(position) {
@@ -476,7 +476,7 @@ impl TerminalSurface {
         }
         // A bank window under the pointer rolls its title.
         self.strip_hovered(Some(position).filter(|&p| self.off_grid(p)));
-        // Over the cabinet nothing is under the pointer: no link to
+        // Over the chassis nothing is under the pointer: no link to
         // underline, no cell to report. A drag begun on the glass still
         // follows the pointer out, to the edge.
         if !self.dragging && self.off_grid(position) {

@@ -27,7 +27,7 @@
 //! column: nothing is drawn at all, and the frame comes back untouched.
 
 use app::chrome::Chrome;
-use chassis::Cabinet;
+use chassis::Chassis;
 use config::Config;
 use gpu::harness::{px_index, Locked};
 
@@ -159,9 +159,9 @@ fn frame_with_furniture(
 #[test]
 fn the_column_lands_on_the_frame_and_leaves_the_glass_untouched() {
     let cfg = Config::default();
-    let cabinet = Cabinet::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H));
-    assert_eq!(cabinet.bank_width(), BANK);
-    let params = cabinet.chassis_params();
+    let chassis = Chassis::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H));
+    assert_eq!(chassis.bank_width(), BANK);
+    let params = chassis.chassis_params();
 
     let gpu = Locked::new().expect("headless wgpu device");
     let mut column = Chrome::new(&gpu.device, gpu::harness::OUTPUT_FORMAT);
@@ -238,8 +238,8 @@ fn the_column_lands_on_the_frame_and_leaves_the_glass_untouched() {
 #[test]
 fn the_castings_field_is_the_wells_logical_size_on_a_hidpi_display() {
     let cfg = Config::default();
-    let cabinet = Cabinet::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H));
-    let params = cabinet.chassis_params();
+    let chassis = Chassis::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H));
+    let params = chassis.chassis_params();
 
     let gpu = Locked::new().expect("headless wgpu device");
     let mut column = Chrome::new(&gpu.device, gpu::harness::OUTPUT_FORMAT);
@@ -270,7 +270,7 @@ fn the_castings_field_is_the_wells_logical_size_on_a_hidpi_display() {
     let mut telling = 0;
     // The step is the sampling density, not a property: it wants enough
     // telling points on a column this wide to make the count below mean
-    // something, and the column's width follows the face the cabinet letters
+    // something, and the column's width follows the face the chassis letters
     // its bank in.
     for x in (0..BANK).step_by(7) {
         for y in (0..WINDOW_H).step_by(29) {
@@ -313,11 +313,11 @@ fn the_castings_field_is_the_wells_logical_size_on_a_hidpi_display() {
 #[test]
 fn the_furniture_lands_on_the_casting_and_still_leaves_the_glass_untouched() {
     let cfg = Config::default();
-    let cabinet = Cabinet::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H));
-    let rows = cabinet.rows_visible();
+    let chassis = Chassis::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H));
+    let rows = chassis.rows_visible();
     assert!(rows > 1, "a 768px bank shows more than one row, not {rows}");
     let view = titled(rows as usize, "channel-1");
-    let pieces = cabinet.furniture(&view);
+    let pieces = chassis.furniture(&view);
     // The plate, the chassis's four screws, a row's furniture and a row's
     // window per engraved key, and the pager: this order is pinned in
     // `chassis::furniture`'s own tests and relied on here.
@@ -328,13 +328,13 @@ fn the_furniture_lands_on_the_casting_and_still_leaves_the_glass_untouched() {
     let gpu = Locked::new().expect("headless wgpu device");
     let mut column = Chrome::new(&gpu.device, gpu::harness::OUTPUT_FORMAT);
 
-    let bare = frame_with_column(&gpu, &mut column, BANK, 1.0, &cabinet.chassis_params());
+    let bare = frame_with_column(&gpu, &mut column, BANK, 1.0, &chassis.chassis_params());
     let frame = frame_with_furniture(
         &gpu,
         &mut column,
         BANK,
         1.0,
-        &cabinet.chassis_params(),
+        &chassis.chassis_params(),
         &pieces,
     );
 
@@ -493,7 +493,7 @@ fn the_furniture_lands_on_the_casting_and_still_leaves_the_glass_untouched() {
         &mut column,
         BANK,
         1.0,
-        &cabinet.chassis_params(),
+        &chassis.chassis_params(),
         &pieces[..5],
     );
     let with_row = frame_with_furniture(
@@ -501,7 +501,7 @@ fn the_furniture_lands_on_the_casting_and_still_leaves_the_glass_untouched() {
         &mut column,
         BANK,
         1.0,
-        &cabinet.chassis_params(),
+        &chassis.chassis_params(),
         &pieces[..6],
     );
     let painted = row_furniture(0);
@@ -555,7 +555,7 @@ fn the_furniture_lands_on_the_casting_and_still_leaves_the_glass_untouched() {
         &mut column,
         BANK,
         1.0,
-        &cabinet.chassis_params(),
+        &chassis.chassis_params(),
         &pieces[..1],
     );
     let with_screw = frame_with_furniture(
@@ -563,7 +563,7 @@ fn the_furniture_lands_on_the_casting_and_still_leaves_the_glass_untouched() {
         &mut column,
         BANK,
         1.0,
-        &cabinet.chassis_params(),
+        &chassis.chassis_params(),
         &pieces[..2],
     );
     assert_eq!(
@@ -608,9 +608,9 @@ fn the_tape_shell_stamps_its_label_and_screws_on_no_plate() {
     cfg.chassis.shell = config::Shell::Switchboard;
     cfg.chassis.channel_display = config::ChannelDisplay::Tape;
     cfg.chassis.channel_indicator = config::ChannelIndicator::Switch;
-    let cabinet = Cabinet::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H));
-    let bank = cabinet.bank_width();
-    let pieces = cabinet.furniture(&titled(4, "channel-1"));
+    let chassis = Chassis::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H));
+    let bank = chassis.bank_width();
+    let pieces = chassis.furniture(&titled(4, "channel-1"));
     // The switchboard shell has no plate region on the casting and no
     // screws on it either, so the first piece is already a row. This shell's
     // row is four: its own `plate_metal` plate, the painting that stands on it
@@ -633,7 +633,7 @@ fn the_tape_shell_stamps_its_label_and_screws_on_no_plate() {
         &mut column,
         bank,
         1.0,
-        &cabinet.chassis_params(),
+        &chassis.chassis_params(),
         &pieces,
     );
 
@@ -724,14 +724,14 @@ fn a_hidden_chassis_draws_no_column_at_all() {
     // composited over it.
     let mut cfg = Config::default();
     cfg.chassis.shown = false;
-    let cabinet = Cabinet::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H));
-    assert_eq!(cabinet.bank_width(), 0);
-    assert!(!cabinet.is_shown());
+    let chassis = Chassis::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H));
+    assert_eq!(chassis.bank_width(), 0);
+    assert!(!chassis.is_shown());
 
     let gpu = Locked::new().expect("headless wgpu device");
     let mut column = Chrome::new(&gpu.device, gpu::harness::OUTPUT_FORMAT);
 
-    let frame = frame_with_column(&gpu, &mut column, 0, 1.0, &cabinet.chassis_params());
+    let frame = frame_with_column(&gpu, &mut column, 0, 1.0, &chassis.chassis_params());
     for &(x, y) in &[(0u32, 0u32), (1, 1), (WINDOW_W / 2, WINDOW_H / 2)] {
         assert_eq!(
             frame[px_index(WINDOW_W, x, y)],

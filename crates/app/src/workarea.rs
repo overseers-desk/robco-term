@@ -3,7 +3,7 @@
 //! One caller, one moment: [`crate::shell::Shell`] sizing the first window.
 //! A window is mapped at the size it was created with, so a floor discovered
 //! afterwards can only be applied as a resize the user watches happen. Once
-//! the window stands, nothing here is consulted again: the cabinet fits its
+//! the window stands, nothing here is consulted again: the chassis fits its
 //! bank to whatever width the window actually has, whoever chose it, so a
 //! compositor that hands back a size of its own is answered by the fit and
 //! not by a monitor being tracked.

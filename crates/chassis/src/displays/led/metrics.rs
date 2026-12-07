@@ -11,7 +11,7 @@
 //! non-default pitch, or the cell a live profile's lamp font implies, runs
 //! this arithmetic and not a second copy of it -- the seam drag that calls
 //! `width_for_units` on every pointer move reaches it the same way, through
-//! [`crate::seam::SeamDrag`] and [`crate::Cabinet`]'s display kit rather
+//! [`crate::seam::SeamDrag`] and [`crate::Chassis`]'s display kit rather
 //! than through here directly. The fixed constants ([`super::LED_DOT_PITCH`]
 //! etc.) are the schema's own defaults; [`crate::led_metrics`] is where a
 //! live profile turns into the arguments these functions take.

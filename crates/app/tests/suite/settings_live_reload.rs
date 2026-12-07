@@ -256,7 +256,7 @@ fn sigusr1_forces_a_reload() {
 /// `Settings` (here, the `SettingsHandle`'s initial
 /// snapshot) against a directory with no config file, and check every
 /// field against `config::Config::default()` -- the frozen v1 default,
-/// itself the first built-in screen in the first cabinet kit (see
+/// itself the first built-in screen in the first chassis kit (see
 /// `schema.rs`'s `Default` impls) so this test is driven from the schema
 /// data, not a hand-copied literal list that could drift from it.
 #[test]

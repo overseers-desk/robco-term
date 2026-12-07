@@ -339,7 +339,7 @@ pub fn resolve_bases(doc: &mut DocumentMut) {
         presets::screen_preset(name).and_then(|p| toml_edit::ser::to_document(&p).ok())
     });
     resolve_table(doc, "chassis", "shell", |shell| {
-        presets::cabinet_kits()
+        presets::chassis_kits()
             .iter()
             .filter_map(|kit| toml_edit::ser::to_document(kit).ok())
             .find(|kit| kit.get("shell").and_then(|item| item.as_str()) == Some(shell))
@@ -669,35 +669,35 @@ name = \"Default Amber\"\n\
         assert_eq!(config.screen, expected);
     }
 
-    /// A shell names its kit: the rest of the cabinet comes with it, and a
+    /// A shell names its kit: the rest of the chassis comes with it, and a
     /// key beside it overrides the kit.
     #[test]
     fn naming_a_shell_takes_its_kit() {
         let config = resolved("[chassis]\nshell = \"slide-rule\"\nframe_shininess = 0.2\n");
-        let mut expected = presets::cabinet_kit(Shell::SlideRule);
+        let mut expected = presets::chassis_kit(Shell::SlideRule);
         expected.frame_shininess = 0.2;
         assert_eq!(config.chassis, expected);
     }
 
-    /// Any screen in any cabinet: neither selector reaches the other table.
+    /// Any screen in any chassis: neither selector reaches the other table.
     #[test]
-    fn the_screen_and_the_cabinet_resolve_independently() {
+    fn the_screen_and_the_chassis_resolve_independently() {
         let config =
             resolved("[screen]\nname = \"Deep Blue\"\n\n[chassis]\nshell = \"switchboard\"\n");
         assert_eq!(config.screen, deep_blue());
-        assert_eq!(config.chassis, presets::cabinet_kit(Shell::Switchboard));
+        assert_eq!(config.chassis, presets::chassis_kit(Shell::Switchboard));
 
         let screen_only = resolved("[screen]\nname = \"Deep Blue\"\n");
         assert_eq!(screen_only.chassis, ChassisSettings::default());
-        let cabinet_only = resolved("[chassis]\nshell = \"switchboard\"\n");
-        assert_eq!(cabinet_only.screen, ScreenSettings::default());
+        let chassis_only = resolved("[chassis]\nshell = \"switchboard\"\n");
+        assert_eq!(chassis_only.screen, ScreenSettings::default());
     }
 
-    /// A cabinet that is not drawn keeps the kit its shell names.
+    /// A chassis that is not drawn keeps the kit its shell names.
     #[test]
-    fn a_hidden_cabinet_keeps_its_kit() {
+    fn a_hidden_chassis_keeps_its_kit() {
         let config = resolved("[chassis]\nshown = false\nshell = \"slide-rule\"\n");
-        let mut expected = presets::cabinet_kit(Shell::SlideRule);
+        let mut expected = presets::chassis_kit(Shell::SlideRule);
         expected.shown = false;
         assert_eq!(config.chassis, expected);
     }

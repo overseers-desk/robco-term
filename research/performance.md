@@ -54,7 +54,7 @@ The CRT shader chain covers only the well, not the bank: the chain's output goes
 
 ## Why the bank is remembered
 
-`Cabinet::furniture` keeps the pieces it built and the arguments it built them from. `Chrome` keeps the records built from those pieces, appending the badges to them each frame and cutting them away again, and skips any atlas upload whose bytes it already holds. `Raster` carries its bytes in an `Arc`, so handing the same pieces back is a refcount bump and the atlas compares by pointer rather than by content.
+`Chassis::furniture` keeps the pieces it built and the arguments it built them from. `Chrome` keeps the records built from those pieces, appending the badges to them each frame and cutting them away again, and skips any atlas upload whose bytes it already holds. `Raster` carries its bytes in an `Arc`, so handing the same pieces back is a refcount bump and the atlas compares by pointer rather than by content.
 
 The evidence that bought this arrangement: a profile of an idle fullscreen window, before any of it, put a third of all cycles in one place.
 

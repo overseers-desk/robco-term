@@ -32,10 +32,10 @@ their embedded strikes at integer scale, so an 8-pixel face renders as
 a wire would have delivered it, at a baud rate you pick. Off unless you turn
 it on.
 
-**The chassis.** The cabinets that ship are `Annunciator`, `Slide Rule` and
+**The chassis.** Three ship: `Annunciator`, `Slide Rule` and
 `Switchboard`. Each has its own casting, bezel, furniture and channel bank,
 and each marks the live channel its own way (a glow, a pointer, a thrown
-switch). The chassis is drawn outside the CRT chain, so the cabinet stays
+switch). The chassis is drawn outside the CRT chain, so it stays
 straight while the picture behind the glass bulges. Turn it off and the tube
 stands bare in its own moulding.
 
@@ -58,7 +58,7 @@ again and every session comes back with its windows and their titles.
 
 **Built-in SSH, from the command line.** `robco-term --ssh user@host` opens
 the first channel on an SSH connection the terminal itself owns, PuTTY's
-`-ssh` for a cabinet: the connection is a bank of its own, and further
+`-ssh` for a chassis: the connection is a bank of its own, and further
 channels of it will multiplex over the one wire. Authentication runs
 public keys first (a configured key file, your ssh-agent, or the default
 `~/.ssh` keys), then keyboard-interactive and password where the server
@@ -187,7 +187,7 @@ When you do want to change something, right-click the glass (on a Mac,
 `Ctrl`+click or `Cmd`+`,`). That opens
 the settings window, a small companion program every binary package
 carries (on Windows it lives inside the terminal's own exe), with the
-screens, cabinets, sliders and pickers for everything the glass and the cabinet
+screens, shells, sliders and pickers for everything the glass and the chassis
 do; each change lands the moment you make it, and Revert
 puts everything back. Underneath, all it does is edit one TOML file the
 terminal watches, so the editor path is just as good: open the file, change
@@ -215,8 +215,8 @@ shell = "slide-rule"
 
 The `name` key and the `shell` key are the part worth knowing about. Neither
 is a label. Each picks what the rest of its table is measured against, a
-built-in screen and the kit a cabinet comes with, so the file above means the
-Deep Blue screen with its bloom turned up, standing in the Slide Rule cabinet.
+built-in screen and the kit a shell comes with, so the file above means the
+Deep Blue screen with its bloom turned up, standing in the Slide Rule chassis.
 Everything not named comes from those two, which is what keeps the file this
 short and what keeps it meaning the same thing on another machine.
 
@@ -253,7 +253,7 @@ argument after itself, so put it last; `--program` does the same for a plain
 program with no arguments; `--workdir` sets the starting directory;
 `--fullscreen`, `--profile` and `--settings` do what they say; `--default-settings`
 starts from the built-in defaults without reading your config file; and
-`--dump-settings` prints the defaults, built-in screens, cabinet kits,
+`--dump-settings` prints the defaults, built-in screens, chassis kits,
 bundled fonts and value lists as TOML for external tools, the settings window among them, with
 `--list-renderable-fonts` beside it for the machine's own monospace families, the ones this terminal's renderer can actually load.
 

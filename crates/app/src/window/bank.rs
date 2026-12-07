@@ -12,7 +12,7 @@
 //! pair the glass was last showing, so a switch's work runs on a switch;
 //! `degauss`, the flinch a switch triggers; `selection`, which a switch
 //! clears; `scroll`, which re-reads the channel arriving; `find`, which
-//! comes down with the switch; and `cabinet`, which the pager keys ask
+//! comes down with the switch; and `chassis`, which the pager keys ask
 //! about because a page nobody can see is not worth turning.
 
 use std::time::Instant;
@@ -183,19 +183,19 @@ impl TerminalSurface {
     /// turning. Every other shortcut stands whether the chassis is drawn or
     /// not, the digit chord included.
     fn has_bank(&self) -> bool {
-        self.cabinet.as_ref().is_some_and(|c| c.is_shown())
+        self.chassis.as_ref().is_some_and(|c| c.is_shown())
     }
 
     /// The bank folds away and the well takes the whole window, or it
     /// comes back at its configured count. This window's runtime state,
     /// like fullscreen: no setting is written, and a reload leaves it as it
-    /// stands. Answers whether there was a cabinet to fold.
+    /// stands. Answers whether there was a chassis to fold.
     pub fn toggle_bank_fold(&mut self) -> bool {
-        let Some(cabinet) = self.cabinet.as_mut() else {
+        let Some(chassis) = self.chassis.as_mut() else {
             return false;
         };
-        let folded = !cabinet.is_folded();
-        cabinet.set_folded(folded);
+        let folded = !chassis.is_folded();
+        chassis.set_folded(folded);
         self.relayout();
         self.announce_bank_width();
         true

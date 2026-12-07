@@ -231,7 +231,7 @@ test switch-5.3 {switching with no file writes the name alone} -constraints real
 test changed-6.1 {the count is the screen's known keys the file pins, the name aside} -constraints realBinary -setup {
     with_config "$::fixture\n\[chassis\]\nshell = \"switchboard\"\n"
 } -body {
-    # bloom counts; the name, mystery_key and the cabinet's shell do not.
+    # bloom counts; the name, mystery_key and the chassis's shell do not.
     ::rcsettings::model::changed_count
 } -result 1
 
@@ -267,7 +267,7 @@ test shell-7.2 {choosing a shell drops what was tuned on the last one} -constrai
         [::rcsettings::model::effective chassis frame_color]
 } -result {{#a77d37} {} #001735}
 
-test shell-7.3 {none takes the cabinet away and keeps its table} -constraints realBinary -setup {
+test shell-7.3 {none takes the chassis away and keeps its table} -constraints realBinary -setup {
     with_config "\[chassis\]\nshell = \"switchboard\"\nframe_color = \"#123456\"\n"
 } -body {
     ::rcsettings::model::set_shell none

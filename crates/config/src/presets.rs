@@ -1,7 +1,7 @@
-//! The built-in screens and the cabinet kits.
+//! The built-in screens and the chassis kits.
 //!
-//! A screen is everything behind the glass, a cabinet is what it stands in,
-//! and the two are chosen independently: any screen can sit in any cabinet.
+//! A screen is everything behind the glass, a chassis is what it stands in,
+//! and the two are chosen independently: any screen can sit in any chassis.
 //! The config file's `[screen] name` picks the built-in screen its `[screen]`
 //! table is a diff against, and `[chassis] shell` picks the kit its
 //! `[chassis]` table is a diff against.
@@ -11,7 +11,7 @@
 //! every screen that does not restate it, deliberately. A field a screen
 //! means to pin regardless of the default must be stated in the screen.
 //!
-//! A cabinet kit is everything one shell comes with: its channel indicator,
+//! A chassis kit is everything one shell comes with: its channel indicator,
 //! its channel display, its bezel and its bank face.
 
 use crate::schema::{
@@ -24,11 +24,11 @@ pub fn screen_preset(name: &str) -> Option<ScreenSettings> {
 }
 
 /// The kit `shell` comes with.
-pub fn cabinet_kit(shell: Shell) -> ChassisSettings {
-    cabinet_kits()
+pub fn chassis_kit(shell: Shell) -> ChassisSettings {
+    chassis_kits()
         .into_iter()
         .find(|kit| kit.shell == shell)
-        .expect("cabinet_kits() carries one kit per shell")
+        .expect("chassis_kits() carries one kit per shell")
 }
 
 /// The built-in screens, in list order. Index 0 is the default screen
@@ -321,7 +321,7 @@ pub fn screen_presets() -> Vec<ScreenSettings> {
 }
 
 /// One kit per shell, Annunciator first.
-pub fn cabinet_kits() -> Vec<ChassisSettings> {
+pub fn chassis_kits() -> Vec<ChassisSettings> {
     vec![
         ChassisSettings {
             shown: true,

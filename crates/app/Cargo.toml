@@ -62,7 +62,7 @@ robco-gpu = { path = "../gpu" }
 robco-tmux-cc = { path = "../tmux-cc" }
 # The config crate's lib is `config`, so it is reached under that name.
 robco-config = { path = "../config" }
-# The cabinet the screen is set into, reached as `chassis`: the bank's
+# The chassis the screen is set into: the bank's
 # geometry, the seam, and the minimum-size floor the window hint is built on.
 robco-chassis = { path = "../chassis" }
 # What crosses the glass every so often, reached as `critters`: the art, and

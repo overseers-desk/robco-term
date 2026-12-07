@@ -55,7 +55,7 @@ fn the_bank_never_moves_with_the_window() {
     // `g` is one measurement, taken once above; laying it out in windows of
     // every size below must not itself move it, so dragging the window edge
     // cannot move the screen well's left edge. Whether a resize asks for a
-    // new measurement at a different width is `Cabinet::measure`'s call, made
+    // new measurement at a different width is `Chassis::measure`'s call, made
     // before `g` is built, not this layout's. This is the load-bearing claim
     // of the whole layout, so it gets a test of its own rather than an
     // assertion inside one.

@@ -142,7 +142,7 @@ fn a_known_profile_changes_the_launched_look() {
     assert_ne!(plain, named);
 
     // The chassis stands: applying a screen preset moves the screen and
-    // leaves the cabinet alone.
+    // leaves the chassis alone.
     assert!(named.contains("shell=Annunciator"), "got: {named}");
 }
 
@@ -214,9 +214,9 @@ fn a_saved_appliance_outranks_a_built_in_screen_of_the_same_name() {
 }
 
 /// A built-in screen named on the command line takes the screen and leaves
-/// the cabinet the file chose standing, tuned values and all.
+/// the chassis the file chose standing, tuned values and all.
 #[test]
-fn a_named_screen_leaves_the_cabinet_standing() {
+fn a_named_screen_leaves_the_chassis_standing() {
     let _guard = XDG_CONFIG_HOME_LOCK
         .lock()
         .unwrap_or_else(|e| e.into_inner());
@@ -236,9 +236,9 @@ fn a_named_screen_leaves_the_cabinet_standing() {
     let config = handle.current();
 
     assert_eq!(config.screen.name, "Deep Blue");
-    let mut cabinet = config::presets::cabinet_kit(config::Shell::SlideRule);
-    cabinet.frame_color = "#123456".to_string();
-    assert_eq!(config.chassis, cabinet);
+    let mut chassis = config::presets::chassis_kit(config::Shell::SlideRule);
+    chassis.frame_color = "#123456".to_string();
+    assert_eq!(config.chassis, chassis);
 }
 
 /// A saved appliance is a screen and a kit plus overrides, and it reaches
@@ -262,7 +262,7 @@ fn a_saved_appliance_resolves_as_a_screen_and_a_kit_plus_overrides() {
         .into_iter()
         .find(|p| p.name == "Deep Blue")
         .unwrap();
-    let slide_rule = config::presets::cabinet_kit(config::Shell::SlideRule);
+    let slide_rule = config::presets::chassis_kit(config::Shell::SlideRule);
 
     assert_eq!(config.screen.font_color, deep_blue.font_color);
     assert_eq!(config.screen.screen_curvature, deep_blue.screen_curvature);

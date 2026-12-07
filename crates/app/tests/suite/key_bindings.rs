@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use app::shell::Surface;
 use app::window::TerminalSurface;
-use chassis::{Cabinet, Display, LedMetrics};
+use chassis::{Chassis, Display, LedMetrics};
 use config::{Config, KeyBinding};
 use term::{CellSize, SessionConfig, Viewport};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
@@ -146,17 +146,17 @@ fn a_new_trigger_joins_the_shipped_set() {
 #[test]
 fn the_fold_chord_folds_the_bank() {
     let mut surface = surface();
-    surface.set_cabinet(Cabinet::new(
+    surface.set_chassis(Chassis::new(
         &Config::default(),
         Display::Led(LedMetrics::default()),
         1440.0,
         768.0,
     ));
-    assert!(!surface.cabinet().unwrap().is_folded());
+    assert!(!surface.chassis().unwrap().is_folded());
     character(&mut surface, "B", CTRL_SHIFT);
-    assert!(surface.cabinet().unwrap().is_folded());
+    assert!(surface.chassis().unwrap().is_folded());
     character(&mut surface, "b", CTRL_SHIFT);
-    assert!(!surface.cabinet().unwrap().is_folded());
+    assert!(!surface.chassis().unwrap().is_folded());
     // The chord put nothing on the wire either way.
     character(&mut surface, "a", ModifiersState::empty());
     assert_eq!(between(&mut surface), "[aab]");

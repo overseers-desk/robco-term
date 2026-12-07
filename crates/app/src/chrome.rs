@@ -8,7 +8,7 @@
 //! back.
 //!
 //! Two draws, because there are two scissors and not because there are two
-//! kinds of thing. The cabinet's own instances are cut at the bank column,
+//! kinds of thing. The chassis's own instances are cut at the bank column,
 //! since a piece is allowed to hang off it. The badges are centred in the
 //! well the column leaves and are cut at the target, since a badge is over
 //! the glass. Everything else about them is shared: one pipeline, one buffer,
@@ -72,7 +72,7 @@
 //! state machine (when, and how strongly); this is what it says.
 //!
 //! A badge is drawn after the chain rather than inside it for the same reason
-//! the cabinet is: run through the curvature it would bend with the tube whose
+//! the chassis is: run through the curvature it would bend with the tube whose
 //! size it is announcing. It is centred over the screen well, so a wide bank
 //! does not push it off-centre over the glass.
 //!
@@ -433,8 +433,8 @@ pub struct Chrome {
     /// most of it is a fixed nameplate, and every write costs a texture
     /// transition, so the cheap frame is the one that writes nothing.
     uploaded: HashMap<Placed, ((u32, u32), Arc<[u8]>)>,
-    /// The cabinet's half of the last frame, kept for the next one.
-    cabinet: Option<CabinetDraw>,
+    /// The chassis's half of the last frame, kept for the next one.
+    chassis: Option<ChassisDraw>,
 }
 
 impl Chrome {
@@ -612,7 +612,7 @@ impl Chrome {
             bind_group,
             text: HashMap::new(),
             uploaded: HashMap::new(),
-            cabinet: None,
+            chassis: None,
         }
     }
 
@@ -627,7 +627,7 @@ impl Chrome {
     /// `casting` is the bank's floor. `None` draws no floor at all, which is
     /// a mount asked for the furniture on its own and nothing under it.
     ///
-    /// `pieces` is `chassis::Cabinet::furniture`, whose rectangles are
+    /// `pieces` is `chassis::Chassis::furniture`, whose rectangles are
     /// logical and are scaled by the same ratio on the way in.
     ///
     /// `badges` is the stack over the glass, top first, centred in the well
@@ -636,7 +636,7 @@ impl Chrome {
     /// out, or empty text) -- so a caller can assert on the rectangle this
     /// chose rather than re-deriving it.
     ///
-    /// A column of no width draws no cabinet, which is what a hidden chassis
+    /// A column of no width draws nothing, which is what a hidden chassis
     /// is: no bank rather than a bank of zero pixels. The badges still go on,
     /// because the glass is still there.
     #[allow(clippy::too_many_arguments)]
@@ -658,12 +658,12 @@ impl Chrome {
         if target.0 == 0 || target.1 == 0 {
             return rects;
         }
-        let cabinet = column.0 > 0 && column.1 > 0;
+        let chassis = column.0 > 0 && column.1 > 0;
         let kept = std::sync::Arc::clone(pieces);
-        let pieces: &[Piece] = if cabinet { pieces } else { &[] };
-        let casting = if cabinet { casting } else { None };
+        let pieces: &[Piece] = if chassis { pieces } else { &[] };
+        let casting = if chassis { casting } else { None };
 
-        let key = CabinetKey {
+        let key = ChassisKey {
             pieces: pieces.as_ptr(),
             count: pieces.len(),
             column,
@@ -674,12 +674,12 @@ impl Chrome {
             struck: self.text.len(),
         };
 
-        // The cabinet is the same picture until a channel changes or the
+        // The chassis is the same picture until a channel changes or the
         // window is resized, so its records are built against the key above
         // and kept. `regrown` stays false on a reuse: the atlas cannot have
         // moved without the key moving with it.
         let mut regrown = false;
-        if self.cabinet.as_ref().is_none_or(|c| c.key != key) {
+        if self.chassis.as_ref().is_none_or(|c| c.key != key) {
             // Where each piece lands, asked once and read three times below.
             let dests: Vec<Option<(i32, i32, u32, u32)>> = pieces
                 .iter()
@@ -810,7 +810,7 @@ impl Chrome {
                 });
             }
 
-            self.cabinet = Some(CabinetDraw {
+            self.chassis = Some(ChassisDraw {
                 key,
                 _pieces: kept,
                 castings,
@@ -824,12 +824,12 @@ impl Chrome {
             });
         }
         let mut draw = self
-            .cabinet
+            .chassis
             .take()
-            .expect("the cabinet is built just above when its key has moved");
-        let cabinet_count = draw.instances.len();
-        let cabinet_vectors = draw.vectors.len();
-        // The cabinet's own draw ends at `cabinet_count`; what follows goes
+            .expect("the chassis is built just above when its key has moved");
+        let chassis_count = draw.instances.len();
+        let chassis_vectors = draw.vectors.len();
+        // The chassis's own draw ends at `chassis_count`; what follows goes
         // over the glass under a scissor of its own. The badges are appended
         // to the kept records and cut away again below, so a settled bank
         // reaches this point without allocating.
@@ -868,7 +868,7 @@ impl Chrome {
         let instances = std::mem::take(&mut draw.instances);
         if instances.is_empty() {
             draw.instances = instances;
-            self.keep(draw, cabinet_count, cabinet_vectors);
+            self.keep(draw, chassis_count, chassis_vectors);
             return rects;
         }
         queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(&instances));
@@ -934,29 +934,29 @@ impl Chrome {
         // The bank clips its children, and this is that clip: a piece is
         // allowed to hang off the column and one routinely does, so the
         // scissor is the column's rectangle clamped to the target.
-        if cabinet_count > 0 {
+        if chassis_count > 0 {
             let w = column.0.min(target.0);
             let h = column.1.min(target.1);
             pass.set_scissor_rect(0, 0, w, h);
-            pass.draw(0..6, 0..cabinet_count as u32);
+            pass.draw(0..6, 0..chassis_count as u32);
         }
         // The badges are over the glass, so their clip is the whole target.
-        if instances.len() > cabinet_count {
+        if instances.len() > chassis_count {
             pass.set_scissor_rect(0, 0, target.0, target.1);
-            pass.draw(0..6, cabinet_count as u32..instances.len() as u32);
+            pass.draw(0..6, chassis_count as u32..instances.len() as u32);
         }
         drop(pass);
         draw.instances = instances;
-        self.keep(draw, cabinet_count, cabinet_vectors);
+        self.keep(draw, chassis_count, chassis_vectors);
         rects
     }
 
-    /// Put the cabinet's records back with the badges cut off them, ready to
+    /// Put the chassis's records back with the badges cut off them, ready to
     /// be reused as they are on the next frame.
-    fn keep(&mut self, mut draw: CabinetDraw, instances: usize, vectors: usize) {
+    fn keep(&mut self, mut draw: ChassisDraw, instances: usize, vectors: usize) {
         draw.instances.truncate(instances);
         draw.vectors.truncate(vectors);
-        self.cabinet = Some(draw);
+        self.chassis = Some(draw);
     }
 
     /// Grow one kind's parameter buffer to hold `wanted` records; `true` when
@@ -1229,15 +1229,15 @@ fn badge_instances(
     rects
 }
 
-/// What the cabinet's half of a frame was built from. A frame whose key
+/// What the chassis's half of a frame was built from. A frame whose key
 /// matches the one in hand would rebuild the same records from the same
 /// pieces, so it reuses them instead.
 ///
 /// The pieces are identified by the address of their allocation, and
-/// [`CabinetDraw`] holds the `Arc` alive so that no later allocation can
+/// [`ChassisDraw`] holds the `Arc` alive so that no later allocation can
 /// take that address and pass for it.
 #[derive(PartialEq)]
-struct CabinetKey {
+struct ChassisKey {
     pieces: *const Piece,
     count: usize,
     column: (u32, u32),
@@ -1248,11 +1248,11 @@ struct CabinetKey {
     struck: usize,
 }
 
-/// The cabinet's records, and what they were built from. The badges' own
+/// The chassis's records, and what they were built from. The badges' own
 /// records are appended to these each frame and truncated away again, so the
 /// vectors keep their capacity and a settled bank allocates nothing.
-struct CabinetDraw {
-    key: CabinetKey,
+struct ChassisDraw {
+    key: ChassisKey,
     _pieces: std::sync::Arc<[Piece]>,
     castings: Vec<[f32; CHASSIS_RECORD_FLOATS]>,
     plates: Vec<[f32; PIECE_RECORD_FLOATS]>,

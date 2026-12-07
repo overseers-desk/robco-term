@@ -3,7 +3,7 @@
 //! either.
 //!
 //! It is measured here rather than beside its own crate because this is the
-//! crate that mounts it: the bezel is the one piece of cabinet inside the
+//! crate that mounts it: the bezel is the one piece of chassis inside the
 //! curvature, so it is a `.slang` in the chain's frame slot, and the rig that
 //! mounts a single pass is the chain's. `robco-chassis` reaches nothing in
 //! this half of the tree.
@@ -25,7 +25,7 @@ fn uv_of(c: u32, r: u32) -> [f32; 2] {
 #[test]
 fn frame_metal_matches_oracle() {
     // The pass is `robco-chassis`'s, mounted here because the chain is what
-    // mounts it: the bezel is the one piece of cabinet inside the curvature.
+    // mounts it: the bezel is the one piece of chassis inside the curvature.
     let preset = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../chassis/shaders/metal/frame_metal.slangp");
     let gpu = Locked::new().expect("headless wgpu device");

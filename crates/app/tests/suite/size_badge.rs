@@ -21,7 +21,7 @@
 //! there -- the machine in `app::overlay` decides *when*, this mount
 //! decides *what*, and a fade that reached zero has to leave nothing behind.
 //!
-//! The mount is `app::chrome`, the pass that draws the cabinet. These render
+//! The mount is `app::chrome`, the pass that draws the chassis. These render
 //! through it with no casting and no furniture, a column width only to say
 //! where the well begins, so what lands on the frame is the badge stack and
 //! nothing else.

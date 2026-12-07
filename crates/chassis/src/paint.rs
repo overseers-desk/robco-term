@@ -175,7 +175,7 @@ pub enum Face {
     Catalogue(&'static str),
     /// The application's own default face: see
     /// [`term::fonts::system::default_sans`]. Which face that is depends on
-    /// whether the profile lets the cabinet letter itself off the machine;
+    /// whether the profile lets the chassis letter itself off the machine;
     /// a bundled profile gets the bundled numeral face here too.
     Sans,
     /// The generic serif face, which the switchboard's counter rolls name
@@ -318,7 +318,7 @@ fn face_data(face: Face) -> Option<&'static [u8]> {
     match face {
         // Bundled by name: the catalogue key a `Face` carries is a bundled
         // entry's (see [`Face::Catalogue`]), so nothing painted on the
-        // cabinet reaches for the machine's fonts here.
+        // chassis reaches for the machine's fonts here.
         Face::Catalogue(name) => {
             term::fonts::font_by_name(name, term::fonts::FontSource::Bundled).map(|e| e.data())
         }

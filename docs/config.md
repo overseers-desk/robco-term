@@ -89,7 +89,7 @@ no built-in screen is fine and means what a name always means for a look you
 made yourself: the shipped default is the base, and your keys sit on top.
 
 `[chassis]` works the same way through its `shell` key: the shell names the
-cabinet, and the rest of the table is measured against the kit that shell
+chassis, and the rest of the table is measured against the kit that shell
 comes with, its channel indicator, channel display, bezel and bank face.
 
 ```toml
@@ -97,8 +97,8 @@ comes with, its channel indicator, channel display, bezel and bank face.
 shell = "slide-rule"
 ```
 
-That is the whole Slide Rule cabinet. The two tables resolve independently.
-Any screen can sit in any cabinet, which is the point of splitting them.
+That is the whole Slide Rule chassis. The two tables resolve independently.
+Any screen can sit in any chassis, which is the point of splitting them.
 
 Built-in screen names: `Default Amber`, `Monochrome Green`, `Deep Blue`,
 `Commodore 64`, `Commodore PET`, `Apple ][`, `Atari 400`, `IBM VGA 8x16`,
@@ -118,7 +118,7 @@ A profile is a file: `config.<name>.toml`, sitting beside `config.toml` in
 the same directory. It holds `[screen]` and `[chassis]` and no `[general]`.
 Because it is read through the same loader as the main file, the two
 selectors above apply inside it too. A saved profile is a built-in screen
-and a cabinet kit plus your overrides, exactly like the main file.
+and a chassis kit plus your overrides, exactly like the main file.
 
 Start under one with `--profile`:
 
@@ -132,7 +132,7 @@ The name resolves in this order:
    axes come from it; your general settings and everything else keep coming
    from `config.toml`.
 2. **A built-in screen**: `robco-term --profile "Deep Blue"` puts that
-   screen behind the glass and leaves the cabinet standing.
+   screen behind the glass and leaves the chassis standing.
 3. **Neither**: the terminal refuses to start and prints the built-in names
    it does know.
 
@@ -163,7 +163,7 @@ profile switch.
 | Key | Default | What it does |
 |---|---|---|
 | `effects_frame_skip` | `3` | How many frames the effects clock holds a value before jumping. The CRT animates at 60/skip Hz, so the shipped `3` is 20 Hz. Lower it for a faster-moving picture at more GPU cost. This is the cadence while somebody is at the glass; a window that has lost the keyboard, or has gone five minutes without a keystroke, click or scroll, holds its picture and animates at nothing at all until you come back. Output still arrives and still draws, and a critter waits for you rather than crossing an empty screen. |
-| `window_scaling` | `1.0` | Scales the cabinet and the picture's composition; the type is sized by `font_size` alone. |
+| `window_scaling` | `1.0` | Scales the chassis and the picture's composition; the type is sized by `font_size` alone. |
 | `font_size` | `24` | Height of the type in pixels at the display's own scale, so 24 on a scale-2 panel is 48 device pixels. A pixel face draws the whole multiple of its native size nearest to it; a scalable face draws it exactly. Line spacing is a fraction of the glyph height the face draws. |
 | `show_terminal_size` | `true` | Whether the size badge appears in the well while you drag the window. |
 | `bloom_quality` | `0.5` | Sizes the bloom framebuffer and sets the blur radius. Costs GPU; buys a smoother glow. |
@@ -213,7 +213,7 @@ effects that age them.
 | `blinking_cursor` | `false` | Carried for schema parity. The cursor does not blink in this build regardless of the value. |
 
 The four frame keys exist in both `[screen]` and `[chassis]` because a tube
-has its own moulding and a cabinet has another. Whichever is showing is the
+has its own moulding and a chassis has another. Whichever is showing is the
 one that governs: with `chassis.shown = true` the `[chassis]` values
 win, and with it off the `[screen]` values do.
 
@@ -230,20 +230,20 @@ outline faces.
 
 ### `[chassis]`
 
-The cabinet the tube is mounted in, and the way its bank marks which channel
+The chassis the tube is mounted in, and the way its bank marks which channel
 is on air.
 
 | Key | Default | What it does |
 |---|---|---|
-| `shown` | `true` | Whether the cabinet is drawn around the tube at all. With it off, the tube stands bare in its own moulding, no bank stands beside it, and the `[screen]` table's frame keys govern rather than `[chassis]`'s (see `[screen]`). The settings window offers it as the Shell row's `none`. |
+| `shown` | `true` | Whether the chassis is drawn around the tube at all. With it off, the tube stands bare in its own moulding, no bank stands beside it, and the `[screen]` table's frame keys govern rather than `[chassis]`'s (see `[screen]`). The settings window offers it as the Shell row's `none`. |
 | `shell` | `"annunciator"` | Which kit paints the body: `annunciator`, `slide-rule`, or `switchboard`. Note the hyphen. It also selects the kit the rest of the table is measured against. See above. |
 | `channel_indicator` | `"glow"` | How the bank marks the live channel: `glow`, `pointer`, or `switch`. |
 | `channel_display` | `"led"` | What the bank's channel windows are made of: `led` or `tape`. |
-| `frame_size` | `0.3` | The cabinet's bezel around the glass. |
+| `frame_size` | `0.3` | The chassis's bezel around the glass. |
 | `screen_radius` | `0.2` | Corner radius of that bezel, `4` to `120` pixels across the range. |
 | `frame_color` | `"#001735"` | Bezel colour. |
 | `frame_shininess` | `0.3` | How hard the bezel's highlight is. |
-| `bank_font_name` | `"COZETTE_SCALED"` | The face this cabinet letters its channel bank in. Each cabinet carries its own: the lamp cabinets letter their strips in Cozette, and `Switchboard` stamps its tape in Departure Mono. A name matching no bundled face falls back to the kit's own. Bundled faces are listed under `[screen]`'s `font_name`. |
+| `bank_font_name` | `"COZETTE_SCALED"` | The face this chassis letters its channel bank in. Each chassis carries its own: the lamp chassis letter their strips in Cozette, and `Switchboard` stamps its tape in Departure Mono. A name matching no bundled face falls back to the kit's own. Bundled faces are listed under `[screen]`'s `font_name`. |
 
 The shells differ in more than colour: each has its own furniture, and
 each comes with the indicator, display style, bezel and bank face it was
@@ -376,7 +376,7 @@ protocol rather than a picture of a shell.
 ## A worked example
 
 ```toml
-# A quieter amber, in the wooden cabinet.
+# A quieter amber, in the wooden chassis.
 [general]
 font_size = 28
 effects_frame_skip = 2

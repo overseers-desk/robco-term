@@ -483,14 +483,14 @@ fn the_chassis_bezel_takes_the_frame_slot_and_rebuilds_to_get_there() {
         cfg.chassis.shown = false;
         cfg
     });
-    let cabinet = Structure::from_config(&Config::default());
+    let chassis = Structure::from_config(&Config::default());
     assert!(
         Config::default().chassis.shown,
         "the shipped profile stands in a chassis, which is what makes the \
          bezel the default occupant"
     );
     assert_ne!(
-        bare, cabinet,
+        bare, chassis,
         "the two differ only in `chassis.shown`, and that has to be \
          structural or the slot would never be re-mounted"
     );
@@ -498,7 +498,7 @@ fn the_chassis_bezel_takes_the_frame_slot_and_rebuilds_to_get_there() {
     let alias = format!("alias{FRAME_PASS} = \"{}\"", PASSES[FRAME_PASS].alias);
     for (name, structure, want) in [
         ("bare tube", bare, PASSES[FRAME_PASS].file),
-        ("in a chassis", cabinet, CHASSIS_FRAME.file),
+        ("in a chassis", chassis, CHASSIS_FRAME.file),
     ] {
         let text = structure.preset_text();
         assert!(

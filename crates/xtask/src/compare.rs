@@ -39,8 +39,8 @@
 //!
 //! - **bank**: `x` in `0..247`, full height. 247 is not an arbitrary crop --
 //!   it is the shipped default profile's own bank width
-//!   (`Cabinet::bank_width`, pinned by
-//!   `chassis::a_cabinet_built_from_the_shipped_profile_alone_stands_247_px_wide`):
+//!   (`Chassis::bank_width`, pinned by
+//!   `chassis::a_chassis_built_from_the_shipped_profile_alone_stands_247_px_wide`):
 //!   3 (bank padding) + 46 (numeral lane) + 16 (column gap) + 168 (twelve
 //!   characters of UNSCII_8_SCALED, the shipped LED font's measured cell) +
 //!   14 (right padding). A binary snapped at a different profile or a

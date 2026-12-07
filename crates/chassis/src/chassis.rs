@@ -1,4 +1,4 @@
-//! The whole cabinet as one object: the composition order from this crate's
+//! The whole chassis as one object: the composition order from this crate's
 //! module doc, held together so a host does not have to keep it straight.
 //!
 //! Everything under it is usable on its own: the geometry, the layout and the
@@ -12,13 +12,13 @@
 //! impl Surface for TerminalSurface {
 //!     fn resized(&mut self, size: PhysicalSize<u32>) {
 //!         let logical: LogicalSize<f64> = size.to_logical(self.scale_factor);
-//!         self.cabinet.resized(logical.width, logical.height);
+//!         self.chassis.resized(logical.width, logical.height);
 //!         // ...the rest of the resize
 //!     }
 //!
 //!     fn cursor_moved(&mut self, position: PhysicalPosition<f64>, _: ModifiersState) {
 //!         let x = position.x / self.scale_factor;
-//!         if let Some(update) = self.cabinet.cursor_moved(x) {
+//!         if let Some(update) = self.chassis.cursor_moved(x) {
 //!             self.settings.set_led_characters(update.led_characters);
 //!             self.shell.set_bank_width(update.bank_width);
 //!             self.window.set_cursor(CursorIcon::EwResize);
@@ -29,19 +29,19 @@
 //!
 //!     fn mouse_pressed(&mut self, button: MouseButton, position: PhysicalPosition<f64>, _: ModifiersState) {
 //!         let x = position.x / self.scale_factor;
-//!         if button == MouseButton::Left && self.cabinet.pointer_pressed(x) {
+//!         if button == MouseButton::Left && self.chassis.pointer_pressed(x) {
 //!             return; // the press was the seam's
 //!         }
 //!         // ...the grid's own press handling
 //!     }
 //!
 //!     fn mouse_released(&mut self, _: MouseButton, _: PhysicalPosition<f64>, _: ModifiersState) {
-//!         self.cabinet.pointer_released();
+//!         self.chassis.pointer_released();
 //!     }
 //!
 //!     fn focus_changed(&mut self, focused: bool) {
 //!         if !focused {
-//!             self.cabinet.pointer_released();
+//!             self.chassis.pointer_released();
 //!         }
 //!     }
 //! }
@@ -62,7 +62,7 @@
 //! minimum-size hint is converted per window inside
 //! `chassis::layout::min_inner_size_physical`, because a shell holds several
 //! windows and they need not share a factor.
-//! [`Cabinet::bank_width_physical`] is the multiplication for the other
+//! [`Chassis::bank_width_physical`] is the multiplication for the other
 //! direction of the same question: the bank's footprint in device pixels, for
 //! whoever draws it. On an unscaled display the factor is 1.0 and none of this
 //! is visible, which is exactly why it is written down here.
@@ -76,8 +76,8 @@
 //! appliance draws the bank at that width and a window standing open has to
 //! redraw it as the drag moves. The window's minimum-size hint answers a
 //! different question -- the bank at its narrowest, from
-//! [`Cabinet::min_bank_width`], not the width a drag just landed -- and does
-//! not move with this update. The cabinet updates its own copy of the
+//! [`Chassis::min_bank_width`], not the width a drag just landed -- and does
+//! not move with this update. The chassis updates its own copy of the
 //! character count as it goes, so a settings reload that arrives later
 //! carrying the same value is a no-op rather than a jump.
 
@@ -96,7 +96,7 @@ use config::Config;
 /// profile lamp font's cell. Keeping it a value is what lets every measure
 /// under this module be tested with no font stack at all.
 /// [`crate::display_kit`] is the one place a `Config` becomes one, and
-/// [`Cabinet::from_config`] the constructor that goes through it, so a host
+/// [`Chassis::from_config`] the constructor that goes through it, so a host
 /// with a profile and a window never handles a kit itself.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Display {
@@ -151,12 +151,12 @@ pub struct SeamUpdate {
     /// windows and they need not share a scale factor, so the conversion
     /// happens per window at the hint site
     /// (`chassis::layout::min_inner_size_physical`). Use
-    /// [`Cabinet::bank_width_physical`] for the other question: the bank's
+    /// [`Chassis::bank_width_physical`] for the other question: the bank's
     /// own footprint in device pixels, for drawing it.
     pub bank_width: u32,
 }
 
-/// What [`Cabinet::furniture`] was last built from. Every argument
+/// What [`Chassis::furniture`] was last built from. Every argument
 /// `furniture::bank_pieces` reads, so a key that matches means the pieces it
 /// would return are the ones already in hand.
 #[derive(Clone, Debug, PartialEq)]
@@ -169,9 +169,9 @@ struct FurnitureKey {
     strips: crate::BankStrips,
 }
 
-/// The assembled cabinet.
+/// The assembled chassis.
 #[derive(Clone, Debug)]
-pub struct Cabinet {
+pub struct Chassis {
     cfg: Config,
     display: Display,
     shell: ShellMetrics,
@@ -182,7 +182,7 @@ pub struct Cabinet {
     well_minimum: (i32, i32),
     seam: SeamDrag,
     /// The bank folded away by a chord: the well takes the whole window
-    /// and nothing of the bank is drawn, measured or hit, the same cabinet
+    /// and nothing of the bank is drawn, measured or hit, the same chassis
     /// standing around the glass. This window's runtime state, like
     /// fullscreen, and no setting: a reload leaves it where it is.
     folded: bool,
@@ -195,7 +195,7 @@ pub struct Cabinet {
     remembered: std::cell::RefCell<Option<(FurnitureKey, std::sync::Arc<[crate::Piece]>)>>,
 }
 
-impl Cabinet {
+impl Chassis {
     /// Build for a profile, a display kit and a window size in logical pixels
     /// (see the module doc on which pixel, and why it matters only on a scaled
     /// display).
@@ -213,7 +213,7 @@ impl Cabinet {
         let geometry = Self::measure(cfg, &shell, &display, width, f64::from(well_minimum.0));
         let layout =
             WindowLayout::new(width, height, Self::footprint(cfg.chassis.shown, &geometry));
-        Cabinet {
+        Chassis {
             cfg: cfg.clone(),
             display,
             shell,
@@ -232,10 +232,10 @@ impl Cabinet {
     /// ([`crate::display_kit`]) rather than taking one.
     ///
     /// This is the constructor a host uses: it has a `Config` and a window, and
-    /// no reason to know which display kit a cabinet carries, both of them
-    /// lettering the bank from the cabinet's own face.
+    /// no reason to know which display kit a chassis carries, both of them
+    /// lettering the bank from the chassis's own face.
     pub fn from_config(cfg: &Config, width: f64, height: f64) -> Self {
-        Cabinet::new(cfg, crate::display_kit(cfg), width, height)
+        Chassis::new(cfg, crate::display_kit(cfg), width, height)
     }
 
     /// The bank's measures for this profile in a window this wide.
@@ -316,7 +316,7 @@ impl Cabinet {
     }
 
     /// A settings reload, re-measuring the display kit from the new profile.
-    /// The [`Cabinet::from_config`] half of [`Cabinet::apply_settings`], and
+    /// The [`Chassis::from_config`] half of [`Chassis::apply_settings`], and
     /// the one a host that never handles a kit itself calls: a change of
     /// `chassis.bank_font_name` or of `chassis.channel_display` moves the cell
     /// the strips are cut from, so the kit has to be re-measured and not only
@@ -476,7 +476,7 @@ impl Cabinet {
     /// Public because the row-count settle lives in the app (it owns the
     /// channel model the count feeds), and it measures against the window's own
     /// height rather than the layout's; it still has to subtract the same
-    /// footprint this cabinet's own [`Cabinet::rows_visible`] does, and one
+    /// footprint this chassis's own [`Chassis::rows_visible`] does, and one
     /// answer is the point.
     pub fn pager_height(&self) -> i32 {
         let content_width = self.geometry.content_width(self.bank_width() as i32);
@@ -536,7 +536,7 @@ impl Cabinet {
 
     /// Which way a press at `(x, y)` walks the pages, both in the bank
     /// column's own logical pixels: `-1` for PREV, `1` for NEXT. Here for
-    /// [`Cabinet::strip_at`]'s reason; what to do about the press is the
+    /// [`Chassis::strip_at`]'s reason; what to do about the press is the
     /// app's. A press past the last page is not refused here: the step
     /// clamps.
     pub fn pager_at(&self, x: f64, y: f64) -> Option<i32> {
@@ -602,8 +602,8 @@ impl Cabinet {
 mod tests {
     use super::*;
 
-    fn stock() -> Cabinet {
-        Cabinet::new(
+    fn stock() -> Chassis {
+        Chassis::new(
             &Config::default(),
             Display::Led(LedMetrics::default()),
             1024.0,
@@ -612,7 +612,7 @@ mod tests {
     }
 
     #[test]
-    fn the_assembled_cabinet_agrees_with_its_parts() {
+    fn the_assembled_chassis_agrees_with_its_parts() {
         let c = stock();
         assert_eq!(c.bank_width(), 184);
         assert_eq!(c.layout().crt.width, 840.0);
@@ -651,7 +651,7 @@ mod tests {
     fn a_hidden_chassis_gives_the_well_the_whole_window_and_no_seam() {
         let mut cfg = Config::default();
         cfg.chassis.shown = false;
-        let mut c = Cabinet::new(&cfg, Display::Led(LedMetrics::default()), 1024.0, 768.0);
+        let mut c = Chassis::new(&cfg, Display::Led(LedMetrics::default()), 1024.0, 768.0);
         assert_eq!(c.bank_width(), 0);
         assert_eq!(c.layout().crt.width, 1024.0);
         assert_eq!(c.min_inner_size(), (320, 240));
@@ -766,7 +766,7 @@ mod tests {
     }
 
     #[test]
-    fn a_drag_updates_the_cabinet_before_the_settings_come_back() {
+    fn a_drag_updates_the_chassis_before_the_settings_come_back() {
         let mut c = stock();
         assert!(c.pointer_pressed(184.0));
         let update = c
@@ -790,7 +790,7 @@ mod tests {
     #[test]
     fn a_drag_across_the_window_tracks_the_hand_the_whole_way() {
         // The loop closed: press, then walk the pointer out and back, with the
-        // cabinet re-measuring itself at every step. What is checked is that
+        // chassis re-measuring itself at every step. What is checked is that
         // the bank's edge stays under the hand -- the property that an
         // accumulating drag would lose to rounding residue.
         let mut c = stock();
@@ -822,7 +822,7 @@ mod tests {
             end_pad: 12,
             min_characters: 8,
         };
-        let c = Cabinet::new(&cfg, Display::Tape(tape), 1440.0, 900.0);
+        let c = Chassis::new(&cfg, Display::Tape(tape), 1440.0, 900.0);
         // 8 + 170 + 18 + 177 + 29, which is the mock's own plate running
         // x 8..402 to the screen well's trough.
         assert_eq!(c.bank_width(), 402);

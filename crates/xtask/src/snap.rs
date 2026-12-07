@@ -290,7 +290,7 @@ fn find_window(class: &str, app_pid: u32) -> Result<Option<String>> {
 /// start. The number is the annunciator's own measures -- 3 (bank padding) +
 /// 46 (numeral lane) + 16 (column gap) + 168 (twelve characters of the
 /// shipped LED font's measured cell) + 14 (right padding) -- pinned by
-/// `chassis::a_cabinet_built_from_the_shipped_profile_alone_stands_247_px_wide`,
+/// `chassis::a_chassis_built_from_the_shipped_profile_alone_stands_247_px_wide`,
 /// the same figure `compare`'s `--region bank` crops at. A binary snapped at
 /// a profile with a different bank needs its own number here.
 const SHIPPED_BANK_WIDTH: i64 = 247;

@@ -3,7 +3,7 @@
 //!
 //! The config file is a diff against defaults (`docs/config-format.md`), so
 //! a tool showing effective values needs the defaults, the built-in screens
-//! `[screen] name` selects among, the cabinet kits `[chassis] shell` selects
+//! `[screen] name` selects among, the chassis kits `[chassis] shell` selects
 //! among, and the value lists for the enum-shaped keys. All of that lives in
 //! this crate (and, for the font catalogue, in the running binary), so
 //! `robco-term --dump-settings` prints it: the settings window reads this at
@@ -13,7 +13,7 @@
 //! `[critters]` / `[serial]` hold the fully-resolved defaults, `[ssh_host_defaults]`
 //! what a fresh `[[ssh.host]]` row holds (row defaults, not a config table
 //! of its own),
-//! `[[screen_presets]]` the built-in screens and `[[cabinet_kits]]` the kit
+//! `[[screen_presets]]` the built-in screens and `[[chassis_kits]]` the kit
 //! each shell comes with, every field resolved (a consumer never redoes the
 //! diff-against-default resolution `presets.rs` states them in), `[[fonts]]`
 //! the bundled font catalogue, and `[values]` the admissible strings for
@@ -65,7 +65,7 @@ struct Dump {
     /// nowhere else in this dump.
     ssh_host_defaults: crate::schema::SshHost,
     screen_presets: Vec<ScreenSettings>,
-    cabinet_kits: Vec<ChassisSettings>,
+    chassis_kits: Vec<ChassisSettings>,
     fonts: Vec<FontListing>,
     values: Values,
 }
@@ -83,7 +83,7 @@ pub fn dump(fonts: Vec<FontListing>) -> String {
         bindings: crate::schema::BindingsSettings::default(),
         ssh_host_defaults: crate::schema::SshHost::default(),
         screen_presets: crate::presets::screen_presets(),
-        cabinet_kits: crate::presets::cabinet_kits(),
+        chassis_kits: crate::presets::chassis_kits(),
         fonts,
         values: Values {
             rasterization: RASTERIZATIONS.to_vec(),
@@ -193,8 +193,8 @@ mod tests {
         assert!(deep_blue.contains_key("brightness"));
         assert!(deep_blue.contains_key("font_name"));
 
-        let kits = doc["cabinet_kits"].as_array_of_tables().unwrap();
-        assert_eq!(kits.len(), crate::presets::cabinet_kits().len());
+        let kits = doc["chassis_kits"].as_array_of_tables().unwrap();
+        assert_eq!(kits.len(), crate::presets::chassis_kits().len());
 
         assert_eq!(doc["screen"]["name"].as_str(), Some("Default Amber"));
         assert_eq!(

@@ -213,7 +213,7 @@ pub enum ShellEvent {
     ///
     /// This is a surface reaching its shell, and it exists because the two
     /// halves of one rule live on opposite sides of the seam: the bank's width
-    /// is the cabinet's (`chassis::Cabinet`), and the minimum-size hint that
+    /// is the chassis's (`chassis::Chassis`), and the minimum-size hint that
     /// stops the window being dragged under the well's floor from the other
     /// side is the shell's, because the shell owns the windows. A surface holds
     /// an `EventLoopProxy` rather than a `&mut Shell` for the ordinary reason:
@@ -291,7 +291,7 @@ pub struct ShellConfig {
     pub bank_width: u32,
     /// The channel bank at its narrowest, in *logical* pixels: its footprint
     /// at the display's least strip, which is the term the minimum-size hint
-    /// reserves (`chassis::Cabinet::min_bank_width`).
+    /// reserves (`chassis::Chassis::min_bank_width`).
     ///
     /// Apart from [`ShellConfig::bank_width`] because the two answer different
     /// questions. The bank's live width says how much room the appliance is
@@ -964,7 +964,7 @@ mod tests {
 
     #[test]
     fn a_profile_wider_than_the_default_opens_at_its_own_width() {
-        // The shipped cabinet with a font whose grid costs 1018 px: the
+        // The shipped chassis with a font whose grid costs 1018 px: the
         // window opens at the bank plus that, rather than at 1024 and being
         // grown a frame later.
         let opened = opening_size((1265, 730), (1217, 730), Some((1920, 1080)));

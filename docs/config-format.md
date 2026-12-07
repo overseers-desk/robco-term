@@ -47,7 +47,7 @@ the base the rest of that table is a diff against**. In `[screen]` it is
 followed by nothing else means the whole Deep Blue screen; add
 `bloom = 0.9` and it means Deep Blue with one value moved. In `[chassis]`
 it is `shell`, which picks the kit that shell comes with: `[chassis]
-shell = "slide-rule"` means the whole Slide Rule cabinet. A selector naming
+shell = "slide-rule"` means the whole Slide Rule chassis. A selector naming
 nothing built in (a screen name the user made up) falls back to the shipped
 default as the base.
 
@@ -69,7 +69,7 @@ Two consequences for a writer, and they are the ones that bite:
   selector, so what was chosen shows whole.
 
 The two tables resolve independently, which is what makes a look two
-choices: any screen can sit in any cabinet. A writer that changes one
+choices: any screen can sit in any chassis. A writer that changes one
 selector has no business touching the other table.
 
 ## Writers write atomically

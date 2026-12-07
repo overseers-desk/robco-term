@@ -10,7 +10,7 @@
 //! that does nothing is a nuisance, and a paste that types `\x16` at a prompt
 //! is a wrong command.
 //!
-//! Same harness as `channel_bank.rs`, minus the cabinet: these keys are the
+//! Same harness as `channel_bank.rs`, minus the chassis: these keys are the
 //! window's own and stand whether or not the bank is on show.
 
 use std::time::{Duration, Instant};

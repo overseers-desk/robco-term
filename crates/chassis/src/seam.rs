@@ -69,12 +69,12 @@ pub struct SeamContext<'a> {
     pub unit_width: f64,
     /// The window's inner width in logical pixels -- the same pixel every
     /// other measure in this struct is in, and the one the pointer arrives on
-    /// (`Cabinet::cursor_moved` passes `layout.crt.right()`, and
+    /// (`Chassis::cursor_moved` passes `layout.crt.right()`, and
     /// `crate::layout` is logical throughout).
     pub window_width: f64,
     /// The width the screen well is never dragged under, in the same logical
     /// pixel as `window_width`: what the host's font needs for its floor grid
-    /// (`Cabinet::well_minimum`).
+    /// (`Chassis::well_minimum`).
     pub well_minimum_width: f64,
     /// The bank column's width, which is where the grab strip stands.
     ///

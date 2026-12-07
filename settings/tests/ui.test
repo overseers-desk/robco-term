@@ -575,7 +575,7 @@ test size-8.2 {a note row is one spanning label with no reset} -constraints {tk 
     list [llength $slaves] [dict get [grid info $slaves] -columnspan]
 } -cleanup {destroy .t82} -result {1 5}
 
-test shell-9.1 {the shell row brings its kit, repaints the cabinet rows and leaves the screen} -constraints {tk realBinary} -body {
+test shell-9.1 {the shell row brings its kit, repaints the chassis rows and leaves the screen} -constraints {tk realBinary} -body {
     sf_init "\[screen\]\nname = \"Deep Blue\"\nbloom = 0.9\n"
     sf_reset_state
     sf_build_pages .t91
@@ -585,7 +585,7 @@ test shell-9.1 {the shell row brings its kit, repaints the cabinet rows and leav
         [::rcsettings::model::screen_name] [::rcsettings::model::changed_count]
 } -cleanup {destroy .t91} -result {tape tape {Deep Blue} 1}
 
-test screen-9.3 {choosing a screen leaves the cabinet as it stands} -constraints {tk realBinary} -body {
+test screen-9.3 {choosing a screen leaves the chassis as it stands} -constraints {tk realBinary} -body {
     sf_init "\[chassis\]\nshell = \"slide-rule\"\nframe_color = \"#123456\"\n"
     sf_reset_state
     sf_build_pages .t93

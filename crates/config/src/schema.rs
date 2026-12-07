@@ -5,7 +5,7 @@
 //!
 //! - [`GeneralSettings`], the `[general]` table: the user's own settings.
 //! - [`ScreenSettings`], the `[screen]` table: everything behind the glass.
-//! - [`ChassisSettings`], the `[chassis]` table: the cabinet.
+//! - [`ChassisSettings`], the `[chassis]` table: the chassis.
 //!
 //! Everything else -- values derived from other properties
 //! (e.g. a frame color computed from a hex string, a screen radius computed
@@ -15,12 +15,12 @@
 
 use serde::{Deserialize, Serialize};
 
-/// The app-level knobs that stand apart from any screen or cabinet: window
+/// The app-level knobs that stand apart from any screen or chassis: window
 /// chrome, performance budget, and the properties that are the user's rather
 /// than a look's. `ledCharacters` is the strip width a hand dragged the seam
-/// to, which is not a thing a cabinet gets to choose on the user's behalf.
+/// to, which is not a thing a chassis gets to choose on the user's behalf.
 ///
-/// The face a cabinet letters its bank in is the cabinet's
+/// The face a chassis letters its bank in is the chassis's
 /// ([`ChassisSettings::bank_font_name`]), since a bank need not be lamps: one
 /// may be lettered by hand, another stamped by a label maker, and each wants
 /// a face of its own.
@@ -106,7 +106,7 @@ pub enum FontSource {
 /// The `[screen]` table. "Everything behind the glass": phosphor,
 /// geometry, type, the effects that age them, and the moulding the tube
 /// itself came out of the factory in (used as the frame when no chassis is
-/// shown). A screen says nothing about the cabinet it may be mounted in, so
+/// shown). A screen says nothing about the chassis it may be mounted in, so
 /// any screen can pair with any [`ChassisSettings`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -182,16 +182,16 @@ pub enum Shell {
     Switchboard,
 }
 
-/// The `[chassis]` table. "The cabinet the screen is mounted in": its
+/// The `[chassis]` table. "The chassis the screen is mounted in": its
 /// casting, its bezel, and the way its bank marks the channel on air.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ChassisSettings {
-    /// Whether a cabinet is drawn around the tube at all. Without one the
+    /// Whether a chassis is drawn around the tube at all. Without one the
     /// tube stands bare in its own moulding, and no bank stands beside it.
     pub shown: bool,
     /// Which kit paints the body, and the kit the rest of the table is a
-    /// diff against ([`crate::presets::cabinet_kit`]).
+    /// diff against ([`crate::presets::chassis_kit`]).
     pub shell: Shell,
     pub channel_indicator: ChannelIndicator,
     pub channel_display: ChannelDisplay,
@@ -199,11 +199,11 @@ pub struct ChassisSettings {
     pub screen_radius: f64,
     pub frame_color: String,
     pub frame_shininess: f64,
-    /// The face this cabinet letters its channel bank in.
+    /// The face this chassis letters its channel bank in.
     ///
     /// A name matching no bundled face falls back to the kit's own: the lamp
     /// strip's shipped face, or the tape's, depending on which display the
-    /// cabinet carries.
+    /// chassis carries.
     pub bank_font_name: String,
 }
 
@@ -268,10 +268,10 @@ impl Default for ScreenSettings {
 }
 
 impl Default for ChassisSettings {
-    /// The Annunciator kit, the cabinet a file with no `[chassis] shell`
+    /// The Annunciator kit, the chassis a file with no `[chassis] shell`
     /// stands in.
     fn default() -> Self {
-        crate::presets::cabinet_kit(Shell::Annunciator)
+        crate::presets::chassis_kit(Shell::Annunciator)
     }
 }
 

@@ -12,13 +12,13 @@
 //! Same harness as `keyboard_scroll.rs`: `TerminalSurface::headless` is the
 //! surface with no swapchain, and `key_input` is `key_pressed` with winit's own
 //! `KeyEvent` peeled off (that type cannot be built outside winit). One
-//! addition: the surface is given a cabinet, because the chord and the pager
+//! addition: the surface is given a chassis, because the chord and the pager
 //! live inside the bank, and a profile with no bank has neither.
 
 use std::time::{Duration, Instant};
 
 use app::window::TerminalSurface;
-use chassis::Cabinet;
+use chassis::Chassis;
 use config::Config;
 use term::{CellSize, SessionConfig, Viewport};
 use winit::dpi::PhysicalPosition;
@@ -31,7 +31,7 @@ const CELL_H: f32 = 18.0;
 /// 11) exist on the page and a chord can actually be made to wait for a second
 /// digit. `BankGeometry::rows_visible(673, 73)` on the annunciator over LED:
 /// the 73 is the shell's own pager off the bank's foot
-/// (`Cabinet::pager_height`), which is why the window is 73 px taller than
+/// (`Chassis::pager_height`), which is why the window is 73 px taller than
 /// the row arithmetic alone would ask for.
 const WINDOW_W: u32 = 720;
 const WINDOW_H: u32 = 673;
@@ -79,7 +79,7 @@ fn surface_of_height(height: u32) -> TerminalSurface {
     let viewport = Viewport::new(WINDOW_W, height, 1.0, CellSize::new(CELL_W, CELL_H));
     let mut surface = TerminalSurface::headless(&scripted(), viewport);
     let cfg = Config::default();
-    surface.set_cabinet(Cabinet::from_config(
+    surface.set_chassis(Chassis::from_config(
         &cfg,
         f64::from(WINDOW_W),
         f64::from(height),
@@ -135,19 +135,19 @@ fn title(surface: &TerminalSurface) -> Option<String> {
 }
 
 /// A point at each end of the pager, PREV then NEXT, on the
-/// surface's own cabinet: the bank it holds has been through the window's
+/// surface's own chassis: the bank it holds has been through the window's
 /// fit, and the press lands on the appliance on screen. The harness runs at
 /// a scale factor of 1, so these are physical pixels as they stand.
 fn pager_keys(surface: &TerminalSurface) -> (PhysicalPosition<f64>, PhysicalPosition<f64>) {
-    let cabinet = surface.cabinet().expect("the harness gave it a cabinet");
-    let bank = (cabinet.layout().bank.width, cabinet.layout().bank.height);
+    let chassis = surface.chassis().expect("the harness gave it a chassis");
+    let bank = (chassis.layout().bank.width, chassis.layout().bank.height);
     let cfg = Config::default();
     let pager =
-        chassis::furniture::pager_rect(cabinet.geometry(), &chassis::shell_metrics(&cfg), bank);
+        chassis::furniture::pager_rect(chassis.geometry(), &chassis::shell_metrics(&cfg), bank);
     let y = pager.y + pager.height / 2.0;
     let at = |x: f64, direction: i32| {
         assert_eq!(
-            cabinet.pager_at(x, y),
+            chassis.pager_at(x, y),
             Some(direction),
             "the harness is pressing somewhere that is not a pager key"
         );
@@ -463,11 +463,11 @@ fn a_press_on_a_strip_opens_a_dark_slot_and_selects_an_open_one() {
 }
 
 /// The middle of the page's `row`th window, counted from 0, on the surface's
-/// own cabinet, in physical pixels at the harness's scale of 1.
+/// own chassis, in physical pixels at the harness's scale of 1.
 fn strip_key(surface: &TerminalSurface, row: usize) -> PhysicalPosition<f64> {
-    let cabinet = surface.cabinet().expect("the harness gave it a cabinet");
+    let chassis = surface.chassis().expect("the harness gave it a chassis");
     let shell = chassis::shell_metrics(&Config::default());
-    let strip = chassis::furniture::strip_rect(cabinet.geometry(), &shell, row);
+    let strip = chassis::furniture::strip_rect(chassis.geometry(), &shell, row);
     PhysicalPosition::new(strip.x + strip.width / 2.0, strip.y + strip.height / 2.0)
 }
 
@@ -583,7 +583,7 @@ fn alt_page_keys_step_within_a_bank_without_moving_the_air() {
 ///
 /// The whole path, which is what this harness is for: the press arrives as a
 /// window event, the hit test is the furniture's own key rectangles
-/// (`chassis::Cabinet::pager_at`), and the step is `TerminalSurface::step_bank`
+/// (`chassis::Chassis::pager_at`), and the step is `TerminalSurface::step_bank`
 /// -- the same one the keys make, so the two gestures cannot part company.
 #[test]
 fn a_press_on_the_pagers_keys_walks_the_pages() {

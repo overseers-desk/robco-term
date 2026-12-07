@@ -36,14 +36,14 @@ namespace eval ::rcsettings::ui::form {
     # absent too, being the screen picker rather than a row.
     #
     # The Profile tab is the appliance: the screen, and under a rule the
-    # cabinet it stands in. Each is chosen on its own. The screen picker
+    # chassis it stands in. Each is chosen on its own. The screen picker
     # heads the first band, every group of which is the screen's; the Shell
-    # row heads the cabinet's. The font size and the bank's width are the
+    # row heads the chassis's. The font size and the bank's width are the
     # user's and no choice here moves them; they sit where people look for
     # them.
     #
     # `frame.` names the moulding around the glass, which is the chassis's
-    # while a cabinet is drawn and the screen's own while none is: one group,
+    # while a chassis is drawn and the screen's own while none is: one group,
     # whose rows write whichever of the two is showing (`row_table`). The
     # Shell row offers `none` beside the shells, which is `chassis.shown`.
     variable Layout {
@@ -91,7 +91,7 @@ namespace eval ::rcsettings::ui::form {
             }
             {
                 {
-                    {Cabinet} {
+                    {Chassis} {
                         chassis.shell             shell "Shell"             {}
                         chassis.channel_indicator enum  "Channel indicator" {}
                         chassis.channel_display   enum  "Channel display"   {}
@@ -197,7 +197,7 @@ namespace eval ::rcsettings::ui::form {
     # The order rows were built in, per tab, so a repaint follows the page.
     variable Order [dict create]
     # The rows that describe a bank, which has nothing to describe while no
-    # cabinet is drawn.
+    # chassis is drawn.
     variable BankRows {
         chassis.channel_indicator chassis.channel_display chassis.bank_font_name
         general.led_characters
@@ -696,7 +696,7 @@ proc ::rcsettings::ui::form::write {id script} {
 }
 
 # The table a row writes. A `frame.` row is the moulding around the glass,
-# the chassis's while a cabinet is drawn and the screen's own while none is,
+# the chassis's while one is drawn and the screen's own while none is,
 # the split `Config::raw_frame_size` makes on the terminal's side.
 proc ::rcsettings::ui::form::row_table {row} {
     set table [dict get $row table]

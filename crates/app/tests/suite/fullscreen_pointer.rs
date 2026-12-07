@@ -32,7 +32,7 @@ use std::time::{Duration, Instant};
 use app::settings::SettingsHandle;
 use app::shell::Surface;
 use app::window::TerminalSurface;
-use chassis::Cabinet;
+use chassis::Chassis;
 use term::{CellSize, SessionConfig, Viewport};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::MouseButton;
@@ -153,7 +153,7 @@ fn dressed(
     );
     let mut surface = TerminalSurface::headless(&session, viewport);
     surface.set_settings(Arc::clone(&handle));
-    surface.set_cabinet(Cabinet::from_config(
+    surface.set_chassis(Chassis::from_config(
         &cfg,
         f64::from(width) / scale,
         f64::from(height) / scale,
@@ -205,7 +205,7 @@ fn drag(
 
 /// The bank column's width in window pixels: where the well starts.
 fn bank(surface: &TerminalSurface, scale: f64) -> f64 {
-    surface.cabinet().map_or(0.0, |c| f64::from(c.bank_width())) * scale
+    surface.chassis().map_or(0.0, |c| f64::from(c.bank_width())) * scale
 }
 
 /// A quarter of the way across the well to three quarters of the way across

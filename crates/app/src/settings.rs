@@ -105,7 +105,7 @@ pub fn profile_path_in(dir: &std::path::Path, name: &str) -> PathBuf {
 ///
 /// The rule: a name on the command line is read as a whole appliance first,
 /// since that is what the user saved under a name of their own; failing
-/// that it is a screen, which the cabinet standing takes without change. So
+/// that it is a screen, which the chassis standing takes without change. So
 /// the name is looked up in the user's saved profiles, then in the built-in
 /// screens, in that order. A saved appliance is a TOML file beside the
 /// config file.
@@ -135,7 +135,7 @@ pub enum ProfileSelection {
         look: Box<config::Profile>,
     },
     /// A built-in screen preset: applying it takes the screen and leaves the
-    /// cabinet standing, so this is an overlay on the user's own config
+    /// chassis standing, so this is an overlay on the user's own config
     /// rather than a replacement for it.
     ScreenPreset(Box<config::ScreenSettings>),
 }
@@ -214,7 +214,7 @@ impl ProfileSelection {
     /// of the config file must not quietly take the named look back off.
     ///
     /// The two arms both leave the general settings alone: a screen preset
-    /// moves the screen and leaves the cabinet standing, a saved appliance
+    /// moves the screen and leaves the chassis standing, a saved appliance
     /// moves both axes and leaves the general settings standing. Neither
     /// touches a general key, which is why editing one in the config file
     /// still reaches a run launched under `--profile`.
@@ -261,7 +261,7 @@ pub fn distortion_margin(config: &Config) -> f64 {
 ///
 /// One number reaches the shader under three magnitudes, and this is the
 /// middle one. The setting the user moves is a 0-to-1 slider, 0.3 on the
-/// shipped cabinet, reached through `Config::raw_frame_size`. This is that
+/// shipped chassis, reached through `Config::raw_frame_size`. This is that
 /// slider at the scale the distortion is written in, 0.015. The third is
 /// this multiplied by [`term::distortion::normalized_screen_scale`], which
 /// is what [`term::distortion::DistortionParams::frame_size`] wants and what
@@ -275,7 +275,7 @@ pub fn unscaled_frame_size(config: &Config) -> f64 {
 
 /// The transform a pointer position is pushed back through
 /// ([`term::distortion::correct_distortion`]) for a well of `viewport`'s
-/// size under `config`. No config is flat glass in a bare cabinet: zero
+/// size under `config`. No config is flat glass in a bare chassis: zero
 /// frame inset and zero curvature, the map reduced to where the grid sits
 /// in the well.
 ///
@@ -460,7 +460,7 @@ impl SettingsHandle {
     ///
     /// The write lands in the watched directory, so the watcher picks it up and
     /// republishes the snapshot on its own thread; a caller that has already
-    /// acted on the new value (the cabinet does, so the seam does not lag the
+    /// acted on the new value (the chassis does, so the seam does not lag the
     /// hand by a round trip) sees that reload arrive carrying what it wrote,
     /// which is a no-op rather than a jump.
     pub fn write_key(&self, key: &str, value: config::toml::Scalar) -> Result<(), ConfigError> {

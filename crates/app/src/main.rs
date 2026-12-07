@@ -17,7 +17,7 @@
 //! settings handle watching the config file alongside.
 
 // A GUI-subsystem binary, or Windows allocates a console window beside the
-// cabinet just to hold the startup log. What a double-click loses is the
+// chassis just to hold the startup log. What a double-click loses is the
 // log, and the crash file is the trace that remains there; a launch from
 // `cmd` keeps its output through the parent console adopted below.
 #![cfg_attr(windows, windows_subsystem = "windows")]
@@ -328,9 +328,9 @@ fn main() -> ExitCode {
     };
 
     // What the first window's minimum-size hint reserves for the channel bank,
-    // before any surface exists to measure one: the cabinet the shipped or the
+    // before any surface exists to measure one: the chassis the shipped or the
     // user's profile asks for. The bank's width does not depend on the window's
-    // size, so the default size is only there to build a cabinet at all. Every
+    // size, so the default size is only there to build a chassis at all. Every
     // later change -- a settings reload, a seam drag -- reaches the shell as
     // `ShellEvent::SetBankWidth` from the surface that measured it.
     let initial_config = match &settings_handle {
@@ -350,7 +350,7 @@ fn main() -> ExitCode {
         }
     };
 
-    // Whether this run may letter its cabinet in a face off the machine,
+    // Whether this run may letter its chassis in a face off the machine,
     // decided once, here, from the config that resolved above and before any
     // window exists to paint a label. A profile that asks for bundled faces
     // gets the bundled numeral face for the pager's words and counter rolls
@@ -381,7 +381,7 @@ fn main() -> ExitCode {
         );
     }
     let (default_width, default_height) = app::geometry::DEFAULT_SIZE;
-    let bank = chassis::Cabinet::from_config(
+    let bank = chassis::Chassis::from_config(
         &initial_config,
         f64::from(default_width),
         f64::from(default_height),

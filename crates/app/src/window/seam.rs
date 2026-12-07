@@ -5,7 +5,7 @@
 //! a press inside one of the drawn windows below it is the second, and one
 //! on a key of the pager at the bank's foot is the third.
 //!
-//! Fields touched: `cabinet`, which owns the geometry and the hit tests and
+//! Fields touched: `chassis`, which owns the geometry and the hit tests and
 //! takes a drag on the spot; `seam_press`, the press the seam is holding;
 //! `strip_held` and `strip_target`, a window of the bank being carried and
 //! where it would drop; `strip_hover` and `strip_rolled`, the window the
@@ -28,7 +28,7 @@ use super::TerminalSurface;
 
 impl TerminalSurface {
     /// A window x in the logical pixels every chassis measure is in
-    /// (`chassis::cabinet`'s "which pixel").
+    /// (`chassis::chassis`'s "which pixel").
     fn logical_x(&self, position: PhysicalPosition<f64>) -> f64 {
         position.x / self.viewport.scale_factor.max(f64::EPSILON)
     }
@@ -41,9 +41,9 @@ impl TerminalSurface {
         }
         let x = self.logical_x(position);
         self.seam_press = self
-            .cabinet
+            .chassis
             .as_mut()
-            .is_some_and(|cabinet| cabinet.pointer_pressed(x));
+            .is_some_and(|chassis| chassis.pointer_pressed(x));
         self.seam_press
     }
 
@@ -52,7 +52,7 @@ impl TerminalSurface {
     /// drawn windows is that key going down.
     ///
     /// Returns whether it took the press. The hit test is the furniture's
-    /// ([`chassis::Cabinet::strip_at`], over the same rectangles it drew) and
+    /// ([`chassis::Chassis::strip_at`], over the same rectangles it drew) and
     /// what to do about it is the bank's ([`crate::bank::BankPager::press`],
     /// through [`TerminalSurface::press_strip`]): a dark slot starts a session
     /// and an open one comes to the screen.
@@ -80,7 +80,7 @@ impl TerminalSurface {
         let scale = self.viewport.scale_factor.max(f64::EPSILON);
         let (x, y) = (position.x / scale, position.y / scale);
         let mut strips = self.bank_strips();
-        let hit = self.cabinet.as_ref()?.strip_at(&strips, x, y)?;
+        let hit = self.chassis.as_ref()?.strip_at(&strips, x, y)?;
         match hit {
             chassis::StripHit::Band => strips.band_row(),
             chassis::StripHit::Row(row) => Some(strips.rows.swap_remove(row)),
@@ -160,7 +160,7 @@ impl TerminalSurface {
 
     /// The third claim: a left press on the pager's PREV or NEXT third makes
     /// [`TerminalSurface::step_bank`]'s step, the hit test being the
-    /// furniture's ([`chassis::Cabinet::pager_at`]). Answers whether it took
+    /// furniture's ([`chassis::Chassis::pager_at`]). Answers whether it took
     /// the press.
     pub(super) fn pager_pressed(
         &mut self,
@@ -172,7 +172,7 @@ impl TerminalSurface {
         }
         let scale = self.viewport.scale_factor.max(f64::EPSILON);
         let (x, y) = (position.x / scale, position.y / scale);
-        let Some(direction) = self.cabinet.as_ref().and_then(|c| c.pager_at(x, y)) else {
+        let Some(direction) = self.chassis.as_ref().and_then(|c| c.pager_at(x, y)) else {
             return false;
         };
         self.step_bank(direction);
@@ -183,11 +183,11 @@ impl TerminalSurface {
     /// the strip, and either way the grid does not also see it.
     pub(super) fn seam_moved(&mut self, position: PhysicalPosition<f64>) -> bool {
         let x = self.logical_x(position);
-        let Some(cabinet) = self.cabinet.as_mut() else {
+        let Some(chassis) = self.chassis.as_mut() else {
             return false;
         };
-        let update = cabinet.cursor_moved(x);
-        let claimed = cabinet.cursor() == SeamCursor::ResizeHorizontal;
+        let update = chassis.cursor_moved(x);
+        let claimed = chassis.cursor() == SeamCursor::ResizeHorizontal;
         self.set_seam_cursor(claimed);
         if let Some(update) = update {
             self.seam_landed(update);
@@ -195,9 +195,9 @@ impl TerminalSurface {
         claimed
     }
 
-    /// The drag landed a new character count. The cabinet has already taken it;
+    /// The drag landed a new character count. The chassis has already taken it;
     /// what is left is the two obligations that are not the chassis's to
-    /// discharge (`chassis::cabinet`'s "Two obligations").
+    /// discharge (`chassis::chassis`'s "Two obligations").
     fn seam_landed(&mut self, update: SeamUpdate) {
         // The write waits for the button to come up; the count is remembered
         // here so a drag that ends outside the strip still writes what it left.
@@ -208,7 +208,7 @@ impl TerminalSurface {
             // moved with it: dragging below the display's own floor takes the
             // hint down too, since the fit does not widen what a hand set.
             let minimum = self
-                .cabinet
+                .chassis
                 .as_ref()
                 .map_or(update.bank_width, |c| c.min_bank_width());
             let _ = proxy.send_event(ShellEvent::SetBankWidth {
@@ -224,8 +224,8 @@ impl TerminalSurface {
     /// The button came up, or the window lost focus with it still down.
     pub(super) fn seam_released(&mut self) {
         self.seam_press = false;
-        if let Some(cabinet) = self.cabinet.as_mut() {
-            cabinet.pointer_released();
+        if let Some(chassis) = self.chassis.as_mut() {
+            chassis.pointer_released();
         }
         let Some(characters) = self.pending_led_characters.take() else {
             return;
@@ -239,7 +239,7 @@ impl TerminalSurface {
         };
         // The file is the source of truth, so this is the write that makes the
         // drag real; the watcher then delivers it back as an ordinary reload,
-        // carrying the count the cabinet already holds.
+        // carrying the count the chassis already holds.
         if let Err(e) = settings.write_key(
             "general.led_characters",
             Scalar::Integer(i64::from(characters)),

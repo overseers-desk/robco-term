@@ -91,7 +91,7 @@ Let go anywhere else and the bank stands as it was.
 `F11` ignores its modifiers, so the same key works for a hand used to
 Konsole's `Ctrl`+`Shift`+`F11` and one used to a bare `F11`.
 
-The cabinet is the window's handle: drag the bezel, the margin around the
+The chassis is the window's handle: drag the bezel, the margin around the
 text, or the bank's casting, and the window moves. Where the text is, a drag
 selects.
 
@@ -258,7 +258,7 @@ changes elsewhere, such as through `tmux select-pane` or another tmux
 client.
 
 `Ctrl`+`Shift`+`B` folds the bank away and the well takes the whole
-window, the cabinet standing around it; the same chord brings the bank back
+window, the chassis standing around it; the same chord brings the bank back
 at its configured width. It is this window's state and not a setting: a
 reload leaves a folded bank folded, and a new window opens with its bank.
 The digit chords keep naming channels while the bank is folded, as they do

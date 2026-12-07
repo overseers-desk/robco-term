@@ -1,4 +1,4 @@
-//! The chassis: the cabinet the curved screen is set into.
+//! The chassis: what the curved screen is set into.
 //!
 //! The appliance is a screen well with a column of furniture to its left
 //! (the channel bank) and a metal casting wrapped around both. This crate owns
@@ -35,7 +35,7 @@
 //! The shader sources are split by which side of the chain they are drawn
 //! on, and [`shaders`] compiles both families in for a host with no source
 //! tree to read them from. `shaders/metal/` carries `frame_metal`, the bezel,
-//! which is the one piece of cabinet inside the curvature and so is a `.slang`
+//! which is the one piece of chassis inside the curvature and so is a `.slang`
 //! the chain mounts. `shaders/wgsl/` carries everything drawn after it:
 //! `chassis_metal` (the casting under the bank), `plate_metal` (the raised
 //! plate a shell screws over it), `led_matrix` and `tape_label` (the two
@@ -61,7 +61,7 @@
 //! A seam drag re-enters at step 1 with a new character count. See [`seam`] for
 //! why that loop is stable rather than drifting.
 //!
-//! [`cabinet::Cabinet`] is that whole order assembled, shaped so an
+//! [`chassis::Chassis`] is that whole order assembled, shaped so an
 //! `app::shell::Surface` forwards to it method for method. Everything under it
 //! stays usable alone: the geometry, the layout and the seam are plain values
 //! and pure functions, testable with no window and no device.
@@ -79,7 +79,7 @@
 //! halves of the chrome need, rather than a dependency on `crt::color`.
 
 pub mod bank;
-pub mod cabinet;
+pub mod chassis;
 pub mod color;
 pub mod displays;
 pub mod frame;
@@ -95,7 +95,7 @@ pub mod shells;
 pub mod strip;
 
 pub use bank::{BankGeometry, ChannelIndicator};
-pub use cabinet::{Cabinet, Display, SeamUpdate};
+pub use chassis::{Chassis, Display, SeamUpdate};
 pub use furniture::{Pass, Piece, PieceParams, StripHit};
 pub use layout::{Rect, WindowLayout};
 pub use metrics::{DisplayMetrics, LedMetrics, ShellMetrics, TapeMetrics};
@@ -133,7 +133,7 @@ pub fn chassis_style(cfg: &Config) -> frame::ChassisStyle {
 
 /// The display kit the profile asks for, measured off the font stack the
 /// profile's [`font_source`] names -- the bundled catalogue for an
-/// unconfigured profile, so measuring a cabinet costs no font scan.
+/// unconfigured profile, so measuring a chassis costs no font scan.
 ///
 /// This is the one function in the crate that touches a font. Everything else
 /// takes the measured kit as a value, which is what keeps the geometry testable
@@ -156,7 +156,7 @@ pub fn display_kit(cfg: &Config) -> Display {
 ///
 /// The config key and the catalogue's own selector are two spellings of one
 /// choice, and this crate is where they meet: it is the only one that depends
-/// on both. Under [`term::fonts::FontSource::Bundled`] nothing a cabinet
+/// on both. Under [`term::fonts::FontSource::Bundled`] nothing a chassis
 /// looks up can reach a face off the machine, which is what keeps an
 /// unconfigured profile from scanning.
 pub fn font_source(cfg: &Config) -> term::fonts::FontSource {
@@ -191,11 +191,11 @@ pub fn led_metrics(font_name: &str, source: term::fonts::FontSource) -> LedMetri
     }
 }
 
-/// The punch wheel's letter size for the face this cabinet stamps its tape
+/// The punch wheel's letter size for the face this chassis stamps its tape
 /// in: the advance of `"M"` at 20 px, the 12 px of blank tape at either end,
 /// and the same character floor the lamp strip takes.
 ///
-/// The letter size is the wheel's and not the face's, so a cabinet that names
+/// The letter size is the wheel's and not the face's, so a chassis that names
 /// another face stamps it at the same 20 px. A name `source`'s catalogue does
 /// not offer falls back to the tape's own, the way the lamp strip falls back
 /// to its.
@@ -225,7 +225,7 @@ mod tests {
     #[test]
     fn a_profile_names_the_catalogue_its_faces_are_looked_up_in() {
         // The shipped profile asks for bundled faces, which is what makes
-        // measuring the stock cabinet a scan-free thing to do.
+        // measuring the stock chassis a scan-free thing to do.
         let mut cfg = Config::default();
         assert_eq!(cfg.screen.font_source, config::FontSource::BundledFonts);
         assert_eq!(font_source(&cfg), term::FontSource::Bundled);
@@ -262,7 +262,7 @@ mod tests {
     #[test]
     fn the_stock_profile_measures_its_lamp_font_rather_than_a_fixture() {
         // `LedMetrics::default()`'s 5x8 cell is a fixture and says so; the
-        // shipped cabinet letters its bank in Cozette, whose "M" advances
+        // shipped chassis letters its bank in Cozette, whose "M" advances
         // 6 px at its own catalogue pixel size and whose scaled height ceils
         // to 13. The difference is the whole point of measuring: a bank built
         // on the fixture is 184 px wide and the appliance the user gets is
@@ -277,7 +277,7 @@ mod tests {
 
         // A name no bundled face answers to falls back on the strip's own
         // shipped face rather than refusing, which is a different face from
-        // the one this cabinet names.
+        // the one this chassis names.
         assert_eq!(
             led_metrics("NO_SUCH_FACE", term::FontSource::Bundled),
             led_metrics(displays::led::DEFAULT_LED_FONT_NAME, term::FontSource::Bundled)
@@ -295,11 +295,11 @@ mod tests {
             tape.unit_width
         );
 
-        // And the cabinet picks between them, each kit lettering the bank in
-        // the face that cabinet names: the shipped cabinet's lamps in
+        // And the chassis picks between them, each kit lettering the bank in
+        // the face that chassis names: the shipped chassis's lamps in
         // Cozette, the switchboard's tape stamped in Departure Mono.
         assert_eq!(display_kit(&cfg), Display::Led(led));
-        let switchboard = config::presets::cabinet_kit(config::Shell::Switchboard);
+        let switchboard = config::presets::chassis_kit(config::Shell::Switchboard);
         assert_eq!(switchboard.bank_font_name, "DEPARTURE_MONO_SCALED");
         let mut tape_cfg = cfg.clone();
         tape_cfg.chassis = switchboard;
@@ -307,8 +307,8 @@ mod tests {
     }
 
     #[test]
-    fn two_cabinets_letter_their_banks_in_their_own_faces() {
-        // The point of the setting being the cabinet's: taking a look takes
+    fn two_chassis_letter_their_banks_in_their_own_faces() {
+        // The point of the setting being the chassis's: taking a look takes
         // the face its bank is lettered in, and a bank cut for a wider cell
         // is a wider bank.
         let mut cfg = Config::default();
@@ -316,14 +316,14 @@ mod tests {
             .into_iter()
             .map(|face| {
                 cfg.chassis.bank_font_name = face.to_string();
-                Cabinet::from_config(&cfg, 1024.0, 768.0).bank_width()
+                Chassis::from_config(&cfg, 1024.0, 768.0).bank_width()
             })
             .collect();
         assert_eq!(widths, vec![205, 247]);
     }
 
     #[test]
-    fn a_tape_cabinet_stamps_the_face_it_names_and_falls_back_to_its_own() {
+    fn a_tape_chassis_stamps_the_face_it_names_and_falls_back_to_its_own() {
         // The tape's letter size is the punch wheel's, so another face is
         // stamped at the same 20 px and measures differently; a face the
         // catalogue does not carry leaves the wheel its own.
@@ -333,14 +333,14 @@ mod tests {
     }
 
     #[test]
-    fn a_cabinet_built_from_the_shipped_profile_alone_stands_205_px_wide() {
-        // The whole constructor path, profile to cabinet, with no kit handed
+    fn a_chassis_built_from_the_shipped_profile_alone_stands_205_px_wide() {
+        // The whole constructor path, profile to chassis, with no kit handed
         // in: the sum over the annunciator's own measures -- 3 (bank_padding)
         // + 46 (numeral_width) + 16 (column_gap) + 126 (twelve characters of
         // the measured cell) + 14 (right_padding). The glow indicator draws
         // no rail, so no lane is cut for one.
         let cfg = Config::default();
-        let c = Cabinet::from_config(&cfg, 1024.0, 768.0);
+        let c = Chassis::from_config(&cfg, 1024.0, 768.0);
         assert_eq!(c.bank_width(), 3 + 46 + 16 + 126 + 14);
         assert_eq!(c.bank_width(), 205);
         assert_eq!(c.layout().crt.width, 1024.0 - 205.0);
@@ -353,7 +353,7 @@ mod tests {
         // A hidden chassis is no bank at all, and the well takes the window.
         let mut bare = cfg.clone();
         bare.chassis.shown = false;
-        let c = Cabinet::from_config(&bare, 1024.0, 768.0);
+        let c = Chassis::from_config(&bare, 1024.0, 768.0);
         assert_eq!(c.bank_width(), 0);
         assert_eq!(c.layout().crt.width, 1024.0);
         assert_eq!(c.min_inner_size(), (320, 240));
@@ -366,7 +366,7 @@ mod tests {
         // bank. UNSCII 8's cell is 8 px against Cozette's 6, which adds 42 px
         // to twelve characters of strip and the same 42 to the bank.
         let cfg = Config::default();
-        let mut c = Cabinet::from_config(&cfg, 1024.0, 768.0);
+        let mut c = Chassis::from_config(&cfg, 1024.0, 768.0);
         assert_eq!(c.bank_width(), 205);
 
         let mut wider = cfg.clone();
@@ -376,7 +376,7 @@ mod tests {
         assert_eq!(width, 205 + 42);
         assert_eq!(
             c.bank_width(),
-            Cabinet::from_config(&wider, 1024.0, 768.0).bank_width()
+            Chassis::from_config(&wider, 1024.0, 768.0).bank_width()
         );
     }
 

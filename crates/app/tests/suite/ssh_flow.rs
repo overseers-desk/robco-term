@@ -257,7 +257,7 @@ fn a_link_lost_under_a_carrier_ends_its_attachment_and_the_carrier_says_so() {
     let far = far_side();
     let mut s = surface();
     // Paging wants a bank drawn.
-    s.set_cabinet(chassis::Cabinet::from_config(&config::Config::default(), 720.0, 490.0));
+    s.set_chassis(chassis::Chassis::from_config(&config::Config::default(), 720.0, 490.0));
     s.connect_ssh_with(
         &request(far.port),
         Box::new(KnownHosts::over(vec![known_hosts(&[&far.host_key_line])])),

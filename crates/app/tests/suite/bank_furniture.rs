@@ -31,7 +31,7 @@ use app::chrome::Chrome;
 use chassis::color::{hex_literal_to_color, Rgba};
 use chassis::furniture::Pass;
 use chassis::paint::{Align, Face, Fill, Painting, RectOp, Stop, TextOp};
-use chassis::{BankStrips, Cabinet, Piece, Rect};
+use chassis::{BankStrips, Chassis, Piece, Rect};
 use config::Config;
 use gpu::harness::{px_index, Locked};
 
@@ -148,8 +148,8 @@ fn a_rows_furniture_strikes_its_numeral_and_moulds_its_window() {
     let mut chrome = Chrome::new(&gpu.device, gpu::harness::OUTPUT_FORMAT);
 
     let cfg = Config::default();
-    let cabinet = Cabinet::from_config(&cfg, 1024.0, 768.0);
-    let pieces = cabinet.furniture(&BankStrips::cold_start(cabinet.rows_visible() as usize));
+    let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
+    let pieces = chassis.furniture(&BankStrips::cold_start(chassis.rows_visible() as usize));
     // The third row: numeral "03", so its jitter is its own.
     let row = &pieces[5 + 2 * 2];
     let (width, height) = piece_size(row, 1.0);
@@ -217,12 +217,12 @@ fn the_pager_puts_its_two_keys_between_the_lower_screws() {
     let mut chrome = Chrome::new(&gpu.device, gpu::harness::OUTPUT_FORMAT);
 
     let cfg = Config::default();
-    let cabinet = Cabinet::from_config(&cfg, 1024.0, 768.0);
-    let mut strips = BankStrips::cold_start(cabinet.rows_visible() as usize);
+    let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
+    let mut strips = BankStrips::cold_start(chassis.rows_visible() as usize);
     // A single-page bank draws its rocker at 0.55, so the measured case
     // is a bank with somewhere to go.
     strips.page_count = 3;
-    let pieces = cabinet.furniture(&strips);
+    let pieces = chassis.furniture(&strips);
     let pager = pieces.last().expect("a pager");
     let (pw, _) = piece_size(pager, 1.0);
     let out = render_piece(&gpu, &mut chrome, pager, 1.0);
@@ -253,9 +253,9 @@ fn the_pager_puts_its_two_keys_between_the_lower_screws() {
 
     // A bank with one page dims the whole rocker to 0.55 rather than
     // hiding it, so the same ridge is there and darker.
-    let mut one = BankStrips::cold_start(cabinet.rows_visible() as usize);
+    let mut one = BankStrips::cold_start(chassis.rows_visible() as usize);
     one.page_count = 1;
-    let dim_pieces = cabinet.furniture(&one);
+    let dim_pieces = chassis.furniture(&one);
     let dim_piece = dim_pieces.last().unwrap();
     let (dw, _) = piece_size(dim_piece, 1.0);
     let dim = render_piece(&gpu, &mut chrome, dim_piece, 1.0);
@@ -298,8 +298,8 @@ fn the_switchboard_lever_lies_flat_over_the_well_at_rest() {
 
     let mut cfg = Config::default();
     cfg.chassis.shell = config::Shell::Switchboard;
-    let cabinet = Cabinet::from_config(&cfg, 1024.0, 768.0);
-    let pieces = cabinet.furniture(&BankStrips::cold_start(3));
+    let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
+    let pieces = chassis.furniture(&BankStrips::cold_start(3));
     // `the_switchboard_has_no_plate_and_stamps_tape`: the row's own
     // `Plate` shader is [0], its painting (numeral, well, lever) is [1].
     let row = &pieces[1];
@@ -312,7 +312,7 @@ fn the_switchboard_lever_lies_flat_over_the_well_at_rest() {
     // ends, and the piece's rect is grown to hold it; every op landed
     // shifted down by that same 16.
     let top = 16.0;
-    let g = cabinet.geometry();
+    let g = chassis.geometry();
     // `metrics::SWITCH_WELL_X + 3`: the lever's rest position.
     let lever_x = 64.0 + 3.0;
     let lever_y = (g.row_height as f64 - 54.0) / 2.0 + top;
@@ -359,8 +359,8 @@ fn the_switchboard_tape_well_composites_its_chrome() {
     cfg.chassis.shell = config::Shell::Switchboard;
     cfg.chassis.channel_display = config::ChannelDisplay::Tape;
     cfg.chassis.channel_indicator = config::ChannelIndicator::Switch;
-    let cabinet = Cabinet::from_config(&cfg, 1024.0, 768.0);
-    let pieces = cabinet.furniture(&BankStrips::cold_start(3));
+    let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
+    let pieces = chassis.furniture(&BankStrips::cold_start(3));
     let well = &pieces[2];
     assert_eq!(well.pass, Pass::Painted);
     let (width, height) = piece_size(well, 1.0);
@@ -427,8 +427,8 @@ fn every_shell_and_kit_paints_a_bank_that_rasterises() {
                 cfg.chassis.shell = shell;
                 cfg.chassis.channel_display = display;
                 cfg.chassis.channel_indicator = indicator;
-                let cabinet = Cabinet::from_config(&cfg, 1448.0, 1086.0);
-                let rows = cabinet.rows_visible() as usize;
+                let chassis = Chassis::from_config(&cfg, 1448.0, 1086.0);
+                let rows = chassis.rows_visible() as usize;
                 let mut strips = BankStrips::cold_start(rows);
                 strips.indicator = chassis::ChannelIndicator::from_setting(match indicator {
                     ChannelIndicator::Pointer => "pointer",
@@ -436,7 +436,7 @@ fn every_shell_and_kit_paints_a_bank_that_rasterises() {
                     ChannelIndicator::Glow => "glow",
                 });
                 strips.page_count = 4;
-                let pieces = cabinet.furniture(&strips);
+                let pieces = chassis.furniture(&strips);
                 let what = format!("{shell:?}/{display:?}/{indicator:?}");
                 let painted: Vec<&Piece> =
                     pieces.iter().filter(|p| p.pass == Pass::Painted).collect();
@@ -473,8 +473,8 @@ fn the_slide_rule_bolts_its_hinge_bracket_screws_to_the_casting() {
 
     let mut cfg = Config::default();
     cfg.chassis.shell = config::Shell::SlideRule;
-    let cabinet = Cabinet::from_config(&cfg, 1024.0, 768.0);
-    let pieces = cabinet.furniture(&BankStrips::cold_start(2));
+    let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
+    let pieces = chassis.furniture(&BankStrips::cold_start(2));
     assert_eq!(pieces[0].pass, Pass::Plate, "the rail");
     let screws = &pieces[1..4];
     assert_eq!(screws.len(), 3);

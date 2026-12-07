@@ -31,7 +31,7 @@
 //! on an SSH connection this program owns (#14) instead of a shell; the
 //! spelling is validated here, so a bad one fails before a window exists.
 //! `--dump-settings` prints the settings dump (defaults, built-in screens,
-//! cabinet kits, the bundled font catalogue, enum value lists; see `config::dump`) on stdout
+//! chassis kits, the bundled font catalogue, enum value lists; see `config::dump`) on stdout
 //! and exits, the query external settings tools build their view from.
 //! `--list-renderable-fonts` is the machine's own monospace families as this
 //! terminal's renderer can resolve them, asked for separately because that

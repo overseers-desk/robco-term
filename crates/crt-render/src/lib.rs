@@ -31,7 +31,7 @@
 //! clash.
 //!
 //! The chain stops at the glass. Chassis chrome composites over this output
-//! rather than running through it: bending the cabinet along with
+//! rather than running through it: bending the chassis along with
 //! the picture is the defect that ruled the Rio fork out, and keeping the two
 //! layers separate is the reason this crate exists at all.
 //!

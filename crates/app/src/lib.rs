@@ -7,7 +7,7 @@
 //! The terminal itself (`crates/core`) hangs inside it, and so does the
 //! CRT pass graph (`crates/crt-render`): the grid is drawn into an
 //! offscreen target and the chain takes it from there to the swapchain,
-//! all inside [`window::TerminalSurface`]. The cabinet around the glass is
+//! all inside [`window::TerminalSurface`]. The chassis around the glass is
 //! `crates/chassis`: it measures the window's division into a bank column
 //! and a screen well and owns the seam between them, and [`chrome`] is the
 //! host mount that puts its casting and its furniture on the frame after the

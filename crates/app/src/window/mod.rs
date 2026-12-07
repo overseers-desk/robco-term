@@ -49,14 +49,14 @@
 //! `window_size`, and only two things read it: the swapchain, which is the
 //! whole window, and the arithmetic that divides the two.
 //!
-//! A surface with no cabinet (every headless one, and any window whose
+//! A surface with no chassis (every headless one, and any window whose
 //! profile hides the chassis) has a bank of no width, so the well *is* the
 //! window and none of the above is visible.
 //!
 //! The second path is the pointer:
 //!
 //! 0. the seam gets first refusal: a press, a drag or a hover on the ten pixels
-//!    where the bank's plastic meets the glass is the cabinet's
+//!    where the bank's plastic meets the glass is the chassis's
 //!    (`chassis::seam`), and never also the grid's;
 //! 1. every pointer position that is the grid's is measured from the well's
 //!    left edge and goes through [`term::distortion`] first: the click
@@ -75,7 +75,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use chassis::Cabinet;
+use chassis::Chassis;
 use config::{Config, CritterSettings, CritterTiming};
 use critters::Critters;
 use crt::{Chain, Degauss, Geometry, Pacing, Params};
@@ -217,8 +217,8 @@ fn chain_geometry(
 ///
 /// Free rather than a method because [`TerminalSurface::new`] needs it before
 /// there is a surface to ask.
-fn bank_physical(cabinet: &Cabinet, scale_factor: f64, window_width: u32) -> u32 {
-    cabinet
+fn bank_physical(chassis: &Chassis, scale_factor: f64, window_width: u32) -> u32 {
+    chassis
         .bank_width_physical(scale_factor)
         .min(window_width.saturating_sub(1))
 }
@@ -526,16 +526,16 @@ pub struct TerminalSurface {
     /// The last clipped-frame report, so the log carries one line per
     /// distinct disagreement rather than one per frame.
     logged_clip: Option<(u32, u32, u32, u32, u32)>,
-    /// The cabinet the well is set into, or `None` for a surface that stands in
+    /// The chassis the well is set into, or `None` for a surface that stands in
     /// no chassis at all: every headless one unless a test asks for one
-    /// ([`TerminalSurface::set_cabinet`]), which is what keeps a surface with
-    /// no cabinet identical to the pre-cabinet behaviour rather than merely
+    /// ([`TerminalSurface::set_chassis`]), which is what keeps a surface with
+    /// no chassis identical to the pre-chassis behaviour rather than merely
     /// close to it.
-    cabinet: Option<Cabinet>,
-    /// The profile the cabinet was last measured for, so a redraw can tell
+    chassis: Option<Chassis>,
+    /// The profile the chassis was last measured for, so a redraw can tell
     /// whether the lamp font or the shell moved. Re-measuring reads a font
     /// face, which is not a per-frame cost worth paying for nothing.
-    cabinet_cfg: Config,
+    chassis_cfg: Config,
     /// The seam took the press that is still down, so the release and the
     /// motions between belong to it and not to the grid.
     seam_press: bool,
@@ -549,8 +549,8 @@ pub struct TerminalSurface {
     /// The roll the last frame was asked for, so the tick asks once a step.
     strip_rolled: u32,
     /// What the drag has landed and the settings do not carry yet. The write
-    /// happens once, when the button comes up: the cabinet is already at the
-    /// new count (`chassis::Cabinet::cursor_moved` takes it on the spot), so
+    /// happens once, when the button comes up: the chassis is already at the
+    /// new count (`chassis::Chassis::cursor_moved` takes it on the spot), so
     /// writing per motion would be a file rewrite and a reload per pixel of
     /// travel for a value the screen already shows.
     pending_led_characters: Option<i32>,
@@ -905,17 +905,17 @@ impl TerminalSurface {
             scale_factor,
         );
 
-        // A window stands in a cabinet, and the cabinet is what says how much
+        // A window stands in a chassis, and the chassis is what says how much
         // of it is glass. The profile is the defaults for the same reason the
         // font is: the settings handle is attached after this returns, and
         // `set_settings` re-measures.
         let window_size = (physical.width.max(1), physical.height.max(1));
-        let mut cabinet = Cabinet::from_config(
+        let mut chassis = Chassis::from_config(
             &cfg,
             f64::from(window_size.0) / scale_factor.max(f64::EPSILON),
             f64::from(window_size.1) / scale_factor.max(f64::EPSILON),
         );
-        let bank = bank_physical(&cabinet, scale_factor, window_size.0);
+        let bank = bank_physical(&chassis, scale_factor, window_size.0);
         let mut viewport = Viewport::new(
             window_size.0.saturating_sub(bank).max(1),
             window_size.1,
@@ -924,7 +924,7 @@ impl TerminalSurface {
         );
         viewport.margin = settings::distortion_margin(&cfg) * scale_factor;
         let (floor_w, floor_h) = logical_well_minimum(&viewport);
-        cabinet.set_well_minimum(floor_w, floor_h);
+        chassis.set_well_minimum(floor_w, floor_h);
 
         let gpu = match Gpu::new(instance, Arc::clone(&window), frame_stats_enabled) {
             Ok(g) => {
@@ -946,7 +946,7 @@ impl TerminalSurface {
             session,
             viewport,
             window_size,
-            Some(cabinet),
+            Some(chassis),
             ssh.is_none(),
         );
         surface.glass = glass;
@@ -970,7 +970,7 @@ impl TerminalSurface {
     /// down.
     ///
     /// It stands in no chassis: the viewport it is given is the whole of it,
-    /// well and window alike. [`TerminalSurface::set_cabinet`] is how a test
+    /// well and window alike. [`TerminalSurface::set_chassis`] is how a test
     /// that wants one asks, and it is the only way a headless surface gets one.
     pub fn headless(session: &SessionConfig, viewport: Viewport) -> Self {
         let window_size = (viewport.width, viewport.height);
@@ -983,7 +983,7 @@ impl TerminalSurface {
         session: &SessionConfig,
         viewport: Viewport,
         window_size: (u32, u32),
-        cabinet: Option<Cabinet>,
+        chassis: Option<Chassis>,
         start_home: bool,
     ) -> Self {
         let columns = viewport.term_size().cols();
@@ -1015,8 +1015,8 @@ impl TerminalSurface {
             critters: shipped_critters(),
             viewport,
             window_size,
-            cabinet,
-            cabinet_cfg: Config::default(),
+            chassis,
+            chassis_cfg: Config::default(),
             seam_press: false,
             strip_held: false,
             strip_target: None,
@@ -1496,10 +1496,10 @@ impl TerminalSurface {
     pub fn set_settings(&mut self, settings: Arc<SettingsHandle>) {
         let cfg = settings.current();
         self.settings = Some(settings);
-        // The cabinet was measured for the defaults in `new`, because the
+        // The chassis was measured for the defaults in `new`, because the
         // handle did not exist yet. Take the real profile now rather than on
         // the first redraw, so the first frame is already the right shape.
-        self.apply_cabinet_settings(&cfg);
+        self.apply_chassis_settings(&cfg);
         self.refresh_bindings(&cfg);
     }
 
@@ -1521,30 +1521,30 @@ impl TerminalSurface {
         self.shell_events = Some(proxy);
     }
 
-    /// Stand this surface in a cabinet.
+    /// Stand this surface in a chassis.
     ///
     /// [`TerminalSurface::new`] builds one from the profile; this is for a
     /// headless surface, which otherwise has none at all. Either way the well
     /// is re-divided on the spot and the shell is told the new bank width.
-    pub fn set_cabinet(&mut self, cabinet: Cabinet) {
-        self.cabinet = Some(cabinet);
+    pub fn set_chassis(&mut self, chassis: Chassis) {
+        self.chassis = Some(chassis);
         self.relayout();
         self.announce_bank_width();
     }
 
-    /// The cabinet, for a test measuring what a drag landed.
-    pub fn cabinet(&self) -> Option<&Cabinet> {
-        self.cabinet.as_ref()
+    /// The chassis, for a test measuring what a drag landed.
+    pub fn chassis(&self) -> Option<&Chassis> {
+        self.chassis.as_ref()
     }
 
     // ---- the window's division ---------------------------------------
 
-    /// The bank column's width in physical pixels: zero with no cabinet, and
+    /// The bank column's width in physical pixels: zero with no chassis, and
     /// never so wide that the well has no pixels left (a window manager is
     /// free to ignore the minimum-size hint).
     fn bank_physical(&self) -> u32 {
-        match self.cabinet.as_ref() {
-            Some(cabinet) => bank_physical(cabinet, self.viewport.scale_factor, self.window_size.0),
+        match self.chassis.as_ref() {
+            Some(chassis) => bank_physical(chassis, self.viewport.scale_factor, self.window_size.0),
             None => 0,
         }
     }
@@ -1555,8 +1555,8 @@ impl TerminalSurface {
     fn relayout(&mut self) {
         let scale = self.viewport.scale_factor.max(f64::EPSILON);
         let (window_w, window_h) = self.window_size;
-        if let Some(cabinet) = self.cabinet.as_mut() {
-            cabinet.resized(f64::from(window_w) / scale, f64::from(window_h) / scale);
+        if let Some(chassis) = self.chassis.as_mut() {
+            chassis.resized(f64::from(window_w) / scale, f64::from(window_h) / scale);
         }
         self.viewport.height = window_h.max(1);
         // The margin is physical (see `Viewport::margin`), so a DPR change
@@ -1575,12 +1575,12 @@ impl TerminalSurface {
         self.settle_rows();
     }
 
-    /// Hand the cabinet the well's floor as this window's font now measures
+    /// Hand the chassis the well's floor as this window's font now measures
     /// it, so the seam drag stops where the window's own hint stops.
     fn settle_well_minimum(&mut self) {
         let (width, height) = logical_well_minimum(&self.viewport);
-        if let Some(cabinet) = self.cabinet.as_mut() {
-            cabinet.set_well_minimum(width, height);
+        if let Some(chassis) = self.chassis.as_mut() {
+            chassis.set_well_minimum(width, height);
         }
     }
 
@@ -1589,15 +1589,15 @@ impl TerminalSurface {
     ///
     /// This runs on every resize with no debounce: it is arithmetic over a
     /// `Vec`, and running it on the spot costs nothing. The pager's
-    /// footprint comes off the foot first (`Cabinet::pager_height`); the
+    /// footprint comes off the foot first (`Chassis::pager_height`); the
     /// height it divides is the window's, in logical pixels, because that is
     /// what the bank column actually stands in.
     fn settle_rows(&mut self) {
-        let Some(cabinet) = self.cabinet.as_ref().filter(|c| c.is_shown()) else {
+        let Some(chassis) = self.chassis.as_ref().filter(|c| c.is_shown()) else {
             return;
         };
-        let geometry = *cabinet.geometry();
-        let pager_height = cabinet.pager_height();
+        let geometry = *chassis.geometry();
+        let pager_height = chassis.pager_height();
         let height = (f64::from(self.window_size.1) / self.viewport.scale_factor.max(f64::EPSILON))
             .round() as i32;
         self.pager
@@ -1609,14 +1609,14 @@ impl TerminalSurface {
     /// narrowest: the first sizes a window opened next, the second is the
     /// minimum-size hint's own term.
     fn announce_bank_width(&self) {
-        let (Some(proxy), Some(cabinet)) = (self.shell_events.as_ref(), self.cabinet.as_ref())
+        let (Some(proxy), Some(chassis)) = (self.shell_events.as_ref(), self.chassis.as_ref())
         else {
             return;
         };
         if proxy
             .send_event(ShellEvent::SetBankWidth {
-                width: cabinet.bank_width(),
-                minimum: cabinet.min_bank_width(),
+                width: chassis.bank_width(),
+                minimum: chassis.min_bank_width(),
             })
             .is_err()
         {
@@ -1624,15 +1624,15 @@ impl TerminalSurface {
         }
     }
 
-    /// Take a profile the cabinet has not seen. Re-measuring reads the lamp
+    /// Take a profile the chassis has not seen. Re-measuring reads the lamp
     /// font, so it happens on a change and not on a frame.
-    fn apply_cabinet_settings(&mut self, cfg: &Config) {
-        if self.cabinet.is_none() || *cfg == self.cabinet_cfg {
+    fn apply_chassis_settings(&mut self, cfg: &Config) {
+        if self.chassis.is_none() || *cfg == self.chassis_cfg {
             return;
         }
-        self.cabinet_cfg = cfg.clone();
-        if let Some(cabinet) = self.cabinet.as_mut() {
-            cabinet.apply_config(cfg);
+        self.chassis_cfg = cfg.clone();
+        if let Some(chassis) = self.chassis.as_mut() {
+            chassis.apply_config(cfg);
         }
         self.relayout();
         self.announce_bank_width();
@@ -1676,9 +1676,9 @@ impl TerminalSurface {
             row.session.set_rate(rate);
         }
 
-        // The cabinet first: it decides how much of the window is glass, and
+        // The chassis first: it decides how much of the window is glass, and
         // the font sizing below is measured against the glass.
-        self.apply_cabinet_settings(&cfg);
+        self.apply_chassis_settings(&cfg);
 
         let refonted = self.ensure_font(&cfg);
         let remargined = self.ensure_margin(&cfg);
@@ -1800,13 +1800,13 @@ impl TerminalSurface {
         // is where the chain's picture goes and the column is what the casting
         // is drawn into, and a hidden chassis makes the second of them empty.
         let bank = self.bank_physical();
-        let shown = self.cabinet.as_ref().filter(|cabinet| cabinet.is_shown());
-        let column_params = shown.map(|cabinet| cabinet.chassis_params());
+        let shown = self.chassis.as_ref().filter(|chassis| chassis.is_shown());
+        let column_params = shown.map(|chassis| chassis.chassis_params());
         // What stands on the casting: the real rows of the real channel model,
         // exactly what `bank_strips` hands the keyboard and the hit test.
         let strips = self.bank_strips();
         let column_pieces = shown
-            .map(|cabinet| cabinet.furniture(&strips))
+            .map(|chassis| chassis.furniture(&strips))
             .unwrap_or_default();
         // What the pointer has marked, taken before the glass is borrowed for
         // the same reason the division above is: `top_line` reads the session

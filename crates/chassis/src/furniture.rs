@@ -44,7 +44,7 @@
 //! a managed bank heads its page with.
 
 use crate::bank::BankGeometry;
-use crate::cabinet::Display;
+use crate::chassis::Display;
 use crate::color::{self, Rgba};
 use crate::displays::{led, raster, tape};
 use crate::layout::Rect;
@@ -105,7 +105,7 @@ pub struct Raster {
     pub width: u32,
     pub height: u32,
     /// Shared rather than owned: the bank hands the same pieces back frame
-    /// after frame (`Cabinet::furniture` remembers them), and a consumer that
+    /// after frame (`Chassis::furniture` remembers them), and a consumer that
     /// holds one from an earlier frame can ask whether these are the very
     /// bytes it already has rather than compare them.
     pub rgba: std::sync::Arc<[u8]>,
@@ -116,7 +116,7 @@ pub struct Raster {
 pub struct Piece {
     pub pass: Pass,
     /// Where it goes, in the bank column's own coordinates, logical pixels
-    /// (see [`crate::cabinet`]'s module doc on which pixel). A host on a
+    /// (see [`crate::chassis`]'s module doc on which pixel). A host on a
     /// scaled display multiplies by the window's factor.
     pub rect: Rect,
     /// The pass's uniforms, or `None` for a [`Pass::Painted`] piece.
@@ -658,7 +658,7 @@ fn tape_piece(
     /// The label's inset inside the well.
     const WELL_INSET: f64 = 3.0;
 
-    // The cabinet's own face, the one `tape_metrics` measured the wheel from,
+    // The chassis's own face, the one `tape_metrics` measured the wheel from,
     // so the stamp and the spacing it was cut for agree.
     let entry = term::fonts::font_by_name_or(
         &cfg.chassis.bank_font_name,
@@ -709,7 +709,7 @@ fn tape_piece(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{paint::Op, Cabinet};
+    use crate::{paint::Op, Chassis};
 
     /// The lamp uniforms of a piece the caller knows is an LED window.
     fn led_of(p: &Piece) -> LedMetalParams {
@@ -722,10 +722,10 @@ mod tests {
     #[test]
     fn a_press_lands_in_the_window_it_was_drawn_in() {
         let cfg = Config::default();
-        let cabinet = Cabinet::from_config(&cfg, 1024.0, 768.0);
-        let rows = cabinet.rows_visible() as usize;
+        let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
+        let rows = chassis.rows_visible() as usize;
         let page = BankStrips::cold_start(rows);
-        let g = cabinet.geometry();
+        let g = chassis.geometry();
         let shell = crate::shell_metrics(&cfg);
 
         // The rectangle the hit test uses is the one the drawing used, which is
@@ -734,28 +734,28 @@ mod tests {
         let third = strip_rect(g, &shell, 2);
         let mid = |r: Rect| (r.x + r.width / 2.0, r.y + r.height / 2.0);
         let (x, y) = mid(third);
-        assert_eq!(cabinet.strip_at(&page, x, y), Some(StripHit::Row(2)));
-        let corner = cabinet.strip_at(&page, third.x, third.y);
+        assert_eq!(chassis.strip_at(&page, x, y), Some(StripHit::Row(2)));
+        let corner = chassis.strip_at(&page, third.x, third.y);
         assert_eq!(corner, Some(StripHit::Row(2)));
 
         // The numeral lane to the left of the windows is plate, and a row
         // carries no press area of its own there.
-        assert_eq!(cabinet.strip_at(&page, third.x - 1.0, y), None);
+        assert_eq!(chassis.strip_at(&page, third.x - 1.0, y), None);
         // ...and so is the air between two rows, where the pitch exceeds the
         // window's own height.
         let fourth = strip_rect(g, &shell, 3);
         assert!(fourth.y > third.y + third.height);
-        assert_eq!(cabinet.strip_at(&page, x, third.y + third.height), None);
+        assert_eq!(chassis.strip_at(&page, x, third.y + third.height), None);
         // A row past the page's last engraved key is nobody's.
         assert_eq!(
-            cabinet.strip_at(&page, x, mid(strip_rect(g, &shell, rows)).1),
+            chassis.strip_at(&page, x, mid(strip_rect(g, &shell, rows)).1),
             None
         );
         // A band takes the first pitch, a window like the rows' under it.
         let page = BankStrips { band: Some("tmux -CC # @host".into()), ..page };
         let band = strip_rect(g, &shell, 0);
-        assert_eq!(cabinet.strip_at(&page, x, mid(band).1), Some(StripHit::Band));
-        assert_eq!(cabinet.strip_at(&page, x, y), Some(StripHit::Row(1)));
+        assert_eq!(chassis.strip_at(&page, x, mid(band).1), Some(StripHit::Band));
+        assert_eq!(chassis.strip_at(&page, x, y), Some(StripHit::Row(1)));
     }
 
     /// A press in the pager's left half is PREV and the right half NEXT on
@@ -763,29 +763,29 @@ mod tests {
     #[test]
     fn a_press_on_the_pagers_ends_walks_the_pages() {
         let cfg = Config::default();
-        let cabinet = Cabinet::from_config(&cfg, 1024.0, 768.0);
-        let bank = (cabinet.layout().bank.width, cabinet.layout().bank.height);
-        let pager = pager_rect(cabinet.geometry(), &crate::shell_metrics(&cfg), bank);
+        let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
+        let bank = (chassis.layout().bank.width, chassis.layout().bank.height);
+        let pager = pager_rect(chassis.geometry(), &crate::shell_metrics(&cfg), bank);
         let y = pager.y + pager.height / 2.0;
-        assert_eq!(cabinet.pager_at(pager.x + pager.width / 6.0, y), Some(-1));
-        assert_eq!(cabinet.pager_at(pager.x + pager.width * 5.0 / 6.0, y), Some(1));
-        assert_eq!(cabinet.pager_at(pager.x + pager.width / 2.0 - 1.0, y), Some(-1));
-        assert_eq!(cabinet.pager_at(pager.x + pager.width / 2.0, y), Some(1));
+        assert_eq!(chassis.pager_at(pager.x + pager.width / 6.0, y), Some(-1));
+        assert_eq!(chassis.pager_at(pager.x + pager.width * 5.0 / 6.0, y), Some(1));
+        assert_eq!(chassis.pager_at(pager.x + pager.width / 2.0 - 1.0, y), Some(-1));
+        assert_eq!(chassis.pager_at(pager.x + pager.width / 2.0, y), Some(1));
         let mut counter = cfg.clone();
         counter.chassis.shell = config::Shell::SlideRule;
-        let slide = Cabinet::from_config(&counter, 1024.0, 768.0);
+        let slide = Chassis::from_config(&counter, 1024.0, 768.0);
         let bank = (slide.layout().bank.width, slide.layout().bank.height);
         let rail = pager_rect(slide.geometry(), &crate::shell_metrics(&counter), bank);
         let mid = (rail.x + rail.width / 2.0, rail.y + rail.height / 2.0);
         assert_eq!(slide.pager_at(mid.0, mid.1), None);
         // Above the pager are the rows, whose press is `strip_at`'s.
-        assert_eq!(cabinet.pager_at(pager.x + pager.width / 6.0, pager.y - 1.0), None);
+        assert_eq!(chassis.pager_at(pager.x + pager.width / 6.0, pager.y - 1.0), None);
         // Off the pager's own edges, and on a chassis nobody drew.
-        assert_eq!(cabinet.pager_at(pager.x - 1.0, y), None);
+        assert_eq!(chassis.pager_at(pager.x - 1.0, y), None);
         let mut hidden = cfg.clone();
         hidden.chassis.shown = false;
         assert_eq!(
-            Cabinet::from_config(&hidden, 1024.0, 768.0).pager_at(pager.x + 1.0, y),
+            Chassis::from_config(&hidden, 1024.0, 768.0).pager_at(pager.x + 1.0, y),
             None
         );
     }
@@ -798,9 +798,9 @@ mod tests {
         for (characters, height) in [(37, 57.0), (12, 73.0)] {
             let mut cfg = Config::default();
             cfg.general.led_characters = characters;
-            let cabinet = Cabinet::from_config(&cfg, 1400.0, 900.0);
-            let bank = (cabinet.layout().bank.width, cabinet.layout().bank.height);
-            let pager = pager_rect(cabinet.geometry(), &crate::shell_metrics(&cfg), bank);
+            let chassis = Chassis::from_config(&cfg, 1400.0, 900.0);
+            let bank = (chassis.layout().bank.width, chassis.layout().bank.height);
+            let pager = pager_rect(chassis.geometry(), &crate::shell_metrics(&cfg), bank);
             assert_eq!(pager.height, height, "{characters} characters");
 
             // Keys 40 tall, 49 in from the lane's ends.
@@ -810,21 +810,21 @@ mod tests {
             assert_eq!(key_y, left.y + left.height / 2.0);
             assert!(pager.x + 49.0 > left.x + left.width);
             assert!(pager.x + pager.width - 49.0 < right.x);
-            assert_eq!(cabinet.pager_at(pager.x + 49.0, key_y), Some(-1));
-            assert_eq!(cabinet.pager_at(pager.x + pager.width - 50.0, key_y), Some(1));
+            assert_eq!(chassis.pager_at(pager.x + 49.0, key_y), Some(-1));
+            assert_eq!(chassis.pager_at(pager.x + pager.width - 50.0, key_y), Some(1));
         }
     }
 
     #[test]
     fn the_shipped_appliance_puts_a_plate_and_a_strip_per_row_on_the_casting() {
         let cfg = Config::default();
-        let cabinet = Cabinet::from_config(&cfg, 1024.0, 768.0);
-        let rows = cabinet.rows_visible();
+        let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
+        let rows = chassis.rows_visible();
         // With the annunciator's pager labelled over its keys in a lane this
         // narrow, 73px: floor((768 - 61 - 8 - 73) / 45) = floor(626/45) = 13.
         assert_eq!(rows, 13);
 
-        let pieces = cabinet.furniture(&BankStrips::cold_start(rows as usize));
+        let pieces = chassis.furniture(&BankStrips::cold_start(rows as usize));
         // Item order, top to bottom: the plate, the chassis's four screws
         // over it, then one row's furniture and one row's window per
         // engraved key, then the pager.
@@ -864,7 +864,7 @@ mod tests {
         // The strip stands past the numeral lane, the row pitch is the
         // shell's, and the drawn rectangle is the strip grown by its spill
         // margins.
-        let g = cabinet.geometry();
+        let g = chassis.geometry();
         let strip_x = (g.content_x + 46 + 16) as f64;
         let (sx, sy) = led::spill_margins(g.strip_height as f64);
         assert_eq!(strip_piece(0).rect.x, strip_x - sx as f64);
@@ -904,7 +904,7 @@ mod tests {
 
         // A band is furniture and a window more, and the rows stand under it.
         let banded = BankStrips { band: Some("user@host".into()), ..BankStrips::cold_start(3) };
-        let banded = cabinet.furniture(&banded);
+        let banded = chassis.furniture(&banded);
         assert_eq!(banded.len(), 1 + 4 + 2 + 2 * 3 + 1);
         assert_eq!(banded[6].rect, strip_piece(0).rect);
         assert_eq!(banded[8].rect, strip_piece(1).rect);
@@ -916,8 +916,8 @@ mod tests {
         cfg.chassis.shell = config::Shell::Switchboard;
         cfg.chassis.channel_display = config::ChannelDisplay::Tape;
         cfg.chassis.channel_indicator = config::ChannelIndicator::Switch;
-        let cabinet = Cabinet::from_config(&cfg, 1024.0, 768.0);
-        let pieces = cabinet.furniture(&BankStrips::cold_start(3));
+        let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
+        let pieces = chassis.furniture(&BankStrips::cold_start(3));
         // The switchboard chassis has no plate region and no screws on the
         // casting at all, so the first piece is already a row. This
         // shell's row is four of them, because its plate is a `plate_metal`
@@ -932,13 +932,13 @@ mod tests {
         // is: the label is inset 3px inside the well at both ends.
         assert_eq!(
             pieces[3].rect.height,
-            cabinet.geometry().strip_height as f64 - 6.0
+            chassis.geometry().strip_height as f64 - 6.0
         );
         // ...and the well the label lies in is the whole strip, drawn
         // whether a channel is there or not.
         assert_eq!(
             pieces[2].rect.height,
-            cabinet.geometry().strip_height as f64
+            chassis.geometry().strip_height as f64
         );
 
         // The rail across the bank's foot follows the three rows.
@@ -949,7 +949,7 @@ mod tests {
         // A band's plate is stamped with its name and throws no lever, whose
         // retaining screw is a row's one arc.
         let banded = BankStrips { band: Some("user@host".into()), ..BankStrips::cold_start(1) };
-        let banded = cabinet.furniture(&banded);
+        let banded = chassis.furniture(&banded);
         let arc = |p: &Piece| p.paint.iter().flat_map(|p| &p.ops).any(|o| matches!(o, Op::Arc(_)));
         assert!(!arc(&banded[1]) && arc(&pieces[1]));
     }
@@ -958,8 +958,8 @@ mod tests {
     fn the_slide_rule_screws_its_rail_over_the_casting() {
         let mut cfg = Config::default();
         cfg.chassis.shell = config::Shell::SlideRule;
-        let cabinet = Cabinet::from_config(&cfg, 1024.0, 768.0);
-        let pieces = cabinet.furniture(&BankStrips::cold_start(2));
+        let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
+        let pieces = chassis.furniture(&BankStrips::cold_start(2));
         assert_eq!(pieces[0].pass, Pass::Plate);
         // x 29, width 41, inset 29 top and bottom: the rail, which is this
         // shell's plate region.
@@ -974,11 +974,11 @@ mod tests {
     fn the_slide_rule_pagers_counter_lamps_burn_the_page_number() {
         let mut cfg = Config::default();
         cfg.chassis.shell = config::Shell::SlideRule;
-        let cabinet = Cabinet::from_config(&cfg, 1024.0, 768.0);
-        let mut strips = BankStrips::cold_start(cabinet.rows_visible() as usize);
+        let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
+        let mut strips = BankStrips::cold_start(chassis.rows_visible() as usize);
         strips.page_count = 3;
         strips.page_index = 0; // "01"
-        let pieces = cabinet.furniture(&strips);
+        let pieces = chassis.furniture(&strips);
         // `bank_pieces`'s own doc: "Last, and over everything": the pager,
         // and within it the counter lamps are the last thing this shell's
         // own `pager` pushes.
@@ -1004,7 +1004,7 @@ mod tests {
         // A different page turns different lamps: the raster is the label's
         // own, not a fixture.
         strips.page_index = 8; // "09"
-        let turned = cabinet.furniture(&strips);
+        let turned = chassis.furniture(&strips);
         let turned_counter = turned.last().expect("a pager");
         assert_ne!(
             counter.source, turned_counter.source,
@@ -1016,8 +1016,8 @@ mod tests {
     fn a_hidden_chassis_has_no_furniture() {
         let mut cfg = Config::default();
         cfg.chassis.shown = false;
-        let cabinet = Cabinet::from_config(&cfg, 1024.0, 768.0);
-        assert!(cabinet.furniture(&BankStrips::cold_start(12)).is_empty());
+        let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
+        assert!(chassis.furniture(&BankStrips::cold_start(12)).is_empty());
     }
 
     #[test]
