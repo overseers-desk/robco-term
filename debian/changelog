@@ -1,17 +1,15 @@
 robco-term (0.3.7) unstable; urgency=medium
 
-  * The screen and the cabinet are chosen separately again, so any screen
-    can sit in any cabinet. The settings window's Screen picker chooses a
-    screen and leaves the cabinet as it stands; the Shell row chooses the
-    cabinet and leaves the screen.
+  * The screen and the chassis are chosen separately again, so any screen
+    can sit in any chassis. The settings window has a Screen tab, whose
+    picker chooses a screen and leaves the chassis as it stands, and a
+    Chassis tab, whose Shell row chooses the chassis and leaves the screen.
   * In the config file, `[screen] name` selects the built-in screen and
-    `[chassis] shell` selects the cabinet's kit, each for its own table.
+    `[chassis] shell` selects that shell's kit, each for its own table.
     `[profile] name` from 0.3.6 is ignored with a warning.
   * `--profile` with a built-in screen's name takes the screen and leaves
-    the cabinet standing.
-  * The Profile tab lays the screen's groups out in three columns under
-    the Screen picker, with the cabinet's below a rule, and a checkbox
-    carries its label beside it.
+    the chassis standing.
+  * A checkbox in the settings window carries its label beside it.
 
  -- Weiwu Zhang <a@colourful.land>  Tue, 08 Dec 2026 04:50:25 +1000
 
