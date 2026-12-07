@@ -120,13 +120,13 @@ proc ::rcsettings::ui::app::build {} {
 
     ttk::notebook .nb -padding {8 8 8 0}
     foreach {tab title} {
-        profile Profile window Window channels {New channels}
+        screen Screen chassis Chassis window Window channels {New channels}
         critters Critters serial {Serial line}
     } {
         .nb add [::rcsettings::ui::form::page .nb $tab] -text $title
     }
 
-    # Landing on the Profile tab is one of the three gates the system font
+    # Landing on Screen or Chassis is one of the three gates the system font
     # fetch is behind, so every tab change is a chance for it to run; the
     # proc itself is the one that decides whether the other two gates hold.
     bind .nb <<NotebookTabChanged>> [list ::rcsettings::ui::app::on_tab_changed]

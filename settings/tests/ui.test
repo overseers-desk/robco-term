@@ -50,18 +50,16 @@ set ::unshown {
 # both; a note and the server list name no key.
 proc layout_rows {} {
     set out {}
-    dict for {tab bands} $::rcsettings::ui::form::Layout {
-        foreach band $bands {
-            foreach column $band {
-                foreach {title rows} $column {
-                    foreach {id kind label arg} $rows {
-                        if {$kind in {note ssh}} { continue }
-                        regexp {^(\w+)\.(.+)$} $id - owner key
-                        set kind [expr {$kind eq "shell" ? "enum" : $kind}]
-                        set owners [expr {$owner eq "frame" ? {screen chassis} : $owner}]
-                        foreach owner $owners {
-                            lappend out [list $owner $key $kind $arg]
-                        }
+    dict for {tab columns} $::rcsettings::ui::form::Layout {
+        foreach column $columns {
+            foreach {title rows} $column {
+                foreach {id kind label arg} $rows {
+                    if {$kind in {note ssh}} { continue }
+                    regexp {^(\w+)\.(.+)$} $id - owner key
+                    set kind [expr {$kind eq "shell" ? "enum" : $kind}]
+                    set owners [expr {$owner eq "frame" ? {screen chassis} : $owner}]
+                    foreach owner $owners {
+                        lappend out [list $owner $key $kind $arg]
                     }
                 }
             }
@@ -345,7 +343,7 @@ test fontsource-6.1 {the row renders the effective string, unquoted} -constraint
     sf_reset_state
     toplevel .t61
     wm withdraw .t61
-    ::rcsettings::ui::form::page .t61 profile
+    ::rcsettings::ui::form::page .t61 screen
     set v $::rcsettings::ui::form::Value(screen.font_source)
     destroy .t61
     set v
@@ -358,7 +356,7 @@ test fontsource-6.2 {a pinned system_fonts value renders checked} -constraints {
     sf_reset_state
     toplevel .t62
     wm withdraw .t62
-    ::rcsettings::ui::form::page .t62 profile
+    ::rcsettings::ui::form::page .t62 screen
     set v $::rcsettings::ui::form::Value(screen.font_source)
     destroy .t62
     set v
@@ -371,7 +369,7 @@ test fontsource-6.3 {toggling it writes system_fonts through set_value} -constra
     sf_reset_state
     toplevel .t63
     wm withdraw .t63
-    ::rcsettings::ui::form::page .t63 profile
+    ::rcsettings::ui::form::page .t63 screen
     set ::rcsettings::ui::form::Value(screen.font_source) system_fonts
     with_stub_system_fonts {} {
         ::rcsettings::ui::form::on_toggle screen.font_source
@@ -389,7 +387,7 @@ test fontsource-6.4 {toggling back off removes the key, the minimal edit} -const
     sf_reset_state
     toplevel .t64
     wm withdraw .t64
-    ::rcsettings::ui::form::page .t64 profile
+    ::rcsettings::ui::form::page .t64 screen
     set ::rcsettings::ui::form::Value(screen.font_source) bundled_fonts
     ::rcsettings::ui::form::on_toggle screen.font_source
     set pinned [::rcsettings::model::pinned screen font_source]
@@ -397,14 +395,14 @@ test fontsource-6.4 {toggling back off removes the key, the minimal edit} -const
     set pinned
 } -result 0
 
-# update_font_menus reaches into the Rows the last-built Profile page
-# registered, font_name and bank_font_name among them, so a fetch that
+# update_font_menus reaches into the Rows the last-built Screen and Chassis
+# pages registered, font_name and bank_font_name among them, so a fetch that
 # actually runs needs live pages behind those two rows to write back into.
 proc sf_build_pages {name} {
     toplevel $name
     wm withdraw $name
-    ::rcsettings::ui::form::page $name profile
-    ::rcsettings::ui::form::page $name window
+    ::rcsettings::ui::form::page $name screen
+    ::rcsettings::ui::form::page $name chassis
 }
 
 test fetch-7.1 {no fetch while the box reads bundled_fonts} -constraints {
@@ -414,7 +412,7 @@ test fetch-7.1 {no fetch while the box reads bundled_fonts} -constraints {
     sf_reset_state
     sf_build_pages .t71
     with_stub_system_fonts {{Stub Stub 32 false}} {
-        ::rcsettings::ui::form::maybe_fetch_system_fonts profile
+        ::rcsettings::ui::form::maybe_fetch_system_fonts screen
     }
     set fetched $::rcsettings::ui::form::SystemFontsFetched
     destroy .t71
@@ -435,20 +433,20 @@ test fetch-7.2 {no fetch on a tab whose pickers do not read the list} -constrain
     set fetched
 } -result 0
 
-test fetch-7.3 {checked and on the Profile tab fetches, once} -constraints {
+test fetch-7.3 {checked and on Screen or Chassis fetches, once} -constraints {
     tk realBinary
 } -body {
     sf_init "\[screen\]\nfont_source = \"system_fonts\"\n"
     sf_reset_state
     sf_build_pages .t73
     with_stub_system_fonts {{Stub {The Stub} 32 false}} {
-        ::rcsettings::ui::form::maybe_fetch_system_fonts profile
+        ::rcsettings::ui::form::maybe_fetch_system_fonts chassis
     }
     set first [list $::rcsettings::ui::form::SystemFontsFetched \
         $::rcsettings::ui::form::SystemFonts]
     # A later visit, even with a different stub answer, must not refetch.
     with_stub_system_fonts {{Other {Other Face} 32 false}} {
-        ::rcsettings::ui::form::maybe_fetch_system_fonts profile
+        ::rcsettings::ui::form::maybe_fetch_system_fonts screen
     }
     set second [list $::rcsettings::ui::form::SystemFontsFetched \
         $::rcsettings::ui::form::SystemFonts]
@@ -464,13 +462,13 @@ test fetch-7.4 {an error surfaces and resets the guard for a later retry} -const
     sf_build_pages .t74
     rename ::rcsettings::model::system_fonts ::rcsettings::model::system_fonts_real
     proc ::rcsettings::model::system_fonts {{path ""}} { error "no fonts for you" }
-    ::rcsettings::ui::form::maybe_fetch_system_fonts profile
+    ::rcsettings::ui::form::maybe_fetch_system_fonts screen
     set after1 [list $::rcsettings::ui::form::SystemFontsFetched \
         $::rcsettings::ui::form::SystemFontsFetching]
     rename ::rcsettings::model::system_fonts {}
     rename ::rcsettings::model::system_fonts_real ::rcsettings::model::system_fonts
     with_stub_system_fonts {{Stub Stub 32 false}} {
-        ::rcsettings::ui::form::maybe_fetch_system_fonts profile
+        ::rcsettings::ui::form::maybe_fetch_system_fonts screen
     }
     set after2 [list $::rcsettings::ui::form::SystemFontsFetched \
         $::rcsettings::ui::form::SystemFonts]
@@ -499,7 +497,7 @@ test fetch-7.5 {a fetch that lands updates both font menus} -constraints {
     sf_reset_state
     sf_build_pages .t75
     with_stub_system_fonts {{SysFace {A System Face} 32 false}} {
-        ::rcsettings::ui::form::maybe_fetch_system_fonts profile
+        ::rcsettings::ui::form::maybe_fetch_system_fonts screen
     }
     set screen_entries [menu_entries screen.font_name]
     set chassis_entries [menu_entries chassis.bank_font_name]
@@ -515,7 +513,7 @@ test fetch-7.6 {unticked, the menu is the bundled faces; ticked, the installed o
     sf_reset_state
     sf_build_pages .t76
     with_stub_system_fonts {{SysFace {A System Face} 32 false}} {
-        ::rcsettings::ui::form::maybe_fetch_system_fonts profile
+        ::rcsettings::ui::form::maybe_fetch_system_fonts screen
     }
     set bundled [lmap f [::rcsettings::model::fonts] {lindex $f 1}]
     set ticked [menu_entries screen.font_name]
@@ -537,7 +535,7 @@ test fetch-7.7 {a menu taller than the screen is broken into columns} -constrain
     set many {}
     for {set i 0} {$i < $n} {incr i} { lappend many [list Face$i "Face $i" 32 false] }
     with_stub_system_fonts $many {
-        ::rcsettings::ui::form::maybe_fetch_system_fonts profile
+        ::rcsettings::ui::form::maybe_fetch_system_fonts screen
     }
     set m [[dict get $::rcsettings::ui::form::Rows screen.font_name control] cget -menu]
     update idletasks

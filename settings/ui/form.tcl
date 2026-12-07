@@ -26,156 +26,143 @@ namespace eval ::rcsettings::ui::form {
     namespace export init page refresh_table refresh_all \
         maybe_fetch_system_fonts
 
-    # tab -> its bands, top to bottom; a band is a row of columns, and a
-    # column a list of {group-title rows}, where rows is a flat list of
-    # {table.key kind label argument} quadruples. Keys the docs mark as read
-    # by nothing in this build are absent on purpose: general.show_menubar,
-    # general.use_custom_command, general.custom_command and
-    # screen.blinking_cursor would be three controls that move nothing and
+    # tab -> its columns, each a list of {group-title rows}, where rows is a
+    # flat list of {table.key kind label argument} quadruples. Keys the docs
+    # mark as read by nothing in this build are absent on purpose:
+    # general.show_menubar, general.use_custom_command, general.custom_command
+    # and screen.blinking_cursor would be three controls that move nothing and
     # one that lies about a cursor that does not blink. `screen.name` is
-    # absent too, being the screen picker rather than a row.
+    # absent too, being the screen picker at the head of the Screen tab
+    # rather than a row.
     #
-    # The Profile tab is the appliance: the screen, and under a rule the
-    # chassis it stands in. Each is chosen on its own. The screen picker
-    # heads the first band, every group of which is the screen's; the Shell
-    # row heads the chassis's. The font size and the bank's width are the
-    # user's and no choice here moves them; they sit where people look for
-    # them.
+    # The screen and the chassis are chosen separately, so each has a tab:
+    # the screen picker governs every group of the Screen tab and nothing
+    # else, and the Shell row heads the Chassis tab. The font size and the
+    # bank's width are the user's and no choice moves them; they sit where
+    # people look for them.
     #
     # `frame.` names the moulding around the glass, which is the chassis's
-    # while a chassis is drawn and the screen's own while none is: one group,
-    # whose rows write whichever of the two is showing (`row_table`). The
-    # Shell row offers `none` beside the shells, which is `chassis.shown`.
+    # while one is drawn and the screen's own while none is: one group, whose
+    # rows write whichever of the two is showing (`row_table`). The Shell
+    # row offers `none` beside the shells, which is `chassis.shown`.
     variable Layout {
-        profile {
+        screen {
             {
-                {
-                    {Picture} {
-                        screen.background_color color "Background"      {}
-                        screen.font_color       color "Phosphor"        {}
-                        screen.brightness       frac  "Brightness"      {}
-                        screen.contrast         frac  "Contrast"        {}
-                        screen.ambient_light    frac  "Ambient light"   {}
-                        screen.saturation_color frac  "Saturation"      {}
-                        screen.chroma_color     frac  "Chroma"          {}
-                        screen.window_opacity   frac  "Window opacity"  {}
-                    }
+                {Picture} {
+                    screen.background_color color "Background"      {}
+                    screen.font_color       color "Phosphor"        {}
+                    screen.brightness       frac  "Brightness"      {}
+                    screen.contrast         frac  "Contrast"        {}
+                    screen.ambient_light    frac  "Ambient light"   {}
+                    screen.saturation_color frac  "Saturation"      {}
+                    screen.chroma_color     frac  "Chroma"          {}
+                    screen.window_opacity   frac  "Window opacity"  {}
                 }
-                {
-                    {Effects} {
-                        screen.flickering       frac "Flickering"       {}
-                        screen.horizontal_sync  frac "Horizontal sync"  {}
-                        screen.static_noise     frac "Static noise"     {}
-                        screen.jitter           frac "Jitter"           {}
-                        screen.rgb_shift        frac "RGB shift"        {}
-                        screen.glowing_line     frac "Glowing line"     {}
-                        screen.burn_in          frac "Burn-in"          {}
-                        screen.bloom            frac "Bloom"            {}
-                        screen.screen_curvature frac "Screen curvature" {}
-                        screen.rasterization    enum "Rasterization"    {}
-                    }
-                }
-                {
-                    {Type} {
-                        screen.font_name    font  "Font"         {}
-                        general.font_size   int   "Font size"    {6 128}
-                        screen.font_source  bool  "Also offer installed system fonts"
-                            {system_fonts bundled_fonts}
-                        screen.font_width   named "Font width"
-                            {1.0 "Standard" 1.25 "Wide, as the PET and Apple \]\[ drew it"}
-                        screen.line_spacing frac  "Line spacing" {}
-                        screen.margin       frac  "Margin"       {}
-                        _ note "A pixel face draws at a whole multiple of its own size; the readout shows what the chosen face draws." {}
-                    }
+                {Type} {
+                    screen.font_name    font  "Font"         {}
+                    general.font_size   int   "Font size"    {6 128}
+                    screen.font_source  bool  "Also offer installed system fonts"
+                        {system_fonts bundled_fonts}
+                    screen.font_width   named "Font width"
+                        {1.0 "Standard" 1.25 "Wide, as the PET and Apple \]\[ drew it"}
+                    screen.line_spacing frac  "Line spacing" {}
+                    screen.margin       frac  "Margin"       {}
+                    _ note "A pixel face draws at a whole multiple of its own size; the readout shows what the chosen face draws." {}
                 }
             }
             {
-                {
-                    {Chassis} {
-                        chassis.shell             shell "Shell"             {}
-                        chassis.channel_indicator enum  "Channel indicator" {}
-                        chassis.channel_display   enum  "Channel display"   {}
-                        chassis.bank_font_name    font  "Bank font"         {}
-                        general.led_characters    int   "LED characters"    {1 40}
-                    }
+                {Effects} {
+                    screen.flickering       frac "Flickering"       {}
+                    screen.horizontal_sync  frac "Horizontal sync"  {}
+                    screen.static_noise     frac "Static noise"     {}
+                    screen.jitter           frac "Jitter"           {}
+                    screen.rgb_shift        frac "RGB shift"        {}
+                    screen.glowing_line     frac "Glowing line"     {}
+                    screen.burn_in          frac "Burn-in"          {}
+                    screen.bloom            frac "Bloom"            {}
+                    screen.screen_curvature frac "Screen curvature" {}
+                    screen.rasterization    enum "Rasterization"    {}
                 }
-                {
-                    {Moulding} {
-                        frame.frame_size      frac  "Frame size"    {}
-                        frame.screen_radius   frac  "Corner radius" {}
-                        frame.frame_color     color "Frame colour"  {}
-                        frame.frame_shininess frac  "Shininess"     {}
-                    }
+            }
+        }
+        chassis {
+            {
+                {Chassis Style and bank} {
+                    chassis.shell             shell "Shell"             {}
+                    chassis.channel_indicator enum  "Channel indicator" {}
+                    chassis.channel_display   enum  "Channel display"   {}
+                    chassis.bank_font_name    font  "Bank font"         {}
+                    general.led_characters    int   "LED characters"    {1 40}
+                }
+            }
+            {
+                {Moulding} {
+                    frame.frame_size      frac  "Frame size"    {}
+                    frame.screen_radius   frac  "Corner radius" {}
+                    frame.frame_color     color "Frame colour"  {}
+                    frame.frame_shininess frac  "Shininess"     {}
                 }
             }
         }
         window {
             {
-                {
-                    {Size} {
-                        general.window_scaling scale "Window scaling" {0.4 3.0}
-                    }
-                    {Smoothness and cost} {
-                        general.effects_frame_skip int  "Effects frame skip" {1 10}
-                        general.bloom_quality      frac "Bloom quality"      {}
-                        general.burn_in_quality    frac "Burn-in quality"    {}
-                    }
+                {Size} {
+                    general.window_scaling scale "Window scaling" {0.4 3.0}
                 }
-                {
-                    {When you drag to select} {
-                        general.selection_model bool "Between-character selection (rio)"
-                            {rio konsole}
-                    }
-                    {When you resize the window} {
-                        general.show_terminal_size bool "Show terminal size" {}
-                    }
+                {Smoothness and cost} {
+                    general.effects_frame_skip int  "Effects frame skip" {1 10}
+                    general.bloom_quality      frac "Bloom quality"      {}
+                    general.burn_in_quality    frac "Burn-in quality"    {}
+                }
+            }
+            {
+                {When you drag to select} {
+                    general.selection_model bool "Between-character selection (rio)"
+                        {rio konsole}
+                }
+                {When you resize the window} {
+                    general.show_terminal_size bool "Show terminal size" {}
                 }
             }
         }
         channels {
             {
-                {
-                    {New channels start on} {
-                        _ ssh "" {}
-                    }
-                    {Channels you open from now on} {
-                        general.grapheme_clustering bool "Grapheme clustering" {}
-                        _ note "Channels already open keep the widths they were drawn with." {}
-                    }
+                {New channels start on} {
+                    _ ssh "" {}
+                }
+                {Channels you open from now on} {
+                    general.grapheme_clustering bool "Grapheme clustering" {}
+                    _ note "Channels already open keep the widths they were drawn with." {}
                 }
             }
         }
         critters {
             {
-                {
-                    {When they visit} {
-                        critters.enabled bool  "Let them visit" {}
-                        critters.timing  enum  "Timing"         {}
-                        critters.minutes scale "Minutes"        {1.0 120.0}
-                    }
+                {When they visit} {
+                    critters.enabled bool  "Let them visit" {}
+                    critters.timing  enum  "Timing"         {}
+                    critters.minutes scale "Minutes"        {1.0 120.0}
                 }
-                {
-                    {Who visits} {
-                        critters.dolphins   bool "Dolphins"    {}
-                        critters.ducks      bool "Ducks"       {}
-                        critters.swan       bool "Swan"        {}
-                        critters.whale      bool "Whale"       {}
-                        critters.ship       bool "Ship"        {}
-                        critters.monster    bool "Sea monster" {}
-                        critters.pacman     bool "Pac-Man"     {}
-                        critters.locomotive bool "Locomotive"  {}
-                    }
+            }
+            {
+                {Who visits} {
+                    critters.dolphins   bool "Dolphins"    {}
+                    critters.ducks      bool "Ducks"       {}
+                    critters.swan       bool "Swan"        {}
+                    critters.whale      bool "Whale"       {}
+                    critters.ship       bool "Ship"        {}
+                    critters.monster    bool "Sea monster" {}
+                    critters.pacman     bool "Pac-Man"     {}
+                    critters.locomotive bool "Locomotive"  {}
                 }
             }
         }
         serial {
             {
-                {
-                    {The line} {
-                        serial.enabled bool   "Slow the line" {}
-                        serial.baud    choice "Baud"
-                            {300 1200 2400 4800 9600 19200 38400 57600 115200}
-                    }
+                {The line} {
+                    serial.enabled bool   "Slow the line" {}
+                    serial.baud    choice "Baud"
+                        {300 1200 2400 4800 9600 19200 38400 57600 115200}
                 }
             }
         }
@@ -288,7 +275,7 @@ proc ::rcsettings::ui::form::page {parent tab} {
     set line [font metrics TkDefaultFont -linespace]
     set canvas $outer.canvas
     canvas $canvas -highlightthickness 0 -borderwidth 0 \
-        -width [expr {64 * $line}] -height [expr {28 * $line}] \
+        -width [expr {56 * $line}] -height [expr {29 * $line}] \
         -background [ttk::style lookup TFrame -background] \
         -yscrollcommand [list $outer.sb set]
     ttk::scrollbar $outer.sb -orient vertical -command [list $canvas yview]
@@ -305,51 +292,37 @@ proc ::rcsettings::ui::form::page {parent tab} {
         [list ::rcsettings::ui::form::fit_window $canvas $item %w]
     wheel_scrolls $canvas $body
 
-    # The screen picker sits directly above the band it governs.
-    if {$tab eq "profile"} { screen_picker $body }
+    # The screen picker heads the Screen tab, every row of which is the
+    # screen's.
+    if {$tab eq "screen"} { screen_picker $body }
 
-    # One grid for the whole tab, so the columns of every band line up. A
-    # band is a row of it; a rule parts one band from the next.
+    # Columns side by side, each a stack of groups, so a long tab stands in a
+    # window half its height.
     set cols $body.cols
     ttk::frame $cols
     pack $cols -side top -fill x
-    set bands [dict get $Layout $tab]
-    set width 0
-    foreach band $bands { set width [expr {max($width, [llength $band])}] }
-    for {set c 0} {$c < $width} {incr c} {
-        grid columnconfigure $cols $c -weight 1 -uniform col
-    }
-    set r 0
+    set c 0
     set n 0
-    foreach band $bands {
-        if {$r > 0} {
-            ttk::separator $cols.rule$r -orient horizontal
-            grid $cols.rule$r -row $r -column 0 -columnspan $width \
-                -sticky ew -pady {2 12}
-            incr r
-        }
-        set c 0
-        foreach column $band {
-            set col $cols.r${r}c$c
-            ttk::frame $col
-            grid $col -row $r -column $c -sticky new \
-                -padx [expr {$c ? {10 0} : {0 0}}]
-            incr c
-            foreach {title rows} $column {
-                set g $col.g[incr n]
-                ttk::labelframe $g -text $title -padding {10 6 10 8}
-                pack $g -side top -fill x -pady {0 10}
-                grid columnconfigure $g 2 -weight 1
-                set i 0
-                foreach {key kind label arg} $rows {
-                    set rowtable ""
-                    regexp {^(\w+)\.(.+)$} $key - rowtable key
-                    build_row $g $i $rowtable $key $kind $label $arg $tab
-                    incr i
-                }
+    foreach column [dict get $Layout $tab] {
+        set col $cols.c$c
+        ttk::frame $col
+        grid $col -row 0 -column $c -sticky new \
+            -padx [expr {$c ? {10 0} : {0 0}}]
+        grid columnconfigure $cols $c -weight 1 -uniform col
+        incr c
+        foreach {title rows} $column {
+            set g $col.g[incr n]
+            ttk::labelframe $g -text $title -padding {10 6 10 8}
+            pack $g -side top -fill x -pady {0 10}
+            grid columnconfigure $g 2 -weight 1
+            set r 0
+            foreach {key kind label arg} $rows {
+                set rowtable ""
+                regexp {^(\w+)\.(.+)$} $key - rowtable key
+                build_row $g $r $rowtable $key $kind $label $arg $tab
+                incr r
             }
         }
-        incr r
     }
     variable Notes
     if {[dict exists $Notes $tab]} {
@@ -414,7 +387,7 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
     set id $table.$key
     if {$kind eq "note"} {
         ttk::label $g.note_$r -text $label -justify left -wraplength \
-            [expr {19 * [font metrics TkDefaultFont -linespace]}]
+            [expr {24 * [font metrics TkDefaultFont -linespace]}]
         grid $g.note_$r -row $r -column 0 -columnspan 5 -sticky w -pady {4 0}
         return
     }
@@ -649,7 +622,7 @@ proc ::rcsettings::ui::form::maybe_fetch_system_fonts {tab} {
     if {[::rcsettings::model::effective screen font_source] ne "system_fonts"} {
         return
     }
-    if {$tab ne "profile"} { return }
+    if {$tab ni {screen chassis}} { return }
     set SystemFontsFetching 1
     say "reading installed fonts…"
     if {[catch {::rcsettings::model::system_fonts} fonts]} {
@@ -803,10 +776,10 @@ proc ::rcsettings::ui::form::on_toggle {id} {
     variable Value
     if {$Repainting} { return }
     set_value $id $Value($id)
-    # The checkbox only ever sits on the Profile tab, so opting in while
+    # The checkbox only ever sits on the Screen tab, so opting in while
     # looking at it is opting in while the tab the fetch is gated on is
     # already the one showing: no need to ask the notebook which tab this is.
-    if {$id eq "screen.font_source"} { maybe_fetch_system_fonts profile; update_font_menus }
+    if {$id eq "screen.font_source"} { maybe_fetch_system_fonts screen; update_font_menus }
 }
 
 proc ::rcsettings::ui::form::on_pick {id} {
@@ -865,7 +838,7 @@ proc ::rcsettings::ui::form::refresh_all {} {
 
 proc ::rcsettings::ui::form::refresh_table {tab} {
     variable Order
-    if {$tab eq "profile"} { refresh_picker }
+    if {$tab eq "screen"} { refresh_picker }
     foreach id [dict get $Order $tab] { refresh_row $id }
 }
 

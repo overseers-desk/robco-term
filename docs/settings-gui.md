@@ -4,23 +4,28 @@ Right-clicking the glass opens `robco-settings`, a separate program shipped
 in every official package beside `robco-term`. On macOS the same window is
 also under the application menu, at **Settings…** or `Cmd`+`,`, where a Mac
 looks for it. It is the graphical face of [the config file](config.md):
-tabs -- Profile, Window, New channels, Critters, Serial line -- with
+tabs -- Screen, Chassis, Window, New channels, Critters, Serial line -- with
 sliders and pickers for every key the build reads, a marker on each value the
 file pins away from its base, and a per-row reset that unpins one.
 
-The **Profile** tab is the appliance: the screen, and the chassis it stands
-in. The two are chosen separately, and neither choice touches the other.
-The **Screen** picker heads the tab, directly above the three groups it
-governs: Picture, Effects and Type. Below a rule sit the chassis's two
-groups, Chassis and Moulding, headed by the **Shell** row. Choosing a shell
-shows its kit whole: the chassis's channel indicator, channel display,
-bezel and bank font become the ones that shell comes with, and anything
-tuned on the last chassis goes. Its last choice, **none**, takes the
-chassis away (`chassis.shown`), and the rows that describe a bank grey out
-while it stands. The **Moulding** rows edit the frame that is showing, the
-chassis's bezel while one is drawn and the tube's own moulding while
-none is. Two rows on the tab are the user's own and move with neither
-choice: the font size under Font, and the bank's width under the chassis.
+The screen and the chassis are chosen separately, each on its own tab, and
+neither choice touches the other.
+
+The **Screen** tab is everything behind the glass. The Screen picker heads
+it and governs every group on it: Picture and Type on the left, Effects on
+the right. One row there is the user's own and moves with no choice: the
+font size, under Font.
+
+The **Chassis** tab is what the screen stands in. Its first group, Chassis
+Style and bank, is headed by the **Shell** row. Choosing a shell shows its
+kit whole: the channel indicator, channel display, bezel and bank font
+become the ones that shell comes with, and anything tuned on the last
+chassis goes. Its last choice, **none**, takes the chassis away
+(`chassis.shown`), and the rows that describe a bank grey out while it
+stands. The bank's width, LED characters, is the user's own and moves with
+no choice. The **Moulding** group edits the frame that is showing, the
+chassis's bezel while one is drawn and the tube's own moulding while none
+is.
 
 The **Window** tab holds the window's scaling, what the effects cost the
 GPU, and two behaviours headed by the moment they act at, when you drag to
