@@ -10,6 +10,9 @@ robco-term (0.3.7) unstable; urgency=medium
   * `--profile` with a built-in screen's name takes the screen and leaves
     the chassis standing.
   * A checkbox in the settings window carries its label beside it.
+  * Dark text on a light panel stays dark: a whiptail list, a light-theme
+    diff line or a reverse-video status bar reads on every screen instead
+    of greying toward the panel behind it.
 
  -- Weiwu Zhang <a@colourful.land>  Tue, 08 Dec 2026 04:50:25 +1000
 

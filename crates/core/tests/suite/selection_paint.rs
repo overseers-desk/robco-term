@@ -344,7 +344,7 @@ fn a_selection_repaints_the_rows_it_crossed_and_no_others() {
 }
 
 #[test]
-fn a_cell_the_phosphor_already_collapsed_still_reads_when_marked() {
+fn a_cell_whose_two_ends_share_a_colour_reads_marked_or_not() {
     let Some((gpu, _lock)) = gpu() else { return };
     let scheme = Scheme::monochrome(PHOSPHOR, BEHIND);
     let (mut renderer, mut font) = renderer(&gpu, &scheme);
@@ -353,8 +353,8 @@ fn a_cell_the_phosphor_already_collapsed_still_reads_when_marked() {
 
     // A red background under a white foreground. The flat scheme this test
     // builds answers every palette entry with the one colour, so both ends of
-    // the cell arrive the same colour and the glyph is already invisible: a
-    // plain swap would mark it invisibly too.
+    // the cell arrive the same colour, and the lift carries the glyph away
+    // from that plate; a plain swap would then mark it as a reversed glyph.
     processor.advance(&mut term, b"\x1b[41mX\x1b[0m\r\n");
     renderer.sync(
         &gpu.device,
@@ -368,8 +368,9 @@ fn a_cell_the_phosphor_already_collapsed_still_reads_when_marked() {
     let plain = renderer.render_to_image(&gpu, wgpu::Color::BLACK);
     let rect = cell_rect(&renderer, 0, 0);
     assert!(
-        is_flat(&plain, rect),
-        "test setup: the collapsed cell should be one flat plate before it is marked"
+        !is_flat(&plain, rect),
+        "a cell whose glyph and plate share one colour came out one flat colour: \
+         the lift did not carry the glyph off its plate"
     );
 
     let run = marked(0, 0, 0);
@@ -385,8 +386,8 @@ fn a_cell_the_phosphor_already_collapsed_still_reads_when_marked() {
     let highlighted = renderer.render_to_image(&gpu, wgpu::Color::BLACK);
     assert!(
         !is_flat(&highlighted, rect),
-        "a marked cell whose glyph and plate had collapsed to one phosphor came out \
-         one flat colour again: the mark cannot be seen"
+        "a marked cell whose glyph and plate share one colour came out one flat \
+         colour: the mark cannot be seen"
     );
 }
 

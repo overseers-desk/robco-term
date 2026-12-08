@@ -189,14 +189,16 @@ pub mod vt {
         // lifted, so an inverted cell's glyph is lifted and its plate is
         // not. A colour that weighs almost nothing on one phosphor -- blue
         // weighs four percent -- would otherwise be text nobody can read.
-        fg = crate::color::lift(fg, scheme.foreground, crate::color::GLYPH_LIFT);
+        let plate = if bg[3] > 0.0 { bg } else { scheme.background };
+        fg = crate::color::lift_away(fg, plate, scheme, crate::color::GLYPH_LIFT);
         let hidden = style.flags.contains(StyleFlags::HIDDEN);
         let line_color = style
             .underline_color
             .map(|c| {
-                crate::color::lift(
+                crate::color::lift_away(
                     scheme.resolve(c),
-                    scheme.foreground,
+                    plate,
+                    scheme,
                     crate::color::GLYPH_LIFT,
                 )
             })

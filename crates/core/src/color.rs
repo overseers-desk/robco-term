@@ -112,10 +112,11 @@ impl Scheme {
     }
 }
 
-/// How far a glyph's colour is carried toward the phosphor before it is
-/// drawn, in 0..=1. Zero draws the colour at its own weight, which puts
-/// blue at four percent of the beam and off the screen; one draws every
-/// glyph at full strength, which is one colour for all text.
+/// How far a glyph's colour is carried away from its plate before it is
+/// drawn, in 0..=1 ([`lift_away`]). Zero draws the colour at its own
+/// weight, which puts blue at four percent of the beam and off the screen;
+/// one draws every glyph at full strength or none, which is one colour for
+/// all text on a dark plate and another on a light one.
 ///
 /// The plate is not lifted. A background stands at the weight its colour
 /// earns, which is what lets a dialog's panel read as a panel.
@@ -135,6 +136,22 @@ pub fn lift(c: Rgba, toward: Rgba, amount: f32) -> Rgba {
         mix(c[2], toward[2]),
         c[3],
     ]
+}
+
+/// Carry a glyph colour `amount` of the way toward whichever end of the
+/// scheme leaves it farther from the plate it is drawn on, as the chain's
+/// last pass weighs both. On a dark plate that is the foreground; on a
+/// light plate it is the background, so black text on a light-grey panel
+/// darkens rather than greying toward the panel.
+pub fn lift_away(c: Rgba, plate: Rgba, scheme: &Scheme, amount: f32) -> Rgba {
+    let up = lift(c, scheme.foreground, amount);
+    let down = lift(c, scheme.background, amount);
+    let p = grey(plate);
+    if (grey(up) - p).abs() >= (grey(down) - p).abs() {
+        up
+    } else {
+        down
+    }
 }
 
 /// How bright a colour reaches the glass, as the chain's last pass weighs it
@@ -260,6 +277,24 @@ mod tests {
         let blue = lifted(rgb(0, 0, 238));
         let green = lifted(rgb(0, 205, 0));
         assert!(blue[2] > green[2] && green[1] > blue[1]);
+    }
+
+    /// On a dark plate the glyph is carried toward the foreground, and on a
+    /// light one toward the background: black on light grey stays black
+    /// rather than meeting the panel halfway, and white on light grey drops
+    /// to mid-grey rather than vanishing into it.
+    #[test]
+    fn the_lift_carries_a_glyph_away_from_its_plate() {
+        let scheme = Scheme::full_color(rgb(255, 255, 255), [0.0, 0.0, 0.0, 1.0]);
+        let black = rgb(0, 0, 0);
+        let light_grey = rgb(229, 229, 229);
+        let blue = rgb(0, 0, 238);
+        assert_eq!(lift_away(blue, black, &scheme, 0.5), lift(blue, scheme.foreground, 0.5));
+        assert_eq!(lift_away(black, light_grey, &scheme, 0.5), black);
+        assert_eq!(
+            lift_away(scheme.foreground, light_grey, &scheme, 0.5),
+            [0.5, 0.5, 0.5, 1.0]
+        );
     }
 
     #[test]
