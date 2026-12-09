@@ -1,4 +1,4 @@
-robco-term (0.3.7) unstable; urgency=medium
+robco-term (0.4.0) unstable; urgency=medium
 
   * The screen and the chassis are chosen separately again, so any screen
     can sit in any chassis. The settings window has a Screen tab, whose
