@@ -57,10 +57,9 @@ fn structure_reads_only_structural_keys() {
     }
 }
 
-/// The frame's size and the curvature are computed twice from the same
-/// settings, once on each side of a crate boundary neither can cross:
-/// `crt::params` bends the picture by them, `app::settings` un-bends a
-/// pointer position by them (through `term::distortion`). If they ever
+/// `crt::params` bends the picture by the frame's size and the curvature,
+/// and `app::settings` un-bends a pointer position by them (through
+/// `term::distortion`), each from its own measure of the well. If they ever
 /// disagree, a click lands somewhere other than where the character under
 /// the cursor is drawn, and nothing about the picture looks wrong -- which
 /// is why this is a test and not a comment.
@@ -96,13 +95,15 @@ fn both_crates_bend_by_the_same_frame_and_curvature() {
     };
 
     // Both the shipped default (a chassis stands) and the bare tube, since the
-    // key the two sides read is not the same key in the two cases.
-    for chassis_shown in [true, false] {
+    // key the two sides read is not the same key in the two cases; and in the
+    // chassis a flat screen too, whose frame is sized by the plate in pixels
+    // and not by the setting.
+    for (chassis_shown, curvature) in [(true, 0.2), (true, 0.0), (false, 0.2)] {
         let mut cfg = Config::default();
         cfg.chassis.shown = chassis_shown;
         cfg.chassis.frame_size = 0.45;
         cfg.screen.frame_size = 0.1;
-        cfg.screen.screen_curvature = 0.2;
+        cfg.screen.screen_curvature = curvature;
 
         let mut pacing = crt::Pacing::new(Instant::now());
         let time = pacing.tick_by(Duration::from_millis(16));
@@ -123,7 +124,7 @@ fn both_crates_bend_by_the_same_frame_and_curvature() {
                 .unwrap_or_else(|| panic!("the {name} uniform"));
             assert!(
                 (f64::from(bent) - un_bent).abs() < 1e-6,
-                "with chassis_shown={chassis_shown} the shader bends {name} by {bent} \
+                "with chassis_shown={chassis_shown}, curvature {curvature}, the shader bends {name} by {bent} \
                  and the pointer un-bends by {un_bent}"
             );
         }

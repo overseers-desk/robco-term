@@ -36,6 +36,7 @@ use crate::layout::WindowLayout;
 use crate::metrics::{Rgb, ShellMetrics};
 use crate::params::{ChassisMetalParams, MetalParams};
 use config::Config;
+use term::distortion::{self, DistortionParams};
 
 /// One named uniform, the same shape `crt::params::Param` uses.
 pub type Param = (&'static str, f32);
@@ -77,6 +78,21 @@ pub struct FrameStyle {
     pub face_band_px: f32,
     pub rim_dist_px: f32,
     pub rim_gain: f32,
+}
+
+impl FrameStyle {
+    /// How much of the plate, in px in from its edge, has to stay in sight
+    /// for its moulding to be drawn whole: the reach of the lines
+    /// `frame_metal.slang` strikes there. A standing rim is 3 px either side
+    /// of `rim_dist_px`. Without one, the ridge runs to 4.4 px in from the
+    /// plate's edge and the lip to 4.5 px out from the glass.
+    fn moulding_px(&self) -> f32 {
+        if self.rim_gain > 0.001 {
+            self.rim_dist_px + 3.0
+        } else {
+            4.4 + 4.5
+        }
+    }
 }
 
 /// The chassis metal under the bank. The casting's light and colour are the
@@ -193,6 +209,90 @@ pub mod styles {
     }
 }
 
+/// The `frameSize` the glass, its frame and the pointer all take for a well
+/// of this size in logical pixels: how far the glass stands in from the
+/// well's edge, as a fraction of the well.
+///
+/// It is the frame-size setting times 0.05, times the screen scale, and in a
+/// chassis never less than it takes to keep the glass inside the moulding.
+/// The plate is cast in pixels while the setting is a fraction of the well,
+/// and curvature draws the glass in further, so a setting that suits a
+/// curved screen would lay a flat one over the plate's edge.
+pub fn frame_size(cfg: &Config, well_width: f64, well_height: f64) -> f64 {
+    let (w, h) = (well_width.max(1.0), well_height.max(1.0));
+    let normalized = distortion::normalized_screen_scale(w, h);
+    let asked = cfg.raw_frame_size() * 0.05 * normalized;
+    if !cfg.chassis.shown {
+        return asked;
+    }
+
+    let line = moulding_line(&crate::frame_style(cfg), w, h);
+    let radius = f64::from(lint(4.0, 120.0, cfg.chassis.screen_radius as f32));
+    let clears = |frame_size: f64| {
+        let warp = DistortionParams {
+            width: w,
+            height: h,
+            frame_size,
+            screen_curvature: cfg.screen.screen_curvature,
+            screen_curvature_size: distortion::SCREEN_CURVATURE_SIZE,
+            normalized_screen_scale: normalized,
+            total_width: w,
+            total_height: h,
+        };
+        line.iter().all(|&(x, y)| {
+            let p = distortion::correct_distortion(x, y, &warp);
+            outside_rounded_rect(p.x, p.y, w, h, radius)
+        })
+    };
+    if clears(asked) {
+        return asked;
+    }
+    // Bisected, the warp having no closed inverse. The ceiling leaves the
+    // glass two thirds of the well, for a window too small to hold both.
+    let (mut short, mut enough) = (asked, asked.max(0.25));
+    for _ in 0..24 {
+        let mid = 0.5 * (short + enough);
+        if clears(mid) {
+            enough = mid;
+        } else {
+            short = mid;
+        }
+    }
+    enough
+}
+
+/// Points along the moulding's inner line, in logical px of the well: the
+/// middle of each side, where a curved glass comes nearest, and the corner
+/// arcs, where a flat one does.
+fn moulding_line(style: &FrameStyle, w: f64, h: f64) -> Vec<(f64, f64)> {
+    let moulding = style.moulding_px();
+    let [left, top, right, bottom] = style.bezel_margins.map(|m| f64::from(m + moulding));
+    let (right, bottom) = (w - right, h - bottom);
+    let radius = f64::from((style.outer_radius - moulding).max(0.0));
+
+    let (mid_x, mid_y) = (0.5 * (left + right), 0.5 * (top + bottom));
+    let mut line = vec![(mid_x, top), (mid_x, bottom), (left, mid_y), (right, mid_y)];
+    for step in 0..=6 {
+        let (sin, cos) = (f64::from(step) * std::f64::consts::FRAC_PI_2 / 6.0).sin_cos();
+        let (dx, dy) = (radius * (1.0 - cos), radius * (1.0 - sin));
+        line.extend([
+            (left + dx, top + dy),
+            (right - dx, top + dy),
+            (left + dx, bottom - dy),
+            (right - dx, bottom - dy),
+        ]);
+    }
+    line
+}
+
+/// Whether a point stands outside the `w` by `h` rectangle at the origin
+/// with corners of `radius`.
+fn outside_rounded_rect(x: f64, y: f64, w: f64, h: f64, radius: f64) -> bool {
+    let dx = (x - 0.5 * w).abs() - (0.5 * w - radius);
+    let dy = (y - 0.5 * h).abs() - (0.5 * h - radius);
+    dx.max(0.0).hypot(dy.max(0.0)) + dx.max(dy).min(0.0) >= radius
+}
+
 /// The four settings-derived numbers the frame is drawn with.
 ///
 /// The derivations are the point of this type: each one sits between the
@@ -201,7 +301,7 @@ pub mod styles {
 /// moulding it should have.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FrameScale {
-    /// The frame-size setting times 0.05, times the screen scale.
+    /// [`frame_size`] for this well.
     pub frame_size: f32,
     /// `lint(4.0, 120.0, screen_radius)`. In pixels, not a fraction.
     pub screen_radius: f32,
@@ -223,7 +323,7 @@ impl FrameScale {
     pub fn build(cfg: &Config, layout: &WindowLayout) -> Self {
         let normalized = layout.normalized_screen_scale() as f32;
         FrameScale {
-            frame_size: cfg.chassis.frame_size as f32 * 0.05 * normalized,
+            frame_size: frame_size(cfg, layout.crt.width, layout.crt.height) as f32,
             screen_radius: lint(4.0, 120.0, cfg.chassis.screen_radius as f32),
             frame_shininess: cfg.chassis.frame_shininess as f32 * 0.5,
             screen_curvature: cfg.screen.screen_curvature as f32
@@ -347,6 +447,35 @@ mod tests {
         assert!((s.frame_shininess - 0.15).abs() < 1e-6);
         // 0.2 * 0.6 (the stock screen's curvature).
         assert!((s.screen_curvature - cfg.screen.screen_curvature as f32 * 0.6).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_setting_governs_until_the_glass_would_cover_the_moulding() {
+        let setting = |cfg: &Config, w, h| {
+            cfg.raw_frame_size() * 0.05 * distortion::normalized_screen_scale(w, h)
+        };
+        // The stock screen's curvature holds it clear at the setting's own
+        // value, in the default window and on a widescreen desktop.
+        let mut cfg = Config::default();
+        for (w, h) in [(840.0, 768.0), (1736.0, 1040.0)] {
+            assert_eq!(frame_size(&cfg, w, h), setting(&cfg, w, h));
+        }
+        // Flat, it opens just far enough to clear. The plate's top edge is
+        // 12 px down and its moulding 8.9 px wide, so 20.9 px at the least,
+        // and the corners ask for little more.
+        cfg.screen.screen_curvature = 0.0;
+        let flat = frame_size(&cfg, 1736.0, 1040.0);
+        let top = flat / (1.0 + 2.0 * flat) * 1040.0;
+        assert!((20.9..24.0).contains(&top), "the glass opens {top} px down");
+        // A bare tube has no plate to clear.
+        cfg.chassis.shown = false;
+        assert_eq!(
+            frame_size(&cfg, 1736.0, 1040.0),
+            setting(&cfg, 1736.0, 1040.0)
+        );
+        // No size at all, which a window manager can hand a window.
+        cfg.chassis.shown = true;
+        assert!(frame_size(&cfg, 0.0, 0.0).is_finite());
     }
 
     #[test]

@@ -123,9 +123,89 @@ fn moulding_thickness(pixels: &[[f32; 4]], w: u32, h: u32) -> u32 {
 /// render plus a readback.
 const WINDOW_SIZES: [(f64, f64); 3] = [(640.0, 480.0), (1024.0, 768.0), (1440.0, 900.0)];
 
+/// The stock profile at a frame size wide enough that the glass clears the
+/// plate at any curvature, so the setting alone decides where it opens.
+fn setting_governs() -> Config {
+    let mut cfg = Config::default();
+    cfg.chassis.frame_size = 0.7;
+    cfg
+}
+
+/// Every built-in screen in every chassis leaves the chassis's moulding in
+/// sight, all the way round: no point of the glass comes nearer the plate's
+/// edge than the innermost line `frame_metal.slang` strikes there.
+#[test]
+fn every_screen_sits_inside_every_chassiss_moulding() {
+    // How far in from the plate's edge that line reaches, read off the
+    // shader: the ridge (4.4) and the glass's own lip (4.5) on the
+    // annunciator, the standing rim's far side on the other two.
+    let mouldings = [
+        (config::Shell::Annunciator, 8.9),
+        (config::Shell::SlideRule, 17.0),
+        (config::Shell::Switchboard, 15.0),
+    ];
+    // Wells: the default window's, widescreen, short and wide, tall.
+    let wells = [(840.0, 768.0), (1736.0, 1040.0), (1300.0, 500.0), (700.0, 1300.0)];
+
+    for (shell, moulding) in mouldings {
+        for screen in config::presets::screen_presets() {
+            let mut cfg = Config::default();
+            cfg.chassis = config::presets::chassis_kit(shell);
+            cfg.screen = screen;
+            let style = chassis::frame_style(&cfg);
+            let [left, top, right, bottom] = style.bezel_margins;
+
+            for (w, h) in wells {
+                let scale = FrameScale::build(&cfg, &WindowLayout::new(w, h, 0.0));
+                let well = [w as f32, h as f32];
+                let mut nearest = f32::INFINITY;
+                for y in (0..h as u32).step_by(2) {
+                    for x in (0..w as u32).step_by(2) {
+                        let px = [x as f32 + 0.5, y as f32 + 0.5];
+                        let edge = px[0].min(px[1]).min(well[0] - px[0]).min(well[1] - px[1]);
+                        if edge > 60.0 {
+                            continue;
+                        }
+                        let coords = oracle::distort_coordinates(
+                            [px[0] / well[0], px[1] / well[1]],
+                            scale.frame_size,
+                            scale.screen_curvature,
+                        );
+                        let glass = oracle::rounded_rect_sdf_pixels(
+                            coords,
+                            [0.0, 0.0],
+                            [1.0, 1.0],
+                            scale.screen_radius,
+                            well,
+                        );
+                        if glass < 0.0 {
+                            let plate = oracle::rounded_rect_sdf_pixels(
+                                px,
+                                [left, top],
+                                [well[0] - right, well[1] - bottom],
+                                style.outer_radius,
+                                [1.0, 1.0],
+                            );
+                            nearest = nearest.min(-plate);
+                        }
+                    }
+                }
+                // A tenth of a pixel for the corner arcs, which the frame
+                // size is fitted to at sampled points.
+                assert!(
+                    nearest > moulding - 0.1,
+                    "{} in the {shell:?} at {w}x{h}: the glass comes within {nearest:.1} px \
+                     of the plate's edge, over a moulding {moulding} px wide",
+                    cfg.screen.name
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn the_moulding_lands_where_the_geometry_puts_it() {
-    let mut cfg = Config::default();
+    let mut cfg = setting_governs();
     // A flat tube, so `distortCoordinates` reduces to its padding step and the
     // opening has a closed form. Curvature gets its own test below.
     cfg.screen.screen_curvature = 0.0;
@@ -145,13 +225,12 @@ fn the_moulding_lands_where_the_geometry_puts_it() {
         let out = render_single_pass(&gpu, &preset, &params, w, h, &input);
 
         // The uniform, derived here by hand rather than read back off the
-        // thing under test: the stored frame-size setting of the stock
-        // profile (0.3), the `frame_size = frame_size_setting * 0.05`
+        // thing under test: the stored frame-size setting (0.7), the `frame_size = frame_size_setting * 0.05`
         // formula, and the screen scale. Asserting it against what the code
         // produced is what makes the measurement below a check on the
         // derivation and not merely on the shader's use of whatever number
         // it was handed.
-        let fs = 0.3 * 0.05 * layout.normalized_screen_scale() as f32;
+        let fs = 0.7 * 0.05 * layout.normalized_screen_scale() as f32;
         assert!(
             (oracle_params.frame_size - fs).abs() < 1e-6,
             "frameSize derivation: {} vs {fs}",
@@ -223,7 +302,7 @@ fn a_wider_bank_thickens_the_moulding_it_leaves() {
     // raises `frame_size`, and the moulding grows. It is the reason the
     // seam moves the frame's look and not only its width, and it is
     // measured here on rendered pixels rather than argued.
-    let mut cfg = Config::default();
+    let mut cfg = setting_governs();
     cfg.screen.screen_curvature = 0.0;
 
     let gpu = Locked::new().expect("headless wgpu device");
@@ -280,7 +359,7 @@ fn curvature_pushes_the_glass_edge_out_under_the_moulding() {
 
     let mut thickness = Vec::new();
     for curvature in [0.0, 0.2, 0.7] {
-        let mut cfg = Config::default();
+        let mut cfg = setting_governs();
         // 0.7 is the highest curvature any bundled screen preset carries.
         cfg.screen.screen_curvature = curvature;
         let (params, _) = params_pair(&cfg, &layout);

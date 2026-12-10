@@ -244,7 +244,7 @@ pub fn screen_radius(config: &Config) -> f64 {
 
 /// The pixel value [`term::Viewport::margin`] wants directly (scaled by
 /// `scale_factor` at that boundary), with no `normalized_screen_scale`
-/// factor applied on top, unlike `frame_size` below:
+/// factor applied on top, unlike `chassis::frame::frame_size`:
 ///
 /// ```text
 /// margin = lint(1.0, 40.0, screen.margin) + (1.0 - sqrt(0.5)) * screen_radius
@@ -255,22 +255,6 @@ pub fn screen_radius(config: &Config) -> f64 {
 pub fn distortion_margin(config: &Config) -> f64 {
     lint(1.0, 40.0, config.screen.margin)
         + (1.0 - std::f64::consts::FRAC_1_SQRT_2) * screen_radius(config)
-}
-
-/// The frame size at unit screen scale: `raw_frame_size * 0.05`.
-///
-/// One number reaches the shader under three magnitudes, and this is the
-/// middle one. The setting the user moves is a 0-to-1 slider, 0.3 on the
-/// shipped chassis, reached through `Config::raw_frame_size`. This is that
-/// slider at the scale the distortion is written in, 0.015. The third is
-/// this multiplied by [`term::distortion::normalized_screen_scale`], which
-/// is what [`term::distortion::DistortionParams::frame_size`] wants and what
-/// varies with the window.
-///
-/// The name says which of the three it is, since a value read into a uniform
-/// expecting another of them misdraws the moulding rather than failing.
-pub fn unscaled_frame_size(config: &Config) -> f64 {
-    config.raw_frame_size() * 0.05
 }
 
 /// The transform a pointer position is pushed back through
@@ -305,7 +289,7 @@ pub fn distortion_params(
 
     let (frame_size, screen_curvature) = match config {
         Some(config) => (
-            unscaled_frame_size(config) * normalized_screen_scale,
+            chassis::frame::frame_size(config, width / scale, height / scale),
             config.screen.screen_curvature,
         ),
         None => (0.0, 0.0),
@@ -747,16 +731,14 @@ mod tests {
     }
 
     /// The frozen v1 default is Default Amber + Annunciator, chassis
-    /// shown: `distortion_margin`/`unscaled_frame_size` therefore read
-    /// the *chassis*'s frame/radius (0.3/0.2), not the screen's own
-    /// (0.1/0.1), and `config.screen.margin` (0.0) either way, since
+    /// shown: `distortion_margin` therefore reads the *chassis*'s radius
+    /// (0.2), not the screen's own (0.1), and `config.screen.margin` (0.0) either way, since
     /// margin has no chassis counterpart. Expected values hand-computed
     /// from the formulas above:
     /// `screen_radius = lint(4, 120, 0.2) = 27.2`,
-    /// `margin = lint(1, 40, 0.0) + (1 - 1/sqrt(2)) * 27.2 = 8.966695551725909`,
-    /// `frame_size = 0.3 * 0.05 = 0.015`.
+    /// `margin = lint(1, 40, 0.0) + (1 - 1/sqrt(2)) * 27.2 = 8.966695551725909`.
     #[test]
-    fn default_config_derives_the_default_margin_and_frame_size() {
+    fn default_config_derives_the_default_margin() {
         let config = Config::default();
         assert!(config.chassis.shown);
         assert!(approx_eq(screen_radius(&config), 27.2, 1e-9));
@@ -765,23 +747,20 @@ mod tests {
             8.966695551725909,
             1e-9
         ));
-        assert!(approx_eq(unscaled_frame_size(&config), 0.015, 1e-9));
     }
 
-    /// With the chassis off, the screen's own frame/radius govern instead
-    /// (the chassis-or-screen split of [`Config::raw_frame_size`]).
-    /// Default Amber's own frame_size/screen_radius are 0.1/0.1:
-    /// `screenRadius = lint(4, 120, 0.1) = 15.6`,
-    /// `frameSize = 0.1 * 0.05 = 0.005`. `margin` is unaffected by
+    /// With the chassis off, the screen's own radius governs instead
+    /// (the chassis-or-screen split of [`Config::raw_screen_radius`]).
+    /// Default Amber's own screen_radius is 0.1:
+    /// `screenRadius = lint(4, 120, 0.1) = 15.6`. `margin` is unaffected by
     /// `chassis.shown` (it reads `config.screen.margin` and the
     /// chassis-or-screen `screen_radius` either way; only the radius half
     /// of that sum changes).
     #[test]
-    fn chassis_hidden_derives_from_the_screens_own_frame_and_radius() {
+    fn chassis_hidden_derives_from_the_screens_own_radius() {
         let mut config = Config::default();
         config.chassis.shown = false;
         assert!(approx_eq(screen_radius(&config), 15.6, 1e-9));
-        assert!(approx_eq(unscaled_frame_size(&config), 0.005, 1e-9));
         let expected_margin = 1.0 + 39.0 * 0.0 + (1.0 - std::f64::consts::FRAC_1_SQRT_2) * 15.6;
         assert!(approx_eq(distortion_margin(&config), expected_margin, 1e-9));
     }

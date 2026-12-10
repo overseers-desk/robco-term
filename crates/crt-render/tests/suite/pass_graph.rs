@@ -35,15 +35,15 @@ const H: u32 = 128;
 /// bright it is, so anything that draws on top of it is turned off rather than
 /// subtracted afterwards.
 ///
-/// The frame is three keys, not one. `frame_size` is chassis-or-screen
-/// governed and the shipped default stands a chassis, so zeroing the
-/// screen's own moulding leaves the chassis bezel drawing; and
-/// `ambient_light` alone is enough to switch the frame pass on, because
-/// `frameEnabled` is `ambientLight > 0 || frameSize > 0 || screenCurvature >
-/// 0` and the pass paints a glass sheen across the whole screen for it.
+/// The frame is three keys, not one. The shipped default stands a chassis,
+/// whose bezel draws whatever the screen's own moulding is set to, so the
+/// tube is bare here and its moulding zero; and `ambient_light` alone is
+/// enough to switch the frame pass on, because `frameEnabled` is
+/// `ambientLight > 0 || frameSize > 0 || screenCurvature > 0` and the pass
+/// paints a glass sheen across the whole screen for it.
 fn still_config() -> Config {
     let mut cfg = Config::default();
-    cfg.chassis.frame_size = 0.0;
+    cfg.chassis.shown = false;
     let s = &mut cfg.screen;
     s.flickering = 0.0;
     s.horizontal_sync = 0.0;
@@ -404,6 +404,7 @@ fn the_frame_pass_draws_a_moulding_over_the_glass() {
 
     let mut cfg = still_config();
     // A moulding to draw, and a room to light it: the frame's own two inputs.
+    cfg.chassis.shown = true;
     cfg.chassis.frame_size = 0.45;
     cfg.screen.ambient_light = 0.3;
     let mut chain = Chain::from_config(&h.gpu.device, &h.gpu.queue, &h.dir, &cfg).expect("chain");
@@ -576,7 +577,7 @@ fn a_bezel_colour_change_shows_on_the_presented_frame() {
     let mut cfg = still_config();
     // The chassis's own bezel, at the depth the shipped profile cuts it, in a
     // lit room: a frame with no size and no light draws nothing to colour.
-    assert!(cfg.chassis.shown);
+    cfg.chassis.shown = true;
     cfg.chassis.frame_size = 0.45;
     cfg.screen.ambient_light = 0.3;
 

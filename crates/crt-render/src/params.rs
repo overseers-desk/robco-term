@@ -114,19 +114,15 @@ impl Params {
         // The setting is a shape; the size constant and the screen scale
         // turn it into the number the shader distorts by.
         let screen_curvature = s.screen_curvature as f32 * SCREEN_CURVATURE_SIZE * normalized;
-        // The frame size setting scales to 5% of its raw value before the
-        // screen scale is applied; which setting is "raw" depends on
-        // whether the chassis is standing (its own frame) or not (the
-        // screen's own moulding) -- see `raw_frame_size` below.
-        //
-        // The same number appears one crate up as
-        // `app::settings::unscaled_frame_size * normalized_screen_scale`,
-        // which is what `term::distortion` inverts for the pointer. They are
-        // not one function because the crates cannot see each other; they are
-        // held to one answer by a test in `crates/app`, because a pointer that
-        // un-bends a different warp from the one the shader drew is a defect no
-        // pixel test can see.
-        let frame_size = cfg.raw_frame_size() as f32 * 0.05 * normalized;
+        // One function for the glass, its frame and the pointer
+        // (`app::settings::distortion_params`): a pointer that un-bends a
+        // different warp from the one the shader drew is a defect no pixel
+        // test can see.
+        let frame_size = chassis::frame::frame_size(
+            cfg,
+            f64::from(geom.output_width),
+            f64::from(geom.output_height),
+        ) as f32;
 
         // Shininess is halved before it reaches the frame's own uniform,
         // over the same chassis-or-screen split `frameSize` takes. The
@@ -228,7 +224,7 @@ impl Params {
         // there is nothing to draw, rather than rebuilding the chain to
         // drop the pass.
         let frame_enabled =
-            if s.ambient_light > 0.0 || cfg.raw_frame_size() > 0.0 || s.screen_curvature > 0.0 {
+            if s.ambient_light > 0.0 || frame_size > 0.0 || s.screen_curvature > 0.0 {
                 1.0
             } else {
                 0.0
