@@ -325,7 +325,7 @@ fn property_1_premise_a_low_resolution_face_needs_no_threshold() {
     assert_eq!(
         coverage.intermediate_value_count(),
         0,
-        "TERMINESS_SCALED is the shipped profile's face and carries a strike at \
+        "TERMINESS_SCALED is the face a lost font is replaced by and carries a strike at \
          its design ppem: every byte of it should arrive already binary"
     );
 }

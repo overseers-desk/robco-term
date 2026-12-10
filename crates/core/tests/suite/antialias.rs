@@ -234,7 +234,7 @@ fn every_scalable_catalogue_face_takes_the_coverage_path() {
         .iter()
         .filter(|f| !f.low_resolution)
         .collect();
-    assert_eq!(scalable.len(), 8, "A6 counted eight scalable bundled faces");
+    assert_eq!(scalable.len(), 9, "the catalogue has nine scalable bundled faces");
 
     let mut antialiased = Vec::new();
     for entry in scalable {
@@ -250,14 +250,14 @@ fn every_scalable_catalogue_face_takes_the_coverage_path() {
             antialiased.push(entry.name);
         }
     }
-    // Seven of the eight are outline faces with nothing to load but outlines.
-    // `TERMINESS` is the eighth, and its own test below is what accounts for
+    // Eight of the nine are outline faces with nothing to load but outlines.
+    // `TERMINESS` is the ninth, and its own test below is what accounts for
     // it; a *second* face going binary would mean a strike nobody knew about
     // or the mode failing to reach the atlas, and either wants looking at.
     assert_eq!(
         antialiased.len(),
-        7,
-        "expected the seven outline faces to present coverage; got {antialiased:?}"
+        8,
+        "expected the eight outline faces to present coverage; got {antialiased:?}"
     );
     assert!(!antialiased.contains(&"TERMINESS"));
 }

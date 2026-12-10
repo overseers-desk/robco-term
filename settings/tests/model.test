@@ -90,7 +90,7 @@ test effective-2.3 {a name matching no built-in screen falls back to the default
 } -body {
     list [::rcsettings::model::effective screen bloom] \
         [::rcsettings::model::effective screen font_name]
-} -result {0.6 TERMINESS_SCALED}
+} -result {0.6 CASCADIA_MONO}
 
 test effective-2.4 {a file naming no screen resolves against the shipped default} -constraints realBinary -setup {
     without_config

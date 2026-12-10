@@ -201,7 +201,7 @@ effects that age them.
 | `bloom` | `0.6` | Glow intensity. Its *quality* is `general.bloom_quality`. |
 | `screen_curvature` | `0.2` | How far the tube bulges. Also what your clicks are mapped back through, so selection follows the curve. |
 | `rasterization` | `"no_rasterization"` | Which scanline/pixel grid is laid over the type. One of `no_rasterization`, `scanline_rasterization`, `pixel_rasterization`, `subpixel_rasterization`, `modern_rasterization`. |
-| `font_name` | `"TERMINESS_SCALED"` | The glyph face, by catalogue key (see below). A key naming nothing falls back to the shipped default rather than refusing to draw. |
+| `font_name` | `"CASCADIA_MONO"` | The glyph face, by catalogue key (see below). A key naming nothing falls back to the shipped default rather than refusing to draw. |
 | `font_source` | `"bundled_fonts"` | `bundled_fonts` or `system_fonts`. Under `system_fonts`, `font_name` and `chassis.bank_font_name` may also name an installed face by its family name, and the terminal walks the machine's font directories at startup to resolve it. Under `bundled_fonts` it walks them only when it meets a character no bundled face covers. |
 | `font_width` | `1.0` | Cell width as a multiple of the face's own. Bitmap faces want pixel-exact ratios. |
 | `line_spacing` | `0.1` | Extra height per row, as a fraction of the glyph height the face draws. |
@@ -222,8 +222,8 @@ Bundled `font_name` keys: `TERMINESS_SCALED`, `BIGBLUE_TERMINAL_SCALED`,
 `GOHU_11_SCALED`, `COZETTE_SCALED`, `UNSCII_8_SCALED`,
 `UNSCII_8_THIN_SCALED`, `UNIFONT`, `APPLE_II_SCALED`,
 `ATARI_400_SCALED`, `COMMODORE_64_SCALED`, `IBM_EGA_8x8`, `IBM_VGA_8x16`,
-`TERMINESS`, `HACK`, `FIRA_CODE`, `IOSEVKA`, `JETBRAINS_MONO`, `IBM_3278`,
-`SOURCE_CODE_PRO`, `DEPARTURE_MONO_SCALED`, `OPENDYSLEXIC`. The `_SCALED`
+`TERMINESS`, `CASCADIA_MONO`, `HACK`, `FIRA_CODE`, `IOSEVKA`,
+`JETBRAINS_MONO`, `IBM_3278`, `SOURCE_CODE_PRO`, `DEPARTURE_MONO_SCALED`, `OPENDYSLEXIC`. The `_SCALED`
 ones, with `IBM_EGA_8x8` and `IBM_VGA_8x16`, are the low-resolution faces,
 drawn from their embedded bitmap strikes at integer scale; the rest are
 outline faces.

@@ -253,7 +253,7 @@ impl Default for ScreenSettings {
             contrast: 0.8,
             ambient_light: 0.3,
             window_opacity: 1.0,
-            font_name: "TERMINESS_SCALED".to_string(),
+            font_name: "CASCADIA_MONO".to_string(),
             font_source: FontSource::BundledFonts,
             font_width: 1.0,
             line_spacing: 0.1,
