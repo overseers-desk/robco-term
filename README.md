@@ -127,11 +127,12 @@ installed robco-term <version> to /home/you/.local
   /home/you/.local/bin/robco-term
   /home/you/.local/share/applications/robco-term.desktop
   /home/you/.local/share/icons/hicolor/256x256/apps/robco-term.png
+  ...
   checked: robco-term <version> runs from the prefix with a clean HOME
 ```
 
-Binary, desktop entry and icon: that is the whole installation. Everything
-else lives inside the binary, which runs from wherever you put it. The
+Binary, desktop entry, icon and font licences: that is the whole
+installation. Everything else lives inside the binary, which runs from wherever you put it. The
 command warns you if the prefix's `bin` is off your `PATH`, since the
 desktop entry launches by name.
 
@@ -142,7 +143,7 @@ $ cargo run -p xtask -- dist --out-dir dist
 wrote dist/robco-term-<version>-linux-x86_64.tar.gz (94.4 MiB)
 ```
 
-It unpacks into one directory holding the same three files. Unpack it
+It unpacks into one directory holding the same files. Unpack it
 wherever you like and run `bin/robco-term`.
 
 **As a Debian package:**
@@ -166,7 +167,7 @@ $ unset WAYLAND_DISPLAY
 $ xvfb-run -a ~/.local/bin/robco-term -e sleep 5
 [INFO app::gpu] swapchain format Bgra8Unorm
 [INFO app::window] wgpu adapter NVIDIA GeForce RTX 2070 SUPER on Vulkan
-[INFO app::window] glass: TERMINESS_SCALED at 12px x2 scale, 59x25 cells, preset /home/you/.cache/robco-term/preset/robco.slangp
+[INFO app::window] glass: CASCADIA_MONO at 24px x1 scale, 77x28 cells, preset /home/you/.cache/robco-term/preset/robco.slangp
 [INFO app::window] channel 1 on page 0 exited
 [INFO app::window] the last channel is gone; closing
 ```

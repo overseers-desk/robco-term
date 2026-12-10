@@ -68,6 +68,15 @@ cp "$settings" "$app/Contents/MacOS/robco-settings"
 chmod +x "$app/Contents/MacOS/robco-term" "$app/Contents/MacOS/robco-settings"
 cp "$icon" "$app/Contents/Resources/robco-term.icns"
 
+# The bundled faces are compiled into the terminal, and their licences ask
+# for the notice to travel with each copy.
+for text in "$repo_root"/crates/core/assets/fonts/*/*; do
+    case "$text" in *.ttf|*.otf) continue ;; esac
+    printf '==== %s ====\n\n' "$(basename "$(dirname "$text")")"
+    cat "$text"
+    printf '\n\n'
+done > "$app/Contents/Resources/FONT-LICENSES"
+
 # 11.0 is where Apple Silicon starts, and the deployment target the Rust
 # toolchain builds this binary against; claiming anything older would be a
 # promise nobody has tested.

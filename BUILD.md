@@ -14,7 +14,7 @@ A local Windows build needs Rust and a C++ compiler for the terminal, plus `nasm
 
 ## What is inside the binary
 
-Fonts, shaders, presets and the noise texture are compiled in, which is what makes the installation three files and relocatable. The inventory and its reasoning live in `crates/xtask/src/install.rs`'s module doc.
+Fonts, shaders, presets and the noise texture are compiled in, which is what makes the installation a handful of files and relocatable. The inventory and its reasoning live in `crates/xtask/src/install.rs`'s module doc.
 
 ## Routes
 

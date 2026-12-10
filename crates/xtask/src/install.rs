@@ -1,7 +1,7 @@
 //! `xtask install`, `xtask dist` and `xtask stage-deb`: getting the Linux
 //! build off the build machine and onto a user's.
 //!
-//! All three lay out the same three files. `install` writes them into a prefix
+//! All three lay out the same files. `install` writes them into a prefix
 //! the caller names, `dist` writes them into a staging directory and rolls it
 //! into a versioned `tar.gz`, and `stage-deb` writes them under the staging
 //! root `debian/rules` hands it, where debhelper takes over (strip,
@@ -12,14 +12,15 @@
 //!
 //! # What is embedded and what is installed
 //!
-//! **Installed**: the entire on-disk footprint, three files plus one more
-//! when a settings binary is supplied:
+//! **Installed**: the entire on-disk footprint, the last row only when a
+//! settings binary is supplied:
 //!
 //! | Path under the prefix | What it is |
 //! |---|---|
 //! | `bin/robco-term` | the binary |
 //! | `share/applications/robco-term.desktop` | the desktop entry, `packaging/robco-term.desktop` verbatim |
 //! | `share/icons/hicolor/256x256/apps/robco-term.png` | the icon, `packaging/icons/robco-term.png` verbatim |
+//! | `share/doc/robco-term/FONT-LICENSES` | the bundled faces' licence texts, joined ([`font_licenses`]) |
 //! | `bin/robco-settings` | the settings window, in the shape its route ships (below) |
 //!
 //! `robco-settings` is not built by this workspace's own `cargo build`: it
@@ -39,7 +40,7 @@
 //! of it is looked up at run time, and the binary does not care where it sits
 //! or whether a source checkout exists:
 //!
-//! - the 24 bundled font faces (`include_bytes!` in `robco-core`'s
+//! - the bundled font faces (`include_bytes!` in `robco-core`'s
 //!   `fonts::bundled`),
 //! - every shader source: the CRT chain's passes (`robco-crt-render`'s
 //!   `preset`), the burn-in pass (`crt::burn_in`), the chassis metal, LED
@@ -150,8 +151,8 @@ fn artifact_stem(version: &str) -> String {
 /// Writes the installation under `root`, which plays the part of
 /// `<destdir><prefix>`. Answers the installed paths, in the order written.
 ///
-/// This is the whole definition of "an installation": one executable and two
-/// XDG data files, plus `bin/robco-settings` when `settings_binary` is given.
+/// This is the whole definition of "an installation": one executable, two
+/// XDG data files and the bundled faces' licences, plus `bin/robco-settings` when `settings_binary` is given.
 /// Everything else `robco-term` needs is inside its executable (see the
 /// module doc); `robco-settings` is a separate Tcl/Tk image and is only
 /// copied into place, never built here.
@@ -192,6 +193,14 @@ fn lay_out(root: &Path, binary: &Path, settings_binary: Option<&Path>) -> Result
         written.push(icon);
     }
 
+    let doc = root.join("share/doc").join(NAME);
+    std::fs::create_dir_all(&doc).with_context(|| format!("creating {}", doc.display()))?;
+    let licenses = doc.join("FONT-LICENSES");
+    std::fs::write(&licenses, font_licenses()?)
+        .with_context(|| format!("writing {}", licenses.display()))?;
+    set_mode(&licenses, 0o644)?;
+    written.push(licenses);
+
     if let Some(settings_binary) = settings_binary {
         let installed_settings = bin_dir.join(SETTINGS_NAME);
         // Same ETXTBSY reasoning as the main binary above.
@@ -208,6 +217,37 @@ fn lay_out(root: &Path, binary: &Path, settings_binary: Option<&Path>) -> Result
     }
 
     Ok(written)
+}
+
+/// Every licence text beside a bundled face, each under its directory's name.
+///
+/// The faces are compiled into the executable, so an installation
+/// redistributes them, and their licences ask for the notice to travel with
+/// each copy. `packaging/macos/bundle.sh` joins the same files for the app
+/// bundle.
+fn font_licenses() -> Result<Vec<u8>> {
+    let fonts = workspace_root().join("crates/core/assets/fonts");
+    let mut texts = Vec::new();
+    for dir in std::fs::read_dir(&fonts).with_context(|| format!("reading {}", fonts.display()))? {
+        for file in std::fs::read_dir(dir?.path())? {
+            let path = file?.path();
+            if !path.extension().is_some_and(|e| e == "ttf" || e == "otf") {
+                texts.push(path);
+            }
+        }
+    }
+    texts.sort();
+
+    let mut joined = Vec::new();
+    for path in texts {
+        let face = path.parent().and_then(Path::file_name).unwrap_or_default();
+        joined.extend(format!("==== {} ====\n\n", face.to_string_lossy()).bytes());
+        joined.extend(
+            std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?,
+        );
+        joined.extend(b"\n\n");
+    }
+    Ok(joined)
 }
 
 /// The `.deb`'s shape of the settings window: the Tcl sources under
@@ -659,7 +699,7 @@ mod tests {
         );
     }
 
-    /// The layout is the XDG one, and it is exactly three files with no
+    /// The layout is the XDG one, and it is exactly these files with no
     /// settings binary given: a change to either is a packaging decision,
     /// not an accident.
     #[test]
@@ -681,6 +721,7 @@ mod tests {
                 "bin/robco-term".to_string(),
                 "share/applications/robco-term.desktop".to_string(),
                 "share/icons/hicolor/256x256/apps/robco-term.png".to_string(),
+                "share/doc/robco-term/FONT-LICENSES".to_string(),
             ]
         );
         for path in &written {
@@ -688,8 +729,8 @@ mod tests {
         }
     }
 
-    /// Given a settings binary, it lands as a fourth file, `bin/robco-settings`,
-    /// appended after the three XDG files rather than displacing any of them.
+    /// Given a settings binary, it lands as `bin/robco-settings`,
+    /// appended after the other files rather than displacing any of them.
     #[test]
     fn lay_out_adds_the_settings_binary_when_given() {
         let root = tempfile::tempdir().unwrap();
@@ -711,12 +752,21 @@ mod tests {
                 "bin/robco-term".to_string(),
                 "share/applications/robco-term.desktop".to_string(),
                 "share/icons/hicolor/256x256/apps/robco-term.png".to_string(),
+                "share/doc/robco-term/FONT-LICENSES".to_string(),
                 "bin/robco-settings".to_string(),
             ]
         );
         for path in &written {
             assert!(path.is_file(), "{} was not written", path.display());
         }
+    }
+
+    /// A face's licence reaches the installation by sitting beside the face.
+    #[test]
+    fn the_font_licenses_carry_the_text_beside_a_face() {
+        let joined = String::from_utf8_lossy(&font_licenses().unwrap()).into_owned();
+        assert!(joined.contains("==== cascadia-mono ===="));
+        assert!(joined.contains("with Reserved Font Name Cascadia Code"));
     }
 
     /// The binary is installed executable and the data files are not: a
@@ -736,8 +786,8 @@ mod tests {
 
         let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode(&written[0]), 0o755, "the binary");
-        assert_eq!(mode(&written[3]), 0o755, "the settings binary");
-        for data in &written[1..3] {
+        assert_eq!(mode(&written[4]), 0o755, "the settings binary");
+        for data in &written[1..4] {
             assert_eq!(mode(data), 0o644, "{}", data.display());
         }
     }
