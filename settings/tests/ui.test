@@ -639,6 +639,7 @@ test named-11.2 {screen height offers half steps and writes the multiple} -const
     sf_init ""
     sf_reset_state
     sf_build_pages .t112
+    ::rcsettings::ui::form::page .t112 window
     set w [dict get $::rcsettings::ui::form::Rows general.screen_height control]
     set shipped [$w get]
     $w current 3
