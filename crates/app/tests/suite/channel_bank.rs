@@ -322,6 +322,21 @@ fn an_alt_shift_digit_chord_stores_the_session_onto_the_slot() {
     );
 }
 
+/// Shift makes a symbol of a number-row key (`&` on a US layout's 7), and
+/// the digit chords read the key by its place, not by that symbol.
+#[test]
+fn a_shifted_digit_chord_reads_the_number_row_key() {
+    let mut surface = surface();
+    wait_for_prompt(&mut surface);
+    surface.key_input_as(
+        &Key::Character("7".into()),
+        &Key::Character("&".into()),
+        Some("&"),
+        CHORD | ModifiersState::SHIFT,
+    );
+    assert_eq!(surface.channels().current_channel(), 7);
+}
+
 /// `Ctrl+Shift+Left`/`Right` walk the session on screen along the bank, one
 /// slot per press, swapping with an occupied neighbour and taking a dark one
 /// outright. The ends of the bank are walls.

@@ -110,7 +110,7 @@ use crate::settings::{self, SettingsHandle};
 use crate::shell::{ShellEvent, Surface, Tick};
 use crate::ssh::SshRequest;
 use crate::tmux::Gateway;
-use crate::window::keys::{key_text, modifiers_from};
+use crate::window::keys::{key_text, modifiers_from, number_row_digit};
 use crate::{clipboard, paths};
 
 mod bank;
@@ -2378,7 +2378,8 @@ impl Surface for TerminalSurface {
 
     fn key_pressed(&mut self, event: &winit::event::KeyEvent, modifiers: ModifiersState) {
         self.attended();
-        self.key_input(&event.logical_key, key_text(event), modifiers);
+        let chord_key = number_row_digit(event.physical_key).unwrap_or_else(|| event.logical_key.clone());
+        self.key_input_as(&chord_key, &event.logical_key, key_text(event), modifiers);
     }
 
     fn ime(&mut self, event: &Ime) {

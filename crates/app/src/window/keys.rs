@@ -14,7 +14,7 @@
 use crate::bindings::{Action, Bound};
 use crate::instance::NewWindow;
 use crate::shell::ShellEvent;
-use winit::keyboard::ModifiersState;
+use winit::keyboard::{Key, KeyCode, ModifiersState, PhysicalKey};
 
 use crate::clipboard;
 use crate::input::{encode_winit_key, KeyAction, KeyboardModes, Modifiers};
@@ -42,10 +42,23 @@ impl TerminalSurface {
         text: Option<&str>,
         modifiers: ModifiersState,
     ) {
+        self.key_input_as(logical, logical, text, modifiers);
+    }
+
+    /// [`Self::key_input`] with the chords looked up by `chord_key`: a
+    /// number-row digit by its place, whatever Shift or the layout made of
+    /// it (`@` on a US layout, `"` on a Spanish one, `&` on AZERTY).
+    pub fn key_input_as(
+        &mut self,
+        chord_key: &winit::keyboard::Key,
+        logical: &winit::keyboard::Key,
+        text: Option<&str>,
+        modifiers: ModifiersState,
+    ) {
         // The shortcut layer first: these are window-level keys that run
         // before the emulation ever sees the event, so the keytab is not the
         // authority on them.
-        if self.shortcut_key(logical, modifiers) {
+        if self.shortcut_key(chord_key, modifiers) {
             return;
         }
         // The destination picker's keyboard, when its page is on the air:
@@ -195,7 +208,6 @@ impl TerminalSurface {
     /// no shell to send it to reaches the program the same way. The digit
     /// chords keep `chord_digit`'s side effect of arming the release edge.
     fn run_action(&mut self, action: Action, logical: &winit::keyboard::Key) -> bool {
-        use winit::keyboard::Key;
         match action {
             Action::SelectChannel | Action::StoreChannel => {
                 let Key::Character(c) = logical else {
@@ -299,6 +311,23 @@ pub(super) fn key_text(event: &winit::event::KeyEvent) -> Option<&str> {
     event.text_with_all_modifiers()
 }
 
+/// The digit a number-row key is engraved with, for the digit chords.
+pub(super) fn number_row_digit(physical: PhysicalKey) -> Option<Key> {
+    let digit = match physical {
+        PhysicalKey::Code(KeyCode::Digit0) => "0",
+        PhysicalKey::Code(KeyCode::Digit1) => "1",
+        PhysicalKey::Code(KeyCode::Digit2) => "2",
+        PhysicalKey::Code(KeyCode::Digit3) => "3",
+        PhysicalKey::Code(KeyCode::Digit4) => "4",
+        PhysicalKey::Code(KeyCode::Digit5) => "5",
+        PhysicalKey::Code(KeyCode::Digit6) => "6",
+        PhysicalKey::Code(KeyCode::Digit7) => "7",
+        PhysicalKey::Code(KeyCode::Digit8) => "8",
+        PhysicalKey::Code(KeyCode::Digit9) => "9",
+        _ => return None,
+    };
+    Some(Key::Character(digit.into()))
+}
 
 /// winit's modifier state as the routing tables and the mouse encoder read
 /// it.
