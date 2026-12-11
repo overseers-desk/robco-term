@@ -134,6 +134,17 @@ fn a_row_that_does_not_parse_leaves_the_shipped_chord_standing() {
     assert_eq!(between(&mut surface), "[aab]");
 }
 
+/// A row naming the symbol a number-row key makes (`@`, Shift+2 on a US
+/// layout) is matched before the digit the key is engraved with, so it
+/// outranks the shipped `Ctrl+Shift+digit`.
+#[test]
+fn a_row_on_a_number_row_symbol_outranks_the_digit() {
+    let mut surface = configured(vec![row("@", "ctrl | shift", "", "[X")]);
+    character(&mut surface, "a", ModifiersState::empty());
+    surface.key_input_as(&Key::Character("2".into()), &Key::Character("@".into()), Some("@"), CTRL_SHIFT);
+    assert_eq!(between(&mut surface), "[a^[[Xab]");
+}
+
 #[test]
 fn a_new_trigger_joins_the_shipped_set() {
     let mut surface = configured(vec![row("y", "ctrl | shift", "copy", "")]);

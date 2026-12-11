@@ -47,9 +47,10 @@ impl TerminalSurface {
         self.key_input_as(logical, logical, text, modifiers);
     }
 
-    /// [`Self::key_input`] with the chords looked up by `chord_key`: a
-    /// number-row digit by its place, whatever Shift or the layout made of
-    /// it (`@` on a US layout, `"` on a Spanish one, `&` on AZERTY).
+    /// [`Self::key_input`] with `chord_key`, a number-row digit by its
+    /// place whatever Shift or the layout made of it (`@` on a US layout,
+    /// `"` on a Spanish one, `&` on AZERTY), for the chords no row names
+    /// the layout's key for and for the picker's numbered rows.
     pub fn key_input_as(
         &mut self,
         chord_key: &winit::keyboard::Key,
@@ -60,13 +61,13 @@ impl TerminalSurface {
         // The shortcut layer first: these are window-level keys that run
         // before the emulation ever sees the event, so the keytab is not the
         // authority on them.
-        if self.shortcut_key(chord_key, modifiers) {
+        if self.shortcut_key(chord_key, logical, modifiers) {
             return;
         }
         // The destination picker's keyboard, when its page is on the air:
         // a digit connects, Esc steps back, everything else is swallowed
         // so the page stays put.
-        if self.picker_key(logical) {
+        if self.picker_key(chord_key) {
             return;
         }
         // Then a question the connection on the air is waiting on. Same
@@ -191,15 +192,30 @@ impl TerminalSurface {
     /// `docs/controls.md`, and the config file's `[bindings]` rows lay over
     /// it. `F11` alone is the shell's (a window, not a channel), read off
     /// the physical key whatever is held, and never reaches here.
-    fn shortcut_key(&mut self, logical: &winit::keyboard::Key, modifiers: ModifiersState) -> bool {
-        match self.bindings.lookup(logical, modifiers).cloned() {
-            None | Some(Bound::Pass) => false,
-            Some(Bound::Swallow) => true,
-            Some(Bound::Esc(bytes)) => {
+    ///
+    /// A row naming what the layout produced is asked first, as the file
+    /// promises; the number-row digit (`chord_key`) only when none does.
+    fn shortcut_key(
+        &mut self,
+        chord_key: &winit::keyboard::Key,
+        logical: &winit::keyboard::Key,
+        modifiers: ModifiersState,
+    ) -> bool {
+        let (key, bound) = match self.bindings.lookup(logical, modifiers) {
+            Some(bound) => (logical, bound.clone()),
+            None => match self.bindings.lookup(chord_key, modifiers) {
+                Some(bound) => (chord_key, bound.clone()),
+                None => return false,
+            },
+        };
+        match bound {
+            Bound::Pass => false,
+            Bound::Swallow => true,
+            Bound::Esc(bytes) => {
                 self.type_bytes(&bytes);
                 true
             }
-            Some(Bound::Action(action)) => self.run_action(action, logical),
+            Bound::Action(action) => self.run_action(action, key),
         }
     }
 
