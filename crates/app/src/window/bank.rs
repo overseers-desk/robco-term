@@ -55,7 +55,7 @@ impl TerminalSurface {
                 return;
             }
         }
-        let (config, size) = (self.session_now(), self.session_size());
+        let (config, size) = (self.session_now(), self.viewport.term_size());
         let mut refused = false;
         let asked = self
             .channels

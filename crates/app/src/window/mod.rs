@@ -586,9 +586,6 @@ pub struct TerminalSurface {
     eof: bool,
     /// Where the view sits in the scrollback. The wheel moves it.
     scroll: ScrollPosition,
-    /// `[general] screen_height` as last applied: the screen programs are
-    /// told, in glassfuls.
-    screen_height: f64,
     selection: SelectionModel,
     /// What the last finished gesture put on PRIMARY, while its mark stands.
     marked_text: Option<String>,
@@ -1037,7 +1034,6 @@ impl TerminalSurface {
             last_find: String::new(),
             eof: false,
             scroll: ScrollPosition::default(),
-            screen_height: 1.0,
             // The default model until a press reads the settings: the
             // settings handle is attached after this returns, and nothing is
             // on the glass to mark yet.
@@ -1690,11 +1686,6 @@ impl TerminalSurface {
         // the font sizing below is measured against the glass.
         self.apply_chassis_settings(&cfg);
 
-        if cfg.general.screen_height != self.screen_height {
-            self.screen_height = cfg.general.screen_height;
-            self.sync_geometry();
-        }
-
         let refonted = self.ensure_font(&cfg);
         let remargined = self.ensure_margin(&cfg);
         if refonted || remargined {
@@ -2112,15 +2103,9 @@ impl TerminalSurface {
         gpu.present(frame);
     }
 
-    /// The grid a channel's program is told: the glass's, as many times as
-    /// tall as `screen_height` says.
-    pub(super) fn session_size(&self) -> TermSize {
-        self.viewport.term_size().taller(self.screen_height)
-    }
-
     fn sync_geometry(&mut self) {
         self.scroll.set_glass_rows(self.viewport.term_size().rows());
-        let size = self.session_size();
+        let size = self.viewport.term_size();
         // Every channel, not only the one on the air. There is one rectangle
         // of glass in the appliance and every channel is laid into it, so a
         // channel resized only when it came back to the screen would redraw

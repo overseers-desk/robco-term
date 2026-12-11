@@ -276,7 +276,7 @@ impl TerminalSurface {
         {
             return;
         }
-        let (config, size) = (self.session_now(), self.session_size());
+        let (config, size) = (self.session_now(), self.viewport.term_size());
         let pager = self.pager.clone();
         let mut refused = false;
         pager.press(&mut self.channels, channel, || {

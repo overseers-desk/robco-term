@@ -21,7 +21,7 @@
 //! drawn shifted up by 0.999 of a row, the same pixels as offset 0); and
 //! every row index the renderer and the damage path use keeps its meaning.
 //!
-//! A screen taller than the glass (`[general] screen_height`) adds the
+//! A screen taller than the glass adds the
 //! rows below the glass to the same column: the position then measures the
 //! glass's bottom above the screen's bottom, rio-vt holds only what lies
 //! past the [`hidden`](ScrollPosition::top) rows, and while live the band

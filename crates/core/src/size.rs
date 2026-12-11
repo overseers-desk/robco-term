@@ -72,12 +72,6 @@ impl TermSize {
         self.rows
     }
 
-    /// The same grid `factor` times as tall, 1 to 4, rows rounded down.
-    pub fn taller(self, factor: f64) -> Self {
-        let rows = (self.rows as f64 * factor.clamp(1.0, 4.0)).floor() as usize;
-        Self { rows, ..self }
-    }
-
     /// Total grid size in physical pixels, which is generally a little
     /// less than the window: the remainder of the division is padding
     /// the renderer distributes, not cells.
