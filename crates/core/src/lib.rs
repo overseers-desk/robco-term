@@ -98,7 +98,7 @@ pub use size::{CellSize, TermSize, Viewport, FLOOR_COLS, FLOOR_ROWS};
 pub use ssh_channel::{SshChannel, SshEvent, SshWire};
 pub use tmux_cc::ControlModeTap;
 pub use tmux_pane::{ChannelSession, TmuxPane};
-pub use viewport::{Align, ScrollPosition, ViewportChange};
+pub use viewport::{Align, ScrollPosition};
 
 /// Re-exported so downstream crates pin the same rio-vt this crate does
 /// rather than adding a second, possibly different, dependency on it.

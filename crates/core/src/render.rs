@@ -239,6 +239,12 @@ pub struct GridRenderer {
     /// this: per-line damage is a statement about one screen's own lines,
     /// and a screen that has been swapped for another damaged nothing.
     stale: bool,
+    /// The screen line the first row's cells were built from
+    /// ([`ScrollPosition::top`](crate::viewport::ScrollPosition::top)). A
+    /// frame that finds the view at another line rebuilds every row, whoever
+    /// moved it: a pan inside the screen, or the band following its row,
+    /// moves no line of rio-vt's and so damages nothing.
+    top: i32,
     /// What an input method is composing right now, drawn at the cursor and
     /// belonging to no cell of the grid. See [`GridRenderer::set_preedit`].
     preedit: String,
@@ -387,6 +393,7 @@ impl GridRenderer {
             marked: None,
             link: None,
             stale: false,
+            top: 0,
             critter: Vec::new(),
             preedit: String::new(),
             scale: 1,
@@ -1101,9 +1108,9 @@ pub mod vt {
         /// The damage rules, in the order they override each other:
         ///
         /// 1. A geometry change (resize) rebuilds everything.
-        /// 2. A viewport move rebuilds everything: rio-vt's per-line damage is
-        ///    in viewport coordinates and says nothing about lines that
-        ///    scrolled in from history.
+        /// 2. A view at another line than the rows were built from rebuilds
+        ///    everything: rio-vt's per-line damage names its own lines and
+        ///    says nothing about the ones a move brought onto the glass.
         /// 3. `TermDamage::Full` rebuilds everything.
         /// 4. Otherwise only the damaged lines are rebuilt, plus the line the
         ///    cursor left and the line it arrived on, plus any line whose
@@ -1132,10 +1139,11 @@ pub mod vt {
                 self.resize(device, queue, cols, rows);
                 stats.full = true;
             }
-            if viewport.sync(term).moved {
+            viewport.sync(term);
+            let top = viewport.top();
+            if std::mem::replace(&mut self.top, top) != top {
                 stats.full = true;
             }
-            let top = viewport.top();
             if std::mem::take(&mut self.stale) {
                 stats.full = true;
             }

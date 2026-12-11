@@ -445,8 +445,7 @@ fn history_growing_under_a_scrolled_view_carries_the_position() {
 
     processor.advance(&mut term, b"MORE-1\r\nMORE-2\r\n");
     assert_eq!(term.grid.display_offset(), 4, "rio-vt carried the view");
-    let change = view.sync(&term);
-    assert!(change.moved);
+    view.sync(&term);
     assert_eq!(view.position(), 3.5);
     assert_eq!(view.offset(), 4);
     assert_eq!(view.shift(), 0.5);
@@ -582,7 +581,7 @@ fn a_screen_taller_than_the_glass_shows_the_band_at_the_cursor() {
     assert_eq!((view.top(), view.glass_rows(&term)), (0, 3));
 
     processor.advance(&mut term, b"\x1b[6;1H");
-    assert!(view.sync(&term).moved);
+    view.sync(&term);
     assert_eq!(view.top(), 3, "the least move that shows row 5");
 
     view.scroll(&mut term, 3);
@@ -644,4 +643,76 @@ fn a_glass_as_tall_as_the_screen_is_the_old_view() {
     assert_eq!((view.top(), view.offset()), (0, 0));
     view.to_top(&mut term);
     assert_eq!(view.offset(), term.history_size());
+}
+
+/// The glass shows what the terminal holds in the band, however the band
+/// came to move: by a sync the renderer did not make (the window syncs the
+/// position after every batch of output), by a pan, or by a keystroke's
+/// return. None of these moves rio-vt's display offset, so rio-vt marks
+/// nothing damaged for them.
+#[test]
+fn the_glass_shows_the_band_however_it_moved() {
+    let Some((gpu, _lock)) = gpu() else { return };
+    let scheme = Scheme::monochrome([1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0, 0.0]);
+    let (mut renderer, mut font) = renderer(&gpu, &scheme);
+    let mut view = ScrollPosition::default();
+    view.set_glass_rows(3);
+    let mut term = Crosswords::new(
+        Size,
+        CursorShape::Block,
+        VoidListener {},
+        WindowId::from(0u64),
+        0,
+        SCROLLBACK,
+    );
+    let mut processor = Processor::default();
+    macro_rules! glass {
+        () => {{
+            renderer.sync(&gpu.device, &gpu.queue, &mut font, &mut term, &mut view, None, None);
+            (0..3).map(|row| renderer.grid().row_text(row).trim_end().to_string()).collect::<Vec<_>>()
+        }};
+    }
+
+    processor.advance(&mut term, b"R0\r\nR1\r\nR2\r\nR3\r\nR4\r\nR5\x1b[H");
+    assert_eq!(glass!(), ["R0", "R1", "R2"], "the first frame");
+
+    // The cursor leaves the band, and the window's own sync moves the band
+    // to it before the renderer is asked for a frame.
+    processor.advance(&mut term, b"\x1b[6;1H");
+    view.sync(&term);
+    assert_eq!(view.top(), 3);
+    assert_eq!(glass!(), ["R3", "R4", "R5"], "a band moved by a sync the renderer did not make");
+
+    // The band still, a write inside it lands on its own glass row.
+    processor.advance(&mut term, b"\x1b[5;1HX");
+    view.sync(&term);
+    assert_eq!(glass!(), ["R3", "X4", "R5"], "a write inside a still band");
+
+    // A pan by hand, inside the screen's own rows.
+    view.scroll(&mut term, 1);
+    assert_eq!(view.top(), 2);
+    assert_eq!(glass!(), ["R2", "R3", "X4"], "a pan inside the screen");
+
+    // A keystroke's return to the band the cursor is in.
+    view.scroll(&mut term, 1);
+    assert_eq!(glass!(), ["R1", "R2", "R3"], "a second pan");
+    view.to_bottom(&mut term);
+    assert_eq!(view.top(), 2);
+    assert_eq!(glass!(), ["R2", "R3", "X4"], "a keystroke's return");
+
+    // The band on the bottom, and a program that keeps a status line under
+    // its prompt opens a menu there and closes it, as Claude Code does: the
+    // menu scrolls the screen up, and closing it leaves the status line
+    // three rows higher than it was.
+    view.set_align(Align::Bottom);
+    let frames: [(&[u8], [&str; 3]); 3] = [
+        (b"\x1b[2J\x1b[Hl0\r\nl1\r\nl2\r\nl3\r\nprompt\r\nstatus\x1b[A", ["l3", "prompt", "status"]),
+        (b"\r\x1b[Jprompt\r\nm1\r\nm2\r\nm3\r\nm4\x1b[4A", ["m2", "m3", "m4"]),
+        (b"\r\x1b[Jprompt\r\nstatus\x1b[A", ["l3", "prompt", "status"]),
+    ];
+    for (bytes, shown) in frames {
+        processor.advance(&mut term, bytes);
+        view.sync(&term);
+        assert_eq!(glass!(), shown);
+    }
 }

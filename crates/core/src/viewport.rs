@@ -28,11 +28,14 @@
 //! answers to its [`Align`]: it moves when the row it is aligned to moves,
 //! so a pan by hand holds until then.
 //!
-//! The rule that matters to the renderer is the last one: a viewport that
-//! moved by a line invalidates every row on screen, because rio-vt's own
-//! damage is expressed in viewport coordinates and says nothing about the
-//! rows that scrolled in from history. A change of shift alone moves the
-//! picture, not the rows, and invalidates nothing.
+//! The rule that matters to the renderer is the last one: a view that moved
+//! by a line invalidates every row on the glass, because rio-vt's damage
+//! names its own lines and says nothing about the rows a move brought into
+//! view, and a move inside the screen's own rows damages nothing at all. No
+//! caller reports a move: the renderer keeps the
+//! [`top`](ScrollPosition::top) it built its rows from and compares it each
+//! frame. A change of shift alone moves the picture, not the rows, and
+//! invalidates nothing.
 
 use crate::grid::GridView;
 use crate::rio_grid::RioGrid;
@@ -343,10 +346,10 @@ impl ScrollPosition {
     /// the view is pinned to the bottom leaves the offset at zero; output
     /// written while it is scrolled up moves it, because the history under
     /// the view grew; a resize can shrink it. Either way the terminal is the
-    /// authority and this is how the renderer hears about it: the shift is
-    /// kept and the position re-derived from the lines the terminal holds.
-    pub fn sync<L: EventListener>(&mut self, term: &Crosswords<L>) -> ViewportChange {
-        let top = self.top();
+    /// authority: the shift is kept and the position re-derived from the
+    /// lines the terminal holds. On a screen taller than the glass this is
+    /// also where the band follows the row it is aligned to.
+    pub fn sync<L: EventListener>(&mut self, term: &Crosswords<L>) {
         let was = std::mem::replace(&mut self.hidden, hidden(self.glass, term));
         if was != self.hidden {
             self.anchor = None;
@@ -383,7 +386,6 @@ impl ScrollPosition {
                 }
             }
         }
-        ViewportChange { moved: self.top() != top }
     }
 }
 
@@ -410,11 +412,4 @@ fn hidden<L: EventListener>(glass: usize, term: &Crosswords<L>) -> usize {
     } else {
         term.screen_lines().saturating_sub(glass)
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ViewportChange {
-    /// The view is looking at different lines than last frame. Every row on
-    /// screen is stale, whatever rio-vt's per-line damage says.
-    pub moved: bool,
 }
