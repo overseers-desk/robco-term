@@ -65,6 +65,9 @@ pub struct GeneralSettings {
     pub grapheme_clustering: bool,
     /// Which house's selection model the pointer follows.
     pub selection_model: SelectionModel,
+    /// The rows programs are told, as a multiple of the rows the glass
+    /// shows, 1 to 4; the glass shows the band holding the cursor.
+    pub screen_height: f64,
 }
 
 /// Which selection model the pointer follows.
@@ -224,6 +227,7 @@ impl Default for GeneralSettings {
             led_characters: 12,
             grapheme_clustering: false,
             selection_model: SelectionModel::Konsole,
+            screen_height: 1.0,
         }
     }
 }

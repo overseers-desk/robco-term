@@ -635,6 +635,17 @@ test named-11.1 {a named row shows the words and writes the number} -constraints
     list $shipped [$w get] [::tomledit::get [::tomledit::read_file $::sfpath] screen.font_width]
 } -cleanup {destroy .t111} -result {{Wide, as the PET and Apple ][ drew it} Standard 1.0}
 
+test named-11.2 {screen height offers half steps and writes the multiple} -constraints {tk realBinary} -body {
+    sf_init ""
+    sf_reset_state
+    sf_build_pages .t112
+    set w [dict get $::rcsettings::ui::form::Rows general.screen_height control]
+    set shipped [$w get]
+    $w current 3
+    event generate $w <<ComboboxSelected>>
+    list $shipped [llength [$w cget -values]] [::tomledit::get [::tomledit::read_file $::sfpath] general.screen_height]
+} -cleanup {destroy .t112} -result {1× 7 2.5}
+
 if {[testConstraint tk]} {
     file delete -force $::sfdir
 }

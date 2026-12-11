@@ -27,8 +27,9 @@ no choice. The **Moulding** group edits the frame that is showing, the
 chassis's bezel while one is drawn and the tube's own moulding while none
 is.
 
-The **Window** tab holds the window's scaling, what the effects cost the
-GPU, and two behaviours headed by the moment they act at, when you drag to
+The **Window** tab holds the window's scaling, the screen's height (how
+many times the glass's rows programs are told the screen has), what the
+effects cost the GPU, and two behaviours headed by the moment they act at, when you drag to
 select and when you resize the window.
 
 The **New channels** tab holds what decides how a channel starts, and

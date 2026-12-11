@@ -108,6 +108,8 @@ namespace eval ::rcsettings::ui::form {
             {
                 {Size} {
                     general.window_scaling scale "Window scaling" {0.4 3.0}
+                    general.screen_height  named "Screen height"
+                        {1.0 "1×" 1.5 "1.5×" 2.0 "2×" 2.5 "2.5×" 3.0 "3×" 3.5 "3.5×" 4.0 "4×"}
                 }
                 {Smoothness and cost} {
                     general.effects_frame_skip int  "Effects frame skip" {1 10}
