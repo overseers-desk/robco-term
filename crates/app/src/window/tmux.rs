@@ -459,7 +459,7 @@ impl TerminalSurface {
     /// attachment. A gateway told only while its bank held the air would
     /// keep a stale size that tmux would draw *other* sessions at.
     pub(super) fn set_client_size(&mut self) {
-        let size = self.viewport.term_size();
+        let size = self.session_size();
         let columns = size.cols().min(u16::MAX as usize) as u16;
         let rows = size.rows().min(u16::MAX as usize) as u16;
         for runtime in self.banks.values_mut() {

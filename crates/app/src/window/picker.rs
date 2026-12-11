@@ -125,7 +125,7 @@ impl TerminalSurface {
                 }
                 // The replacement stands before the page goes, so closing
                 // the page is never closing the last channel.
-                let (config, size) = (self.session_now(), self.viewport.term_size());
+                let (config, size) = (self.session_now(), self.session_size());
                 let mut refused = false;
                 self.channels
                     .open_first_free(|| super::spawn_or_note(&config, size, &mut refused));

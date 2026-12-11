@@ -586,6 +586,9 @@ pub struct TerminalSurface {
     eof: bool,
     /// Where the view sits in the scrollback. The wheel moves it.
     scroll: ScrollPosition,
+    /// `[general] screen_height` as last applied: the screen programs are
+    /// told, in glassfuls.
+    screen_height: f64,
     selection: SelectionModel,
     /// The absolute cell the pointer was last over.
     pointer_cell: (usize, usize),
@@ -1032,6 +1035,7 @@ impl TerminalSurface {
             last_find: String::new(),
             eof: false,
             scroll: ScrollPosition::default(),
+            screen_height: 1.0,
             // The default model until a press reads the settings: the
             // settings handle is attached after this returns, and nothing is
             // on the glass to mark yet.
@@ -1291,10 +1295,9 @@ impl TerminalSurface {
     pub fn ime_cursor_area(&self) -> Option<(PhysicalPosition<f64>, PhysicalSize<f64>)> {
         let session = self.channels.session()?;
         let cursor = session.term().cursor();
-        // The caret's row on the viewport: its live row, moved down by the
-        // lines the view is scrolled back, the same sum the renderer draws
-        // it at.
-        let row = cursor.pos.row.0 + session.term().grid.display_offset() as i32;
+        // The caret's row on the glass: its live row less the band's top,
+        // the sum the renderer draws it at.
+        let row = cursor.pos.row.0 - self.scroll.top();
         if row < 0 {
             return None;
         }
@@ -1679,6 +1682,11 @@ impl TerminalSurface {
         // The chassis first: it decides how much of the window is glass, and
         // the font sizing below is measured against the glass.
         self.apply_chassis_settings(&cfg);
+
+        if cfg.general.screen_height != self.screen_height {
+            self.screen_height = cfg.general.screen_height;
+            self.sync_geometry();
+        }
 
         let refonted = self.ensure_font(&cfg);
         let remargined = self.ensure_margin(&cfg);
@@ -2097,8 +2105,15 @@ impl TerminalSurface {
         gpu.present(frame);
     }
 
+    /// The grid a channel's program is told: the glass's, as many times as
+    /// tall as `screen_height` says.
+    pub(super) fn session_size(&self) -> TermSize {
+        self.viewport.term_size().taller(self.screen_height)
+    }
+
     fn sync_geometry(&mut self) {
-        let size = self.viewport.term_size();
+        self.scroll.set_glass_rows(self.viewport.term_size().rows());
+        let size = self.session_size();
         // Every channel, not only the one on the air. There is one rectangle
         // of glass in the appliance and every channel is laid into it, so a
         // channel resized only when it came back to the screen would redraw
@@ -2130,9 +2145,10 @@ impl TerminalSurface {
     /// from tmux and not from the glass, in the glass's cell. `None` with no
     /// channel on the air.
     pub(super) fn on_air_size(&self) -> Option<TermSize> {
-        let grid = &self.channels.session()?.term().grid;
+        let term = self.channels.session()?.term();
         let (width, height) = self.viewport.physical_cell();
-        Some(TermSize::new(grid.columns(), grid.screen_lines(), width, height))
+        let rows = self.scroll.glass_rows(term);
+        Some(TermSize::new(term.grid.columns(), rows, width, height))
     }
 
     /// A selection is a linear index over a grid of a given width, so it

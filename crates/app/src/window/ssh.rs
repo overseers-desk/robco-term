@@ -48,7 +48,7 @@ impl TerminalSurface {
             self.notice.raise("no connection standing here", Instant::now());
             return;
         };
-        let size = self.viewport.term_size();
+        let size = self.session_size();
         let (pix_w, pix_h) = size.pixel_size();
         let handle = match link.open_channel((size.cols() as u16, size.rows() as u16, pix_w, pix_h))
         {
@@ -76,7 +76,7 @@ impl TerminalSurface {
     /// The same, under a caller's trust policy: what a test with fixture
     /// files drives.
     pub fn connect_ssh_with(&mut self, req: &SshRequest, policy: Box<dyn ssh_link::HostPolicy>) {
-        let size = self.viewport.term_size();
+        let size = self.session_size();
         // The remote pty faces the same glass the local ones do, so it
         // advertises the TERM the session config gives them.
         let term_name = self
