@@ -21,21 +21,20 @@
 //! drawn shifted up by 0.999 of a row, the same pixels as offset 0); and
 //! every row index the renderer and the damage path use keeps its meaning.
 //!
-//! A screen taller than the glass adds the
-//! rows below the glass to the same column: the position then measures the
-//! glass's bottom above the screen's bottom, rio-vt holds only what lies
-//! past the [`hidden`](ScrollPosition::top) rows, and while live the band
-//! answers to its [`Align`]: it moves when the row it is aligned to moves,
-//! so a pan by hand holds until then.
+//! A screen taller than the glass has rows below it, and the position counts
+//! those too: it measures the glass's bottom above the screen's bottom, and
+//! rio-vt's offset holds only what lies past those rows. The glass then shows
+//! a band of the screen, and while live the band answers to its [`Align`]:
+//! it moves when the row it is aligned to moves, so a pan by hand holds until
+//! then.
 //!
-//! The rule that matters to the renderer is the last one: a view that moved
-//! by a line invalidates every row on the glass, because rio-vt's damage
-//! names its own lines and says nothing about the rows a move brought into
-//! view, and a move inside the screen's own rows damages nothing at all. No
-//! caller reports a move: the renderer keeps the
-//! [`top`](ScrollPosition::top) it built its rows from and compares it each
-//! frame. A change of shift alone moves the picture, not the rows, and
-//! invalidates nothing.
+//! The rule that matters to the renderer: a view that moved by a line
+//! invalidates every row on the glass, because rio-vt's damage names its own
+//! lines and says nothing about the rows a move brought into view, and a move
+//! inside the screen's own rows damages nothing at all. The renderer keeps
+//! the [`top`](ScrollPosition::top) it built its rows from and compares it
+//! each frame, so no caller has to report a move. A change of shift alone
+//! moves the picture, not the rows, and invalidates nothing.
 
 use crate::grid::GridView;
 use crate::rio_grid::RioGrid;
@@ -61,7 +60,8 @@ struct Glide {
     started: Instant,
 }
 
-/// Which row of a screen taller than the glass the band keeps in view.
+/// Which row of a screen taller than the glass stays in view; the band of
+/// the screen the glass shows follows it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Align {
     /// The cursor, moving the band the least that shows it.
@@ -253,7 +253,8 @@ impl ScrollPosition {
         }
     }
 
-    /// A glassful back, from the whole line the view holds.
+    /// A glassful further back, counted from the whole line the view is held
+    /// at (a position between two lines rounds up first).
     pub fn page_up<L: EventListener>(&mut self, term: &mut Crosswords<L>) {
         self.glide = None;
         let page = self.glass_rows(term) as f32;

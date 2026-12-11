@@ -47,10 +47,11 @@ impl TerminalSurface {
         self.key_input_as(logical, logical, text, modifiers);
     }
 
-    /// [`Self::key_input`] with `chord_key`, a number-row digit by its
-    /// place whatever Shift or the layout made of it (`@` on a US layout,
-    /// `"` on a Spanish one, `&` on AZERTY), for the chords no row names
-    /// the layout's key for and for the picker's numbered rows.
+    /// [`Self::key_input`] with `chord_key`, a number-row key as the digit
+    /// it is engraved with, whatever Shift or the layout made of it (`@` on
+    /// a US layout, `"` on a Spanish one, `&` on AZERTY). The chords try
+    /// `logical` first and `chord_key` after; the picker reads `chord_key`
+    /// alone.
     pub fn key_input_as(
         &mut self,
         chord_key: &winit::keyboard::Key,
@@ -193,8 +194,8 @@ impl TerminalSurface {
     /// it. `F11` alone is the shell's (a window, not a channel), read off
     /// the physical key whatever is held, and never reaches here.
     ///
-    /// A row naming what the layout produced is asked first, as the file
-    /// promises; the number-row digit (`chord_key`) only when none does.
+    /// A row naming what the layout produced is asked first; the number-row
+    /// digit (`chord_key`) only when none does.
     fn shortcut_key(
         &mut self,
         chord_key: &winit::keyboard::Key,
@@ -300,8 +301,8 @@ impl TerminalSurface {
 
     /// `Ctrl+Shift+digit`: the program on screen is told a screen `n`
     /// glassfuls tall, or, asked again for the height it has, the glass's
-    /// alignment turns to the next. A card says where it stands. A tmux
-    /// window's size is tmux's, so there it only says so.
+    /// alignment turns to the next. A card says the height and alignment. A
+    /// tmux window's size is tmux's, so there it only says so.
     fn screen_height(&mut self, n: usize) -> bool {
         let glass = self.viewport.term_size();
         let Some(row) = self.channels.current_mut() else {

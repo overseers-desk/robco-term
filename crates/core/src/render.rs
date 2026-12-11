@@ -1153,9 +1153,9 @@ pub mod vt {
             match term.damage() {
                 TermDamage::Full => stats.full = true,
                 TermDamage::Partial(lines) => {
-                    // rio-vt's lines are the view's when scrolled back and
-                    // the screen's when live; either way, less its offset
-                    // and the band's top, a glass row.
+                    // rio-vt names a damaged screen line with its display
+                    // offset added. Less the offset it is a screen line, and
+                    // less the band's top a glass row.
                     damaged.extend(
                         lines
                             .filter(|l| l.damaged)

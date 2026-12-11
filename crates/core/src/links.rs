@@ -24,10 +24,11 @@ use crate::selection::MarkedRange;
 
 /// The link under `cell`, given as `(column, absolute line)` the way the
 /// pointer locates a cell, with `top_line` the absolute line the glass's top
-/// row shows and `lines` the rows it shows. The range is inclusive at both ends like a selection
-/// and covers exactly the link's cells; the string is what opening the link
-/// means: an OSC 8 URI as the program gave it, `http://` supplied for a bare
-/// `www.` address, `mailto:` for an e-mail address.
+/// row shows and `lines` the rows it shows. The range is inclusive at both
+/// ends like a selection and covers exactly the link's cells; the string is
+/// what opening the link means: an OSC 8 URI as the program gave it,
+/// `http://` supplied for a bare `www.` address, `mailto:` for an e-mail
+/// address.
 pub fn link_at<L: EventListener>(
     chain: &mut UrlFilterChain,
     term: &Crosswords<L>,

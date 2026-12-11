@@ -137,7 +137,7 @@ pub struct Row<S> {
     pub session: S,
     /// How many glassfuls tall the program is told its screen is.
     pub height: usize,
-    /// Which row of a screen taller than the glass the glass keeps in view.
+    /// Which row of a screen taller than the glass stays in view: [`Align`].
     pub align: Align,
 }
 

@@ -632,7 +632,7 @@ fn the_band_aligns_to_the_lowest_drawn_row_or_the_top() {
     assert_eq!(view.top(), 0, "the top holds whatever the cursor does");
 }
 
-/// With no glass size the band is the whole screen, as it always was.
+/// With no glass size the band is the whole screen.
 #[test]
 fn a_glass_as_tall_as_the_screen_is_the_old_view() {
     let mut term = twenty_lines();
