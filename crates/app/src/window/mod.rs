@@ -2081,6 +2081,12 @@ impl TerminalSurface {
             text,
             opacity: crate::overlay::NOTICE_OPACITY,
         }));
+        // The badges strike their words from the terminal's atlas, which
+        // holds only what the grid has drawn: a letter no screen has shown
+        // yet is brought in here, or the badge would draw a gap for it.
+        for c in entries.iter().filter(|e| e.opacity > 0.0).flat_map(|e| e.text.chars()) {
+            glass.renderer.admit_glyph(&gpu.device, &gpu.queue, &mut glass.font, c);
+        }
         glass.chrome.render(
             &gpu.device,
             &gpu.queue,
