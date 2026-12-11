@@ -590,6 +590,8 @@ pub struct TerminalSurface {
     /// told, in glassfuls.
     screen_height: f64,
     selection: SelectionModel,
+    /// What the last finished gesture put on PRIMARY, while its mark stands.
+    marked_text: Option<String>,
     /// The absolute cell the pointer was last over.
     pointer_cell: (usize, usize),
     /// Whether the pointer is inside the window at all, so a modifier
@@ -1040,6 +1042,7 @@ impl TerminalSurface {
             // settings handle is attached after this returns, and nothing is
             // on the glass to mark yet.
             selection: SelectionModel::new(Kind::Konsole, columns),
+            marked_text: None,
             pointer_cell: (0, 0),
             pointer_present: false,
             links: UrlFilterChain::with_url_filter(),
@@ -1133,6 +1136,9 @@ impl TerminalSurface {
         // a redraw at all, and a window whose effects are not running would
         // have shown nothing.
         visible_bytes += self.pump_gateways();
+        if visible_bytes > 0 {
+            self.unmark_if_rewritten();
+        }
         self.channel_changed();
         self.watch_the_write_queues();
         // The grid's inset follows the live settings here as well as in
@@ -2250,11 +2256,36 @@ impl TerminalSurface {
     /// put it: a run marked to paste two lines down must not cost them what
     /// they copied ten minutes ago.
     fn copy_on_select(&mut self, text: Option<String>) {
+        self.marked_text = text.clone();
         let Some(text) = text.filter(|t| !t.is_empty()) else {
             return;
         };
         if let Err(e) = self.clipboard.set(clipboard::Target::Primary, &text) {
             log::debug!("could not write the primary selection: {e}");
+        }
+    }
+
+    /// A mark left on the glass covers what a copy yields. Once the session
+    /// has rewritten the cells under it (a redraw in place, a switch to the
+    /// other screen), the mark goes; PRIMARY keeps what was selected.
+    fn unmark_if_rewritten(&mut self) {
+        if self.dragging || self.marked_text.is_none() {
+            return;
+        }
+        let Some(win) = self.selection_window() else {
+            return;
+        };
+        let Some(session) = self.channels.session_mut() else {
+            return;
+        };
+        let gesture = Gesture {
+            term: session.term_mut(),
+            win,
+            side: Side::Left,
+        };
+        if self.selection.selected_text(gesture) != self.marked_text {
+            self.selection.clear();
+            self.marked_text = None;
         }
     }
 

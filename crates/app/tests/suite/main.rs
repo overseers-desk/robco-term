@@ -23,6 +23,7 @@ mod profile_pixels;
 mod redraw_pacing;
 mod seam_drag;
 mod selection_drift;
+mod selection_overwrite;
 mod settings_live_reload;
 mod shed_notice;
 mod size_badge;
