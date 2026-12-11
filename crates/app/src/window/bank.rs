@@ -292,8 +292,9 @@ impl TerminalSurface {
             // place in its own scrollback and this re-reads it at once rather
             // than a tick later.
             self.scroll.cancel_glide();
-            if let Some(session) = self.channels.session() {
-                self.scroll.sync(session.term());
+            if let Some(row) = self.channels.current() {
+                self.scroll.set_align(row.align);
+                self.scroll.sync(row.session.term());
             }
             // The renderer holds the cells of the channel that just left,
             // and the channel arriving damaged nothing while it was off the

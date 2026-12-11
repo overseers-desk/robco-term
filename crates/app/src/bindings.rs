@@ -40,6 +40,9 @@ pub enum Action {
     NextPane,
     NewWindow,
     CloseWindow,
+    ScreenHeight,
+    PanUp,
+    PanDown,
 }
 
 /// The one table the parser, [`Action::name`] and `docs/config.md` share.
@@ -63,6 +66,9 @@ const ACTIONS: &[(Action, &str)] = &[
     (Action::NextPane, "next_pane"),
     (Action::NewWindow, "new_window"),
     (Action::CloseWindow, "close_window"),
+    (Action::ScreenHeight, "screen_height"),
+    (Action::PanUp, "pan_up"),
+    (Action::PanDown, "pan_down"),
 ];
 
 impl Action {
@@ -139,6 +145,9 @@ const SHIPPED: &[(&str, &str, Action)] = &[
     ("d", "chord | shift", Action::DetachBank),
     ("n", "ctrl | shift", Action::NewWindow),
     ("q", "ctrl | shift", Action::CloseWindow),
+    ("digit", "ctrl | shift", Action::ScreenHeight),
+    ("up", "ctrl | shift", Action::PanUp),
+    ("down", "ctrl | shift", Action::PanDown),
 ];
 
 /// The chords in force: the shipped set with the file's rows laid over it.

@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use app::window::TerminalSurface;
 use chassis::Chassis;
 use config::Config;
-use term::{CellSize, SessionConfig, Viewport};
+use term::{Align, CellSize, SessionConfig, Viewport};
 use winit::dpi::PhysicalPosition;
 use winit::event::MouseButton;
 use winit::keyboard::{Key, ModifiersState, NamedKey};
@@ -335,6 +335,34 @@ fn a_shifted_digit_chord_reads_the_number_row_key() {
         CHORD | ModifiersState::SHIFT,
     );
     assert_eq!(surface.channels().current_channel(), 7);
+}
+
+/// `Ctrl+Shift+digit` tells the channel on screen a screen that many
+/// glassfuls tall and leaves its neighbours alone; the same digit again
+/// turns its alignment, and a digit past four is the program's.
+#[test]
+fn ctrl_shift_digit_sets_this_channels_screen_height() {
+    let mut surface = surface();
+    wait_for_prompt(&mut surface);
+    character(&mut surface, "t", CTRL_SHIFT);
+    wait_for_prompt(&mut surface);
+    let lines = |s: &TerminalSurface| {
+        let row = s.channels().current().unwrap();
+        (row.session.term().screen_lines(), row.align)
+    };
+    let (glass, _) = lines(&surface);
+
+    character(&mut surface, "3", CTRL_SHIFT);
+    assert_eq!(lines(&surface), (3 * glass, Align::Cursor));
+    character(&mut surface, "3", CTRL_SHIFT);
+    assert_eq!(lines(&surface), (3 * glass, Align::Bottom));
+    character(&mut surface, "2", CTRL_SHIFT);
+    assert_eq!(lines(&surface), (2 * glass, Align::Bottom), "a new height keeps the alignment");
+    character(&mut surface, "5", CTRL_SHIFT);
+    assert_eq!(lines(&surface), (2 * glass, Align::Bottom));
+
+    named(&mut surface, NamedKey::PageUp, CTRL);
+    assert_eq!(lines(&surface), (glass, Align::Cursor), "the other channel is untouched");
 }
 
 /// `Ctrl+Shift+Left`/`Right` walk the session on screen along the bank, one

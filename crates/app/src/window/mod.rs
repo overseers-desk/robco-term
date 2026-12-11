@@ -2111,9 +2111,10 @@ impl TerminalSurface {
         // channel resized only when it came back to the screen would redraw
         // its whole screen at the moment it was looked at -- resizing every
         // channel up front avoids exactly that flicker.
-        let wires = self.banks.values_mut().filter_map(|r| r.wire.as_mut());
-        for session in self.channels.sessions_mut().chain(wires) {
-            if let Err(e) = session.well_resized(size) {
+        let tall = self.channels.rows_mut().map(|r| (&mut r.session, r.height));
+        let wires = self.banks.values_mut().filter_map(|r| r.wire.as_mut()).map(|w| (w, 1));
+        for (session, height) in tall.chain(wires) {
+            if let Err(e) = session.well_resized(size.taller(height)) {
                 log::error!("could not resize the pty: {e}");
                 self.notice.raise("could not resize the pty", Instant::now());
             }

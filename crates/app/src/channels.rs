@@ -45,6 +45,7 @@
 use std::borrow::Cow;
 use std::mem;
 
+use term::Align;
 use tmux_cc::{PaneId, WindowId};
 
 /// Slots are two engraved digits, so 99 is the last one a panel can name.
@@ -134,6 +135,10 @@ pub struct Row<S> {
     /// What the slot holds. `app` puts a `term::Session` here; a test puts
     /// whatever it can assert on.
     pub session: S,
+    /// How many glassfuls tall the program is told its screen is.
+    pub height: usize,
+    /// Which row of a screen taller than the glass the glass keeps in view.
+    pub align: Align,
 }
 
 /// A bank's stretch of the pager's flattened space.
@@ -514,6 +519,8 @@ impl<S> Channels<S> {
             tmux: None,
             attachment_ended: None,
             session,
+            height: 1,
+            align: Align::Cursor,
         });
         self.set_current(0, channel);
         true
@@ -617,6 +624,8 @@ impl<S> Channels<S> {
             tmux: Some((window.clone(), pane.clone())),
             attachment_ended: None,
             session,
+            height: 1,
+            align: Align::Cursor,
         });
         if asked.is_some() {
             self.set_current(bank, channel);
@@ -892,6 +901,8 @@ impl<S> Channels<S> {
             tmux: None,
             attachment_ended: None,
             session,
+            height: 1,
+            align: Align::Cursor,
         });
         self.set_current(id, 1);
         Some(id)
@@ -924,6 +935,8 @@ impl<S> Channels<S> {
             tmux: None,
             attachment_ended: None,
             session,
+            height: 1,
+            align: Align::Cursor,
         });
         self.set_current(bank, channel);
         true

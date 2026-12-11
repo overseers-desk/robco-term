@@ -14,6 +14,8 @@
 use crate::bindings::{Action, Bound};
 use crate::instance::NewWindow;
 use crate::shell::ShellEvent;
+use std::time::Instant;
+use term::Align;
 use winit::keyboard::{Key, KeyCode, ModifiersState, PhysicalKey};
 
 use crate::clipboard;
@@ -268,7 +270,64 @@ impl TerminalSurface {
                 ssh: None,
             })),
             Action::CloseWindow => self.ask_shell(ShellEvent::CloseWindow),
+            Action::ScreenHeight => match logical {
+                Key::Character(c) => match c.as_bytes() {
+                    [d @ b'1'..=b'4'] => self.screen_height(usize::from(d - b'0')),
+                    _ => false,
+                },
+                _ => false,
+            },
+            Action::PanUp => self.pan(1),
+            Action::PanDown => self.pan(-1),
         }
+    }
+
+    /// `Ctrl+Shift+digit`: the program on screen is told a screen `n`
+    /// glassfuls tall, or, asked again for the height it has, the glass's
+    /// alignment turns to the next. A card says where it stands. A tmux
+    /// window's size is tmux's, so there it only says so.
+    fn screen_height(&mut self, n: usize) -> bool {
+        let glass = self.viewport.term_size();
+        let Some(row) = self.channels.current_mut() else {
+            return false;
+        };
+        let card = if row.tmux.is_some() {
+            "tmux sets this window's height".to_string()
+        } else {
+            if n != row.height {
+                row.height = n;
+                if let Err(e) = row.session.well_resized(glass.taller(n)) {
+                    log::error!("could not resize the pty: {e}");
+                }
+            } else if n > 1 {
+                row.align = match row.align {
+                    Align::Cursor => Align::Bottom,
+                    Align::Bottom => Align::Top,
+                    Align::Top => Align::Cursor,
+                };
+            }
+            self.scroll.set_align(row.align);
+            match (row.height, row.align) {
+                (1, _) => "1×".to_string(),
+                (h, Align::Cursor) => format!("{h}× · follows the cursor"),
+                (h, Align::Bottom) => format!("{h}× · bottom"),
+                (h, Align::Top) => format!("{h}× · top"),
+            }
+        };
+        self.notice.raise(card, Instant::now());
+        true
+    }
+
+    /// `Ctrl+Shift+Up`/`Down`: the glass a line over the screen and its
+    /// scrollback, whatever the program has claimed of the wheel and the
+    /// Shift keys.
+    fn pan(&mut self, lines: i32) -> bool {
+        self.set_hover(None);
+        let Some(session) = self.channels.session_mut() else {
+            return false;
+        };
+        self.scroll.scroll(session.term_mut(), lines);
+        true
     }
 
     /// A window key is the shell's to act on; the surface only asks.

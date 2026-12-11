@@ -221,6 +221,27 @@ These move the view only on the primary screen. A full-screen program such
 as an editor or a pager is drawn on the alternate screen, which has no
 history behind it, so there the same keys are the program's own.
 
+## Screen height
+
+| Key | What it does |
+|---|---|
+| `Ctrl`+`Shift`+`1` to `4` | Tell the program on this channel its screen is that many glassfuls tall; the same digit again turns where the glass sits on it |
+| `Ctrl`+`Shift`+`Up` / `Down` | Move the glass a line over the screen and its scrollback |
+
+A channel starts one glassful tall. Taller, the glass shows a band of the
+screen, and where the band sits turns with each repeat of the digit: on the
+cursor, moved the least that shows it; on the bottom, the lowest row
+anything is drawn on, which is where a program such as Claude Code keeps
+its status line; or on the top row. A card says the height and the
+alignment at each press. The band moves when the row it sits on moves, so a
+pan by hand holds until then, and typing brings it back.
+
+`Ctrl`+`Shift`+`Up` and `Down` are the terminal's on either screen, where
+the wheel and `Shift`+`Up` belong to a full-screen program. The height and
+the alignment are the channel's own and end with it; nothing is written to
+the config file. A tmux window's size is tmux's, so there the digit only
+says so.
+
 ## On an attachment
 
 The channel you type `tmux -CC` in stays on its own bank as the
