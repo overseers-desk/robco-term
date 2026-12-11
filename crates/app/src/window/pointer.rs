@@ -436,7 +436,10 @@ impl TerminalSurface {
         // that put a link here also set `dragging`.
         if button == pointer::Button::Left {
             if let Some((pressed_at, url)) = self.link_press.take() {
-                if cell == pressed_at {
+                // Output may have rewritten the cell while the button was
+                // down; only the link it still shows is opened.
+                let still_there = self.link_under(cell).is_some_and(|(_, now)| now == url);
+                if cell == pressed_at && still_there {
                     if let Err(why) = self.opener.open(&url) {
                         self.notice.raise(why, Instant::now());
                     }

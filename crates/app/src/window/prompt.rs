@@ -200,13 +200,15 @@ impl TerminalSurface {
             return;
         };
         let caret = crate::find::caret(session.term());
+        let evicted = session.term().grid.lines_evicted();
         session.feed(&crate::prompt::paint(crate::find::PROMPT));
-        let mut find = crate::find::Find::new(on, caret, 0);
+        let mut find = crate::find::Find::new(on, caret, 0, evicted);
         // The remembered query goes in before the floor is read, so the row
         // the query occupies is measured with the query on it.
         if !last.is_empty() {
             session.feed(&find.line.paste(&last));
         }
+        find.follow(session.term().grid.lines_evicted());
         find.set_floor(crate::find::caret(session.term()).1);
         self.last_find = last;
         self.find = Some(find);
@@ -269,6 +271,7 @@ impl TerminalSurface {
             return;
         };
         self.scroll.reveal(session.term_mut(), range.start.1);
+        self.set_hover(None);
     }
 
     /// The line comes down, its mark comes off the glass with it, and the

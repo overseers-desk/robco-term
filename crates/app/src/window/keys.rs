@@ -140,6 +140,8 @@ impl TerminalSurface {
     /// anywhere else would give the keyboard a second idea of where the view
     /// is, and rio-vt's display offset is the only authority there is.
     fn scroll_key(&mut self, action: KeyAction) {
+        // As on the wheel: the view moves out from under the pointer's link.
+        self.set_hover(None);
         let Some(session) = self.channels.session_mut() else {
             return;
         };

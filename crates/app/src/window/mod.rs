@@ -1138,6 +1138,7 @@ impl TerminalSurface {
         visible_bytes += self.pump_gateways();
         if visible_bytes > 0 {
             self.unmark_if_rewritten();
+            self.find_follows_eviction();
         }
         self.channel_changed();
         self.watch_the_write_queues();
@@ -2135,6 +2136,8 @@ impl TerminalSurface {
         // The picker's page is bytes already parsed, so a reflow leaves it
         // ragged: paint it again at the new geometry.
         self.paint_picker();
+        // The cells under the pointer are other cells at the new geometry.
+        self.set_hover(None);
         self.settle_selection_columns();
         // The client-size law's resize half: the glass's grid to every
         // gateway, debounced by the gateway itself against the drag's burst.
@@ -2171,6 +2174,9 @@ impl TerminalSurface {
                 log::debug!("{cols} columns mid-drag: the drag marks nothing more");
             }
             self.selection.set_columns(cols);
+            if let Some(find) = self.find.as_mut() {
+                find.clear_mark();
+            }
         }
     }
 
@@ -2286,6 +2292,16 @@ impl TerminalSurface {
         if self.selection.selected_text(gesture) != self.marked_text {
             self.selection.clear();
             self.marked_text = None;
+        }
+    }
+
+    fn find_follows_eviction(&mut self) {
+        let on = self.channels.on_air();
+        let Some(find) = self.find.as_mut().filter(|find| find.on == on) else {
+            return;
+        };
+        if let Some(session) = self.channels.session() {
+            find.follow(session.term().grid.lines_evicted());
         }
     }
 

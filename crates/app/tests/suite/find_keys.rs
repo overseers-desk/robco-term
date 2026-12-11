@@ -201,3 +201,42 @@ fn ctrl_shift_f_reaches_the_child_as_nothing() {
         "the chord, the query or its Enter put something on the wire"
     );
 }
+
+/// With the scrollback ring full, output arriving while the line stands
+/// evicts lines and renames every absolute line; the hit stays on its text.
+#[test]
+fn the_hit_stays_on_its_text_as_the_full_ring_evicts() {
+    let config = SessionConfig {
+        args: vec![
+            "-c".to_string(),
+            "i=1; while [ $i -le 60 ]; do echo fill-$i; i=$((i+1)); done; \
+             echo 'ping target'; \
+             while IFS= read -r l; do j=1; while [ $j -le 5 ]; do echo more-$j; j=$((j+1)); done; done"
+                .to_string(),
+        ],
+        scrollback: 20,
+        ..scripted()
+    };
+    let viewport = Viewport::new(WINDOW_W, WINDOW_H, 1.0, CellSize::new(CELL_W, CELL_H));
+    let mut surface = TerminalSurface::headless(&config, viewport);
+    wait_for(&mut surface, "ping target");
+
+    character(&mut surface, "F", CTRL_SHIFT);
+    typed(&mut surface, "target");
+    named(&mut surface, NamedKey::Enter, NONE);
+    let before = surface.marked_range().expect("Enter found nothing");
+    let evicted = |s: &TerminalSurface| s.channels().session().unwrap().term().grid.lines_evicted();
+    let evicted_before = evicted(&surface);
+
+    surface.write(b"\n");
+    wait_for(&mut surface, "more-5");
+    let gone = evicted(&surface) - evicted_before;
+    assert!(gone > 0, "the output evicted nothing; the ring was not full");
+
+    let after = surface.marked_range().expect("the hit left the glass");
+    assert_eq!(after.start.1, before.start.1 - gone as usize);
+    let term = surface.channels().session().unwrap().term();
+    let top = term.history_size() - term.grid.display_offset();
+    let row = &surface.viewport_text()[after.start.1 - top];
+    assert_eq!(&row[after.start.0..=after.end.0], "target", "the mark slid off its text");
+}

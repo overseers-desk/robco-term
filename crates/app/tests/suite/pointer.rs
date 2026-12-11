@@ -514,6 +514,22 @@ fn a_chorded_click_on_a_url_opens_it_and_a_plain_click_does_not() {
     assert_eq!(surface.last_opened(), Some("https://example.com"));
 }
 
+/// A link rewritten while the button is down is not the link released on.
+#[test]
+fn a_link_rewritten_under_a_held_press_is_not_opened() {
+    let mut surface = surface(
+        &format!("{LINKED}; read l; printf '\\033[1;1Hsee plain words in this line\\n'"),
+        24,
+    );
+    wait_for_screen(&mut surface, "example.com");
+
+    surface.mouse_pressed(MouseButton::Left, at(12, 0), opening());
+    surface.write(b"\n");
+    wait_for_screen(&mut surface, "plain words");
+    surface.mouse_released(MouseButton::Left, at(12, 0), opening());
+    assert_eq!(surface.last_opened(), None, "the release opened a link no longer there");
+}
+
 #[test]
 fn a_chorded_press_that_drags_selects_the_link_and_opens_nothing() {
     let mut surface = surface(LINKED, 24);
@@ -547,6 +563,11 @@ fn the_link_under_the_pointer_follows_the_chord_and_leaves_with_the_view() {
     surface.mouse_wheel(MouseScrollDelta::LineDelta(0.0, 1.0), opening());
     assert_eq!(surface.hovered_link(), None);
     surface.cursor_moved(at(12, 0), opening());
+    assert_eq!(surface.hovered_link(), Some("https://example.com"));
+    // So does the keyboard moving it.
+    surface.key_input(&Key::Named(NamedKey::PageUp), None, ModifiersState::SHIFT);
+    assert_eq!(surface.hovered_link(), None, "a scroll key left the underline");
+    surface.cursor_moved(at(11, 0), opening());
     assert_eq!(surface.hovered_link(), Some("https://example.com"));
 
     surface.focus_changed(false);

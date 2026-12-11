@@ -64,12 +64,14 @@ pub struct Find {
     floor: usize,
     /// The hit on the glass, if a step has found one.
     mark: Option<MarkedRange>,
+    /// The grid's `lines_evicted()` the coordinates above are absolute in.
+    evicted: u64,
 }
 
 impl Find {
     /// A line raised on `on`, searching from `caret`, with the query drawn
-    /// at `floor`.
-    pub fn new(on: (BankId, u32), caret: (usize, usize), floor: usize) -> Self {
+    /// at `floor`, both taken when the grid had evicted `evicted` lines.
+    pub fn new(on: (BankId, u32), caret: (usize, usize), floor: usize, evicted: u64) -> Self {
         Self {
             line: crate::prompt::Line::new(true),
             on,
@@ -78,7 +80,33 @@ impl Find {
             caret,
             floor,
             mark: None,
+            evicted,
         }
+    }
+
+    /// Once the scrollback ring is full, each new line evicts the oldest and
+    /// every absolute line then names the text one line later. This moves
+    /// the caret, the floor and the mark back onto the text they named; a
+    /// hit whose text has left the ring comes off the glass.
+    pub fn follow(&mut self, evicted: u64) {
+        let lines = evicted.saturating_sub(self.evicted).min(usize::MAX as u64) as usize;
+        self.evicted = evicted;
+        if lines == 0 {
+            return;
+        }
+        self.caret.1 = self.caret.1.saturating_sub(lines);
+        self.floor = self.floor.saturating_sub(lines);
+        self.mark = self.mark.filter(|m| m.start.1 >= lines).map(|m| MarkedRange {
+            start: (m.start.0, m.start.1 - lines),
+            end: (m.end.0, m.end.1 - lines),
+            block: m.block,
+        });
+    }
+
+    /// The grid was rewrapped at a new width, so the hit's coordinates no
+    /// longer name it.
+    pub fn clear_mark(&mut self) {
+        self.mark = None;
     }
 
     /// Where the query itself now sits, once it has been painted.
