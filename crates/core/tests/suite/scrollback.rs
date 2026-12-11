@@ -30,7 +30,7 @@ use term::fonts::{font_by_name, FontSource};
 use term::fonts::sizing::{self, SizingRequest};
 use gpu::Gpu;
 use term::render::GridRenderer;
-use term::viewport::{ScrollPosition, WHEEL_GLIDE};
+use term::viewport::{Align, ScrollPosition, WHEEL_GLIDE};
 use term::{ascii_charset, FontContext, DEFAULT_THRESHOLD};
 
 const COLS: usize = 40;
@@ -596,6 +596,41 @@ fn a_screen_taller_than_the_glass_shows_the_band_at_the_cursor() {
 
     view.to_bottom(&mut term);
     assert_eq!((view.top(), term.grid.display_offset()), (3, 0));
+}
+
+/// Aligned to the bottom, the band keeps the lowest drawn row on the
+/// glass's last row, whatever the cursor does, and a pan holds until that
+/// row moves; aligned to the top, it keeps row 0.
+#[test]
+fn the_band_aligns_to_the_lowest_drawn_row_or_the_top() {
+    let mut term = twenty_lines();
+    let mut processor = Processor::default();
+    let mut view = ScrollPosition::default();
+    view.set_glass_rows(3);
+    view.set_align(Align::Bottom);
+
+    processor.advance(&mut term, b"\x1b[2J\x1b[Ha\r\nb");
+    view.sync(&term);
+    assert_eq!(view.top(), 0, "a fresh screen shows its first rows");
+
+    processor.advance(&mut term, b"\x1b[5;1Hstatus\x1b[3;1H");
+    view.sync(&term);
+    assert_eq!(view.top(), 2, "row 4 on the glass's last row");
+
+    view.scroll(&mut term, 1);
+    view.sync(&term);
+    assert_eq!(view.top(), 1, "the pan holds while row 4 is the lowest");
+
+    processor.advance(&mut term, b"\x1b[6;1Hx\x1b[1;1H");
+    view.sync(&term);
+    assert_eq!(view.top(), 3, "row 5 drawn moves the band down to it");
+
+    view.set_align(Align::Top);
+    view.sync(&term);
+    assert_eq!(view.top(), 0);
+    processor.advance(&mut term, b"\x1b[6;1H");
+    view.sync(&term);
+    assert_eq!(view.top(), 0, "the top holds whatever the cursor does");
 }
 
 /// With no glass size the band is the whole screen, as it always was.

@@ -25,7 +25,8 @@
 //! rows below the glass to the same column: the position then measures the
 //! glass's bottom above the screen's bottom, rio-vt holds only what lies
 //! past the [`hidden`](ScrollPosition::top) rows, and while live the band
-//! moves to a cursor that has moved out of it.
+//! answers to its [`Align`]: it moves when the row it is aligned to moves,
+//! so a pan by hand holds until then.
 //!
 //! The rule that matters to the renderer is the last one: a viewport that
 //! moved by a line invalidates every row on screen, because rio-vt's own
@@ -33,6 +34,8 @@
 //! rows that scrolled in from history. A change of shift alone moves the
 //! picture, not the rows, and invalidates nothing.
 
+use crate::grid::GridView;
+use crate::rio_grid::RioGrid;
 use rio_vt::crosswords::grid::Scroll;
 use rio_vt::crosswords::Crosswords;
 use rio_vt::event::EventListener;
@@ -55,6 +58,18 @@ struct Glide {
     started: Instant,
 }
 
+/// Which row of a screen taller than the glass the band keeps in view.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Align {
+    /// The cursor, moving the band the least that shows it.
+    #[default]
+    Cursor,
+    /// The lowest row anything is drawn on, on the glass's last row.
+    Bottom,
+    /// The screen's first row, on the glass's first.
+    Top,
+}
+
 /// Where the view sits in the scrollback, and whether it follows output.
 ///
 /// Named for the question it answers rather than for the module, because
@@ -74,8 +89,9 @@ pub struct ScrollPosition {
     glass: usize,
     /// Screen rows below the glass when the view is live, as last measured.
     hidden: usize,
-    /// The cursor row the band last answered to.
-    cursor: Option<i32>,
+    align: Align,
+    /// The row the band last answered to, as `align` names it.
+    anchor: Option<i32>,
 }
 
 impl Default for ScrollPosition {
@@ -86,7 +102,8 @@ impl Default for ScrollPosition {
             glide: None,
             glass: 0,
             hidden: 0,
-            cursor: None,
+            align: Align::Cursor,
+            anchor: None,
         }
     }
 }
@@ -109,6 +126,14 @@ impl ScrollPosition {
     /// the glass's top row.
     pub fn top(&self) -> i32 {
         self.hidden as i32 - lines_for(self.pos) as i32
+    }
+
+    /// Which row the band keeps in view; the next sync places it there.
+    pub fn set_align(&mut self, align: Align) {
+        if self.align != align {
+            self.align = align;
+            self.anchor = None;
+        }
     }
 
     /// Tell the position how many rows the glass shows.
@@ -243,22 +268,35 @@ impl ScrollPosition {
         self.settle(term, f32::MAX);
     }
 
-    /// Straight to the live screen, at the band that holds the cursor, in
+    /// Straight to the live screen, at the band its alignment names, in
     /// one step: what a keystroke does, and it is a jump on purpose, so the
     /// user sees that something changed.
     pub fn to_bottom<L: EventListener>(&mut self, term: &mut Crosswords<L>) {
         self.glide = None;
         self.hidden = hidden(self.glass, term);
-        let pos = self.at_cursor(term);
+        let pos = self.at_align(term, self.anchor_row(term));
         self.settle(term, pos);
     }
 
-    /// The position whose band holds the cursor, moved the least from this
-    /// one's band, kept on the live screen.
-    fn at_cursor<L: EventListener>(&self, term: &Crosswords<L>) -> f32 {
-        let row = term.grid.cursor.pos.row.0;
+    /// The screen row the alignment answers to.
+    fn anchor_row<L: EventListener>(&self, term: &Crosswords<L>) -> i32 {
+        match self.align {
+            Align::Cursor => term.grid.cursor.pos.row.0,
+            Align::Bottom => lowest_drawn(term),
+            Align::Top => 0,
+        }
+    }
+
+    /// The position whose band shows `row` as the alignment wants it: the
+    /// cursor moved the least, the bottom on the last row, the top on the
+    /// first. Kept on the live screen.
+    fn at_align<L: EventListener>(&self, term: &Crosswords<L>, row: i32) -> f32 {
         let glass = (term.screen_lines() - self.hidden) as i32;
-        let top = self.top().clamp(row - glass + 1, row);
+        let top = match self.align {
+            Align::Cursor => self.top().clamp(row - glass + 1, row),
+            Align::Bottom => row - glass + 1,
+            Align::Top => row,
+        };
         (self.hidden as i32 - top.clamp(0, self.hidden as i32)) as f32
     }
 
@@ -309,7 +347,10 @@ impl ScrollPosition {
     /// kept and the position re-derived from the lines the terminal holds.
     pub fn sync<L: EventListener>(&mut self, term: &Crosswords<L>) -> ViewportChange {
         let top = self.top();
-        self.hidden = hidden(self.glass, term);
+        let was = std::mem::replace(&mut self.hidden, hidden(self.glass, term));
+        if was != self.hidden {
+            self.anchor = None;
+        }
         let before = lines_for(self.pos).saturating_sub(self.hidden);
         let shift = self.shift();
         let held = term.grid.display_offset();
@@ -330,10 +371,12 @@ impl ScrollPosition {
         self.pos = clamp(self.pos, term, self.hidden);
         if held == 0 {
             self.follow = true;
-            let row = term.grid.cursor.pos.row.0;
-            if self.cursor != Some(row) {
-                self.cursor = Some(row);
-                let pos = self.at_cursor(term);
+        }
+        if held == 0 && self.hidden > 0 {
+            let row = self.anchor_row(term);
+            if self.anchor != Some(row) {
+                self.anchor = Some(row);
+                let pos = self.at_align(term, row);
                 if pos != self.pos {
                     self.pos = pos;
                     self.glide = None;
@@ -348,6 +391,16 @@ impl ScrollPosition {
 /// `hidden` rows of the screen.
 fn clamp<L: EventListener>(pos: f32, term: &Crosswords<L>, hidden: usize) -> f32 {
     pos.clamp(0.0, (term.history_size() + hidden) as f32)
+}
+
+/// The lowest screen row with a character on it, 0 for a blank screen.
+fn lowest_drawn<L: EventListener>(term: &Crosswords<L>) -> i32 {
+    let grid = RioGrid::new(term);
+    let history = grid.history_lines();
+    (0..grid.screen_lines())
+        .rev()
+        .find(|&row| (0..grid.columns()).any(|column| grid.cell(history + row, column) != ' '))
+        .unwrap_or(0) as i32
 }
 
 /// Screen rows a glass of `glass` rows leaves below it, 0 for no glass size.

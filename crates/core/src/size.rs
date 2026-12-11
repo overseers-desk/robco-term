@@ -72,6 +72,11 @@ impl TermSize {
         self.rows
     }
 
+    /// The same grid `n` times as tall.
+    pub fn taller(self, n: usize) -> Self {
+        Self { rows: self.rows * n.max(1), ..self }
+    }
+
     /// Total grid size in physical pixels, which is generally a little
     /// less than the window: the remainder of the division is padding
     /// the renderer distributes, not cells.
