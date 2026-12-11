@@ -21,6 +21,12 @@
 //! drawn shifted up by 0.999 of a row, the same pixels as offset 0); and
 //! every row index the renderer and the damage path use keeps its meaning.
 //!
+//! A screen taller than the glass (`[general] screen_height`) adds the
+//! rows below the glass to the same column: the position then measures the
+//! glass's bottom above the screen's bottom, rio-vt holds only what lies
+//! past the [`hidden`](ScrollPosition::top) rows, and while live the band
+//! moves to a cursor that has moved out of it.
+//!
 //! The rule that matters to the renderer is the last one: a viewport that
 //! moved by a line invalidates every row on screen, because rio-vt's own
 //! damage is expressed in viewport coordinates and says nothing about the
@@ -64,6 +70,12 @@ pub struct ScrollPosition {
     /// terminal behaves.
     follow: bool,
     glide: Option<Glide>,
+    /// Rows the glass shows, 0 for as many as the screen has.
+    glass: usize,
+    /// Screen rows below the glass when the view is live, as last measured.
+    hidden: usize,
+    /// The cursor row the band last answered to.
+    cursor: Option<i32>,
 }
 
 impl Default for ScrollPosition {
@@ -72,6 +84,9 @@ impl Default for ScrollPosition {
             pos: 0.0,
             follow: true,
             glide: None,
+            glass: 0,
+            hidden: 0,
+            cursor: None,
         }
     }
 }
@@ -87,7 +102,23 @@ impl ScrollPosition {
     /// screen sits at: rio-vt's own `display_offset`. Zero means "showing
     /// live output".
     pub fn offset(&self) -> usize {
-        lines_for(self.pos)
+        lines_for(self.pos).saturating_sub(self.hidden)
+    }
+
+    /// The screen line (0 at the screen's top, negative into history) on
+    /// the glass's top row.
+    pub fn top(&self) -> i32 {
+        self.hidden as i32 - lines_for(self.pos) as i32
+    }
+
+    /// Tell the position how many rows the glass shows.
+    pub fn set_glass_rows(&mut self, rows: usize) {
+        self.glass = rows;
+    }
+
+    /// The rows the glass shows of this terminal's screen.
+    pub fn glass_rows<L: EventListener>(&self, term: &Crosswords<L>) -> usize {
+        term.screen_lines() - hidden(self.glass, term)
     }
 
     /// Rows above the bottom, fractional.
@@ -143,7 +174,7 @@ impl ScrollPosition {
         now: Instant,
     ) {
         let going_to = self.glide.map_or(self.pos.round(), |g| g.to);
-        let to = clamp(going_to + (notches * WHEEL_LINES) as f32, term);
+        let to = clamp(going_to + (notches * WHEEL_LINES) as f32, term, self.hidden);
         if to == self.pos {
             self.glide = None;
             return;
@@ -179,44 +210,56 @@ impl ScrollPosition {
     /// [`crate::grid`]'s, 0 at the oldest line still in scrollback.
     pub fn reveal<L: EventListener>(&mut self, term: &mut Crosswords<L>, line: usize) {
         let history = term.history_size() as i64;
-        let screen = term.screen_lines() as i64;
-        let line = line as i64;
-        // With the view held `d` lines above the bottom, the screen shows
-        // absolute lines `history - d` down to `history + screen - 1 - d`,
-        // so the offsets that show this one run from "on the bottom row" to "on
-        // the top row", and the view is already right whenever it is in
-        // that band.
-        let on_the_bottom_row = history - line;
-        let on_the_top_row = history + screen - 1 - line;
-        let here = self.offset() as i64;
+        let glass = self.glass_rows(term) as i64;
+        let line = line as i64 - history;
+        // The glass shows screen lines `top` to `top + glass - 1`, so the
+        // tops that show this one run from "on the bottom row" to "on the
+        // top row", and the view is already right whenever it is in that
+        // band.
+        let here = i64::from(self.top());
         let there = here
-            .clamp(on_the_bottom_row, on_the_top_row.max(on_the_bottom_row))
-            .clamp(0, history);
+            .clamp(line - glass + 1, line)
+            .clamp(-history, hidden(self.glass, term) as i64);
         if there != here {
-            self.scroll(term, (there - here) as i32);
+            self.scroll(term, (here - there) as i32);
         }
     }
 
+    /// A glassful back, from the whole line the view holds.
     pub fn page_up<L: EventListener>(&mut self, term: &mut Crosswords<L>) {
         self.glide = None;
-        self.apply(term, Scroll::PageUp);
+        let page = self.glass_rows(term) as f32;
+        self.settle(term, self.pos.ceil() + page);
     }
 
     pub fn page_down<L: EventListener>(&mut self, term: &mut Crosswords<L>) {
         self.glide = None;
-        self.apply(term, Scroll::PageDown);
+        let page = self.glass_rows(term) as f32;
+        self.settle(term, self.pos.ceil() - page);
     }
 
     pub fn to_top<L: EventListener>(&mut self, term: &mut Crosswords<L>) {
         self.glide = None;
-        self.apply(term, Scroll::Top);
+        self.settle(term, f32::MAX);
     }
 
-    /// Straight to the live screen, in one step: what a keystroke does, and
-    /// it is a jump on purpose, so the user sees that something changed.
+    /// Straight to the live screen, at the band that holds the cursor, in
+    /// one step: what a keystroke does, and it is a jump on purpose, so the
+    /// user sees that something changed.
     pub fn to_bottom<L: EventListener>(&mut self, term: &mut Crosswords<L>) {
         self.glide = None;
-        self.apply(term, Scroll::Bottom);
+        self.hidden = hidden(self.glass, term);
+        let pos = self.at_cursor(term);
+        self.settle(term, pos);
+    }
+
+    /// The position whose band holds the cursor, moved the least from this
+    /// one's band, kept on the live screen.
+    fn at_cursor<L: EventListener>(&self, term: &Crosswords<L>) -> f32 {
+        let row = term.grid.cursor.pos.row.0;
+        let glass = (term.screen_lines() - self.hidden) as i32;
+        let top = self.top().clamp(row - glass + 1, row);
+        (self.hidden as i32 - top.clamp(0, self.hidden as i32)) as f32
     }
 
     /// Move the glide along to `now`. Returns true while it still runs.
@@ -239,19 +282,12 @@ impl ScrollPosition {
         true
     }
 
-    /// A whole-line move through rio-vt's own vocabulary (page, top,
-    /// bottom): the terminal computes the destination and this reads it back.
-    fn apply<L: EventListener>(&mut self, term: &mut Crosswords<L>, scroll: Scroll) {
-        term.scroll_display(scroll);
-        self.pos = term.grid.display_offset() as f32;
-        self.follow = self.pos == 0.0;
-    }
-
     /// Put the position at `pos`, clamped to the history that exists, and
     /// bring rio-vt's whole-line offset to `ceil(pos)`.
     fn settle<L: EventListener>(&mut self, term: &mut Crosswords<L>, pos: f32) {
-        self.pos = clamp(pos, term);
-        let want = lines_for(self.pos) as i32;
+        self.hidden = hidden(self.glass, term);
+        self.pos = clamp(pos, term, self.hidden);
+        let want = self.offset() as i32;
         let have = term.grid.display_offset() as i32;
         if want != have {
             term.scroll_display(Scroll::Delta(want - have));
@@ -259,10 +295,10 @@ impl ScrollPosition {
         // The terminal clamps for itself as well; its answer is the one that
         // stands, so a position past what it would hold is pulled back.
         let held = term.grid.display_offset();
-        if held != lines_for(self.pos) {
-            self.pos = held as f32;
+        if held != self.offset() {
+            self.pos = (held + self.hidden) as f32;
         }
-        self.follow = self.pos == 0.0;
+        self.follow = lines_for(self.pos) <= self.hidden;
     }
 
     /// Re-read the offset the terminal actually holds. Output written while
@@ -272,30 +308,55 @@ impl ScrollPosition {
     /// authority and this is how the renderer hears about it: the shift is
     /// kept and the position re-derived from the lines the terminal holds.
     pub fn sync<L: EventListener>(&mut self, term: &Crosswords<L>) -> ViewportChange {
-        let before = self.offset();
+        let top = self.top();
+        self.hidden = hidden(self.glass, term);
+        let before = lines_for(self.pos).saturating_sub(self.hidden);
         let shift = self.shift();
         let held = term.grid.display_offset();
-        let moved = held != before;
-        if moved {
-            self.pos = if held == 0 { 0.0 } else { held as f32 - shift };
+        if held != before {
+            self.pos = if held == 0 {
+                self.pos.min(self.hidden as f32)
+            } else {
+                (held + self.hidden) as f32 - shift
+            };
             // History that grew under a scrolled view carried the lines it
             // shows up with it; a glide through them goes along.
             if let Some(glide) = self.glide.as_mut() {
                 let carried = held as f32 - before as f32;
                 glide.from += carried;
-                glide.to = clamp(glide.to + carried, term);
+                glide.to = clamp(glide.to + carried, term, self.hidden);
             }
         }
+        self.pos = clamp(self.pos, term, self.hidden);
         if held == 0 {
             self.follow = true;
+            let row = term.grid.cursor.pos.row.0;
+            if self.cursor != Some(row) {
+                self.cursor = Some(row);
+                let pos = self.at_cursor(term);
+                if pos != self.pos {
+                    self.pos = pos;
+                    self.glide = None;
+                }
+            }
         }
-        ViewportChange { moved }
+        ViewportChange { moved: self.top() != top }
     }
 }
 
-/// A position no further back than the history rio-vt holds.
-fn clamp<L: EventListener>(pos: f32, term: &Crosswords<L>) -> f32 {
-    pos.clamp(0.0, term.history_size() as f32)
+/// A position no further back than the history rio-vt holds, above the
+/// `hidden` rows of the screen.
+fn clamp<L: EventListener>(pos: f32, term: &Crosswords<L>, hidden: usize) -> f32 {
+    pos.clamp(0.0, (term.history_size() + hidden) as f32)
+}
+
+/// Screen rows a glass of `glass` rows leaves below it, 0 for no glass size.
+fn hidden<L: EventListener>(glass: usize, term: &Crosswords<L>) -> usize {
+    if glass == 0 {
+        0
+    } else {
+        term.screen_lines().saturating_sub(glass)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -61,7 +61,7 @@ fn link(
 ) -> Option<(MarkedRange, String)> {
     let top = term.history_size() - term.display_offset();
     let mut chain = UrlFilterChain::with_url_filter();
-    link_at(&mut chain, term, top, (column, top + row))
+    link_at(&mut chain, term, top, term.screen_lines(), (column, top + row))
 }
 
 const OPEN: &str = "\x1b]8;;https://example.org\x1b\\";

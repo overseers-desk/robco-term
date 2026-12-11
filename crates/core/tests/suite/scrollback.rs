@@ -565,3 +565,48 @@ fn a_shifted_view_draws_the_grid_higher_with_the_next_line_filling_the_gap() {
         }
     }
 }
+
+/// A glass of three rows on the six-row screen: the band follows the
+/// cursor, a pan by hand holds until the cursor moves, the scroll goes on
+/// past the screen's top into history, and a keystroke's return lands on
+/// the cursor's band.
+#[test]
+fn a_screen_taller_than_the_glass_shows_the_band_at_the_cursor() {
+    let mut term = twenty_lines();
+    let mut processor = Processor::default();
+    let mut view = ScrollPosition::default();
+    view.set_glass_rows(3);
+
+    processor.advance(&mut term, b"\x1b[H");
+    view.sync(&term);
+    assert_eq!((view.top(), view.glass_rows(&term)), (0, 3));
+
+    processor.advance(&mut term, b"\x1b[6;1H");
+    assert!(view.sync(&term).moved);
+    assert_eq!(view.top(), 3, "the least move that shows row 5");
+
+    view.scroll(&mut term, 3);
+    view.sync(&term);
+    assert_eq!(view.top(), 0, "the pan holds while the cursor stays");
+    assert!(view.is_following());
+
+    view.scroll(&mut term, 2);
+    assert_eq!((view.top(), term.grid.display_offset()), (-2, 2));
+    assert!(!view.is_following());
+
+    view.to_bottom(&mut term);
+    assert_eq!((view.top(), term.grid.display_offset()), (3, 0));
+}
+
+/// With no glass size the band is the whole screen, as it always was.
+#[test]
+fn a_glass_as_tall_as_the_screen_is_the_old_view() {
+    let mut term = twenty_lines();
+    let mut view = ScrollPosition::default();
+    view.scroll(&mut term, 4);
+    assert_eq!((view.top(), view.offset()), (-4, 4));
+    view.page_down(&mut term);
+    assert_eq!((view.top(), view.offset()), (0, 0));
+    view.to_top(&mut term);
+    assert_eq!(view.offset(), term.history_size());
+}

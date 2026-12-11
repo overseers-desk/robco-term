@@ -1127,7 +1127,7 @@ pub mod vt {
         ) -> SyncStats {
             let mut stats = SyncStats::default();
 
-            let (cols, rows) = (term.grid.columns(), term.grid.screen_lines());
+            let (cols, rows) = (term.grid.columns(), viewport.glass_rows(term));
             if cols != self.cols || rows != self.rows {
                 self.resize(device, queue, cols, rows);
                 stats.full = true;
@@ -1135,20 +1135,29 @@ pub mod vt {
             if viewport.sync(term).moved {
                 stats.full = true;
             }
+            let top = viewport.top();
             if std::mem::take(&mut self.stale) {
                 stats.full = true;
             }
 
             let mut damaged: Vec<usize> = Vec::new();
+            let offset = term.grid.display_offset() as i32;
             match term.damage() {
                 TermDamage::Full => stats.full = true,
                 TermDamage::Partial(lines) => {
-                    damaged.extend(lines.filter(|l| l.damaged).map(|l| l.line));
+                    // rio-vt's lines are the view's when scrolled back and
+                    // the screen's when live; either way, less its offset
+                    // and the band's top, a glass row.
+                    damaged.extend(
+                        lines
+                            .filter(|l| l.damaged)
+                            .filter_map(|l| usize::try_from(l.line as i32 - offset - top).ok()),
+                    );
                 }
             }
             term.reset_damage();
 
-            let cursor = cursor_state(term, &self.scheme);
+            let cursor = cursor_state(term, top, &self.scheme);
             let previous = self.cursor;
 
             // Which rows the selection moved across, asked while the old
@@ -1176,23 +1185,22 @@ pub mod vt {
             };
             self.link = link.cloned();
 
-            // The spare row under the screen shows the line after the last
-            // one on screen, which exists only while the view is scrolled
-            // back: `fill_row(rows)` is `Line(rows - display_offset)`, a
-            // line of the screen for any offset of one or more, and past
-            // its end at zero, where the row is blank instead. A position
-            // between two lines always has an offset of one or more (the
-            // ceiling rule in `crate::viewport`), so the row is filled
-            // whenever it can show.
-            let spare_shown = term.grid.display_offset() > 0;
+            // The spare row under the glass shows the line after the last
+            // one on it, which exists only while the glass stops short of
+            // the screen's bottom: `fill_row(rows)` is `Line(top + rows)`,
+            // past the screen's end at the bottom, where the row is blank
+            // instead. A position between two lines always holds one more
+            // whole line (the ceiling rule in `crate::viewport`), so the row
+            // is filled whenever it can show.
+            let spare_shown = top + (self.rows as i32) < term.grid.screen_lines() as i32;
             let mut scratch = vec![Cell::blank(&self.scheme); self.cols];
             if stats.full {
                 for row in 0..self.rows {
-                    fill_row(term, row, &self.scheme, &mut scratch);
+                    fill_row(term, top, row, &self.scheme, &mut scratch);
                     self.admit_row(device, queue, font, &scratch);
                     self.grid.row_mut(row).copy_from_slice(&scratch);
                 }
-                self.fill_spare_row(term, spare_shown, &mut scratch);
+                self.fill_spare_row(term, top, spare_shown, &mut scratch);
                 self.admit_row(device, queue, font, &scratch);
                 self.cursor = cursor;
                 self.upload_all(queue);
@@ -1229,7 +1237,7 @@ pub mod vt {
 
             let limit = self.rows;
             for row in rows_to_update.iter().copied().filter(|r| *r < limit) {
-                fill_row(term, row, &self.scheme, &mut scratch);
+                fill_row(term, top, row, &self.scheme, &mut scratch);
                 self.admit_row(device, queue, font, &scratch);
                 self.grid.row_mut(row).copy_from_slice(&scratch);
                 self.build_row(row);
@@ -1239,7 +1247,7 @@ pub mod vt {
             // The spare row shows a line of the live screen; a screen that
             // changed under a scrolled view may have changed that line.
             if spare_shown && !rows_to_update.is_empty() {
-                self.fill_spare_row(term, true, &mut scratch);
+                self.fill_spare_row(term, top, true, &mut scratch);
                 self.admit_row(device, queue, font, &scratch);
                 self.build_row(self.rows);
                 self.upload_row(queue, self.rows);
@@ -1269,11 +1277,12 @@ pub mod vt {
         fn fill_spare_row<L: EventListener>(
             &mut self,
             term: &Crosswords<L>,
+            top: i32,
             shown: bool,
             scratch: &mut [Cell],
         ) {
             if shown {
-                fill_row(term, self.rows, &self.scheme, scratch);
+                fill_row(term, top, self.rows, &self.scheme, scratch);
                 self.grid.row_mut(self.rows).copy_from_slice(scratch);
             } else {
                 self.blank_spare_row();
@@ -1283,6 +1292,7 @@ pub mod vt {
 
     fn cursor_state<L: EventListener>(
         term: &Crosswords<L>,
+        top: i32,
         scheme: &Scheme,
     ) -> Option<CursorState> {
         let state = term.cursor();
@@ -1296,11 +1306,10 @@ pub mod vt {
             VtCursorShape::Beam => CursorShape::Beam,
             VtCursorShape::Hidden => CursorShape::Hidden,
         };
-        // The cursor's row on the *viewport*: its row on the live screen,
-        // moved down by however far the view is scrolled back, the same
-        // arithmetic `fill_row` runs the other way. Scrolled back past it,
-        // the row is at or beyond the screen's last and nothing draws it.
-        let row = state.pos.row.0 + term.grid.display_offset() as i32;
+        // The cursor's row on the glass: its row on the live screen less
+        // the band's top, the arithmetic `fill_row` runs the other way.
+        // Outside the band, nothing draws it.
+        let row = state.pos.row.0 - top;
         if row < 0 {
             return None;
         }
