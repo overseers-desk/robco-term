@@ -1221,10 +1221,13 @@ impl TerminalSurface {
     /// and this is the one a renderer (or a test asking whether the
     /// screen is ready yet) wants.
     pub fn viewport_text(&self) -> Vec<String> {
-        match self.channels.session() {
-            Some(session) => term::viewport_text(session.term()),
-            None => Vec::new(),
-        }
+        let Some(session) = self.channels.session() else {
+            return Vec::new();
+        };
+        let (term, top) = (session.term(), self.scroll.top());
+        (0..self.scroll.glass_rows(term) as i32)
+            .map(|row| term::row_text(term, top + row))
+            .collect()
     }
 
     /// The text of the last completed selection, if there was one: the
@@ -2142,9 +2145,9 @@ impl TerminalSurface {
     }
 
     /// The grid on the air, as the pointer, the selection and the caret
-    /// measure it: the grid's own columns and rows, which a tmux pane takes
-    /// from tmux and not from the glass, in the glass's cell. `None` with no
-    /// channel on the air.
+    /// measure it: the grid's own columns, which a tmux pane takes from tmux
+    /// and not from the glass, and the rows of it the glass shows, in the
+    /// glass's cell. `None` with no channel on the air.
     pub(super) fn on_air_size(&self) -> Option<TermSize> {
         let term = self.channels.session()?.term();
         let (width, height) = self.viewport.physical_cell();

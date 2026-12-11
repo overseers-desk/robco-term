@@ -15,7 +15,7 @@ use crate::bindings::{Action, Bound};
 use crate::instance::NewWindow;
 use crate::shell::ShellEvent;
 use std::time::Instant;
-use term::Align;
+use term::{Align, ChannelSession};
 use winit::keyboard::{Key, KeyCode, ModifiersState, PhysicalKey};
 
 use crate::clipboard;
@@ -308,6 +308,11 @@ impl TerminalSurface {
         let Some(row) = self.channels.current_mut() else {
             return false;
         };
+        // A page the terminal paints itself (the picker's) has no program
+        // to tell, and is laid out to the glass.
+        if row.tmux.is_none() && matches!(row.session, ChannelSession::TmuxPane(_)) {
+            return false;
+        }
         let card = if row.tmux.is_some() {
             "tmux sets this window's height".to_string()
         } else {

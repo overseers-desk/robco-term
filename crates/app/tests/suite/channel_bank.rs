@@ -365,6 +365,42 @@ fn ctrl_shift_digit_sets_this_channels_screen_height() {
     assert_eq!(lines(&surface), (glass, Align::Cursor), "the other channel is untouched");
 }
 
+/// A channel coming to the glass is shown where its own alignment puts it,
+/// whatever the channel that left was panned to, and the height chord
+/// leaves the picker's page alone.
+#[test]
+fn a_channel_arrives_on_its_own_band() {
+    let mut surface = surface();
+    wait_for_prompt(&mut surface);
+    let glass = surface.viewport_text().len();
+    for _ in 0..3 {
+        character(&mut surface, "2", CTRL_SHIFT);
+    }
+    character(&mut surface, "t", CTRL_SHIFT);
+    wait_for_prompt(&mut surface);
+    for _ in 0..3 {
+        character(&mut surface, "2", CTRL_SHIFT);
+    }
+    let top = surface.viewport_text();
+    assert_eq!(top.len(), glass, "the glass shows a glassful of the taller screen");
+    assert!(top[0].starts_with("channel-"), "aligned to the top: {top:?}");
+
+    // The first channel, panned off its top, and back: the second is where
+    // its own top is, not three lines down.
+    named(&mut surface, NamedKey::PageUp, CTRL);
+    for _ in 0..3 {
+        named(&mut surface, NamedKey::ArrowDown, CTRL_SHIFT);
+    }
+    assert!(surface.viewport_text()[0].is_empty(), "panned past the first line");
+    named(&mut surface, NamedKey::PageDown, CTRL);
+    assert_eq!(surface.viewport_text(), top);
+
+    character(&mut surface, "t", CHORD | ModifiersState::SHIFT);
+    let page = surface.viewport_text();
+    character(&mut surface, "2", CTRL_SHIFT);
+    assert_eq!(surface.viewport_text(), page, "the picker's page is the glass's size");
+}
+
 /// `Ctrl+Shift+Left`/`Right` walk the session on screen along the bank, one
 /// slot per press, swapping with an occupied neighbour and taking a dark one
 /// outright. The ends of the bank are walls.

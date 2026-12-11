@@ -290,8 +290,11 @@ impl TerminalSurface {
             // which is the channel's, not the window's: `ScrollPosition` is a
             // mirror of it, so the channel coming to the screen brings its own
             // place in its own scrollback and this re-reads it at once rather
-            // than a tick later.
-            self.scroll.cancel_glide();
+            // than a tick later. The position starts afresh, so nothing of
+            // where the channel that left stood, a pan on its screen
+            // included, places this one.
+            self.scroll = term::ScrollPosition::default();
+            self.scroll.set_glass_rows(self.viewport.term_size().rows());
             if let Some(row) = self.channels.current() {
                 self.scroll.set_align(row.align);
                 self.scroll.sync(row.session.term());
@@ -299,9 +302,7 @@ impl TerminalSurface {
             // The renderer holds the cells of the channel that just left,
             // and the channel arriving damaged nothing while it was off the
             // air, so without this the glass keeps the old picture and moves
-            // only the cursor into it. It also covers the view the line
-            // above just re-read: `ScrollPosition::sync` is what tells the
-            // renderer the view moved, and it has already been told here.
+            // only the cursor into it.
             if let Some(glass) = self.glass.as_mut() {
                 glass.renderer.invalidate();
             }
