@@ -93,7 +93,7 @@ impl TerminalSurface {
             size.rows().saturating_sub(1)
         };
         let row = row.clamp(0.0, last as f64) as usize;
-        Some(((column, self.top_line() + row), side))
+        Some(((column, self.absolute_line(row)), side))
     }
 
     /// A window pixel in the grid's own space: past the bank column and
@@ -130,13 +130,10 @@ impl TerminalSurface {
         (self.scroll.shift() * cell_h).round() as i32 * scale as i32
     }
 
-    /// The absolute index of the line at the top of the view.
-    pub(super) fn top_line(&self) -> usize {
+    /// The absolute index of the line viewport row `row` shows.
+    fn absolute_line(&self, row: usize) -> usize {
         match self.channels.session() {
-            Some(session) => {
-                let history = session.term().history_size() as i64;
-                (history + i64::from(self.scroll.top())).max(0) as usize
-            }
+            Some(session) => self.scroll.absolute_line(session.term(), row),
             None => 0,
         }
     }
@@ -144,7 +141,7 @@ impl TerminalSurface {
     pub(super) fn selection_window(&self) -> Option<selection::Window> {
         let size = self.on_air_size()?;
         Some(selection::Window {
-            top_line: self.top_line(),
+            top_line: self.absolute_line(0),
             lines: size.rows(),
             columns: size.cols(),
         })
@@ -175,7 +172,7 @@ impl TerminalSurface {
 
     /// The link under `cell` as the glass shows it now, or `None` off any.
     fn link_under(&mut self, cell: (usize, usize)) -> Option<(selection::MarkedRange, String)> {
-        let (top_line, lines) = (self.top_line(), self.on_air_size()?.rows());
+        let (top_line, lines) = (self.absolute_line(0), self.on_air_size()?.rows());
         let session = self.channels.session()?;
         term::links::link_at(&mut self.links, session.term(), top_line, lines, cell)
     }
@@ -243,9 +240,9 @@ impl TerminalSurface {
         pressed: bool,
     ) {
         let column = cell.0.min(u16::MAX as usize) as u16;
-        // The program's row: the glass's, plus the screen rows above it.
-        let row = (cell.1.saturating_sub(self.top_line()) + self.scroll.top().max(0) as usize)
-            .min(u16::MAX as usize) as u16;
+        let session = self.channels.session();
+        let row = session.map_or(0, |s| self.scroll.program_row(s.term(), cell.1));
+        let row = row.min(u16::MAX as usize) as u16;
         let bytes = if self.mode_contains(Mode::SGR_MOUSE) {
             mouse::encode_sgr(button, column, row, modifiers, pressed)
         } else {

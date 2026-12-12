@@ -294,11 +294,10 @@ impl TerminalSurface {
             // where the channel that left stood, a pan on its screen
             // included, places this one.
             self.scroll = term::ScrollPosition::default();
-            self.scroll.set_glass_rows(self.well.term_size().rows());
             if let Some(row) = self.channels.current() {
                 self.scroll.set_align(row.align);
-                self.scroll.sync(row.session.term());
             }
+            self.sync_scroll();
             // The renderer holds the cells of the channel that just left,
             // and the channel arriving damaged nothing while it was off the
             // air, so without this the glass keeps the old picture and moves

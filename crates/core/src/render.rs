@@ -115,39 +115,20 @@ pub struct SyncStats {
     pub link_rows: usize,
 }
 
-/// A run of cells the renderer paints specially, as it is told it once a
-/// frame: what the pointer has marked, and the link the pointer rests on.
-///
-/// The renderer is handed the range and never the model that produced it:
-/// the drag anchor, the word mode and the swap detection are the window
-/// layer's business, and a renderer holding them would be a second place to
-/// ask what is selected. It is also what keeps the two selection models
-/// ([`crate::selection`]) out of the painting path: they agree on a
-/// [`MarkedRange`] and disagree about everything upstream of it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Marked {
-    /// The marked cells, in absolute lines.
-    pub range: MarkedRange,
-    /// The absolute index of the line the top row of the screen is showing.
-    /// It is what turns a screen row into the absolute line
-    /// [`MarkedRange::contains`] asks about, and it is the caller's because
-    /// the renderer has no idea how far back the view is scrolled.
-    pub top_line: usize,
-}
-
-/// Is this row and column of the screen inside the marked range?
+/// Is this row and column of the viewport inside the marked range, which
+/// is held in viewport rows?
 ///
 /// A free function rather than a method because the row-invalidation below
 /// asks it of the *old* marking and the new one in the same breath.
-fn marked_at(marked: Option<&Marked>, row: usize, col: usize) -> bool {
-    marked.is_some_and(|m| m.range.contains(col, m.top_line + row))
+fn marked_at(marked: Option<MarkedRange>, row: usize, col: usize) -> bool {
+    marked.is_some_and(|m| m.contains(col, row))
 }
 
 /// Whether a row is marked differently than it was: the damage a change of
 /// selection makes.
 fn marking_differs(
-    before: Option<&Marked>,
-    after: Option<&Marked>,
+    before: Option<MarkedRange>,
+    after: Option<MarkedRange>,
     row: usize,
     cols: usize,
 ) -> bool {
@@ -218,16 +199,16 @@ pub struct GridRenderer {
     grid: CellGrid,
     instances: Vec<Instance>,
     cursor: Option<CursorState>,
-    /// What the pointer has marked, as of the last [`vt::sync`]. Painted into
-    /// the cells themselves (see [`Self::build_row`]) rather than over the
-    /// finished picture, so the highlight bends with the curvature and glows
-    /// with the phosphor like everything else on the tube.
-    marked: Option<Marked>,
+    /// What the pointer has marked, as of the last [`vt::sync`], in viewport
+    /// rows. Painted into the cells themselves (see [`Self::build_row`])
+    /// rather than over the finished picture, so the highlight bends with the
+    /// curvature and glows with the phosphor like everything else on the tube.
+    marked: Option<MarkedRange>,
     /// The link under the pointer, as of the last [`vt::sync`], underlined
     /// in the cells the way the marking is inverted in them. Nothing of it
     /// reaches the grid: a copy of the screen carries no underline the
     /// session did not send.
-    link: Option<Marked>,
+    link: Option<MarkedRange>,
     /// The critter standing over the screen, as of the last
     /// [`GridRenderer::set_critter`]: `(row, column, character)`, row-major.
     /// Substituted into the cell on the way past like the marking above, and
@@ -239,12 +220,6 @@ pub struct GridRenderer {
     /// this: per-line damage is a statement about one screen's own lines,
     /// and a screen that has been swapped for another damaged nothing.
     stale: bool,
-    /// The screen line the first row's cells were built from
-    /// ([`ScrollPosition::top`](crate::viewport::ScrollPosition::top)). A
-    /// frame that finds the view at another line rebuilds every row, whoever
-    /// moved it: a pan inside the screen, or the band following its row,
-    /// moves no line of rio-vt's and so damages nothing.
-    top: i32,
     /// What an input method is composing right now, drawn at the cursor and
     /// belonging to no cell of the grid. See [`GridRenderer::set_preedit`].
     preedit: String,
@@ -393,7 +368,6 @@ impl GridRenderer {
             marked: None,
             link: None,
             stale: false,
-            top: 0,
             critter: Vec::new(),
             preedit: String::new(),
             scale: 1,
@@ -802,13 +776,13 @@ impl GridRenderer {
             // cell rather than a quad laid over it: an overlay would ride on
             // top of the finished picture, outside the curvature and the
             // phosphor, and sit on the glass instead of behind it.
-            if marked_at(self.marked.as_ref(), row, col) {
+            if marked_at(self.marked, row, col) {
                 cell = inverted(cell, &self.scheme);
             }
             // The link under the pointer is underlined the same way, and
             // after the marking, so a selected link keeps its swapped
             // colours: the line is drawn in whatever the glyph is drawn in.
-            if marked_at(self.link.as_ref(), row, col) {
+            if marked_at(self.link, row, col) {
                 cell.underline = true;
                 cell.line_color = cell.fg;
             }
@@ -915,7 +889,7 @@ impl GridRenderer {
     /// cursor's own colour or one close to it.
     fn standing_out(&self, row: usize, col: usize, cursor: &CursorState) -> (Rgba, Rgba) {
         let mut under = self.grid.cells[row * self.cols + col];
-        if marked_at(self.marked.as_ref(), row, col) {
+        if marked_at(self.marked, row, col) {
             under = inverted(under, &self.scheme);
         }
         let plate = grey(if under.bg[3] > 0.0 {
@@ -1099,7 +1073,6 @@ pub mod vt {
     use rio_vt::ansi::CursorShape as VtCursorShape;
     use rio_vt::crosswords::grid::Dimensions;
     use rio_vt::crosswords::Crosswords;
-    use rio_vt::crosswords::TermDamage;
     use rio_vt::event::EventListener;
 
     impl GridRenderer {
@@ -1108,16 +1081,15 @@ pub mod vt {
         /// The damage rules, in the order they override each other:
         ///
         /// 1. A geometry change (resize) rebuilds everything.
-        /// 2. A view at another line than the rows were built from rebuilds
-        ///    everything: rio-vt's per-line damage names its own lines and
-        ///    says nothing about the ones a move brought onto the glass.
-        /// 3. `TermDamage::Full` rebuilds everything.
-        /// 4. Otherwise only the damaged lines are rebuilt, plus the line the
-        ///    cursor left and the line it arrived on, plus any line whose
+        /// 2. So does the scroll position answering that every row changed
+        ///    ([`ScrollPosition::changed_rows`]): the terminal damaged them
+        ///    all, or the viewport moved.
+        /// 3. Otherwise only the rows it names are rebuilt, plus the row the
+        ///    cursor left and the row it arrived on, plus any row whose
         ///    cells have just been marked or unmarked.
         ///
-        /// `marked` is what the pointer has selected, this frame, or `None`
-        /// for a screen with no selection on it. It is a per-frame argument
+        /// `marked` is what the pointer has selected, this frame, in absolute
+        /// lines, or `None` for a screen with no selection on it. It is a per-frame argument
         /// rather than state the renderer is given once because that is what
         /// it is: the window layer owns the gesture and hands down the range
         /// it has arrived at, and a frame that passes `None` takes the
@@ -1129,87 +1101,62 @@ pub mod vt {
             font: &mut FontContext,
             term: &mut Crosswords<L>,
             scroll: &mut ScrollPosition,
-            marked: Option<&Marked>,
-            link: Option<&Marked>,
+            marked: Option<&MarkedRange>,
+            link: Option<&MarkedRange>,
         ) -> SyncStats {
             let mut stats = SyncStats::default();
 
+            let changed = scroll.changed_rows(term);
             let (cols, rows) = (term.grid.columns(), scroll.glass_rows(term));
             if cols != self.cols || rows != self.rows {
                 self.resize(device, queue, cols, rows);
                 stats.full = true;
             }
-            scroll.sync(term);
-            let top = scroll.top();
-            if std::mem::replace(&mut self.top, top) != top {
-                stats.full = true;
-            }
-            if std::mem::take(&mut self.stale) {
-                stats.full = true;
-            }
+            stats.full |= std::mem::take(&mut self.stale) | changed.is_none();
 
-            let mut damaged: Vec<usize> = Vec::new();
-            let offset = term.grid.display_offset() as i32;
-            match term.damage() {
-                TermDamage::Full => stats.full = true,
-                TermDamage::Partial(lines) => {
-                    // rio-vt names a damaged screen line with its display
-                    // offset added. Less the offset it is a screen line, and
-                    // less the band's top a glass row.
-                    damaged.extend(
-                        lines
-                            .filter(|l| l.damaged)
-                            .filter_map(|l| usize::try_from(l.line as i32 - offset - top).ok()),
-                    );
-                }
-            }
-            term.reset_damage();
-
-            let cursor = cursor_state(term, top, &self.scheme);
+            let cursor = cursor_state(term, scroll, &self.scheme);
             let previous = self.cursor;
+            let top = scroll.absolute_line(term, 0);
+            let marked = marked.and_then(|m| m.rows_from(top));
+            let link = link.and_then(|m| m.rows_from(top));
 
             // Which rows the selection moved across, asked while the old
             // marking is still here to compare against. A row the selection
             // has left needs rebuilding as much as one it has entered: the
             // highlight is painted into the cells, so the cells have to be
             // built again to come back.
-            let marked_rows: Vec<usize> = if self.marked.as_ref() == marked {
+            let marked_rows: Vec<usize> = if self.marked == marked {
                 Vec::new()
             } else {
                 (0..self.render_rows())
-                    .filter(|&row| marking_differs(self.marked.as_ref(), marked, row, self.cols))
+                    .filter(|&row| marking_differs(self.marked, marked, row, self.cols))
                     .collect()
             };
-            self.marked = marked.cloned();
+            self.marked = marked;
 
             // The link under the pointer moves the same way, and a row it
             // has left is rebuilt for the same reason.
-            let link_rows: Vec<usize> = if self.link.as_ref() == link {
+            let link_rows: Vec<usize> = if self.link == link {
                 Vec::new()
             } else {
                 (0..self.render_rows())
-                    .filter(|&row| marking_differs(self.link.as_ref(), link, row, self.cols))
+                    .filter(|&row| marking_differs(self.link, link, row, self.cols))
                     .collect()
             };
-            self.link = link.cloned();
+            self.link = link;
 
             // The spare row under the glass shows the line after the last
-            // one on it, which exists only while the glass stops short of
-            // the screen's bottom: `fill_row(rows)` is `Line(top + rows)`,
-            // past the screen's end at the bottom, where the row is blank
-            // instead. A position between two lines always holds one more
-            // whole line (the ceiling rule in `crate::viewport`), so the row
-            // is filled whenever it can show.
-            let spare_shown = top + (self.rows as i32) < term.grid.screen_lines() as i32;
+            // one on it, and is blank where the screen has none. A position
+            // between two lines always holds one more whole line (the
+            // ceiling rule in `crate::viewport`), so the row is filled
+            // whenever it can show.
             let mut scratch = vec![Cell::blank(&self.scheme); self.cols];
             if stats.full {
-                for row in 0..self.rows {
-                    fill_row(term, top, row, &self.scheme, &mut scratch);
+                for row in 0..self.render_rows() {
+                    fill_row(term, scroll.line(term, row), &self.scheme, &mut scratch);
                     self.admit_row(device, queue, font, &scratch);
                     self.grid.row_mut(row).copy_from_slice(&scratch);
                 }
-                self.fill_spare_row(term, top, spare_shown, &mut scratch);
-                self.admit_row(device, queue, font, &scratch);
                 self.cursor = cursor;
                 self.upload_all(queue);
                 stats.rows_updated = self.rows;
@@ -1219,7 +1166,7 @@ pub mod vt {
             // The cursor's own line has to be refreshed on both sides of a
             // move: the block cursor paints over a cell, so the cell it left
             // has to come back.
-            let mut rows_to_update: Vec<usize> = damaged;
+            let mut rows_to_update: Vec<usize> = changed.unwrap_or_default();
             if cursor != previous {
                 for state in [cursor, previous].into_iter().flatten() {
                     if state.row < self.rows && !rows_to_update.contains(&state.row) {
@@ -1245,7 +1192,7 @@ pub mod vt {
 
             let limit = self.rows;
             for row in rows_to_update.iter().copied().filter(|r| *r < limit) {
-                fill_row(term, top, row, &self.scheme, &mut scratch);
+                fill_row(term, scroll.line(term, row), &self.scheme, &mut scratch);
                 self.admit_row(device, queue, font, &scratch);
                 self.grid.row_mut(row).copy_from_slice(&scratch);
                 self.build_row(row);
@@ -1254,9 +1201,11 @@ pub mod vt {
             }
             // The spare row shows a line of the live screen; a screen that
             // changed under a scrolled view may have changed that line.
-            if spare_shown && !rows_to_update.is_empty() {
-                self.fill_spare_row(term, top, true, &mut scratch);
+            let spare = scroll.line(term, self.rows);
+            if spare.is_some() && !rows_to_update.is_empty() {
+                fill_row(term, spare, &self.scheme, &mut scratch);
                 self.admit_row(device, queue, font, &scratch);
+                self.grid.row_mut(self.rows).copy_from_slice(&scratch);
                 self.build_row(self.rows);
                 self.upload_row(queue, self.rows);
             }
@@ -1280,27 +1229,9 @@ pub mod vt {
         }
     }
 
-    impl GridRenderer {
-        /// Fill the spare row from the terminal, or blank it, per `shown`.
-        fn fill_spare_row<L: EventListener>(
-            &mut self,
-            term: &Crosswords<L>,
-            top: i32,
-            shown: bool,
-            scratch: &mut [Cell],
-        ) {
-            if shown {
-                fill_row(term, top, self.rows, &self.scheme, scratch);
-                self.grid.row_mut(self.rows).copy_from_slice(scratch);
-            } else {
-                self.blank_spare_row();
-            }
-        }
-    }
-
     fn cursor_state<L: EventListener>(
         term: &Crosswords<L>,
-        top: i32,
+        scroll: &ScrollPosition,
         scheme: &Scheme,
     ) -> Option<CursorState> {
         let state = term.cursor();
@@ -1314,13 +1245,7 @@ pub mod vt {
             VtCursorShape::Beam => CursorShape::Beam,
             VtCursorShape::Hidden => CursorShape::Hidden,
         };
-        // The cursor's row on the glass: its row on the live screen less
-        // the band's top, the arithmetic `fill_row` runs the other way.
-        // Outside the band, nothing draws it.
-        let row = state.pos.row.0 - top;
-        if row < 0 {
-            return None;
-        }
+        let row = scroll.row_of(state.pos.row)?;
         // The character under a block cursor is redrawn in the background
         // colour. A transparent background would make it vanish instead of
         // invert, so fall back to opaque black in that case.
@@ -1330,7 +1255,7 @@ pub mod vt {
         }
         Some(CursorState {
             col: state.pos.col.0,
-            row: row as usize,
+            row,
             shape,
             color: scheme.cursor,
             text_color,

@@ -23,23 +23,24 @@
 //!
 //! A screen taller than the glass has rows below it, and the position counts
 //! those too: it measures the glass's bottom above the screen's bottom, and
-//! rio-vt's offset holds only what lies past those rows. The glass then shows
-//! a band of the screen, and while live the band answers to its [`Align`]:
-//! it moves when the row it is aligned to moves, so a pan by hand holds until
+//! rio-vt's offset holds only what lies past those rows. The viewport is
+//! then part of the screen, and while live it answers to its [`Align`]: it
+//! moves when the row it is aligned to moves, so a pan by hand holds until
 //! then.
 //!
-//! The rule that matters to the renderer: a view that moved by a line
-//! invalidates every row on the glass, because rio-vt's damage names its own
-//! lines and says nothing about the rows a move brought into view, and a move
-//! inside the screen's own rows damages nothing at all. The renderer keeps
-//! the [`top`](ScrollPosition::top) it built its rows from and compares it
-//! each frame, so no caller has to report a move. A change of shift alone
-//! moves the picture, not the rows, and invalidates nothing.
+//! How a viewport row relates to the terminal's lines is known here and
+//! nowhere else. The renderer, the pointer and the caret ask in viewport
+//! rows ([`line`](ScrollPosition::line), [`row_of`](ScrollPosition::row_of),
+//! [`absolute_line`](ScrollPosition::absolute_line),
+//! [`changed_rows`](ScrollPosition::changed_rows)), so a viewport that moved
+//! is nothing any of them has to be told. A change of shift alone moves the
+//! picture, not the rows, and changes none of them.
 
 use crate::grid::GridView;
 use crate::rio_grid::RioGrid;
 use rio_vt::crosswords::grid::Scroll;
-use rio_vt::crosswords::Crosswords;
+use rio_vt::crosswords::pos::Line;
+use rio_vt::crosswords::{Crosswords, TermDamage};
 use rio_vt::event::EventListener;
 use std::time::{Duration, Instant};
 
@@ -60,11 +61,10 @@ struct Glide {
     started: Instant,
 }
 
-/// Which row of a screen taller than the glass stays in view; the band of
-/// the screen the glass shows follows it.
+/// Which row of a screen taller than the glass the viewport keeps in view.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Align {
-    /// The cursor, moving the band the least that shows it.
+    /// The cursor, moving the viewport the least that shows it.
     #[default]
     Cursor,
     /// The lowest row anything is drawn on, on the glass's last row.
@@ -89,8 +89,11 @@ pub struct ScrollPosition {
     /// Screen rows below the glass when the view is live, as last measured.
     hidden: usize,
     align: Align,
-    /// The row the band last answered to, as `align` names it.
+    /// The row the viewport last answered to, as `align` names it.
     anchor: Option<i32>,
+    /// The [`top`](Self::top) [`changed_rows`](Self::changed_rows) last
+    /// answered for.
+    reported: i32,
 }
 
 impl Default for ScrollPosition {
@@ -103,6 +106,7 @@ impl Default for ScrollPosition {
             hidden: 0,
             align: Align::Cursor,
             anchor: None,
+            reported: 0,
         }
     }
 }
@@ -127,7 +131,7 @@ impl ScrollPosition {
         self.hidden as i32 - lines_for(self.pos) as i32
     }
 
-    /// Which row the band keeps in view; the next sync places it there.
+    /// Which row the viewport keeps in view; the next sync places it there.
     pub fn set_align(&mut self, align: Align) {
         if self.align != align {
             self.align = align;
@@ -135,14 +139,59 @@ impl ScrollPosition {
         }
     }
 
-    /// Tell the position how many rows the glass shows.
-    pub fn set_glass_rows(&mut self, rows: usize) {
-        self.glass = rows;
-    }
-
     /// The rows the glass shows of this terminal's screen.
     pub fn glass_rows<L: EventListener>(&self, term: &Crosswords<L>) -> usize {
         term.screen_lines() - hidden(self.glass, term)
+    }
+
+    /// The terminal line viewport row `row` shows, `None` past the screen's
+    /// last: the spare row's answer while the viewport reaches the bottom.
+    pub fn line<L: EventListener>(&self, term: &Crosswords<L>, row: usize) -> Option<Line> {
+        let line = self.top() + row as i32;
+        (line < term.screen_lines() as i32).then_some(Line(line))
+    }
+
+    /// The viewport row screen line `line` is on, `None` above the viewport.
+    pub fn row_of(&self, line: Line) -> Option<usize> {
+        usize::try_from(line.0 - self.top()).ok()
+    }
+
+    /// The absolute line ([`crate::grid`]'s, 0 at the oldest in scrollback)
+    /// viewport row `row` shows.
+    pub fn absolute_line<L: EventListener>(&self, term: &Crosswords<L>, row: usize) -> usize {
+        (term.history_size() as i64 + i64::from(self.top())).max(0) as usize + row
+    }
+
+    /// The row a mouse report names to the program for absolute line
+    /// `line`: its row on the screen, or on the viewport while that reaches
+    /// into scrollback.
+    pub fn program_row<L: EventListener>(&self, term: &Crosswords<L>, line: usize) -> usize {
+        line.saturating_sub(self.absolute_line(term, 0)) + self.top().max(0) as usize
+    }
+
+    /// The viewport rows whose lines changed since this was last asked, and
+    /// `None` for every row: the terminal damaged them all, or the viewport
+    /// moved, by whatever route. One renderer asks one position.
+    pub fn changed_rows<L: EventListener>(
+        &mut self,
+        term: &mut Crosswords<L>,
+    ) -> Option<Vec<usize>> {
+        self.sync(term, self.glass);
+        let top = self.top();
+        let moved = std::mem::replace(&mut self.reported, top) != top;
+        // rio-vt names a damaged screen line with its display offset added.
+        let offset = term.grid.display_offset() as i32;
+        let rows = match term.damage() {
+            TermDamage::Full => None,
+            TermDamage::Partial(lines) => Some(
+                lines
+                    .filter(|l| l.damaged)
+                    .filter_map(|l| self.row_of(Line(l.line as i32 - offset)))
+                    .collect(),
+            ),
+        };
+        term.reset_damage();
+        rows.filter(|_| !moved)
     }
 
     /// Rows above the bottom, fractional.
@@ -170,12 +219,6 @@ impl ScrollPosition {
     /// [`advance`](Self::advance) says it has arrived.
     pub fn is_gliding(&self) -> bool {
         self.glide.is_some()
-    }
-
-    /// Drop a glide where it is. A glide belongs to the terminal it was
-    /// started on; the view moving to another terminal leaves it behind.
-    pub fn cancel_glide(&mut self) {
-        self.glide = None;
     }
 
     /// Positive `delta` scrolls back into history, matching rio-vt's
@@ -238,8 +281,7 @@ impl ScrollPosition {
         let line = line as i64 - history;
         // The glass shows screen lines `top` to `top + glass - 1`, so the
         // tops that show this one run from "on the bottom row" to "on the
-        // top row", and the view is already right whenever it is in that
-        // band.
+        // top row", and the view is already right at any of them.
         let here = i64::from(self.top());
         let there = here
             .clamp(line - glass + 1, line)
@@ -268,8 +310,8 @@ impl ScrollPosition {
         self.settle(term, f32::MAX);
     }
 
-    /// Straight to the live screen, at the band its alignment names, in
-    /// one step: what a keystroke does, and it is a jump on purpose, so the
+    /// Straight to the live screen, where its alignment puts the viewport,
+    /// in one step: what a keystroke does, and it is a jump on purpose, so the
     /// user sees that something changed.
     pub fn to_bottom<L: EventListener>(&mut self, term: &mut Crosswords<L>) {
         self.glide = None;
@@ -287,9 +329,9 @@ impl ScrollPosition {
         }
     }
 
-    /// The position whose band shows `row` as the alignment wants it: the
-    /// cursor moved the least, the bottom on the last row, the top on the
-    /// first. Kept on the live screen.
+    /// The position whose viewport shows `row` as the alignment wants it:
+    /// the cursor moved the least, the bottom on the last row, the top on
+    /// the first. Kept on the live screen.
     fn at_align<L: EventListener>(&self, term: &Crosswords<L>, row: i32) -> f32 {
         let glass = (term.screen_lines() - self.hidden) as i32;
         let top = match self.align {
@@ -344,9 +386,11 @@ impl ScrollPosition {
     /// written while it is scrolled up moves it, because the history under
     /// the view grew; a resize can shrink it. Either way the terminal is the
     /// authority: the shift is kept and the position re-derived from the
-    /// lines the terminal holds. On a screen taller than the glass this is
-    /// also where the band follows the row it is aligned to.
-    pub fn sync<L: EventListener>(&mut self, term: &Crosswords<L>) {
+    /// lines the terminal holds. On a screen taller than a glass of
+    /// `glass_rows` rows this is also where the viewport follows the row it
+    /// is aligned to.
+    pub fn sync<L: EventListener>(&mut self, term: &Crosswords<L>, glass_rows: usize) {
+        self.glass = glass_rows;
         let was = std::mem::replace(&mut self.hidden, hidden(self.glass, term));
         if was != self.hidden {
             self.anchor = None;

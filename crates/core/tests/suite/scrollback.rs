@@ -445,7 +445,7 @@ fn history_growing_under_a_scrolled_view_carries_the_position() {
 
     processor.advance(&mut term, b"MORE-1\r\nMORE-2\r\n");
     assert_eq!(term.grid.display_offset(), 4, "rio-vt carried the view");
-    view.sync(&term);
+    view.sync(&term, ROWS);
     assert_eq!(view.position(), 3.5);
     assert_eq!(view.offset(), 4);
     assert_eq!(view.shift(), 0.5);
@@ -453,7 +453,7 @@ fn history_growing_under_a_scrolled_view_carries_the_position() {
     let t0 = Instant::now();
     view.scroll_wheel(&mut term, 1, t0);
     processor.advance(&mut term, b"MORE-3\r\n");
-    view.sync(&term);
+    view.sync(&term, ROWS);
     view.advance(&mut term, t0 + WHEEL_GLIDE);
     assert_eq!(
         view.position(),
@@ -574,18 +574,17 @@ fn a_screen_taller_than_the_glass_shows_the_band_at_the_cursor() {
     let mut term = twenty_lines();
     let mut processor = Processor::default();
     let mut view = ScrollPosition::default();
-    view.set_glass_rows(3);
 
     processor.advance(&mut term, b"\x1b[H");
-    view.sync(&term);
+    view.sync(&term, 3);
     assert_eq!((view.top(), view.glass_rows(&term)), (0, 3));
 
     processor.advance(&mut term, b"\x1b[6;1H");
-    view.sync(&term);
+    view.sync(&term, 3);
     assert_eq!(view.top(), 3, "the least move that shows row 5");
 
     view.scroll(&mut term, 3);
-    view.sync(&term);
+    view.sync(&term, 3);
     assert_eq!(view.top(), 0, "the pan holds while the cursor stays");
     assert!(view.is_following());
 
@@ -605,30 +604,29 @@ fn the_band_aligns_to_the_lowest_drawn_row_or_the_top() {
     let mut term = twenty_lines();
     let mut processor = Processor::default();
     let mut view = ScrollPosition::default();
-    view.set_glass_rows(3);
     view.set_align(Align::Bottom);
 
     processor.advance(&mut term, b"\x1b[2J\x1b[Ha\r\nb");
-    view.sync(&term);
+    view.sync(&term, 3);
     assert_eq!(view.top(), 0, "a fresh screen shows its first rows");
 
     processor.advance(&mut term, b"\x1b[5;1Hstatus\x1b[3;1H");
-    view.sync(&term);
+    view.sync(&term, 3);
     assert_eq!(view.top(), 2, "row 4 on the glass's last row");
 
     view.scroll(&mut term, 1);
-    view.sync(&term);
+    view.sync(&term, 3);
     assert_eq!(view.top(), 1, "the pan holds while row 4 is the lowest");
 
     processor.advance(&mut term, b"\x1b[6;1Hx\x1b[1;1H");
-    view.sync(&term);
+    view.sync(&term, 3);
     assert_eq!(view.top(), 3, "row 5 drawn moves the band down to it");
 
     view.set_align(Align::Top);
-    view.sync(&term);
+    view.sync(&term, 3);
     assert_eq!(view.top(), 0);
     processor.advance(&mut term, b"\x1b[6;1H");
-    view.sync(&term);
+    view.sync(&term, 3);
     assert_eq!(view.top(), 0, "the top holds whatever the cursor does");
 }
 
@@ -656,7 +654,6 @@ fn the_glass_shows_the_band_however_it_moved() {
     let scheme = Scheme::monochrome([1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0, 0.0]);
     let (mut renderer, mut font) = renderer(&gpu, &scheme);
     let mut view = ScrollPosition::default();
-    view.set_glass_rows(3);
     let mut term = Crosswords::new(
         Size,
         CursorShape::Block,
@@ -666,6 +663,7 @@ fn the_glass_shows_the_band_however_it_moved() {
         SCROLLBACK,
     );
     let mut processor = Processor::default();
+    view.sync(&term, 3);
     macro_rules! glass {
         () => {{
             renderer.sync(&gpu.device, &gpu.queue, &mut font, &mut term, &mut view, None, None);
@@ -679,13 +677,13 @@ fn the_glass_shows_the_band_however_it_moved() {
     // The cursor leaves the band, and the window's own sync moves the band
     // to it before the renderer is asked for a frame.
     processor.advance(&mut term, b"\x1b[6;1H");
-    view.sync(&term);
+    view.sync(&term, 3);
     assert_eq!(view.top(), 3);
     assert_eq!(glass!(), ["R3", "R4", "R5"], "a band moved by a sync the renderer did not make");
 
     // The band still, a write inside it lands on its own glass row.
     processor.advance(&mut term, b"\x1b[5;1HX");
-    view.sync(&term);
+    view.sync(&term, 3);
     assert_eq!(glass!(), ["R3", "X4", "R5"], "a write inside a still band");
 
     // A pan by hand, inside the screen's own rows.
@@ -712,7 +710,7 @@ fn the_glass_shows_the_band_however_it_moved() {
     ];
     for (bytes, shown) in frames {
         processor.advance(&mut term, bytes);
-        view.sync(&term);
+        view.sync(&term, 3);
         assert_eq!(glass!(), shown);
     }
 }

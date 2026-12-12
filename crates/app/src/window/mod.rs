@@ -88,7 +88,7 @@ use term::rio_vt::crosswords::Mode;
 use term::selection::{Gesture, Kind, MarkedRange, SelectionModel};
 use ssh_link::{AskDesk, Link};
 use term::{
-    CellSize, ChannelSession, ControlModeTap, FontContext, FontEntry, GridRenderer, Marked,
+    CellSize, ChannelSession, ControlModeTap, FontContext, FontEntry, GridRenderer,
     ResolvedFont, Scheme, ScrollPosition, Session, SessionConfig, Target,
     TermSize, Well,
 };
@@ -1224,9 +1224,10 @@ impl TerminalSurface {
         let Some(session) = self.channels.session() else {
             return Vec::new();
         };
-        let (term, top) = (session.term(), self.scroll.top());
-        (0..self.scroll.glass_rows(term) as i32)
-            .map(|row| term::row_text(term, top + row))
+        let term = session.term();
+        (0..self.scroll.glass_rows(term))
+            .filter_map(|row| self.scroll.line(term, row))
+            .map(|line| term::row_text(term, line.0))
             .collect()
     }
 
@@ -1301,13 +1302,8 @@ impl TerminalSurface {
     pub fn ime_cursor_area(&self) -> Option<(PhysicalPosition<f64>, PhysicalSize<f64>)> {
         let session = self.channels.session()?;
         let cursor = session.term().cursor();
-        // The caret's row on the glass: its live row less the band's top,
-        // the sum the renderer draws it at.
-        let row = cursor.pos.row.0 - self.scroll.top();
-        if row < 0 {
-            return None;
-        }
-        let (row, col) = (row as usize, cursor.pos.col.0);
+        // The caret's row on the viewport, where the renderer draws it.
+        let (row, col) = (self.scroll.row_of(cursor.pos.row)?, cursor.pos.col.0);
         let size = self.on_air_size()?;
         if row >= size.rows() || col >= size.cols() {
             return None;
@@ -1817,22 +1813,15 @@ impl TerminalSurface {
         let column_pieces = shown
             .map(|chassis| chassis.furniture(&strips))
             .unwrap_or_default();
-        // What the pointer has marked, taken before the glass is borrowed for
-        // the same reason the division above is: `top_line` reads the session
-        // and the renderer is about to be held mutably. A selection that has
+        // What the pointer has marked, taken before the glass is borrowed
+        // for the same reason the division above is. A selection that has
         // been cleared, or was never made, leaves this `None` and the glass
         // shows no highlight at all.
-        let top_line = self.top_line();
         let no_signal = self.no_signal();
         let plate = self.carrier_plate();
-        let marked = self
-            .marked_range()
-            .map(|range| Marked { range, top_line });
+        let marked = self.marked_range();
         // And the link under the pointer, on the same terms.
-        let link = self
-            .hover
-            .as_ref()
-            .map(|(range, _)| Marked { range: *range, top_line });
+        let link = self.hover.as_ref().map(|(range, _)| *range);
 
         let Some(gpu) = self.gpu.as_mut() else { return };
         let Some(mut frame) = gpu.acquire() else {
@@ -2112,8 +2101,16 @@ impl TerminalSurface {
         gpu.present(frame);
     }
 
+    /// Bring the scroll position up to the terminal on the air and to the
+    /// rows the glass shows: after output, on arrival, and at a new geometry.
+    pub(super) fn sync_scroll(&mut self) {
+        let rows = self.well.term_size().rows();
+        if let Some(session) = self.channels.session() {
+            self.scroll.sync(session.term(), rows);
+        }
+    }
+
     fn sync_geometry(&mut self) {
-        self.scroll.set_glass_rows(self.well.term_size().rows());
         let size = self.well.term_size();
         // Every channel, not only the one on the air. There is one rectangle
         // of glass in the appliance and every channel is laid into it, so a
@@ -2131,6 +2128,7 @@ impl TerminalSurface {
         // The picker's page is bytes already parsed, so a reflow leaves it
         // ragged: paint it again at the new geometry.
         self.paint_picker();
+        self.sync_scroll();
         // The cells under the pointer are other cells at the new geometry.
         self.set_hover(None);
         self.settle_selection_columns();
@@ -2450,9 +2448,7 @@ impl Surface for TerminalSurface {
         // Output written while the view is scrolled up moves the offset,
         // because the history under the view grew; the terminal is the
         // authority and this is where the scroll position hears about it.
-        if let Some(session) = self.channels.session() {
-            self.scroll.sync(session.term());
-        }
+        self.sync_scroll();
         // A wheel glide moves the picture on every frame until it arrives.
         // Its frames are the output governor's: a picture that moved is
         // output as far as the screen is concerned, and the governor already

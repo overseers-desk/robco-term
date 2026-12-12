@@ -33,7 +33,7 @@ use term::color::Scheme;
 use term::fonts::{font_by_name, FontSource};
 use term::fonts::sizing::{self, SizingRequest};
 use gpu::{Gpu, Image};
-use term::render::{GridRenderer, Marked};
+use term::render::GridRenderer;
 use term::selection::MarkedRange;
 use term::viewport::ScrollPosition;
 use term::{ascii_charset, FontContext, DEFAULT_THRESHOLD};
@@ -110,17 +110,13 @@ fn terminal() -> (Crosswords<VoidListener>, Processor) {
     (term, Processor::default())
 }
 
-/// A run of cells on one line, as the pointer would have left it: the
-/// range plus the absolute line the top of the screen is showing, which
-/// with no history scrolled back is line zero.
-fn marked(from: usize, to: usize, row: usize) -> Marked {
-    Marked {
-        range: MarkedRange {
-            start: (from, row),
-            end: (to, row),
-            block: false,
-        },
-        top_line: 0,
+/// A run of cells on one line, as the pointer would have left it. With no
+/// history scrolled back, absolute line zero is the top row.
+fn marked(from: usize, to: usize, row: usize) -> MarkedRange {
+    MarkedRange {
+        start: (from, row),
+        end: (to, row),
+        block: false,
     }
 }
 
@@ -310,7 +306,7 @@ fn a_selection_repaints_the_rows_it_crossed_and_no_others() {
     // is a run over the whole grid, so crossing onto the next line takes the
     // rest of the first line with it, and both have changed.
     let mut grown = marked(0, 4, 1);
-    grown.range.end = (4, 2);
+    grown.end = (4, 2);
     let stats = renderer.sync(
         &gpu.device,
         &gpu.queue,

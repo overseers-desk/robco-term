@@ -214,23 +214,18 @@ pub mod vt {
         }
     }
 
-    /// Copy one viewport row out of the terminal.
-    ///
-    /// `row` is a glass row: 0 is the top of what the glass shows. rio-vt's
-    /// `Line` index is *not* glass-relative: line 0 is the top of the live
-    /// screen, and negative indices walk up into history, so `top`, the
-    /// screen line on the glass's top row
-    /// ([`crate::ScrollPosition::top`]), is added here. Leaving it out is
-    /// silent: the screen renders correctly until the user scrolls, and then
-    /// shows live output while claiming to show history.
+    /// Copy one viewport row out of the terminal: the line it shows, as
+    /// [`crate::ScrollPosition::line`] answers, or blanks for a row with no
+    /// line behind it.
     pub fn fill_row<L: EventListener>(
         term: &Crosswords<L>,
-        top: i32,
-        row: usize,
+        line: Option<Line>,
         scheme: &Scheme,
         out: &mut [Cell],
     ) {
-        let line = Line(top + row as i32);
+        let Some(line) = line else {
+            return out.fill(Cell::blank(scheme));
+        };
         let columns = term.grid.columns().min(out.len());
         for col in 0..columns {
             let square = term.grid[line][Column(col)];

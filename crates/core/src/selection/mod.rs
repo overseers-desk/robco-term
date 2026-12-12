@@ -114,6 +114,17 @@ impl MarkedRange {
         let before_end = line < self.end.1 || column <= self.end.0;
         past_start && before_end
     }
+
+    /// The range with its lines counted from absolute line `top`, cut off
+    /// at `top`; `None` when all of it lies above.
+    pub fn rows_from(self, top: usize) -> Option<MarkedRange> {
+        let end = (self.end.0, self.end.1.checked_sub(top)?);
+        let start = match self.start.1.checked_sub(top) {
+            Some(row) => (self.start.0, row),
+            None => (if self.block { self.start.0 } else { 0 }, 0),
+        };
+        Some(MarkedRange { start, end, ..self })
+    }
 }
 
 /// The selection model in force, and the gesture handlers it answers.
