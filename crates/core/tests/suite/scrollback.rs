@@ -565,12 +565,12 @@ fn a_shifted_view_draws_the_grid_higher_with_the_next_line_filling_the_gap() {
     }
 }
 
-/// A glass of three rows on the six-row screen: the band follows the
+/// A glass of three rows on the six-row screen: the viewport follows the
 /// cursor, a pan by hand holds until the cursor moves, the scroll goes on
 /// past the screen's top into history, and a keystroke's return lands on
-/// the cursor's band.
+/// the cursor.
 #[test]
-fn a_screen_taller_than_the_glass_shows_the_band_at_the_cursor() {
+fn a_screen_taller_than_the_glass_shows_the_viewport_at_the_cursor() {
     let mut term = twenty_lines();
     let mut processor = Processor::default();
     let mut view = ScrollPosition::default();
@@ -596,11 +596,11 @@ fn a_screen_taller_than_the_glass_shows_the_band_at_the_cursor() {
     assert_eq!((view.top(), term.grid.display_offset()), (3, 0));
 }
 
-/// Aligned to the bottom, the band keeps the lowest drawn row on the
+/// Aligned to the bottom, the viewport keeps the lowest drawn row on the
 /// glass's last row, whatever the cursor does, and a pan holds until that
 /// row moves; aligned to the top, it keeps row 0.
 #[test]
-fn the_band_aligns_to_the_lowest_drawn_row_or_the_top() {
+fn the_viewport_aligns_to_the_lowest_drawn_row_or_the_top() {
     let mut term = twenty_lines();
     let mut processor = Processor::default();
     let mut view = ScrollPosition::default();
@@ -620,7 +620,7 @@ fn the_band_aligns_to_the_lowest_drawn_row_or_the_top() {
 
     processor.advance(&mut term, b"\x1b[6;1Hx\x1b[1;1H");
     view.sync(&term, 3);
-    assert_eq!(view.top(), 3, "row 5 drawn moves the band down to it");
+    assert_eq!(view.top(), 3, "row 5 drawn moves the viewport down to it");
 
     view.set_align(Align::Top);
     view.sync(&term, 3);
@@ -630,7 +630,7 @@ fn the_band_aligns_to_the_lowest_drawn_row_or_the_top() {
     assert_eq!(view.top(), 0, "the top holds whatever the cursor does");
 }
 
-/// With no glass size the band is the whole screen.
+/// With no glass size the viewport is the whole screen.
 #[test]
 fn a_glass_as_tall_as_the_screen_is_the_old_view() {
     let mut term = twenty_lines();
@@ -643,13 +643,13 @@ fn a_glass_as_tall_as_the_screen_is_the_old_view() {
     assert_eq!(view.offset(), term.history_size());
 }
 
-/// The glass shows what the terminal holds in the band, however the band
-/// came to move: by a sync the renderer did not make (the window syncs the
-/// position after every batch of output), by a pan, or by a keystroke's
-/// return. None of these moves rio-vt's display offset, so rio-vt marks
+/// The glass shows what the terminal holds in the viewport, however the
+/// viewport came to move: by a sync the renderer did not make (the window
+/// syncs the position after every batch of output), by a pan, or by a
+/// keystroke's return. None of these moves rio-vt's display offset, so rio-vt marks
 /// nothing damaged for them.
 #[test]
-fn the_glass_shows_the_band_however_it_moved() {
+fn the_glass_shows_the_viewport_however_it_moved() {
     let Some((gpu, _lock)) = gpu() else { return };
     let scheme = Scheme::monochrome([1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0, 0.0]);
     let (mut renderer, mut font) = renderer(&gpu, &scheme);
@@ -674,31 +674,31 @@ fn the_glass_shows_the_band_however_it_moved() {
     processor.advance(&mut term, b"R0\r\nR1\r\nR2\r\nR3\r\nR4\r\nR5\x1b[H");
     assert_eq!(glass!(), ["R0", "R1", "R2"], "the first frame");
 
-    // The cursor leaves the band, and the window's own sync moves the band
-    // to it before the renderer is asked for a frame.
+    // The cursor leaves the viewport, and the window's own sync brings the
+    // viewport to it before the renderer is asked for a frame.
     processor.advance(&mut term, b"\x1b[6;1H");
     view.sync(&term, 3);
     assert_eq!(view.top(), 3);
-    assert_eq!(glass!(), ["R3", "R4", "R5"], "a band moved by a sync the renderer did not make");
+    assert_eq!(glass!(), ["R3", "R4", "R5"], "moved by a sync the renderer did not make");
 
-    // The band still, a write inside it lands on its own glass row.
+    // The viewport still, a write inside it lands on its own row.
     processor.advance(&mut term, b"\x1b[5;1HX");
     view.sync(&term, 3);
-    assert_eq!(glass!(), ["R3", "X4", "R5"], "a write inside a still band");
+    assert_eq!(glass!(), ["R3", "X4", "R5"], "a write inside a still viewport");
 
     // A pan by hand, inside the screen's own rows.
     view.scroll(&mut term, 1);
     assert_eq!(view.top(), 2);
     assert_eq!(glass!(), ["R2", "R3", "X4"], "a pan inside the screen");
 
-    // A keystroke's return to the band the cursor is in.
+    // A keystroke's return to where the cursor is.
     view.scroll(&mut term, 1);
     assert_eq!(glass!(), ["R1", "R2", "R3"], "a second pan");
     view.to_bottom(&mut term);
     assert_eq!(view.top(), 2);
     assert_eq!(glass!(), ["R2", "R3", "X4"], "a keystroke's return");
 
-    // The band on the bottom, and a program that keeps a status line under
+    // Aligned to the bottom, and a program that keeps a status line under
     // its prompt opens a menu there and closes it, as Claude Code does: the
     // menu scrolls the screen up, and closing it leaves the status line
     // three rows higher than it was.
