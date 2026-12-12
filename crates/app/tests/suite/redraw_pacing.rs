@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use app::shell::Surface;
 use app::window::{TerminalSurface, EFFECTS_BASE_FRAME};
-use term::{CellSize, SessionConfig, Viewport};
+use term::{CellSize, SessionConfig, Well};
 
 fn surface() -> TerminalSurface {
     let config = SessionConfig {
@@ -24,8 +24,8 @@ fn surface() -> TerminalSurface {
         grapheme_clustering: false,
         rate: None,
     };
-    let viewport = Viewport::new(720, 490, 1.0, CellSize::new(9.0, 18.0));
-    TerminalSurface::headless(&config, viewport)
+    let well = Well::new(720, 490, 1.0, CellSize::new(9.0, 18.0));
+    TerminalSurface::headless(&config, well)
 }
 
 #[test]

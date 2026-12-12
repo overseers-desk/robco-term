@@ -37,7 +37,7 @@ pub struct DistortionParams {
     /// region, measured in logical pixels ([`normalized_screen_scale`]).
     pub normalized_screen_scale: f64,
     /// The grid's own width in pixels, which the margin has already been
-    /// taken out of (`Viewport::term_size`).
+    /// taken out of (`Well::term_size`).
     pub total_width: f64,
     /// The grid's own height in pixels.
     pub total_height: f64,
@@ -62,7 +62,7 @@ pub struct Point {
 /// pixels and subtracts where the grid starts inside the well.
 ///
 /// The margin is not a term here. It reaches the picture by shrinking the
-/// grid (`Viewport::term_size` takes it off before dividing by the cell),
+/// grid (`Well::term_size` takes it off before dividing by the cell),
 /// and the renderer then centers that smaller grid in the well, so
 /// `total_width`/`total_height` carry the margin's whole effect on both
 /// sides of the glass.
@@ -421,7 +421,7 @@ mod tests {
 
     /// The case a click reproduces and every test above misses: a grid
     /// smaller than the well, which is what a nonzero `screen.margin`
-    /// produces once `Viewport::term_size` has floored the remaining space
+    /// produces once `Well::term_size` has floored the remaining space
     /// to whole cells. On flat glass with no moulding the answer is the
     /// well pixel less where the grid starts, exactly, at the bottom of the
     /// screen as much as at the top.

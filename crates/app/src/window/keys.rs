@@ -304,7 +304,7 @@ impl TerminalSurface {
     /// alignment turns to the next. A card says the height and alignment. A
     /// tmux window's size is tmux's, so there it only says so.
     fn screen_height(&mut self, n: usize) -> bool {
-        let glass = self.viewport.term_size();
+        let glass = self.well.term_size();
         let Some(row) = self.channels.current_mut() else {
             return false;
         };

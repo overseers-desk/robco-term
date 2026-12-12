@@ -13,7 +13,7 @@ use app::shell::Surface;
 use app::window::TerminalSurface;
 use chassis::{Chassis, Display, LedMetrics};
 use config::{Config, KeyBinding};
-use term::{CellSize, SessionConfig, Viewport};
+use term::{CellSize, SessionConfig, Well};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 const CTRL_SHIFT: ModifiersState = ModifiersState::CONTROL.union(ModifiersState::SHIFT);
@@ -39,8 +39,8 @@ fn scripted() -> SessionConfig {
 }
 
 fn surface() -> TerminalSurface {
-    let viewport = Viewport::new(1440, 768, 1.0, CellSize::new(9.0, 18.0));
-    let mut surface = TerminalSurface::headless(&scripted(), viewport);
+    let well = Well::new(1440, 768, 1.0, CellSize::new(9.0, 18.0));
+    let mut surface = TerminalSurface::headless(&scripted(), well);
     wait_for(&mut surface, "ready");
     surface
 }

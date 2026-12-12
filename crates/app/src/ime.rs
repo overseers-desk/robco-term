@@ -6,7 +6,7 @@
 //! given. Nothing else here touches the surface: the bytes a commit produced
 //! are handed back for the caller to type at its child, and the rectangle is
 //! computed by the surface (`window::TerminalSurface::ime_cursor_area`,
-//! which reads the viewport, the scroll position and the distortion) and
+//! which reads the well, the scroll position and the distortion) and
 //! passed in.
 
 use winit::dpi::{PhysicalPosition, PhysicalSize};

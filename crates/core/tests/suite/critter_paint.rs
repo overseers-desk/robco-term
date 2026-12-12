@@ -134,7 +134,7 @@ fn a_critter_is_drawn_in_the_cells_and_gives_them_back() {
     let Some((gpu, _lock)) = gpu() else { return };
     let scheme = Scheme::monochrome(PHOSPHOR, BEHIND);
     let (mut renderer, mut font) = renderer(&gpu, &scheme);
-    let mut viewport = ScrollPosition::default();
+    let mut scroll = ScrollPosition::default();
     let (mut term, mut processor) = terminal();
 
     processor.advance(&mut term, b"HELLO WORLD\r\nSECOND LINE\r\nTHIRD LINE\r\n");
@@ -143,7 +143,7 @@ fn a_critter_is_drawn_in_the_cells_and_gives_them_back() {
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         None,
         None,
     );
@@ -187,7 +187,7 @@ fn a_critter_that_has_not_moved_repaints_nothing() {
     let Some((gpu, _lock)) = gpu() else { return };
     let scheme = Scheme::monochrome(PHOSPHOR, BEHIND);
     let (mut renderer, mut font) = renderer(&gpu, &scheme);
-    let mut viewport = ScrollPosition::default();
+    let mut scroll = ScrollPosition::default();
     let (mut term, mut processor) = terminal();
     processor.advance(&mut term, b"HELLO WORLD\r\n");
     renderer.sync(
@@ -195,7 +195,7 @@ fn a_critter_that_has_not_moved_repaints_nothing() {
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         None,
         None,
     );
@@ -234,7 +234,7 @@ fn the_cursor_under_a_critter_still_shows_the_session() {
     let Some((gpu, _lock)) = gpu() else { return };
     let scheme = Scheme::monochrome(PHOSPHOR, BEHIND);
     let (mut renderer, mut font) = renderer(&gpu, &scheme);
-    let mut viewport = ScrollPosition::default();
+    let mut scroll = ScrollPosition::default();
     let (mut term, mut processor) = terminal();
 
     // The cursor sits on row 0, column 5, inside the word.
@@ -244,7 +244,7 @@ fn the_cursor_under_a_critter_still_shows_the_session() {
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         None,
         None,
     );

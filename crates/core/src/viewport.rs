@@ -73,12 +73,8 @@ pub enum Align {
     Top,
 }
 
-/// Where the view sits in the scrollback, and whether it follows output.
-///
-/// Named for the question it answers rather than for the module, because
-/// [`crate::size::Viewport`] is the *other* viewport (a window's pixels
-/// and cells), and the two arriving under one name is how the alias this
-/// replaced came about.
+/// Where the viewport sits, the rows of the screen and its scrollback that
+/// the glass shows, and whether it follows output.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ScrollPosition {
     /// Rows above the bottom, fractional. rio-vt holds `ceil(pos)`.

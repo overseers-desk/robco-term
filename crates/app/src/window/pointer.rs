@@ -18,7 +18,7 @@
 //! Fields touched: `pointer_cell`, the cell the pointer was last over;
 //! `dragging`, `secondary_press` and `last_click`, the state one gesture
 //! carries; `wheel_pixels`, a trackpad's travel not yet worth a line;
-//! `scroll`, which the wheel moves; and `viewport` and `settings`, which
+//! `scroll`, which the wheel moves; and `well` and `settings`, which
 //! together are the whole of the inverse-distortion transform.
 
 use std::time::{Duration, Instant};
@@ -61,7 +61,7 @@ impl TerminalSurface {
     /// [`TerminalSurface::set_settings`] last attached.
     pub(super) fn distortion_params(&self, grid: TermSize) -> DistortionParams {
         let config = self.settings.as_ref().map(|handle| handle.current());
-        settings::distortion_params(config.as_ref(), &self.viewport, grid)
+        settings::distortion_params(config.as_ref(), &self.well, grid)
     }
 
     /// A window pixel becomes an absolute grid cell: measured from the well's
@@ -126,7 +126,7 @@ impl TerminalSurface {
             .as_ref()
             .map_or(1, |glass| glass.resolved.integer_scale)
             .max(1) as f32;
-        let cell_h = f32::from(self.viewport.term_size().cell_height) / scale;
+        let cell_h = f32::from(self.well.term_size().cell_height) / scale;
         (self.scroll.shift() * cell_h).round() as i32 * scale as i32
     }
 
@@ -532,7 +532,7 @@ impl TerminalSurface {
         // over is no longer under it; the next motion asks again.
         self.set_hover(None);
         let mods = modifiers_from(modifiers);
-        let cell_height = f64::from(self.viewport.term_size().cell_height).max(1.0);
+        let cell_height = f64::from(self.well.term_size().cell_height).max(1.0);
 
         // Shift is the user's override: it scrolls the view even while a
         // program is tracking the mouse.

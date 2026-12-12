@@ -151,13 +151,13 @@ pub trait Surface {
     /// still carries a floor that means something.
     fn well_minimum(&self) -> PhysicalSize<u32> {
         let cell = self.cell_size();
-        let (width, height) = term::Viewport::new(
+        let (width, height) = term::Well::new(
             0,
             0,
             1.0,
             term::CellSize::new(cell.width as f32, cell.height as f32),
         )
-        .well_minimum();
+        .minimum();
         PhysicalSize::new(width, height)
     }
     /// The size badge to put on the next frame: its text, and the opacity

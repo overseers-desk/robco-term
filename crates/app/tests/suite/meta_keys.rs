@@ -10,7 +10,7 @@
 use std::time::{Duration, Instant};
 
 use app::window::TerminalSurface;
-use term::{CellSize, SessionConfig, Viewport};
+use term::{CellSize, SessionConfig, Well};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 const NONE: ModifiersState = ModifiersState::empty();
@@ -50,8 +50,8 @@ fn scripted() -> SessionConfig {
 }
 
 fn surface() -> TerminalSurface {
-    let viewport = Viewport::new(720, 400, 1.0, CellSize::new(9.0, 18.0));
-    let mut surface = TerminalSurface::headless(&scripted(), viewport);
+    let well = Well::new(720, 400, 1.0, CellSize::new(9.0, 18.0));
+    let mut surface = TerminalSurface::headless(&scripted(), well);
     wait_for(&mut surface, "ready");
     surface
 }

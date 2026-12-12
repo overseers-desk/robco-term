@@ -47,7 +47,7 @@ const MIN_ROWS: usize = 1;
 
 /// The grid the window is never dragged under: the 80x24 an ANSI terminal
 /// is specified in, and the size a curses program that never asks
-/// `TIOCGWINSZ` draws for. [`Viewport::well_minimum`] turns it into the pixels
+/// `TIOCGWINSZ` draws for. [`Well::minimum`] turns it into the pixels
 /// the window's minimum-size hint is set from.
 pub const FLOOR_COLS: usize = 80;
 pub const FLOOR_ROWS: usize = 24;
@@ -125,17 +125,17 @@ impl Dimensions for TermSize {
     }
 }
 
-/// The window's side of the geometry: physical pixels, the scale factor
-/// winit reports, and the font's logical cell.
+/// The well, the rectangle of the window the glass is drawn in: physical
+/// pixels, the scale factor winit reports, and the font's logical cell.
 ///
 /// This is the type the app mutates on `Resized` and on
 /// `ScaleFactorChanged`; `term_size()` is the single place either event
 /// turns into a grid.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Viewport {
-    /// Window width in physical pixels.
+pub struct Well {
+    /// Width in physical pixels.
     pub width: u32,
-    /// Window height in physical pixels.
+    /// Height in physical pixels.
     pub height: u32,
     /// Device pixel ratio.
     pub scale_factor: f64,
@@ -143,15 +143,15 @@ pub struct Viewport {
     pub cell: CellSize,
     /// The grid's inset from each edge of the well, in **physical** pixels:
     /// `app::settings::distortion_margin`'s logical-pixel value scaled by
-    /// `scale_factor` at this boundary, the same way [`Viewport::physical_cell`]
+    /// `scale_factor` at this boundary, the same way [`Well::physical_cell`]
     /// turns the logical cell into a physical one. Zero (the default a bare
-    /// [`Viewport::new`] leaves it at) reproduces the pre-inset behavior a
+    /// [`Well::new`] leaves it at) reproduces the pre-inset behavior a
     /// caller that never sets it -- every test below and every headless
     /// surface that never attaches a settings handle -- still gets.
     pub margin: f64,
 }
 
-impl Viewport {
+impl Well {
     pub fn new(width: u32, height: u32, scale_factor: f64, cell: CellSize) -> Self {
         Self {
             width,
@@ -173,8 +173,8 @@ impl Viewport {
         (w.max(1.0) as u16, h.max(1.0) as u16)
     }
 
-    /// The grid this viewport implies: the well, inset by [`Viewport::margin`]
-    /// on every edge, divided by the physical cell.
+    /// The grid this well holds: its pixels, inset by [`Well::margin`] on
+    /// every edge, divided by the physical cell.
     ///
     /// The inset (`2 * margin`) is subtracted from both edges before
     /// deriving the grid's own size from what is left; the division that
@@ -195,7 +195,7 @@ impl Viewport {
     }
 
     /// The well that holds exactly [`FLOOR_COLS`] x [`FLOOR_ROWS`] cells, in
-    /// physical pixels: [`Viewport::term_size`] read backwards, so a well of
+    /// physical pixels: [`Well::term_size`] read backwards, so a well of
     /// this size divides into that grid and one pixel less does not.
     ///
     /// Physical rather than logical because that is the unit the division is
@@ -204,7 +204,7 @@ impl Viewport {
     /// eighty logical cells scaled: at DPR 1.1 a 9-pixel cell is drawn 10
     /// physical pixels wide, so the eighty need 800 and the logical floor
     /// scaled would have promised 792 and delivered seventy-nine columns.
-    pub fn well_minimum(&self) -> (u32, u32) {
+    pub fn minimum(&self) -> (u32, u32) {
         let (cw, ch) = self.physical_cell();
         let inset = self.inset();
         (
@@ -225,7 +225,7 @@ mod tests {
 
     #[test]
     fn grid_divides_the_window_by_the_cell() {
-        let v = Viewport::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
+        let v = Well::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
         let s = v.term_size();
         assert_eq!((s.cols(), s.rows()), (80, 24));
         assert_eq!(s.pixel_size(), (800, 480));
@@ -251,8 +251,8 @@ mod tests {
         // Same window, twice the pixel density: cells are physically
         // twice as big, so half as many fit. This is the case that has
         // no `Resized` event behind it.
-        let v = Viewport::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
-        let doubled = Viewport {
+        let v = Well::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
+        let doubled = Well {
             scale_factor: 2.0,
             ..v
         };
@@ -265,7 +265,7 @@ mod tests {
 
     #[test]
     fn fractional_dpr_rounds_the_cell_rather_than_truncating() {
-        let v = Viewport::new(800, 480, 1.5, CellSize::new(9.0, 20.0));
+        let v = Well::new(800, 480, 1.5, CellSize::new(9.0, 20.0));
         // 9 * 1.5 = 13.5 -> 14, not 13.
         assert_eq!(v.physical_cell(), (14, 30));
         assert_eq!(v.term_size().cols(), 800 / 14);
@@ -280,10 +280,10 @@ mod tests {
         for scale in [1.0, 1.25, 1.5, 2.0] {
             for cell in [(9.0, 20.0), (12.0, 28.0), (6.0, 13.0)] {
                 for margin in [0.0, 7.3, 8.966695551725909] {
-                    let mut v = Viewport::new(0, 0, scale, CellSize::new(cell.0, cell.1));
+                    let mut v = Well::new(0, 0, scale, CellSize::new(cell.0, cell.1));
                     v.margin = margin * scale;
-                    let (w, h) = v.well_minimum();
-                    let at_floor = Viewport {
+                    let (w, h) = v.minimum();
+                    let at_floor = Well {
                         width: w,
                         height: h,
                         ..v
@@ -295,11 +295,11 @@ mod tests {
                         "at floor {w}x{h}, scale {scale}, cell {cell:?}, margin {margin}"
                     );
                     for narrower in [
-                        Viewport {
+                        Well {
                             width: w - 1,
                             ..at_floor
                         },
-                        Viewport {
+                        Well {
                             height: h - 1,
                             ..at_floor
                         },
@@ -319,7 +319,7 @@ mod tests {
 
     #[test]
     fn a_window_too_small_for_one_cell_still_yields_a_usable_grid() {
-        let v = Viewport::new(4, 4, 1.0, CellSize::new(10.0, 20.0));
+        let v = Well::new(4, 4, 1.0, CellSize::new(10.0, 20.0));
         let s = v.term_size();
         assert!(s.cols() >= MIN_COLS && s.rows() >= MIN_ROWS);
     }

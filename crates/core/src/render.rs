@@ -1128,19 +1128,19 @@ pub mod vt {
             queue: &wgpu::Queue,
             font: &mut FontContext,
             term: &mut Crosswords<L>,
-            viewport: &mut ScrollPosition,
+            scroll: &mut ScrollPosition,
             marked: Option<&Marked>,
             link: Option<&Marked>,
         ) -> SyncStats {
             let mut stats = SyncStats::default();
 
-            let (cols, rows) = (term.grid.columns(), viewport.glass_rows(term));
+            let (cols, rows) = (term.grid.columns(), scroll.glass_rows(term));
             if cols != self.cols || rows != self.rows {
                 self.resize(device, queue, cols, rows);
                 stats.full = true;
             }
-            viewport.sync(term);
-            let top = viewport.top();
+            scroll.sync(term);
+            let top = scroll.top();
             if std::mem::replace(&mut self.top, top) != top {
                 stats.full = true;
             }

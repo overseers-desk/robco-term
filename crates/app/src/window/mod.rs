@@ -4,7 +4,7 @@
 //! Two events change the grid, and only one of them is a resize.
 //! `Resized` moves the window's pixels; `ScaleFactorChanged` moves the
 //! *cell* while the window's logical size stays put. Both end at
-//! `sync_geometry`, which recomputes the grid from the viewport and
+//! `sync_geometry`, which recomputes the grid from the well and
 //! applies it to the session, so neither can be handled correctly and
 //! the other forgotten.
 //!
@@ -43,7 +43,7 @@
 //! With a chassis shown the window is two rectangles, not one
 //! (`chassis::WindowLayout`): a bank column at the left and the screen well to
 //! its right. Everything that used to mean "the window" means the *well* here:
-//! the surface's [`Viewport`], the grid the session is resized to, the
+//! the surface's [`Well`], the grid the session is resized to, the
 //! offscreen target, the chain's geometry and every uniform normalised by
 //! `normalizedScreenScale`. The window's own size survives as
 //! `window_size`, and only two things read it: the swapchain, which is the
@@ -90,7 +90,7 @@ use ssh_link::{AskDesk, Link};
 use term::{
     CellSize, ChannelSession, ControlModeTap, FontContext, FontEntry, GridRenderer, Marked,
     ResolvedFont, Scheme, ScrollPosition, Session, SessionConfig, Target,
-    TermSize, Viewport,
+    TermSize, Well,
 };
 use tmux_cc::SessionId;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
@@ -352,31 +352,31 @@ pub fn well_minimum_for(cfg: &Config, scale_factor: f64) -> (u32, u32) {
         &resolved,
         scale_factor,
     );
-    let mut viewport = Viewport::new(0, 0, scale_factor, cell);
-    viewport.margin = settings::distortion_margin(cfg) * scale_factor;
-    viewport.well_minimum()
+    let mut well = Well::new(0, 0, scale_factor, cell);
+    well.margin = settings::distortion_margin(cfg) * scale_factor;
+    well.minimum()
 }
 
 /// The well's floor in the logical pixels the chassis is laid out in.
 ///
-/// The floor itself is a physical count of cells (`Viewport::well_minimum`),
+/// The floor itself is a physical count of cells (`Well::minimum`),
 /// so the conversion rounds up: a well half a physical pixel short of the
 /// grid is a well short of the grid. This is the seam's copy of the rule;
 /// the window's own minimum-size hint takes the physical number as it
 /// stands, through [`crate::shell::Surface::well_minimum`].
-fn logical_well_minimum(viewport: &Viewport) -> (i32, i32) {
-    let (width, height) = viewport.well_minimum();
-    let scale = viewport.scale_factor.max(f64::EPSILON);
+fn logical_well_minimum(well: &Well) -> (i32, i32) {
+    let (width, height) = well.minimum();
+    let scale = well.scale_factor.max(f64::EPSILON);
     (
         (f64::from(width) / scale).ceil() as i32,
         (f64::from(height) / scale).ceil() as i32,
     )
 }
 
-/// The cell box in logical pixels, which is what [`Viewport`] takes.
+/// The cell box in logical pixels, which is what [`Well`] takes.
 ///
 /// The renderer's cell is `atlas.cell * integer_scale` *physical* pixels, and
-/// `Viewport::physical_cell` multiplies by the DPR and rounds, so dividing
+/// `Well::physical_cell` multiplies by the DPR and rounds, so dividing
 /// here and multiplying there is exact rather than approximately exact: the
 /// grid the session is resized to is the grid the renderer draws.
 fn logical_cell(cell: term::CellMetrics, resolved: &ResolvedFont, scale_factor: f64) -> CellSize {
@@ -519,7 +519,7 @@ pub struct TerminalSurface {
     on_air: (BankId, u32),
     /// The **screen well**, not the window: its size is what the grid, the
     /// offscreen target and the chain are all measured in. See the module doc.
-    viewport: Viewport,
+    well: Well,
     /// The window's own inner size in physical pixels. The swapchain is this
     /// big; the well is this less the bank column.
     window_size: (u32, u32),
@@ -717,12 +717,12 @@ impl Glass {
     /// attached, so the first frame's redraw is what reconciles the two, and
     /// it does that through the same two paths a later edit takes
     /// ([`TerminalSurface::apply_live_settings`]).
-    fn new(gpu: &Gpu, cfg: &Config, viewport: &Viewport, identity: &str) -> Option<Self> {
+    fn new(gpu: &Gpu, cfg: &Config, well: &Well, identity: &str) -> Option<Self> {
         let entry = font_entry(cfg);
-        let request = sizing_request(cfg, viewport.scale_factor);
+        let request = sizing_request(cfg, well.scale_factor);
         let (resolved, font, atlas) = term::build_font(&gpu.device, &gpu.queue, entry, &request);
 
-        let size = viewport.term_size();
+        let size = well.term_size();
         // White on black, and the phosphor nowhere in it: the chain's last
         // pass converts a grey into the profile's two colours, so a grid
         // drawn in amber here would be tinted twice. The palette rides
@@ -747,8 +747,8 @@ impl Glass {
         // the geometry this target's size produces.
         let target = Target::new(
             &gpu.device,
-            viewport.width.max(1),
-            viewport.height.max(1),
+            well.width.max(1),
+            well.height.max(1),
             gpu::TARGET_FORMAT,
         );
 
@@ -918,14 +918,14 @@ impl TerminalSurface {
             f64::from(window_size.1) / scale_factor.max(f64::EPSILON),
         );
         let bank = bank_physical(&chassis, scale_factor, window_size.0);
-        let mut viewport = Viewport::new(
+        let mut well = Well::new(
             window_size.0.saturating_sub(bank).max(1),
             window_size.1,
             scale_factor,
             cell,
         );
-        viewport.margin = settings::distortion_margin(&cfg) * scale_factor;
-        let (floor_w, floor_h) = logical_well_minimum(&viewport);
+        well.margin = settings::distortion_margin(&cfg) * scale_factor;
+        let (floor_w, floor_h) = logical_well_minimum(&well);
         chassis.set_well_minimum(floor_w, floor_h);
 
         let gpu = match Gpu::new(instance, Arc::clone(&window), frame_stats_enabled) {
@@ -940,13 +940,13 @@ impl TerminalSurface {
         };
         let glass = gpu
             .as_ref()
-            .and_then(|gpu| Glass::new(gpu, &cfg, &viewport, &crate::identity()));
+            .and_then(|gpu| Glass::new(gpu, &cfg, &well, &crate::identity()));
 
         let mut surface = Self::assemble(
             Some(window),
             gpu,
             session,
-            viewport,
+            well,
             window_size,
             Some(chassis),
             ssh.is_none(),
@@ -971,30 +971,30 @@ impl TerminalSurface {
     /// test`, the same way a scripted PTY transcript already is one crate
     /// down.
     ///
-    /// It stands in no chassis: the viewport it is given is the whole of it,
-    /// well and window alike. [`TerminalSurface::set_chassis`] is how a test
+    /// It stands in no chassis: the well it is given is the whole of its
+    /// window. [`TerminalSurface::set_chassis`] is how a test
     /// that wants one asks, and it is the only way a headless surface gets one.
-    pub fn headless(session: &SessionConfig, viewport: Viewport) -> Self {
-        let window_size = (viewport.width, viewport.height);
-        Self::assemble(None, None, session, viewport, window_size, None, true)
+    pub fn headless(session: &SessionConfig, well: Well) -> Self {
+        let window_size = (well.width, well.height);
+        Self::assemble(None, None, session, well, window_size, None, true)
     }
 
     fn assemble(
         window: Option<Arc<Window>>,
         gpu: Option<Gpu>,
         session: &SessionConfig,
-        viewport: Viewport,
+        well: Well,
         window_size: (u32, u32),
         chassis: Option<Chassis>,
         start_home: bool,
     ) -> Self {
-        let columns = viewport.term_size().cols();
+        let columns = well.term_size().cols();
         let window_has_display = window.is_some();
         // The set comes up on channel 1, and the tube is armed only after
         // it, so the first channel is not a channel change and nothing
         // flinches.
         let mut channels = Channels::new();
-        let size = viewport.term_size();
+        let size = well.term_size();
         if start_home {
             channels.start(|| spawn(session, size));
         }
@@ -1015,7 +1015,7 @@ impl TerminalSurface {
             chord_modifier: false,
             degauss: Degauss::new(),
             critters: shipped_critters(),
-            viewport,
+            well,
             window_size,
             chassis,
             chassis_cfg: Config::default(),
@@ -1389,7 +1389,7 @@ impl TerminalSurface {
                 lines = vec![title.into_owned()];
             }
         }
-        let columns = self.viewport.term_size().cols();
+        let columns = self.well.term_size().cols();
         for line in &mut lines {
             if let Some((cut, _)) = line.char_indices().nth(columns) {
                 line.truncate(cut);
@@ -1553,7 +1553,7 @@ impl TerminalSurface {
     /// free to ignore the minimum-size hint).
     fn bank_physical(&self) -> u32 {
         match self.chassis.as_ref() {
-            Some(chassis) => bank_physical(chassis, self.viewport.scale_factor, self.window_size.0),
+            Some(chassis) => bank_physical(chassis, self.well.scale_factor, self.window_size.0),
             None => 0,
         }
     }
@@ -1562,13 +1562,13 @@ impl TerminalSurface {
     /// carry the well's new size through to the session, the surface and the
     /// chain's target.
     fn relayout(&mut self) {
-        let scale = self.viewport.scale_factor.max(f64::EPSILON);
+        let scale = self.well.scale_factor.max(f64::EPSILON);
         let (window_w, window_h) = self.window_size;
         if let Some(chassis) = self.chassis.as_mut() {
             chassis.resized(f64::from(window_w) / scale, f64::from(window_h) / scale);
         }
-        self.viewport.height = window_h.max(1);
-        // The margin is physical (see `Viewport::margin`), so a DPR change
+        self.well.height = window_h.max(1);
+        // The margin is physical (see `Well::margin`), so a DPR change
         // moves it even with the settings themselves untouched -- the same
         // reason `relayout` is what `scale_factor_changed` calls.
         let cfg = self.live_config();
@@ -1579,7 +1579,7 @@ impl TerminalSurface {
         // write.
         self.settle_well_minimum();
         let bank = self.bank_physical();
-        self.viewport.width = window_w.saturating_sub(bank).max(1);
+        self.well.width = window_w.saturating_sub(bank).max(1);
         self.sync_geometry();
         self.settle_rows();
     }
@@ -1587,7 +1587,7 @@ impl TerminalSurface {
     /// Hand the chassis the well's floor as this window's font now measures
     /// it, so the seam drag stops where the window's own hint stops.
     fn settle_well_minimum(&mut self) {
-        let (width, height) = logical_well_minimum(&self.viewport);
+        let (width, height) = logical_well_minimum(&self.well);
         if let Some(chassis) = self.chassis.as_mut() {
             chassis.set_well_minimum(width, height);
         }
@@ -1607,7 +1607,7 @@ impl TerminalSurface {
         };
         let geometry = *chassis.geometry();
         let pager_height = chassis.pager_height();
-        let height = (f64::from(self.window_size.1) / self.viewport.scale_factor.max(f64::EPSILON))
+        let height = (f64::from(self.window_size.1) / self.well.scale_factor.max(f64::EPSILON))
             .round() as i32;
         self.pager
             .settle(&geometry, height, pager_height, &self.channels);
@@ -1705,7 +1705,7 @@ impl TerminalSurface {
             self.relayout();
         }
 
-        let well = (self.viewport.width.max(1), self.viewport.height.max(1));
+        let well = (self.well.width.max(1), self.well.height.max(1));
         if let (Some(gpu), Some(glass)) = (self.gpu.as_ref(), self.glass.as_mut()) {
             if cfg != glass.applied {
                 match glass.chain.apply_settings(&gpu.device, &gpu.queue, &cfg) {
@@ -1743,16 +1743,16 @@ impl TerminalSurface {
     /// Recompute the well's grid inset from the live settings and this
     /// window's DPR, and say whether it moved.
     ///
-    /// `settings::distortion_margin` is logical; [`Viewport::margin`] is
+    /// `settings::distortion_margin` is logical; [`Well::margin`] is
     /// physical, so it is scaled by `scale_factor` here, the same boundary
-    /// [`Viewport::physical_cell`] crosses for the cell. This is the only
+    /// [`Well::physical_cell`] crosses for the cell. This is the only
     /// place that reads `distortion_margin`: the pointer path picks the
-    /// result up from [`Viewport::margin`] instead, by way of
-    /// [`Viewport::term_size`].
+    /// result up from [`Well::margin`] instead, by way of
+    /// [`Well::term_size`].
     fn ensure_margin(&mut self, cfg: &Config) -> bool {
-        let margin = settings::distortion_margin(cfg) * self.viewport.scale_factor;
-        if (margin - self.viewport.margin).abs() > f64::EPSILON {
-            self.viewport.margin = margin;
+        let margin = settings::distortion_margin(cfg) * self.well.scale_factor;
+        if (margin - self.well.margin).abs() > f64::EPSILON {
+            self.well.margin = margin;
             true
         } else {
             false
@@ -1768,7 +1768,7 @@ impl TerminalSurface {
     /// burn-in ghost away for no visible reason.
     fn ensure_font(&mut self, cfg: &Config) -> bool {
         let entry = font_entry(cfg);
-        let request = sizing_request(cfg, self.viewport.scale_factor);
+        let request = sizing_request(cfg, self.well.scale_factor);
         let resolved = term::resolve(entry, &request);
 
         match self.glass.as_ref() {
@@ -1776,15 +1776,15 @@ impl TerminalSurface {
                 return false
             }
             // No glass means no atlas to rebuild and no cell to move: a
-            // headless surface takes its viewport from whoever built it.
+            // headless surface takes its well from whoever built it.
             None => return false,
             Some(_) => {}
         }
 
-        self.viewport.cell = logical_cell(
+        self.well.cell = logical_cell(
             FontContext::new(entry).cell_metrics(&resolved),
             &resolved,
-            self.viewport.scale_factor,
+            self.well.scale_factor,
         );
         if let (Some(gpu), Some(glass)) = (self.gpu.as_ref(), self.glass.as_mut()) {
             let (_, font, atlas) = term::build_font(&gpu.device, &gpu.queue, entry, &request);
@@ -1864,7 +1864,7 @@ impl TerminalSurface {
                         (bank + width, height),
                         (bank, height),
                         (width, height),
-                        self.viewport.scale_factor,
+                        self.well.scale_factor,
                         column_params.as_ref(),
                         &column_pieces,
                         Some(crate::chrome::Badges {
@@ -1879,7 +1879,7 @@ impl TerminalSurface {
             }
         };
 
-        let scale_factor = self.viewport.scale_factor;
+        let scale_factor = self.well.scale_factor;
 
         // One instant for the whole frame: the chain's clock and the degauss
         // transient are two readings of the same moment.
@@ -2113,8 +2113,8 @@ impl TerminalSurface {
     }
 
     fn sync_geometry(&mut self) {
-        self.scroll.set_glass_rows(self.viewport.term_size().rows());
-        let size = self.viewport.term_size();
+        self.scroll.set_glass_rows(self.well.term_size().rows());
+        let size = self.well.term_size();
         // Every channel, not only the one on the air. There is one rectangle
         // of glass in the appliance and every channel is laid into it, so a
         // channel resized only when it came back to the screen would redraw
@@ -2150,7 +2150,7 @@ impl TerminalSurface {
     /// glass's cell. `None` with no channel on the air.
     pub(super) fn on_air_size(&self) -> Option<TermSize> {
         let term = self.channels.session()?.term();
-        let (width, height) = self.viewport.physical_cell();
+        let (width, height) = self.well.physical_cell();
         let rows = self.scroll.glass_rows(term);
         Some(TermSize::new(term.grid.columns(), rows, width, height))
     }
@@ -2349,7 +2349,7 @@ impl Surface for TerminalSurface {
     }
 
     fn scale_factor_changed(&mut self, scale_factor: f64) {
-        self.viewport.scale_factor = scale_factor;
+        self.well.scale_factor = scale_factor;
         if let Some(window) = self.window.as_ref() {
             let physical = window.inner_size();
             self.window_size = (physical.width.max(1), physical.height.max(1));
@@ -2377,12 +2377,12 @@ impl Surface for TerminalSurface {
     fn cell_size(&self) -> winit::dpi::PhysicalSize<u32> {
         // The same arithmetic the grid is divided by, so the overlay's cell
         // count and the session's cannot disagree.
-        let (width, height) = self.viewport.physical_cell();
+        let (width, height) = self.well.physical_cell();
         winit::dpi::PhysicalSize::new(u32::from(width).max(1), u32::from(height).max(1))
     }
 
     fn well_minimum(&self) -> winit::dpi::PhysicalSize<u32> {
-        let (width, height) = self.viewport.well_minimum();
+        let (width, height) = self.well.minimum();
         winit::dpi::PhysicalSize::new(width, height)
     }
 
@@ -2713,9 +2713,9 @@ mod tests {
     /// the grid is sized from shrinks by twice the margin on each axis,
     /// `margin` itself being a lerp between two configured bounds plus a
     /// curvature term ([`settings::distortion_margin`], the same derivation
-    /// [`TerminalSurface::ensure_margin`] reads to set [`Viewport::margin`]).
+    /// [`TerminalSurface::ensure_margin`] reads to set [`Well::margin`]).
     ///
-    /// The margin is logical; [`Viewport::margin`] is physical, so it is
+    /// The margin is logical; [`Well::margin`] is physical, so it is
     /// scaled by the sampled DPR here the same way a caller wiring this up
     /// (`TerminalSurface::new`/`apply_live_settings`) has to.
     #[test]
@@ -2741,10 +2741,10 @@ mod tests {
         // A sampled well size and DPR, not defaults, so the inset is a real
         // number of pixels rather than an edge case.
         let scale_factor = 1.5;
-        let mut viewport = Viewport::new(1000, 820, scale_factor, CellSize::new(9.0, 18.0));
-        viewport.margin = margin_logical * scale_factor;
+        let mut well = Well::new(1000, 820, scale_factor, CellSize::new(9.0, 18.0));
+        well.margin = margin_logical * scale_factor;
 
-        let size = viewport.term_size();
+        let size = well.term_size();
         assert_eq!(
             (size.cols(), size.rows()),
             (62, 25),

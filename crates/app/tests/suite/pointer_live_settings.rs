@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 use app::settings::{self, SettingsHandle};
 use app::shell::Surface;
 use app::window::TerminalSurface;
-use term::{CellSize, SessionConfig, Viewport};
+use term::{CellSize, SessionConfig, Well};
 use winit::dpi::PhysicalPosition;
 use winit::event::MouseButton;
 use winit::keyboard::ModifiersState;
@@ -141,13 +141,13 @@ fn a_config_edit_changes_the_pointer_mapping_without_restart() {
         "test setup: baseline margin {baseline_margin}px should be well under one cell ({CELL_W}px)"
     );
 
-    let viewport = Viewport::new(
+    let well = Well::new(
         COLS * CELL_W as u32,
         24 * CELL_H as u32,
         1.0,
         CellSize::new(CELL_W as f32, CELL_H as f32),
     );
-    let mut surface = TerminalSurface::headless(&scripted(), viewport);
+    let mut surface = TerminalSurface::headless(&scripted(), well);
     surface.set_settings(Arc::clone(&handle));
     wait_for_screen(&mut surface, ALPHABET);
 
@@ -189,8 +189,8 @@ fn a_config_edit_changes_the_pointer_mapping_without_restart() {
 /// The same click, on the same glass, at two device pixel ratios.
 ///
 /// `DistortionParams` measures the pointer in physical pixels: its
-/// `width`/`height` are the viewport's physical pixels, and the grid it
-/// measures against is sized from `Viewport::margin`, which `ensure_margin`
+/// `width`/`height` are the well's physical pixels, and the grid it
+/// measures against is sized from `Well::margin`, which `ensure_margin`
 /// scales by `scale_factor` at that boundary. A margin left logical
 /// anywhere along that path would measure the pointer against half the
 /// inset the glass was drawn with, and the cell the click reported would
@@ -226,13 +226,13 @@ fn a_click_lands_on_the_same_cell_at_dpr_1_and_dpr_2() {
     let logical_h = 24 * CELL_H as u32;
     let mut selections = Vec::new();
     for scale in [1.0f64, 2.0] {
-        let viewport = Viewport::new(
+        let well = Well::new(
             (f64::from(logical_w) * scale) as u32,
             (f64::from(logical_h) * scale) as u32,
             scale,
             CellSize::new(CELL_W as f32, CELL_H as f32),
         );
-        let mut surface = TerminalSurface::headless(&scripted(), viewport);
+        let mut surface = TerminalSurface::headless(&scripted(), well);
         surface.set_settings(Arc::clone(&handle));
         wait_for_screen(&mut surface, ALPHABET);
 
@@ -294,13 +294,13 @@ fn the_selection_model_key_reaches_the_next_drag() {
     let handle =
         Arc::new(SettingsHandle::spawn(path.clone(), |_, _, _| {}).expect("watcher should start"));
 
-    let viewport = Viewport::new(
+    let well = Well::new(
         COLS * CELL_W as u32,
         24 * CELL_H as u32,
         1.0,
         CellSize::new(CELL_W as f32, CELL_H as f32),
     );
-    let mut surface = TerminalSurface::headless(&scripted(), viewport);
+    let mut surface = TerminalSurface::headless(&scripted(), well);
     surface.set_settings(Arc::clone(&handle));
     wait_for_screen(&mut surface, ALPHABET);
 

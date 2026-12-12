@@ -14,7 +14,7 @@
 use std::time::{Duration, Instant};
 
 use term::{
-    live_text, CellSize, ControlModeTap, DcsTap, NoopTap, Session, SessionConfig, Viewport,
+    live_text, CellSize, ControlModeTap, DcsTap, NoopTap, Session, SessionConfig, Well,
 };
 
 /// `sh` with no rc file and a fixed prompt: the screen is then a
@@ -103,8 +103,8 @@ fn assert_child_agrees(session: &mut Session<NoopTap>, tag: &str, cols: usize, r
 #[test]
 fn transcript_survives_a_resize_and_a_dpr_change() {
     // 800x480 physical at DPR 1 with a 10x20 cell: an 80x24 grid.
-    let mut viewport = Viewport::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
-    let size = viewport.term_size();
+    let mut well = Well::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
+    let size = well.term_size();
     assert_eq!((size.cols(), size.rows()), (80, 24));
 
     let mut session = Session::spawn(&config(), size, NoopTap::default()).expect("spawn session");
@@ -140,9 +140,9 @@ fn transcript_survives_a_resize_and_a_dpr_change() {
     }
 
     // ---- a window resize -----------------------------------------------
-    viewport.width = 1000;
-    viewport.height = 600;
-    let resized = viewport.term_size();
+    well.width = 1000;
+    well.height = 600;
+    let resized = well.term_size();
     assert_eq!((resized.cols(), resized.rows()), (100, 30));
     session.resize(resized).expect("resize");
     assert_eq!(session.size(), resized);
@@ -161,8 +161,8 @@ fn transcript_survives_a_resize_and_a_dpr_change() {
     // Dragging to a HiDPI screen: same physical pixels, denser display,
     // so the cell doubles and half as much fits. There is no `Resized`
     // event behind this, which is exactly why it gets its own handling.
-    viewport.scale_factor = 2.0;
-    let scaled = viewport.term_size();
+    well.scale_factor = 2.0;
+    let scaled = well.term_size();
     assert_eq!(
         (scaled.cols(), scaled.rows()),
         (50, 15),
@@ -179,8 +179,8 @@ fn transcript_survives_a_resize_and_a_dpr_change() {
     // ---- and back down again -------------------------------------------
     // Returning to DPR 1 must restore the grid, not leave it stuck at
     // the scaled size.
-    viewport.scale_factor = 1.0;
-    let restored = viewport.term_size();
+    well.scale_factor = 1.0;
+    let restored = well.term_size();
     assert_eq!((restored.cols(), restored.rows()), (100, 30));
     session.resize(restored).expect("resize back");
     assert_child_agrees(&mut session, "d", 100, 30);
@@ -188,9 +188,9 @@ fn transcript_survives_a_resize_and_a_dpr_change() {
 
 #[test]
 fn scrollback_survives_the_lines_leaving_the_screen() {
-    let viewport = Viewport::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
+    let well = Well::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
     let mut session =
-        Session::spawn(&config(), viewport.term_size(), NoopTap::default()).expect("spawn");
+        Session::spawn(&config(), well.term_size(), NoopTap::default()).expect("spawn");
 
     send(
         &mut session,
@@ -231,7 +231,7 @@ fn scrollback_survives_the_lines_leaving_the_screen() {
 /// not race the `stty` that makes those guarantees true.
 #[test]
 fn a_paste_far_past_the_ttys_buffer_reaches_the_child_whole() {
-    let viewport = Viewport::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
+    let well = Well::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
     let config = SessionConfig {
         program: Some("/bin/sh".to_string()),
         args: vec![
@@ -245,7 +245,7 @@ fn a_paste_far_past_the_ttys_buffer_reaches_the_child_whole() {
         rate: None,
     };
     let mut session =
-        Session::spawn(&config, viewport.term_size(), NoopTap::default()).expect("spawn");
+        Session::spawn(&config, well.term_size(), NoopTap::default()).expect("spawn");
     wait_for(&mut session, "cat to come up raw", |s| {
         on_screen(s, "RAW-READY")
     });
@@ -286,7 +286,7 @@ fn a_paste_far_past_the_ttys_buffer_reaches_the_child_whole() {
 /// kilobytes and then nothing more moves for the length of the test.
 #[test]
 fn a_child_that_never_reads_bounds_the_queue_instead_of_growing_it() {
-    let viewport = Viewport::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
+    let well = Well::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
     let config = SessionConfig {
         program: Some("/bin/sleep".to_string()),
         args: vec!["30".to_string()],
@@ -297,7 +297,7 @@ fn a_child_that_never_reads_bounds_the_queue_instead_of_growing_it() {
         rate: None,
     };
     let mut session =
-        Session::spawn(&config, viewport.term_size(), NoopTap::default()).expect("spawn");
+        Session::spawn(&config, well.term_size(), NoopTap::default()).expect("spawn");
 
     const CHUNK: usize = 64 * 1024;
     let chunk: Vec<u8> = (0..CHUNK).map(|i| b'a' + (i % 26) as u8).collect();
@@ -338,7 +338,7 @@ fn a_child_that_never_reads_bounds_the_queue_instead_of_growing_it() {
 /// the ceiling above it.
 #[test]
 fn a_rate_bounds_what_the_read_loop_takes() {
-    let viewport = Viewport::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
+    let well = Well::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
     let dumping = |rate| SessionConfig {
         program: Some("/bin/sh".to_string()),
         args: vec![
@@ -351,7 +351,7 @@ fn a_rate_bounds_what_the_read_loop_takes() {
         grapheme_clustering: false,
         rate,
     };
-    let size = viewport.term_size();
+    let size = well.term_size();
     let mut free = Session::spawn(&dumping(None), size, NoopTap::default()).expect("spawn");
     // Stamped before the spawn, so the span it measures covers every
     // moment the throttled session could have been earning credit.
@@ -388,7 +388,7 @@ fn a_rate_bounds_what_the_read_loop_takes() {
 /// a whole bank off the screen for a minute.
 #[test]
 fn control_mode_lifts_the_rate() {
-    let viewport = Viewport::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
+    let well = Well::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
     let config = SessionConfig {
         program: Some("/bin/sh".to_string()),
         args: vec![
@@ -401,7 +401,7 @@ fn control_mode_lifts_the_rate() {
         grapheme_clustering: false,
         rate: Some(120),
     };
-    let mut session = Session::spawn(&config, viewport.term_size(), ControlModeTap::default())
+    let mut session = Session::spawn(&config, well.term_size(), ControlModeTap::default())
         .expect("spawn");
 
     let deadline = Instant::now() + Duration::from_secs(20);
@@ -444,7 +444,7 @@ fn control_mode_lifts_the_rate() {
 /// runs the gateway's first write later in that same pump.
 #[test]
 fn control_mode_opening_takes_the_queued_input_with_it() {
-    let viewport = Viewport::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
+    let well = Well::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
     let config = SessionConfig {
         program: Some("/bin/sh".to_string()),
         args: vec![
@@ -459,7 +459,7 @@ fn control_mode_opening_takes_the_queued_input_with_it() {
         rate: None,
     };
     let mut session =
-        Session::spawn(&config, viewport.term_size(), ControlModeTap::default()).expect("spawn");
+        Session::spawn(&config, well.term_size(), ControlModeTap::default()).expect("spawn");
 
     // Far past what a tty will hold for a child that is not reading, so a tail
     // is certain to be left queued here.
@@ -510,7 +510,7 @@ fn control_mode_opening_takes_the_queued_input_with_it() {
 /// envelope and its tail can reach the grid and the assertion is absolute.
 #[test]
 fn an_envelope_full_of_escape_sequences_leaves_the_grid_clean() {
-    let viewport = Viewport::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
+    let well = Well::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
     let config = SessionConfig {
         args: vec![
             "-c".to_string(),
@@ -521,7 +521,7 @@ fn an_envelope_full_of_escape_sequences_leaves_the_grid_clean() {
         ..config()
     };
     let mut session =
-        Session::spawn(&config, viewport.term_size(), ControlModeTap::default()).expect("spawn");
+        Session::spawn(&config, well.term_size(), ControlModeTap::default()).expect("spawn");
 
     let mut body = Vec::new();
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -579,7 +579,7 @@ fn an_envelope_full_of_escape_sequences_leaves_the_grid_clean() {
 /// be what the session sent, undoubled by the line discipline.
 #[test]
 fn a_query_from_the_child_is_answered_on_the_wire() {
-    let viewport = Viewport::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
+    let well = Well::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
     let config = SessionConfig {
         program: Some("/bin/sh".to_string()),
         args: vec![
@@ -593,7 +593,7 @@ fn a_query_from_the_child_is_answered_on_the_wire() {
         rate: None,
     };
     let mut session =
-        Session::spawn(&config, viewport.term_size(), NoopTap::default()).expect("spawn");
+        Session::spawn(&config, well.term_size(), NoopTap::default()).expect("spawn");
 
     // Primary DA, as rio-vt answers it: a VT220 with sixel, selective erase,
     // ANSI colour and OSC 52.
@@ -615,9 +615,9 @@ fn a_query_from_the_child_is_answered_on_the_wire() {
 /// session before it started, and only on a loaded machine.
 #[test]
 fn pumping_before_the_child_is_up_does_not_end_the_session() {
-    let viewport = Viewport::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
+    let well = Well::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
     let mut session =
-        Session::spawn(&config(), viewport.term_size(), NoopTap::default()).expect("spawn");
+        Session::spawn(&config(), well.term_size(), NoopTap::default()).expect("spawn");
 
     // Hammer the loop through the exec window.
     for _ in 0..200 {
@@ -638,9 +638,9 @@ fn pumping_before_the_child_is_up_does_not_end_the_session() {
 /// the app would never close its window.
 #[test]
 fn a_child_that_exits_is_reported_as_eof() {
-    let viewport = Viewport::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
+    let well = Well::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
     let mut session =
-        Session::spawn(&config(), viewport.term_size(), NoopTap::default()).expect("spawn");
+        Session::spawn(&config(), well.term_size(), NoopTap::default()).expect("spawn");
 
     send(&mut session, "printf 'BYE\\n'\n");
     wait_for(&mut session, "BYE", |s| on_screen(s, "BYE"));

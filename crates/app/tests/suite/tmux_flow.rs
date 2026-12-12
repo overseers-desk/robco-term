@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 use app::shell::Surface;
 use app::window::TerminalSurface;
 use term::rio_vt::crosswords::grid::Dimensions;
-use term::{viewport_text, CellSize, SessionConfig, Viewport};
+use term::{viewport_text, CellSize, SessionConfig, Well};
 use winit::dpi::PhysicalSize;
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
@@ -166,8 +166,8 @@ fn surface() -> TerminalSurface {
     // A tmux client refuses to attach from inside another tmux; the test
     // must not inherit a developer session's TMUX into the shell.
     std::env::remove_var("TMUX");
-    let viewport = Viewport::new(720, 490, 1.0, CellSize::new(9.0, 18.0));
-    TerminalSurface::headless(&shell(), viewport)
+    let well = Well::new(720, 490, 1.0, CellSize::new(9.0, 18.0));
+    TerminalSurface::headless(&shell(), well)
 }
 
 /// Type the attach into the channel on the air.
@@ -393,7 +393,7 @@ fn phase_1_a_fresh_attach_populates_a_channel_for_every_window_from_slot_one() {
     // proves the `refresh-client -C` arrived. `#{client_height}` itself
     // reads empty for a control client on tmux 3.5a, so the client's row is
     // no instrument.)
-    let size = Viewport::new(720, 490, 1.0, CellSize::new(9.0, 18.0)).term_size();
+    let size = Well::new(720, 490, 1.0, CellSize::new(9.0, 18.0)).term_size();
     let want = format!("{}x{}", size.cols(), size.rows());
     assert_ne!(want, "80x24", "the probe must differ from the seed size");
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -1102,8 +1102,8 @@ const CHORD: ModifiersState = ModifiersState::ALT;
 /// stretch here is one page and a step is a crossing.
 fn surface_with_bank() -> TerminalSurface {
     std::env::remove_var("TMUX");
-    let viewport = Viewport::new(720, 730, 1.0, CellSize::new(9.0, 18.0));
-    let mut surface = TerminalSurface::headless(&shell(), viewport);
+    let well = Well::new(720, 730, 1.0, CellSize::new(9.0, 18.0));
+    let mut surface = TerminalSurface::headless(&shell(), well);
     surface.set_chassis(chassis::Chassis::from_config(
         &config::Config::default(),
         720.0,
@@ -1305,7 +1305,7 @@ fn phase_19_with_a_second_client_on_the_session_every_channel_stands_at_its_pane
 
     // No status line, so a window the plain client sizes is its whole screen.
     server.run(&["set-option", "-g", "status", "off"]);
-    let plain = Viewport::new(1530, 738, 1.0, CellSize::new(9.0, 18.0));
+    let plain = Well::new(1530, 738, 1.0, CellSize::new(9.0, 18.0));
     let mut other = TerminalSurface::headless(&shell(), plain);
     let line = format!("{TMUX} -S {} attach -t one\r", server.socket.display());
     other.write(line.as_bytes());

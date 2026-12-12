@@ -34,7 +34,7 @@ use config::toml::ConfigError;
 use config::watch::ConfigWatcher;
 use config::Config;
 use term::distortion::{self, DistortionParams};
-use term::{TermSize, Viewport};
+use term::{TermSize, Well};
 
 /// The qualifier/organization/application triple handed to
 /// `directories::ProjectDirs`. No formal org exists for this project, so
@@ -242,7 +242,7 @@ pub fn screen_radius(config: &Config) -> f64 {
     lint(lo, hi, config.raw_screen_radius())
 }
 
-/// The pixel value [`term::Viewport::margin`] wants directly (scaled by
+/// The pixel value [`term::Well::margin`] wants directly (scaled by
 /// `scale_factor` at that boundary), with no `normalized_screen_scale`
 /// factor applied on top, unlike `chassis::frame::frame_size`:
 ///
@@ -258,7 +258,7 @@ pub fn distortion_margin(config: &Config) -> f64 {
 }
 
 /// The transform a pointer position is pushed back through
-/// ([`term::distortion::correct_distortion`]) for a well of `viewport`'s
+/// ([`term::distortion::correct_distortion`]) for a well of `well`'s
 /// size under `config`. No config is flat glass in a bare chassis: zero
 /// frame inset and zero curvature, the map reduced to where the grid sits
 /// in the well.
@@ -273,17 +273,17 @@ pub fn distortion_margin(config: &Config) -> f64 {
 /// `grid` is the grid on the air, whose size decides where the renderer
 /// centres it in the well (`term::distortion`). The margin is not a term
 /// here. It reaches the pointer the same way it reaches the picture, by
-/// shrinking the glass's grid (`Viewport::term_size`); a tmux pane's grid
+/// shrinking the glass's grid (`Well::term_size`); a tmux pane's grid
 /// may be smaller still.
 pub fn distortion_params(
     config: Option<&Config>,
-    viewport: &Viewport,
+    well: &Well,
     grid: TermSize,
 ) -> DistortionParams {
     let (grid_width, grid_height) = grid.pixel_size();
-    let width = f64::from(viewport.width);
-    let height = f64::from(viewport.height);
-    let scale = viewport.scale_factor.max(f64::EPSILON);
+    let width = f64::from(well.width);
+    let height = f64::from(well.height);
+    let scale = well.scale_factor.max(f64::EPSILON);
     let normalized_screen_scale =
         distortion::normalized_screen_scale(width / scale, height / scale);
 

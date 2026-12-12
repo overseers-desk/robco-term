@@ -94,7 +94,7 @@ pub use rio_grid::{all_text, cell_char, live_text, row_cells, row_text, screen_c
 // worth the collision at the root.
 pub use selection::{Kind, MarkedRange, SelectionModel};
 pub use session::{Pumped, Replies, ReplyListener, Session, SessionConfig, Term, INPUT_CAP};
-pub use size::{CellSize, TermSize, Viewport, FLOOR_COLS, FLOOR_ROWS};
+pub use size::{CellSize, TermSize, Well, FLOOR_COLS, FLOOR_ROWS};
 pub use ssh_channel::{SshChannel, SshEvent, SshWire};
 pub use tmux_cc::ControlModeTap;
 pub use tmux_pane::{ChannelSession, TmuxPane};

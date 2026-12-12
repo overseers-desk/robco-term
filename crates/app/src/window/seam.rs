@@ -30,7 +30,7 @@ impl TerminalSurface {
     /// A window x in the logical pixels every chassis measure is in
     /// (`chassis::chassis`'s "which pixel").
     fn logical_x(&self, position: PhysicalPosition<f64>) -> f64 {
-        position.x / self.viewport.scale_factor.max(f64::EPSILON)
+        position.x / self.well.scale_factor.max(f64::EPSILON)
     }
 
     /// A left press on the grab strip is the seam's and nobody else's.
@@ -77,7 +77,7 @@ impl TerminalSurface {
     /// The bank's row whose drawn window is under `position`; the band's,
     /// slot 0, where the band is.
     fn strip_under(&self, position: PhysicalPosition<f64>) -> Option<chassis::StripRow> {
-        let scale = self.viewport.scale_factor.max(f64::EPSILON);
+        let scale = self.well.scale_factor.max(f64::EPSILON);
         let (x, y) = (position.x / scale, position.y / scale);
         let mut strips = self.bank_strips();
         let hit = self.chassis.as_ref()?.strip_at(&strips, x, y)?;
@@ -170,7 +170,7 @@ impl TerminalSurface {
         if button != MouseButton::Left {
             return false;
         }
-        let scale = self.viewport.scale_factor.max(f64::EPSILON);
+        let scale = self.well.scale_factor.max(f64::EPSILON);
         let (x, y) = (position.x / scale, position.y / scale);
         let Some(direction) = self.chassis.as_ref().and_then(|c| c.pager_at(x, y)) else {
             return false;
@@ -276,7 +276,7 @@ impl TerminalSurface {
         {
             return;
         }
-        let (config, size) = (self.session_now(), self.viewport.term_size());
+        let (config, size) = (self.session_now(), self.well.term_size());
         let pager = self.pager.clone();
         let mut refused = false;
         pager.press(&mut self.channels, channel, || {

@@ -33,7 +33,7 @@ use app::settings::SettingsHandle;
 use app::shell::Surface;
 use app::window::TerminalSurface;
 use chassis::Chassis;
-use term::{CellSize, SessionConfig, Viewport};
+use term::{CellSize, SessionConfig, Well};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::MouseButton;
 use winit::keyboard::ModifiersState;
@@ -111,13 +111,13 @@ fn stream(prefix: &str, width: u32, height: u32, scale: f64) -> SessionConfig {
 /// size again through `resized` -- which is the event a fullscreen transition
 /// actually delivers, and the only one it delivers.
 fn surface(width: u32, height: u32, scale: f64) -> TerminalSurface {
-    let viewport = Viewport::new(
+    let well = Well::new(
         width,
         height,
         scale,
         CellSize::new(CELL_W as f32, CELL_H as f32),
     );
-    let mut surface = TerminalSurface::headless(&scripted(width, height, scale), viewport);
+    let mut surface = TerminalSurface::headless(&scripted(width, height, scale), well);
     surface.resized(PhysicalSize::new(width, height));
     surface
 }
@@ -145,13 +145,13 @@ fn dressed(
     let handle = Arc::new(SettingsHandle::spawn(path, |_, _, _| {}).expect("watcher should start"));
     let cfg = handle.current();
 
-    let viewport = Viewport::new(
+    let well = Well::new(
         width,
         height,
         scale,
         CellSize::new(CELL_W as f32, CELL_H as f32),
     );
-    let mut surface = TerminalSurface::headless(&session, viewport);
+    let mut surface = TerminalSurface::headless(&session, well);
     surface.set_settings(Arc::clone(&handle));
     surface.set_chassis(Chassis::from_config(
         &cfg,

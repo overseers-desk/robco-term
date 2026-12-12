@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use app::clipboard::Target;
 use app::shell::Surface;
 use app::window::TerminalSurface;
-use term::{CellSize, SessionConfig, Viewport};
+use term::{CellSize, SessionConfig, Well};
 use winit::dpi::PhysicalPosition;
 use winit::event::MouseButton;
 use winit::keyboard::{Key, ModifiersState, NamedKey};
@@ -52,8 +52,8 @@ fn scripted() -> SessionConfig {
 }
 
 fn surface() -> TerminalSurface {
-    let viewport = Viewport::new(WINDOW_W, WINDOW_H, 1.0, CellSize::new(CELL_W, CELL_H));
-    TerminalSurface::headless(&scripted(), viewport)
+    let well = Well::new(WINDOW_W, WINDOW_H, 1.0, CellSize::new(CELL_W, CELL_H));
+    TerminalSurface::headless(&scripted(), well)
 }
 
 fn wait_for(surface: &mut TerminalSurface, text: &str) -> String {

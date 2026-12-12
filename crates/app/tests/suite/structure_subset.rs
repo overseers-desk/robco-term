@@ -77,14 +77,14 @@ fn both_crates_bend_by_the_same_frame_and_curvature() {
     use config::Config;
     use crt::{DegaussState, Geometry, Params};
     use std::time::{Duration, Instant};
-    use term::{CellSize, Viewport};
+    use term::{CellSize, Well};
 
     // One well, as each side measures it: the pointer in physical pixels,
     // the chain in logical ones. The size is the glass the disagreement
     // first showed on, a 2880-wide panel at 5/3 less its bank; the virtual
     // size and the font scaling feed no uniform checked here.
     let scale = 5.0 / 3.0;
-    let viewport = Viewport::new(2462, 1800, scale, CellSize::new(9.0, 18.0));
+    let well = Well::new(2462, 1800, scale, CellSize::new(9.0, 18.0));
     let geom = Geometry {
         output_width: (2462.0 / scale) as f32,
         output_height: (1800.0 / scale) as f32,
@@ -108,7 +108,7 @@ fn both_crates_bend_by_the_same_frame_and_curvature() {
         let mut pacing = crt::Pacing::new(Instant::now());
         let time = pacing.tick_by(Duration::from_millis(16));
         let uniforms = Params::build(&cfg, &geom, time, DegaussState::IDLE);
-        let pointer = app::settings::distortion_params(Some(&cfg), &viewport, viewport.term_size());
+        let pointer = app::settings::distortion_params(Some(&cfg), &well, well.term_size());
 
         for (name, un_bent) in [
             ("FrameSize", pointer.frame_size),

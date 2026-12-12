@@ -7,7 +7,7 @@
 //! config file to write a chosen default to.
 //!
 //! Fields touched: `picker`, the page while it stands; `channels`, whose
-//! free home slot carries it; `viewport` and `session_config`, which size
+//! free home slot carries it; `well` and `session_config`, which size
 //! and configure that carrier; and `settings`, the only handle in the
 //! program that writes `ssh.default`.
 
@@ -45,7 +45,7 @@ impl TerminalSurface {
             }
             self.picker = None;
         }
-        let size = self.viewport.term_size();
+        let size = self.well.term_size();
         let scrollback = self.session_config.scrollback;
         let clustering = self.grapheme_clustering();
         let slot = self.channels.first_free(0);
@@ -73,7 +73,7 @@ impl TerminalSurface {
         };
         let slot = picker.slot;
         let bytes = crate::picker::paint(&self.live_config().ssh.hosts, picker);
-        let size = self.viewport.term_size();
+        let size = self.well.term_size();
         if let Some(row) = self
             .channels
             .rows_mut()
@@ -125,7 +125,7 @@ impl TerminalSurface {
                 }
                 // The replacement stands before the page goes, so closing
                 // the page is never closing the last channel.
-                let (config, size) = (self.session_now(), self.viewport.term_size());
+                let (config, size) = (self.session_now(), self.well.term_size());
                 let mut refused = false;
                 self.channels
                     .open_first_free(|| super::spawn_or_note(&config, size, &mut refused));

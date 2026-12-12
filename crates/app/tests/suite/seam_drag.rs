@@ -21,7 +21,7 @@ use app::shell::Surface;
 use app::window::TerminalSurface;
 use chassis::Chassis;
 use config::Config;
-use term::{CellSize, SessionConfig, Viewport};
+use term::{CellSize, SessionConfig, Well};
 use winit::dpi::PhysicalPosition;
 use winit::event::MouseButton;
 use winit::keyboard::ModifiersState;
@@ -61,13 +61,13 @@ fn scripted() -> SessionConfig {
 }
 
 fn surface() -> TerminalSurface {
-    let viewport = Viewport::new(
+    let well = Well::new(
         WINDOW_W,
         WINDOW_H,
         1.0,
         CellSize::new(CELL_W as f32, CELL_H as f32),
     );
-    TerminalSurface::headless(&scripted(), viewport)
+    TerminalSurface::headless(&scripted(), well)
 }
 
 fn none() -> ModifiersState {

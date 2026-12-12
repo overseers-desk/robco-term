@@ -19,7 +19,7 @@
 ///
 /// The floor that actually stands is the host's, because it is the terminal
 /// grid that sets it: the well never goes under the pixels 80x24 characters
-/// need (`term::Viewport::well_minimum`), and a host that has resolved a font
+/// need (`term::Well::minimum`), and a host that has resolved a font
 /// hands that in through [`Chassis::set_well_minimum`]. Both the seam clamp and
 /// the window's minimum-size hint read the one the chassis holds, so they stay
 /// the same rule seen from two sides.
@@ -152,7 +152,7 @@ pub fn min_inner_size(bank_width: i32, well_minimum: (i32, i32)) -> (i32, i32) {
 /// is the same conversion for a caller that wants the bank's own footprint to
 /// draw it. The well's floor arrives physical because it counts whole cells
 /// and a cell is only a whole number of pixels once the scale factor is in it
-/// (`term::Viewport::well_minimum`).
+/// (`term::Well::minimum`).
 pub fn min_inner_size_physical(
     bank_width: u32,
     scale_factor: f64,

@@ -12,7 +12,7 @@
 //! and, on a bank raised for a session found on a server, its wire;
 //! `channels`, which the gateway's events move; `sessions`, the register of
 //! every session seen on every server, keyed by socket, server pid and id;
-//! and `viewport` and `session_config`, which size and configure the clients
+//! and `well` and `session_config`, which size and configure the clients
 //! this surface starts for sessions it finds.
 
 use std::time::{Duration, Instant};
@@ -201,7 +201,7 @@ impl TerminalSurface {
         for b in self.channels.banks() {
             up += usize::from(matches!(b.manager, Manager::Tmux { carrier: None, .. }));
         }
-        let size = self.viewport.term_size();
+        let size = self.well.term_size();
         let now = Instant::now();
         for (id, name) in sessions {
             let key = (socket.clone(), pid, id.clone());
@@ -451,7 +451,7 @@ impl TerminalSurface {
     /// A pane's screen at the size tmux gave it, in the glass's cell: the
     /// cell is the font's, which tmux knows nothing of.
     fn pane_size(&self, columns: u16, rows: u16) -> TermSize {
-        let (width, height) = self.viewport.physical_cell();
+        let (width, height) = self.well.physical_cell();
         TermSize::new(usize::from(columns), usize::from(rows), width, height)
     }
 
@@ -459,7 +459,7 @@ impl TerminalSurface {
     /// attachment. A gateway told only while its bank held the air would
     /// keep a stale size that tmux would draw *other* sessions at.
     pub(super) fn set_client_size(&mut self) {
-        let size = self.viewport.term_size();
+        let size = self.well.term_size();
         let columns = size.cols().min(u16::MAX as usize) as u16;
         let rows = size.rows().min(u16::MAX as usize) as u16;
         for runtime in self.banks.values_mut() {

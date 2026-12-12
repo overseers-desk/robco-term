@@ -15,7 +15,7 @@ use app::window::TerminalSurface;
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 use ssh_link::russh::keys::{ssh_key, Algorithm, PrivateKey};
 use ssh_link::test_server::{mint, serve_agent, serve_echo, serve_with, AuthPlan};
-use term::{viewport_text, CellSize, SessionConfig, Viewport};
+use term::{viewport_text, CellSize, SessionConfig, Well};
 
 /// One far side for the whole suite: an echo server whose host key the
 /// fixtures record, and an agent holding the one identity it authorizes.
@@ -90,8 +90,8 @@ fn shell() -> SessionConfig {
 }
 
 fn surface() -> TerminalSurface {
-    let viewport = Viewport::new(720, 490, 1.0, CellSize::new(9.0, 18.0));
-    TerminalSurface::headless(&shell(), viewport)
+    let well = Well::new(720, 490, 1.0, CellSize::new(9.0, 18.0));
+    TerminalSurface::headless(&shell(), well)
 }
 
 fn request(port: u16) -> SshRequest {

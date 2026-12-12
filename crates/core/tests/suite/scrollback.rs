@@ -103,7 +103,7 @@ fn scrollback_viewport_follows_history() {
     let Some((gpu, _lock)) = gpu() else { return };
     let scheme = Scheme::monochrome([1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0, 0.0]);
     let (mut renderer, mut font) = renderer(&gpu, &scheme);
-    let mut viewport = ScrollPosition::default();
+    let mut scroll = ScrollPosition::default();
 
     let mut term = Crosswords::new(
         Size,
@@ -124,30 +124,30 @@ fn scrollback_viewport_follows_history() {
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         None,
         None,
     );
     assert!(stats.rows_updated > 0, "output produced no damage at all");
     assert_eq!(
-        viewport.offset(),
+        scroll.offset(),
         0,
         "output should leave the view at the bottom"
     );
-    assert!(viewport.is_following());
+    assert!(scroll.is_following());
     assert_eq!(renderer.grid().row_text(0).trim_end(), "LINE-015");
     assert_eq!(renderer.grid().row_text(4).trim_end(), "LINE-019");
 
     // Scroll back five lines: the same screen, five lines earlier.
-    viewport.scroll(&mut term, 5);
-    assert_eq!(viewport.offset(), 5);
-    assert!(!viewport.is_following());
+    scroll.scroll(&mut term, 5);
+    assert_eq!(scroll.offset(), 5);
+    assert!(!scroll.is_following());
     let stats = renderer.sync(
         &gpu.device,
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         None,
         None,
     );
@@ -160,27 +160,27 @@ fn scrollback_viewport_follows_history() {
     assert_eq!(renderer.grid().row_text(4).trim_end(), "LINE-014");
 
     // Back to the bottom.
-    viewport.to_bottom(&mut term);
+    scroll.to_bottom(&mut term);
     renderer.sync(
         &gpu.device,
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         None,
         None,
     );
-    assert_eq!(viewport.offset(), 0);
-    assert!(viewport.is_following());
+    assert_eq!(scroll.offset(), 0);
+    assert!(scroll.is_following());
     assert_eq!(renderer.grid().row_text(4).trim_end(), "LINE-019");
 
     // A page is a screenful, clamped by the history that exists.
-    viewport.page_up(&mut term);
-    assert_eq!(viewport.offset(), ROWS);
-    viewport.page_down(&mut term);
-    assert_eq!(viewport.offset(), 0);
-    viewport.to_top(&mut term);
-    assert_eq!(viewport.offset(), term.history_size());
+    scroll.page_up(&mut term);
+    assert_eq!(scroll.offset(), ROWS);
+    scroll.page_down(&mut term);
+    assert_eq!(scroll.offset(), 0);
+    scroll.to_top(&mut term);
+    assert_eq!(scroll.offset(), term.history_size());
 }
 
 #[test]
@@ -188,7 +188,7 @@ fn ordinary_output_does_not_force_a_full_rebuild() {
     let Some((gpu, _lock)) = gpu() else { return };
     let scheme = Scheme::monochrome([1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0, 0.0]);
     let (mut renderer, mut font) = renderer(&gpu, &scheme);
-    let mut viewport = ScrollPosition::default();
+    let mut scroll = ScrollPosition::default();
 
     let mut term = Crosswords::new(
         Size,
@@ -207,7 +207,7 @@ fn ordinary_output_does_not_force_a_full_rebuild() {
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         None,
         None,
     );
@@ -220,7 +220,7 @@ fn ordinary_output_does_not_force_a_full_rebuild() {
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         None,
         None,
     );
@@ -241,7 +241,7 @@ fn ordinary_output_does_not_force_a_full_rebuild() {
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         None,
         None,
     );
@@ -258,7 +258,7 @@ fn a_terminal_swapped_underneath_rebuilds_the_screen() {
     let Some((gpu, _lock)) = gpu() else { return };
     let scheme = Scheme::monochrome([1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0, 0.0]);
     let (mut renderer, mut font) = renderer(&gpu, &scheme);
-    let mut viewport = ScrollPosition::default();
+    let mut scroll = ScrollPosition::default();
 
     let channel = |text: &[u8]| {
         let mut term = Crosswords::new(
@@ -276,7 +276,7 @@ fn a_terminal_swapped_underneath_rebuilds_the_screen() {
     let mut second = channel(b"SECOND\r\n");
 
     let mut show = |renderer: &mut GridRenderer, font: &mut _, term: &mut _| {
-        renderer.sync(&gpu.device, &gpu.queue, font, term, &mut viewport, None, None)
+        renderer.sync(&gpu.device, &gpu.queue, font, term, &mut scroll, None, None)
     };
     show(&mut renderer, &mut font, &mut first);
     // Both are now idle: whatever either has to report, it has reported.
@@ -295,7 +295,7 @@ fn untouched_cells_read_as_blanks_not_nuls() {
     let Some((gpu, _lock)) = gpu() else { return };
     let scheme = Scheme::monochrome([1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0, 0.0]);
     let (mut renderer, mut font) = renderer(&gpu, &scheme);
-    let mut viewport = ScrollPosition::default();
+    let mut scroll = ScrollPosition::default();
 
     let mut term = Crosswords::new(
         Size,
@@ -312,7 +312,7 @@ fn untouched_cells_read_as_blanks_not_nuls() {
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         None,
         None,
     );

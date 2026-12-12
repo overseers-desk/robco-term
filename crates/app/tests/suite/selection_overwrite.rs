@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use app::settings::SettingsHandle;
 use app::shell::Surface;
 use app::window::TerminalSurface;
-use term::{CellSize, SessionConfig, Viewport};
+use term::{CellSize, SessionConfig, Well};
 use winit::dpi::PhysicalPosition;
 use winit::event::MouseButton;
 use winit::keyboard::ModifiersState;
@@ -63,13 +63,13 @@ impl Rig {
         )
         .unwrap();
         let handle = Arc::new(SettingsHandle::spawn(path, |_, _, _| {}).expect("watcher should start"));
-        let viewport = Viewport::new(
+        let well = Well::new(
             80 * CELL_W as u32,
             24 * CELL_H as u32,
             1.0,
             CellSize::new(CELL_W as f32, CELL_H as f32),
         );
-        let mut surface = TerminalSurface::headless(&scripted(), viewport);
+        let mut surface = TerminalSurface::headless(&scripted(), well);
         surface.set_settings(handle);
         let mut rig = Rig {
             surface,

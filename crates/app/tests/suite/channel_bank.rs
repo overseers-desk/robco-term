@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use app::window::TerminalSurface;
 use chassis::Chassis;
 use config::Config;
-use term::{Align, CellSize, SessionConfig, Viewport};
+use term::{Align, CellSize, SessionConfig, Well};
 use winit::dpi::PhysicalPosition;
 use winit::event::MouseButton;
 use winit::keyboard::{Key, ModifiersState, NamedKey};
@@ -76,8 +76,8 @@ fn scripted() -> SessionConfig {
 }
 
 fn surface_of_height(height: u32) -> TerminalSurface {
-    let viewport = Viewport::new(WINDOW_W, height, 1.0, CellSize::new(CELL_W, CELL_H));
-    let mut surface = TerminalSurface::headless(&scripted(), viewport);
+    let well = Well::new(WINDOW_W, height, 1.0, CellSize::new(CELL_W, CELL_H));
+    let mut surface = TerminalSurface::headless(&scripted(), well);
     let cfg = Config::default();
     surface.set_chassis(Chassis::from_config(
         &cfg,

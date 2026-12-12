@@ -12,7 +12,7 @@
 use std::time::{Duration, Instant};
 
 use app::window::TerminalSurface;
-use term::{CellSize, SessionConfig, Viewport};
+use term::{CellSize, SessionConfig, Well};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 const CELL_W: f32 = 9.0;
@@ -48,8 +48,8 @@ fn scripted() -> SessionConfig {
 }
 
 fn surface() -> TerminalSurface {
-    let viewport = Viewport::new(WINDOW_W, WINDOW_H, 1.0, CellSize::new(CELL_W, CELL_H));
-    TerminalSurface::headless(&scripted(), viewport)
+    let well = Well::new(WINDOW_W, WINDOW_H, 1.0, CellSize::new(CELL_W, CELL_H));
+    TerminalSurface::headless(&scripted(), well)
 }
 
 fn wait_for(surface: &mut TerminalSurface, text: &str) -> String {
@@ -217,8 +217,8 @@ fn the_hit_stays_on_its_text_as_the_full_ring_evicts() {
         scrollback: 20,
         ..scripted()
     };
-    let viewport = Viewport::new(WINDOW_W, WINDOW_H, 1.0, CellSize::new(CELL_W, CELL_H));
-    let mut surface = TerminalSurface::headless(&config, viewport);
+    let well = Well::new(WINDOW_W, WINDOW_H, 1.0, CellSize::new(CELL_W, CELL_H));
+    let mut surface = TerminalSurface::headless(&config, well);
     wait_for(&mut surface, "ping target");
 
     character(&mut surface, "F", CTRL_SHIFT);

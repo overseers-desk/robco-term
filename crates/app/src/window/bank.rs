@@ -55,7 +55,7 @@ impl TerminalSurface {
                 return;
             }
         }
-        let (config, size) = (self.session_now(), self.viewport.term_size());
+        let (config, size) = (self.session_now(), self.well.term_size());
         let mut refused = false;
         let asked = self
             .channels
@@ -294,7 +294,7 @@ impl TerminalSurface {
             // where the channel that left stood, a pan on its screen
             // included, places this one.
             self.scroll = term::ScrollPosition::default();
-            self.scroll.set_glass_rows(self.viewport.term_size().rows());
+            self.scroll.set_glass_rows(self.well.term_size().rows());
             if let Some(row) = self.channels.current() {
                 self.scroll.set_align(row.align);
                 self.scroll.sync(row.session.term());

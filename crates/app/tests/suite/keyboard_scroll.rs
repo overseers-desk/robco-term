@@ -15,7 +15,7 @@
 use std::time::{Duration, Instant};
 
 use app::window::TerminalSurface;
-use term::{CellSize, SessionConfig, Viewport};
+use term::{CellSize, SessionConfig, Well};
 use winit::keyboard::ModifiersState;
 use winit::keyboard::{Key, NamedKey};
 
@@ -44,13 +44,13 @@ fn scripted(script: &str) -> SessionConfig {
 }
 
 fn surface(script: &str) -> TerminalSurface {
-    let viewport = Viewport::new(
+    let well = Well::new(
         COLS * CELL_W as u32,
         ROWS * CELL_H as u32,
         1.0,
         CellSize::new(CELL_W as f32, CELL_H as f32),
     );
-    TerminalSurface::headless(&scripted(script), viewport)
+    TerminalSurface::headless(&scripted(script), well)
 }
 
 /// Pump until the screen says `text`, or fail with what it did say.

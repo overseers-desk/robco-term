@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use app::clipboard::Target;
 use app::shell::Surface;
 use app::window::TerminalSurface;
-use term::{CellSize, SessionConfig, Viewport};
+use term::{CellSize, SessionConfig, Well};
 use winit::dpi::PhysicalPosition;
 use winit::event::{MouseButton, MouseScrollDelta};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
@@ -44,13 +44,13 @@ fn scripted(script: &str) -> SessionConfig {
 }
 
 fn surface(script: &str, rows: u32) -> TerminalSurface {
-    let viewport = Viewport::new(
+    let well = Well::new(
         COLS * CELL_W as u32,
         rows * CELL_H as u32,
         1.0,
         CellSize::new(CELL_W as f32, CELL_H as f32),
     );
-    TerminalSurface::headless(&scripted(script), viewport)
+    TerminalSurface::headless(&scripted(script), well)
 }
 
 /// The middle of a cell, in window pixels: what the shell would hand the

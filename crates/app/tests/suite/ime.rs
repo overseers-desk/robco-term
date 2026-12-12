@@ -51,7 +51,7 @@
 use std::time::{Duration, Instant};
 
 use app::window::TerminalSurface;
-use term::{CellSize, SessionConfig, Viewport};
+use term::{CellSize, SessionConfig, Well};
 use winit::event::Ime;
 
 const CELL_W: f64 = 9.0;
@@ -96,13 +96,13 @@ fn scripted(script: &str) -> SessionConfig {
 }
 
 fn surface(script: &str) -> TerminalSurface {
-    let viewport = Viewport::new(
+    let well = Well::new(
         COLS * CELL_W as u32,
         ROWS * CELL_H as u32,
         1.0,
         CellSize::new(CELL_W as f32, CELL_H as f32),
     );
-    TerminalSurface::headless(&scripted(script), viewport)
+    TerminalSurface::headless(&scripted(script), well)
 }
 
 /// The screen as one string, with every space taken out.

@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use app::overlay::{NOTICE_FADE, NOTICE_HOLD};
 use app::window::{TerminalSurface, SHED_PTY};
-use term::{CellSize, SessionConfig, Viewport, INPUT_CAP};
+use term::{CellSize, SessionConfig, Well, INPUT_CAP};
 
 const CELL_W: f64 = 9.0;
 const CELL_H: f64 = 18.0;
@@ -30,7 +30,7 @@ const ROWS: u32 = 10;
 const DEAF_CHILD: &str = "echo READY; sleep 30";
 
 fn surface() -> TerminalSurface {
-    let viewport = Viewport::new(
+    let well = Well::new(
         COLS * CELL_W as u32,
         ROWS * CELL_H as u32,
         1.0,
@@ -49,7 +49,7 @@ fn surface() -> TerminalSurface {
             grapheme_clustering: false,
             rate: None,
         },
-        viewport,
+        well,
     )
 }
 
@@ -123,7 +123,7 @@ fn typing_thrown_away_by_a_full_queue_says_so_on_the_glass() {
 /// only in the log: the card reads [`app::window::NO_SHELL`] for its hold.
 #[test]
 fn a_shell_that_cannot_start_says_so_on_the_glass() {
-    let viewport = Viewport::new(
+    let well = Well::new(
         COLS * CELL_W as u32,
         ROWS * CELL_H as u32,
         1.0,
@@ -134,7 +134,7 @@ fn a_shell_that_cannot_start_says_so_on_the_glass() {
             program: Some("/nonexistent/shell".to_string()),
             ..SessionConfig::default()
         },
-        viewport,
+        well,
     );
     assert!(surface.channels().current().is_none(), "no shell came up");
     let now = Instant::now();

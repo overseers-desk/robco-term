@@ -185,7 +185,7 @@ fn a_marked_run_is_drawn_in_inverse_video_and_nothing_else_moves() {
     let Some((gpu, _lock)) = gpu() else { return };
     let scheme = Scheme::monochrome(PHOSPHOR, BEHIND);
     let (mut renderer, mut font) = renderer(&gpu, &scheme);
-    let mut viewport = ScrollPosition::default();
+    let mut scroll = ScrollPosition::default();
     let (mut term, mut processor) = terminal();
 
     // Row 0 carries the word; the cursor lands on row 1 and stays out of it.
@@ -195,7 +195,7 @@ fn a_marked_run_is_drawn_in_inverse_video_and_nothing_else_moves() {
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         None,
         None,
     );
@@ -209,7 +209,7 @@ fn a_marked_run_is_drawn_in_inverse_video_and_nothing_else_moves() {
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         Some(&run),
         None,
     );
@@ -243,7 +243,7 @@ fn a_marked_run_is_drawn_in_inverse_video_and_nothing_else_moves() {
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         None,
         None,
     );
@@ -259,7 +259,7 @@ fn a_selection_repaints_the_rows_it_crossed_and_no_others() {
     let Some((gpu, _lock)) = gpu() else { return };
     let scheme = Scheme::monochrome(PHOSPHOR, BEHIND);
     let (mut renderer, mut font) = renderer(&gpu, &scheme);
-    let mut viewport = ScrollPosition::default();
+    let mut scroll = ScrollPosition::default();
     let (mut term, mut processor) = terminal();
 
     processor.advance(&mut term, b"ALPHA\r\nBETA\r\nGAMMA\r\n");
@@ -269,7 +269,7 @@ fn a_selection_repaints_the_rows_it_crossed_and_no_others() {
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         None,
         None,
     );
@@ -280,7 +280,7 @@ fn a_selection_repaints_the_rows_it_crossed_and_no_others() {
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         Some(&run),
         None,
     );
@@ -297,7 +297,7 @@ fn a_selection_repaints_the_rows_it_crossed_and_no_others() {
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         Some(&run),
         None,
     );
@@ -316,7 +316,7 @@ fn a_selection_repaints_the_rows_it_crossed_and_no_others() {
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         Some(&grown),
         None,
     );
@@ -332,7 +332,7 @@ fn a_selection_repaints_the_rows_it_crossed_and_no_others() {
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         None,
         None,
     );
@@ -348,7 +348,7 @@ fn a_cell_whose_two_ends_share_a_colour_reads_marked_or_not() {
     let Some((gpu, _lock)) = gpu() else { return };
     let scheme = Scheme::monochrome(PHOSPHOR, BEHIND);
     let (mut renderer, mut font) = renderer(&gpu, &scheme);
-    let mut viewport = ScrollPosition::default();
+    let mut scroll = ScrollPosition::default();
     let (mut term, mut processor) = terminal();
 
     // A red background under a white foreground. The flat scheme this test
@@ -361,7 +361,7 @@ fn a_cell_whose_two_ends_share_a_colour_reads_marked_or_not() {
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         None,
         None,
     );
@@ -379,7 +379,7 @@ fn a_cell_whose_two_ends_share_a_colour_reads_marked_or_not() {
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         Some(&run),
         None,
     );
@@ -396,7 +396,7 @@ fn a_linked_run_is_underlined_and_nothing_else_moves() {
     let Some((gpu, _lock)) = gpu() else { return };
     let scheme = Scheme::monochrome(PHOSPHOR, BEHIND);
     let (mut renderer, mut font) = renderer(&gpu, &scheme);
-    let mut viewport = ScrollPosition::default();
+    let mut scroll = ScrollPosition::default();
     let (mut term, mut processor) = terminal();
 
     processor.advance(&mut term, b"HELLO WORLD\r\n");
@@ -405,7 +405,7 @@ fn a_linked_run_is_underlined_and_nothing_else_moves() {
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         None,
         None,
     );
@@ -419,7 +419,7 @@ fn a_linked_run_is_underlined_and_nothing_else_moves() {
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         None,
         Some(&link),
     );
@@ -456,7 +456,7 @@ fn a_linked_run_is_underlined_and_nothing_else_moves() {
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         None,
         Some(&link),
     );
@@ -469,7 +469,7 @@ fn a_linked_run_is_underlined_and_nothing_else_moves() {
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         None,
         None,
     );
@@ -489,7 +489,7 @@ fn a_cursor_inside_a_selection_is_drawn_as_its_inverse() {
     let Some((gpu, _lock)) = gpu() else { return };
     let scheme = Scheme::monochrome(PHOSPHOR, BEHIND);
     let (mut renderer, mut font) = renderer(&gpu, &scheme);
-    let mut viewport = ScrollPosition::default();
+    let mut scroll = ScrollPosition::default();
     let (mut term, mut processor) = terminal();
 
     // The prompt leaves the cursor on the blank at column 2 of row 1.
@@ -500,7 +500,7 @@ fn a_cursor_inside_a_selection_is_drawn_as_its_inverse() {
             &gpu.queue,
             &mut font,
             &mut term,
-            &mut viewport,
+            &mut scroll,
             run.as_ref(),
             None,
         );
@@ -527,7 +527,7 @@ fn a_cursor_on_a_reverse_video_cell_is_drawn_as_its_inverse() {
     let Some((gpu, _lock)) = gpu() else { return };
     let scheme = Scheme::full_color(PHOSPHOR, BEHIND);
     let (mut renderer, mut font) = renderer(&gpu, &scheme);
-    let mut viewport = ScrollPosition::default();
+    let mut scroll = ScrollPosition::default();
     let (mut term, mut processor) = terminal();
 
     // A reverse-video blank written at column 2 and stepped back onto, so
@@ -539,7 +539,7 @@ fn a_cursor_on_a_reverse_video_cell_is_drawn_as_its_inverse() {
             &gpu.queue,
             &mut font,
             &mut term,
-            &mut viewport,
+            &mut scroll,
             None,
             None,
         );
@@ -560,7 +560,7 @@ fn a_composition_over_a_selection_is_drawn_as_its_inverse() {
     let Some((gpu, _lock)) = gpu() else { return };
     let scheme = Scheme::monochrome(PHOSPHOR, BEHIND);
     let (mut renderer, mut font) = renderer(&gpu, &scheme);
-    let mut viewport = ScrollPosition::default();
+    let mut scroll = ScrollPosition::default();
     let (mut term, mut processor) = terminal();
 
     processor.advance(&mut term, b"$ ");
@@ -570,7 +570,7 @@ fn a_composition_over_a_selection_is_drawn_as_its_inverse() {
         &gpu.queue,
         &mut font,
         &mut term,
-        &mut viewport,
+        &mut scroll,
         Some(&run),
         None,
     );

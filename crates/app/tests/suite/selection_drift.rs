@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use app::shell::Surface;
 use app::window::TerminalSurface;
-use term::{CellSize, SessionConfig, Viewport};
+use term::{CellSize, SessionConfig, Well};
 use winit::dpi::PhysicalPosition;
 use winit::event::MouseButton;
 use winit::keyboard::ModifiersState;
@@ -48,13 +48,13 @@ fn scripted(fill: usize, scrollback: usize) -> SessionConfig {
 }
 
 fn surface(fill: usize, scrollback: usize) -> TerminalSurface {
-    let viewport = Viewport::new(
+    let well = Well::new(
         COLS * CELL_W as u32,
         ROWS * CELL_H as u32,
         1.0,
         CellSize::new(CELL_W as f32, CELL_H as f32),
     );
-    TerminalSurface::headless(&scripted(fill, scrollback), viewport)
+    TerminalSurface::headless(&scripted(fill, scrollback), well)
 }
 
 fn at(column: u32, row: u32) -> PhysicalPosition<f64> {
