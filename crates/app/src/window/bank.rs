@@ -11,9 +11,9 @@
 //! numerals, and `chord_modifier`, whose release commits them; `on_air`, the
 //! pair the glass was last showing, so a switch's work runs on a switch;
 //! `degauss`, the flinch a switch triggers; `selection`, which a switch
-//! clears; `scroll`, which re-reads the channel arriving; `find`, which
-//! comes down with the switch; and `chassis`, which the pager keys ask
-//! about because a page nobody can see is not worth turning.
+//! clears; `find`, which comes down with the switch; and `chassis`, which
+//! the pager keys ask about because a page nobody can see is not worth
+//! turning.
 
 use std::time::Instant;
 
@@ -286,17 +286,9 @@ impl TerminalSurface {
             // not the mark.
             self.selection.clear();
             self.settle_selection_columns();
-            // The view offset's authority is rio-vt's own `display_offset`,
-            // which is the channel's, not the window's: `ScrollPosition` is a
-            // mirror of it, so the channel coming to the screen brings its own
-            // place in its own scrollback and this re-reads it at once rather
-            // than a tick later. The position starts afresh, so nothing of
-            // where the channel that left stood, a pan on its screen
-            // included, places this one.
-            self.scroll = term::ScrollPosition::default();
-            if let Some(row) = self.channels.current() {
-                self.scroll.set_align(row.align);
-            }
+            // The channel coming to the glass brings its own scroll position,
+            // so it is shown where it was left. Its terminal may have written
+            // since, and this re-reads it at once rather than a tick later.
             self.sync_scroll();
             // The renderer holds the cells of the channel that just left,
             // and the channel arriving damaged nothing while it was off the

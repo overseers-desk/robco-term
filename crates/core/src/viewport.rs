@@ -131,6 +131,10 @@ impl ScrollPosition {
         self.hidden as i32 - lines_for(self.pos) as i32
     }
 
+    pub fn align(&self) -> Align {
+        self.align
+    }
+
     /// Which row the viewport keeps in view; the next sync places it there.
     pub fn set_align(&mut self, align: Align) {
         if self.align != align {

@@ -10,7 +10,7 @@
 //! Fields touched: `banks`, whose record holds the desk a connection asks
 //! over and the question standing on it; `find`, the line while it stands;
 //! `channels`, because a question is painted onto the channel it was asked
-//! on and a query onto the channel it was raised over; and `scroll`, which
+//! on and a query onto the channel it was raised over, whose scroll position
 //! is how a hit found in history is brought onto the screen.
 
 use ssh_link::{Answer, Ask, AskDesk, Question};
@@ -264,13 +264,13 @@ impl TerminalSurface {
         let Some(find) = self.find.as_mut() else {
             return;
         };
-        let Some(session) = self.channels.session_mut() else {
+        let Some(row) = self.channels.current_mut() else {
             return;
         };
-        let Some(range) = find.step(session.term(), forward) else {
+        let Some(range) = find.step(row.session.term(), forward) else {
             return;
         };
-        self.scroll.reveal(session.term_mut(), range.start.1);
+        row.scroll.reveal(row.session.term_mut(), range.start.1);
         self.set_hover(None);
     }
 

@@ -348,7 +348,7 @@ fn ctrl_shift_digit_sets_this_channels_screen_height() {
     wait_for_prompt(&mut surface);
     let lines = |s: &TerminalSurface| {
         let row = s.channels().current().unwrap();
-        (row.session.term().screen_lines(), row.align)
+        (row.session.term().screen_lines(), row.scroll.align())
     };
     let (glass, _) = lines(&surface);
 
@@ -365,11 +365,11 @@ fn ctrl_shift_digit_sets_this_channels_screen_height() {
     assert_eq!(lines(&surface), (glass, Align::Cursor), "the other channel is untouched");
 }
 
-/// A channel coming to the glass is shown where its own alignment puts it,
-/// whatever the channel that left was panned to, and the height chord
-/// leaves the picker's page alone.
+/// A channel keeps its own viewport: one coming to the glass is shown where
+/// it was left, whatever the channel that left was panned to. The height
+/// chord leaves the picker's page alone.
 #[test]
-fn a_channel_arrives_on_its_own_band() {
+fn a_channel_keeps_its_own_viewport() {
     let mut surface = surface();
     wait_for_prompt(&mut surface);
     let glass = surface.viewport_text().len();
@@ -386,14 +386,18 @@ fn a_channel_arrives_on_its_own_band() {
     assert!(top[0].starts_with("channel-"), "aligned to the top: {top:?}");
 
     // The first channel, panned off its top, and back: the second is where
-    // its own top is, not three lines down.
+    // its own top is, not three lines down, and the first is still panned.
     named(&mut surface, NamedKey::PageUp, CTRL);
     for _ in 0..3 {
         named(&mut surface, NamedKey::ArrowDown, CTRL_SHIFT);
     }
-    assert!(surface.viewport_text()[0].is_empty(), "panned past the first line");
+    let panned = surface.viewport_text();
+    assert!(panned[0].is_empty(), "panned past the first line");
     named(&mut surface, NamedKey::PageDown, CTRL);
     assert_eq!(surface.viewport_text(), top);
+    named(&mut surface, NamedKey::PageUp, CTRL);
+    assert_eq!(surface.viewport_text(), panned, "where it was left");
+    named(&mut surface, NamedKey::PageDown, CTRL);
 
     character(&mut surface, "t", CHORD | ModifiersState::SHIFT);
     let page = surface.viewport_text();

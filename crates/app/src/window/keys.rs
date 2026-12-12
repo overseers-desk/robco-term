@@ -7,9 +7,9 @@
 //! and only then the plain text the platform decoded.
 //!
 //! Fields touched: `modes`, the keyboard modes the keytab encodes against;
-//! `scroll`, which the keytab's four scrolling actions move and which a
-//! typed byte snaps to the bottom; and `channels`, whose session takes the
-//! bytes.
+//! and `channels`, whose session takes the bytes and whose scroll position
+//! the keytab's four scrolling actions move and a typed byte snaps to the
+//! bottom.
 
 use crate::bindings::{Action, Bound};
 use crate::instance::NewWindow;
@@ -142,7 +142,7 @@ impl TerminalSurface {
         self.wheel_pixels = 0.0;
         if let Some(row) = self.channels.current_mut() {
             row.attachment_ended = None;
-            self.scroll.to_bottom(row.session.term_mut());
+            row.scroll.to_bottom(row.session.term_mut());
         }
         self.write(bytes);
     }
@@ -159,15 +159,15 @@ impl TerminalSurface {
     fn scroll_key(&mut self, action: KeyAction) {
         // As on the wheel: the view moves out from under the pointer's link.
         self.set_hover(None);
-        let Some(session) = self.channels.session_mut() else {
+        let Some(row) = self.channels.current_mut() else {
             return;
         };
-        let term = session.term_mut();
+        let (scroll, term) = (&mut row.scroll, row.session.term_mut());
         match action {
-            KeyAction::ScrollLineUp => self.scroll.scroll(term, 1),
-            KeyAction::ScrollLineDown => self.scroll.scroll(term, -1),
-            KeyAction::ScrollPageUp => self.scroll.page_up(term),
-            KeyAction::ScrollPageDown => self.scroll.page_down(term),
+            KeyAction::ScrollLineUp => scroll.scroll(term, 1),
+            KeyAction::ScrollLineDown => scroll.scroll(term, -1),
+            KeyAction::ScrollPageUp => scroll.page_up(term),
+            KeyAction::ScrollPageDown => scroll.page_down(term),
             // Not a movement, and not a hold either. Konsole holds output
             // on Scroll Lock; that hold is not ported, so the keytab names
             // the action and the action does nothing. The keytab row stays,
@@ -322,14 +322,13 @@ impl TerminalSurface {
                     log::error!("could not resize the pty: {e}");
                 }
             } else if n > 1 {
-                row.align = match row.align {
+                row.scroll.set_align(match row.scroll.align() {
                     Align::Cursor => Align::Bottom,
                     Align::Bottom => Align::Top,
                     Align::Top => Align::Cursor,
-                };
+                });
             }
-            self.scroll.set_align(row.align);
-            match (row.height, row.align) {
+            match (row.height, row.scroll.align()) {
                 (1, _) => "1×".to_string(),
                 (h, Align::Cursor) => format!("{h}× · follows the cursor"),
                 (h, Align::Bottom) => format!("{h}× · bottom"),
@@ -345,10 +344,10 @@ impl TerminalSurface {
     /// Shift keys.
     fn pan(&mut self, lines: i32) -> bool {
         self.set_hover(None);
-        let Some(session) = self.channels.session_mut() else {
+        let Some(row) = self.channels.current_mut() else {
             return false;
         };
-        self.scroll.scroll(session.term_mut(), lines);
+        row.scroll.scroll(row.session.term_mut(), lines);
         true
     }
 

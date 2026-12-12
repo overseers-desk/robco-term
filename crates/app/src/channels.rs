@@ -45,7 +45,7 @@
 use std::borrow::Cow;
 use std::mem;
 
-use term::Align;
+use term::ScrollPosition;
 use tmux_cc::{PaneId, WindowId};
 
 /// Slots are two engraved digits, so 99 is the last one a panel can name.
@@ -137,8 +137,8 @@ pub struct Row<S> {
     pub session: S,
     /// How many glassfuls tall the program is told its screen is.
     pub height: usize,
-    /// Which row of a screen taller than the glass stays in view: [`Align`].
-    pub align: Align,
+    /// Where the viewport sits on this channel's screen and scrollback.
+    pub scroll: ScrollPosition,
 }
 
 /// A bank's stretch of the pager's flattened space.
@@ -520,7 +520,7 @@ impl<S> Channels<S> {
             attachment_ended: None,
             session,
             height: 1,
-            align: Align::Cursor,
+            scroll: ScrollPosition::default(),
         });
         self.set_current(0, channel);
         true
@@ -625,7 +625,7 @@ impl<S> Channels<S> {
             attachment_ended: None,
             session,
             height: 1,
-            align: Align::Cursor,
+            scroll: ScrollPosition::default(),
         });
         if asked.is_some() {
             self.set_current(bank, channel);
@@ -902,7 +902,7 @@ impl<S> Channels<S> {
             attachment_ended: None,
             session,
             height: 1,
-            align: Align::Cursor,
+            scroll: ScrollPosition::default(),
         });
         self.set_current(id, 1);
         Some(id)
@@ -936,7 +936,7 @@ impl<S> Channels<S> {
             attachment_ended: None,
             session,
             height: 1,
-            align: Align::Cursor,
+            scroll: ScrollPosition::default(),
         });
         self.set_current(bank, channel);
         true

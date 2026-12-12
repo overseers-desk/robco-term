@@ -17,9 +17,9 @@
 //!
 //! Fields touched: `pointer_cell`, the cell the pointer was last over;
 //! `dragging`, `secondary_press` and `last_click`, the state one gesture
-//! carries; `wheel_pixels`, a trackpad's travel not yet worth a line;
-//! `scroll`, which the wheel moves; and `well` and `settings`, which
-//! together are the whole of the inverse-distortion transform.
+//! carries; `wheel_pixels`, a trackpad's travel not yet worth a line; and
+//! `well` and `settings`, which together are the whole of the
+//! inverse-distortion transform.
 
 use std::time::{Duration, Instant};
 
@@ -127,13 +127,14 @@ impl TerminalSurface {
             .map_or(1, |glass| glass.resolved.integer_scale)
             .max(1) as f32;
         let cell_h = f32::from(self.well.term_size().cell_height) / scale;
-        (self.scroll.shift() * cell_h).round() as i32 * scale as i32
+        let shift = self.channels.current().map_or(0.0, |row| row.scroll.shift());
+        (shift * cell_h).round() as i32 * scale as i32
     }
 
     /// The absolute index of the line viewport row `row` shows.
     fn absolute_line(&self, row: usize) -> usize {
-        match self.channels.session() {
-            Some(session) => self.scroll.absolute_line(session.term(), row),
+        match self.channels.current() {
+            Some(on_air) => on_air.scroll.absolute_line(on_air.session.term(), row),
             None => 0,
         }
     }
@@ -240,8 +241,8 @@ impl TerminalSurface {
         pressed: bool,
     ) {
         let column = cell.0.min(u16::MAX as usize) as u16;
-        let session = self.channels.session();
-        let row = session.map_or(0, |s| self.scroll.program_row(s.term(), cell.1));
+        let on_air = self.channels.current();
+        let row = on_air.map_or(0, |r| r.scroll.program_row(r.session.term(), cell.1));
         let row = row.min(u16::MAX as usize) as u16;
         let bytes = if self.mode_contains(Mode::SGR_MOUSE) {
             mouse::encode_sgr(button, column, row, modifiers, pressed)
@@ -584,20 +585,19 @@ impl TerminalSurface {
         // Positive is up and into history, the sign `ScrollPosition` takes.
         // A notch sets the view gliding; a trackpad's pixels move it under
         // the fingers (`term::viewport`).
-        let Some(session) = self.channels.session_mut() else {
+        let Some(row) = self.channels.current_mut() else {
             return;
         };
+        let (scroll, term) = (&mut row.scroll, row.session.term_mut());
         match delta {
             MouseScrollDelta::LineDelta(_, lines) => {
                 let notches = lines.trunc() as i32;
                 if notches != 0 {
-                    self.scroll
-                        .scroll_wheel(session.term_mut(), notches, Instant::now());
+                    scroll.scroll_wheel(term, notches, Instant::now());
                 }
             }
             MouseScrollDelta::PixelDelta(pixels) => {
-                self.scroll
-                    .scroll_pixels(session.term_mut(), pixels.y as f32, cell_height as f32);
+                scroll.scroll_pixels(term, pixels.y as f32, cell_height as f32);
             }
         }
     }

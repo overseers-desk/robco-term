@@ -89,7 +89,7 @@ use term::selection::{Gesture, Kind, MarkedRange, SelectionModel};
 use ssh_link::{AskDesk, Link};
 use term::{
     CellSize, ChannelSession, ControlModeTap, FontContext, FontEntry, GridRenderer,
-    ResolvedFont, Scheme, ScrollPosition, Session, SessionConfig, Target,
+    ResolvedFont, Scheme, Session, SessionConfig, Target,
     TermSize, Well,
 };
 use tmux_cc::SessionId;
@@ -584,8 +584,6 @@ pub struct TerminalSurface {
     /// for, wherever it searched.
     last_find: String,
     eof: bool,
-    /// Where the view sits in the scrollback. The wheel moves it.
-    scroll: ScrollPosition,
     selection: SelectionModel,
     /// What the last finished gesture put on PRIMARY, while its mark stands.
     marked_text: Option<String>,
@@ -1033,7 +1031,6 @@ impl TerminalSurface {
             ime: ImeState::default(),
             last_find: String::new(),
             eof: false,
-            scroll: ScrollPosition::default(),
             // The default model until a press reads the settings: the
             // settings handle is attached after this returns, and nothing is
             // on the glass to mark yet.
@@ -1221,12 +1218,12 @@ impl TerminalSurface {
     /// and this is the one a renderer (or a test asking whether the
     /// screen is ready yet) wants.
     pub fn viewport_text(&self) -> Vec<String> {
-        let Some(session) = self.channels.session() else {
+        let Some(row) = self.channels.current() else {
             return Vec::new();
         };
-        let term = session.term();
-        (0..self.scroll.glass_rows(term))
-            .filter_map(|row| self.scroll.line(term, row))
+        let term = row.session.term();
+        (0..row.scroll.glass_rows(term))
+            .filter_map(|at| row.scroll.line(term, at))
             .map(|line| term::row_text(term, line.0))
             .collect()
     }
@@ -1256,13 +1253,13 @@ impl TerminalSurface {
 
     /// Lines the view is scrolled back above the bottom of the history.
     pub fn scroll_offset(&self) -> usize {
-        self.scroll.offset()
+        self.channels.current().map_or(0, |row| row.scroll.offset())
     }
 
     /// A wheel notch's glide is under way: the view is on its way to the
     /// offset the notch asked for and moves on every frame until it arrives.
     pub fn is_gliding(&self) -> bool {
-        self.scroll.is_gliding()
+        self.channels.current().is_some_and(|row| row.scroll.is_gliding())
     }
 
     /// One thing the input method said, applied. The state is
@@ -1300,10 +1297,10 @@ impl TerminalSurface {
     /// glass to point at, and a rectangle from the wrong row would move the
     /// candidate window somewhere the user is not looking.
     pub fn ime_cursor_area(&self) -> Option<(PhysicalPosition<f64>, PhysicalSize<f64>)> {
-        let session = self.channels.session()?;
-        let cursor = session.term().cursor();
+        let on_air = self.channels.current()?;
+        let cursor = on_air.session.term().cursor();
         // The caret's row on the viewport, where the renderer draws it.
-        let (row, col) = (self.scroll.row_of(cursor.pos.row)?, cursor.pos.col.0);
+        let (row, col) = (on_air.scroll.row_of(cursor.pos.row)?, cursor.pos.col.0);
         let size = self.on_air_size()?;
         if row >= size.rows() || col >= size.cols() {
             return None;
@@ -1828,8 +1825,8 @@ impl TerminalSurface {
             return;
         };
 
-        let (glass, session) = match (self.glass.as_mut(), self.channels.session_mut()) {
-            (Some(glass), Some(session)) => (glass, session),
+        let (glass, on_air) = match (self.glass.as_mut(), self.channels.current_mut()) {
+            (Some(glass), Some(on_air)) => (glass, on_air),
             // A window with no chain or no child still has to put something on
             // the screen, or the compositor shows whatever was there before.
             (glass, _) => {
@@ -1880,8 +1877,8 @@ impl TerminalSurface {
             &gpu.device,
             &gpu.queue,
             &mut glass.font,
-            session.term_mut(),
-            &mut self.scroll,
+            on_air.session.term_mut(),
+            &mut on_air.scroll,
             marked.as_ref(),
             link.as_ref(),
         );
@@ -1927,7 +1924,7 @@ impl TerminalSurface {
         }
         // A position between two lines draws the picture that fraction of a
         // row up from there (`term::viewport`), in whole raster pixels.
-        let shift = (self.scroll.shift() * glass.renderer.atlas().cell.height as f32).round();
+        let shift = (on_air.scroll.shift() * glass.renderer.atlas().cell.height as f32).round();
         glass.renderer.set_origin(
             (target_width as i32 - grid_width as i32).max(0) / 2,
             (target_height as i32 - grid_height as i32).max(0) / 2,
@@ -2101,12 +2098,13 @@ impl TerminalSurface {
         gpu.present(frame);
     }
 
-    /// Bring the scroll position up to the terminal on the air and to the
-    /// rows the glass shows: after output, on arrival, and at a new geometry.
+    /// Bring the scroll position of the channel on the air up to its
+    /// terminal and to the rows the glass shows: after output, on arrival,
+    /// and at a new geometry.
     pub(super) fn sync_scroll(&mut self) {
         let rows = self.well.term_size().rows();
-        if let Some(session) = self.channels.session() {
-            self.scroll.sync(session.term(), rows);
+        if let Some(row) = self.channels.current_mut() {
+            row.scroll.sync(row.session.term(), rows);
         }
     }
 
@@ -2147,10 +2145,10 @@ impl TerminalSurface {
     /// and not from the glass, and the rows of it the glass shows, in the
     /// glass's cell. `None` with no channel on the air.
     pub(super) fn on_air_size(&self) -> Option<TermSize> {
-        let term = self.channels.session()?.term();
+        let row = self.channels.current()?;
+        let term = row.session.term();
         let (width, height) = self.well.physical_cell();
-        let rows = self.scroll.glass_rows(term);
-        Some(TermSize::new(term.grid.columns(), rows, width, height))
+        Some(TermSize::new(term.grid.columns(), row.scroll.glass_rows(term), width, height))
     }
 
     /// A selection is a linear index over a grid of a given width, so it
@@ -2453,10 +2451,10 @@ impl Surface for TerminalSurface {
         // Its frames are the output governor's: a picture that moved is
         // output as far as the screen is concerned, and the governor already
         // paces that to the frame rate and wakes the loop for it.
-        let gliding = self.scroll.is_gliding();
+        let gliding = self.is_gliding();
         if gliding {
-            if let Some(session) = self.channels.session_mut() {
-                self.scroll.advance(session.term_mut(), Instant::now());
+            if let Some(row) = self.channels.current_mut() {
+                row.scroll.advance(row.session.term_mut(), Instant::now());
             }
             self.output_pending = true;
         }
