@@ -646,8 +646,8 @@ fn a_glass_as_tall_as_the_screen_is_the_old_view() {
 /// The glass shows what the terminal holds in the viewport, however the
 /// viewport came to move: by a sync the renderer did not make (the window
 /// syncs the position after every batch of output), by a pan, or by a
-/// keystroke's return. None of these moves rio-vt's display offset, so rio-vt marks
-/// nothing damaged for them.
+/// keystroke's return. None of these moves rio-vt's display offset, so
+/// rio-vt marks nothing damaged for them.
 #[test]
 fn the_glass_shows_the_viewport_however_it_moved() {
     let Some((gpu, _lock)) = gpu() else { return };

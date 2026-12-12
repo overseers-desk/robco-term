@@ -148,8 +148,8 @@ impl ScrollPosition {
         term.screen_lines() - hidden(self.glass, term)
     }
 
-    /// The terminal line viewport row `row` shows, `None` past the screen's
-    /// last: the spare row's answer while the viewport reaches the bottom.
+    /// The terminal line viewport row `row` shows, and `None` past the screen's
+    /// last: the spare row has no line while the viewport is at the bottom.
     pub fn line<L: EventListener>(&self, term: &Crosswords<L>, row: usize) -> Option<Line> {
         let line = self.top() + row as i32;
         (line < term.screen_lines() as i32).then_some(Line(line))

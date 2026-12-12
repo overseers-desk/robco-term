@@ -287,8 +287,9 @@ impl TerminalSurface {
             self.selection.clear();
             self.settle_selection_columns();
             // The channel coming to the glass brings its own scroll position,
-            // so it is shown where it was left. Its terminal may have written
-            // since, and this re-reads it at once rather than a tick later.
+            // so it is shown where it was left, and a glide it left in flight
+            // lands where it was going. Its terminal may have written since,
+            // and this re-reads it at once rather than a tick later.
             self.sync_scroll();
             // The renderer holds the cells of the channel that just left,
             // and the channel arriving damaged nothing while it was off the

@@ -1089,11 +1089,12 @@ pub mod vt {
         ///    cells have just been marked or unmarked.
         ///
         /// `marked` is what the pointer has selected, this frame, in absolute
-        /// lines, or `None` for a screen with no selection on it. It is a per-frame argument
-        /// rather than state the renderer is given once because that is what
-        /// it is: the window layer owns the gesture and hands down the range
-        /// it has arrived at, and a frame that passes `None` takes the
-        /// highlight off the glass with no separate call to remember.
+        /// lines, or `None` for a screen with no selection on it. It is a
+        /// per-frame argument rather than state the renderer is given once
+        /// because that is what it is: the window layer owns the gesture and
+        /// hands down the range it has arrived at, and a frame that passes
+        /// `None` takes the highlight off the glass with no separate call to
+        /// remember.
         pub fn sync<L: EventListener>(
             &mut self,
             device: &wgpu::Device,

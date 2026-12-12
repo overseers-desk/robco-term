@@ -115,8 +115,8 @@ impl MarkedRange {
         past_start && before_end
     }
 
-    /// The range with its lines counted from absolute line `top`, cut off
-    /// at `top`; `None` when all of it lies above.
+    /// The range with its lines counted from absolute line `top` and the
+    /// part above `top` left out; `None` when all of it lies above.
     pub fn rows_from(self, top: usize) -> Option<MarkedRange> {
         let end = (self.end.0, self.end.1.checked_sub(top)?);
         let start = match self.start.1.checked_sub(top) {
