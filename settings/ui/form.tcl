@@ -440,6 +440,7 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
             bind $w <FocusOut> [list ::rcsettings::ui::form::on_spin $id]
             dict set row from $from
             dict set row to $to
+            dict set row painted ""
         }
         bool {
             # arg is empty for a plain TOML boolean, whose two states this
@@ -762,6 +763,10 @@ proc ::rcsettings::ui::form::on_spin {id} {
     if {$Repainting} { return }
     set row [dict get $Rows $id]
     set v [string trim $Value($id)]
+    # Text still as the file gave it is no edit, and the clamp below is this
+    # window's range rather than the terminal's: tabbing past a value the
+    # seam or a hand set outside it leaves that value alone.
+    if {$v eq [dict get $row painted]} { return }
     # A spinbox is typable, so it can hold anything. Nonsense is not written
     # and not corrected in place either; the row is repainted, which puts the
     # value the file holds back in the box.
@@ -870,6 +875,7 @@ proc ::rcsettings::ui::form::refresh_row {id} {
             }
             int {
                 set Value($id) $value
+                dict set Rows $id painted $value
                 [dict get $row readout] configure -text [expr {
                     $id eq "general.font_size" ? [size_readout $value] : ""}]
             }

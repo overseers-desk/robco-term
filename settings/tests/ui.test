@@ -644,6 +644,19 @@ test named-11.1 {a named row shows the words and writes the number} -constraints
     list $shipped [$w get] [::tomledit::get [::tomledit::read_file $::sfpath] screen.font_width]
 } -cleanup {destroy .t111} -result {{Wide, as the PET and Apple ][ drew it} Standard 1.0}
 
+test spin-12.1 {a spinbox writes on focus-out only what the user typed} -constraints {tk realBinary} -body {
+    # 50 is past the window's own 1 to 40 but is what a seam drag leaves.
+    sf_init "\[general\]\nled_characters = 50\n"
+    sf_reset_state
+    sf_build_pages .t121
+    set w [dict get $::rcsettings::ui::form::Rows general.led_characters control]
+    uplevel #0 [bind $w <FocusOut>]
+    set passed [::tomledit::get [::tomledit::read_file $::sfpath] general.led_characters]
+    set ::rcsettings::ui::form::Value(general.led_characters) 20
+    uplevel #0 [bind $w <FocusOut>]
+    list $passed [::tomledit::get [::tomledit::read_file $::sfpath] general.led_characters]
+} -cleanup {destroy .t121} -result {50 20}
+
 if {[testConstraint tk]} {
     file delete -force $::sfdir
 }
