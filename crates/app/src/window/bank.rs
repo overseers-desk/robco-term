@@ -317,15 +317,10 @@ impl TerminalSurface {
             // The channel coming to the glass brings its own scroll position,
             // so it is shown where it was left, and a glide it left in flight
             // lands where it was going. Its terminal may have written since,
-            // and this re-reads it at once rather than a tick later.
+            // and this re-reads it at once rather than a tick later. The
+            // position also names its screen, which is how the renderer knows
+            // the cells it holds are the other channel's.
             self.sync_scroll();
-            // The renderer holds the cells of the channel that just left,
-            // and the channel arriving damaged nothing while it was off the
-            // air, so without this the glass keeps the old picture and moves
-            // only the cursor into it.
-            if let Some(glass) = self.glass.as_mut() {
-                glass.renderer.invalidate();
-            }
             // The find line takes every key while it stands, so one left
             // behind on a channel nobody is looking at is a mode with no way
             // out: its own channel is the only one whose Escape it answers.

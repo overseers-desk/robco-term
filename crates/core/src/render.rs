@@ -214,12 +214,13 @@ pub struct GridRenderer {
     /// Substituted into the cell on the way past like the marking above, and
     /// for the same reason.
     critter: Vec<(usize, usize, char)>,
-    /// The cells held here belong to a screen that is no longer the one on
-    /// the glass, so the next [`vt::sync`] rebuilds every row rather than
-    /// the damaged ones. Nothing the terminal reports can stand in for
-    /// this: per-line damage is a statement about one screen's own lines,
-    /// and a screen that has been swapped for another damaged nothing.
-    stale: bool,
+    /// The screen ([`ScrollPosition::screen`]) and the line on the top row
+    /// ([`ScrollPosition::top`]) the cells held here were drawn from, which
+    /// [`vt::sync`] hands back to [`ScrollPosition::changed_rows`]. Another
+    /// screen put under this renderer, as a channel switch does, rebuilds
+    /// every row: per-line damage is a statement about one screen's own
+    /// lines, and a screen swapped for another damaged nothing.
+    drawn: Option<(u64, i32)>,
     /// What an input method is composing right now, drawn at the cursor and
     /// belonging to no cell of the grid. See [`GridRenderer::set_preedit`].
     preedit: String,
@@ -367,7 +368,7 @@ impl GridRenderer {
             cursor: None,
             marked: None,
             link: None,
-            stale: false,
+            drawn: None,
             critter: Vec::new(),
             preedit: String::new(),
             scale: 1,
@@ -586,13 +587,6 @@ impl GridRenderer {
             self.build_preedit();
             self.upload_preedit(queue);
         }
-    }
-
-    /// The screen under this renderer has been swapped for another one, so
-    /// every row it holds is stale whatever the terminals on either side of
-    /// the swap have reported as damaged.
-    pub fn invalidate(&mut self) {
-        self.stale = true;
     }
 
     /// Draw what an input method is composing, at the cursor.
@@ -1096,7 +1090,8 @@ pub mod vt {
         /// 1. A geometry change (resize) rebuilds everything.
         /// 2. So does the scroll position answering that every row changed
         ///    ([`ScrollPosition::changed_rows`]): the terminal damaged them
-        ///    all, or the viewport moved.
+        ///    all, the viewport moved, or the rows held here were drawn from
+        ///    another screen.
         /// 3. Otherwise only the rows it names are rebuilt, plus the row the
         ///    cursor left and the row it arrived on, plus any row whose
         ///    cells have just been marked or unmarked.
@@ -1120,13 +1115,14 @@ pub mod vt {
         ) -> SyncStats {
             let mut stats = SyncStats::default();
 
-            let changed = scroll.changed_rows(term);
+            let changed = scroll.changed_rows(term, self.drawn);
+            self.drawn = Some((scroll.screen(), scroll.top()));
             let (cols, rows) = (term.grid.columns(), scroll.glass_rows(term));
             if cols != self.cols || rows != self.rows {
                 self.resize(device, queue, cols, rows);
                 stats.full = true;
             }
-            stats.full |= std::mem::take(&mut self.stale) | changed.is_none();
+            stats.full |= changed.is_none();
 
             let cursor = cursor_state(term, scroll, &self.scheme);
             let previous = self.cursor;

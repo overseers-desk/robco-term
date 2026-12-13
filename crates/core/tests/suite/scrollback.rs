@@ -250,15 +250,15 @@ fn ordinary_output_does_not_force_a_full_rebuild() {
 }
 
 /// A channel switch puts a different terminal under the same renderer, and
-/// the one arriving reports no damage if it has been idle since it left. The
-/// cells then held are the other channel's, so the glass keeps the old
-/// picture and moves only the cursor into it.
+/// the one arriving reports no damage if it has been idle since it left. Each
+/// channel brings its own scroll position, which names its screen, so the
+/// renderer rebuilds the screen it is handed rather than keep the other
+/// channel's cells and move only the cursor into them.
 #[test]
 fn a_terminal_swapped_underneath_rebuilds_the_screen() {
     let Some((gpu, _lock)) = gpu() else { return };
     let scheme = Scheme::monochrome([1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0, 0.0]);
     let (mut renderer, mut font) = renderer(&gpu, &scheme);
-    let mut scroll = ScrollPosition::default();
 
     let channel = |text: &[u8]| {
         let mut term = Crosswords::new(
@@ -270,23 +270,27 @@ fn a_terminal_swapped_underneath_rebuilds_the_screen() {
             SCROLLBACK,
         );
         Processor::default().advance(&mut term, text);
-        term
+        (term, ScrollPosition::default())
     };
     let mut first = channel(b"FIRST\r\n");
     let mut second = channel(b"SECOND\r\n");
 
-    let mut show = |renderer: &mut GridRenderer, font: &mut _, term: &mut _| {
-        renderer.sync(&gpu.device, &gpu.queue, font, term, &mut scroll, None, None)
+    let show = |renderer: &mut GridRenderer,
+                font: &mut _,
+                (term, scroll): &mut (Crosswords<VoidListener>, ScrollPosition)| {
+        renderer.sync(&gpu.device, &gpu.queue, font, term, scroll, None, None)
     };
     show(&mut renderer, &mut font, &mut first);
     // Both are now idle: whatever either has to report, it has reported.
     show(&mut renderer, &mut font, &mut second);
     let stats = show(&mut renderer, &mut font, &mut first);
-    assert!(!stats.full, "the swap alone is not damage rio-vt reports");
+    assert!(stats.full, "the swap back skipped the rebuild");
+    assert_eq!(renderer.grid().row_text(0).trim_end(), "FIRST");
 
-    renderer.invalidate();
+    let stats = show(&mut renderer, &mut font, &mut first);
+    assert!(!stats.full, "the same screen drawn again is no swap");
     let stats = show(&mut renderer, &mut font, &mut second);
-    assert!(stats.full, "an invalidated renderer skipped the rebuild");
+    assert!(stats.full, "the swap skipped the rebuild");
     assert_eq!(renderer.grid().row_text(0).trim_end(), "SECOND");
 }
 

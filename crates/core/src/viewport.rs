@@ -45,7 +45,11 @@ use rio_vt::crosswords::grid::{Dimensions, Scroll};
 use rio_vt::crosswords::pos::Line;
 use rio_vt::crosswords::{Crosswords, TermDamage};
 use rio_vt::event::EventListener;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
+
+/// The next [`ScrollPosition::screen`] to hand out.
+static SCREENS: AtomicU64 = AtomicU64::new(0);
 
 /// Lines per wheel notch.
 pub const WHEEL_LINES: i32 = 3;
@@ -94,9 +98,8 @@ pub struct ScrollPosition {
     align: Align,
     /// The row the viewport last answered to, as `align` names it.
     anchor: Option<i32>,
-    /// The [`top`](Self::top) [`changed_rows`](Self::changed_rows) last
-    /// answered for.
-    reported: i32,
+    /// See [`screen`](Self::screen).
+    screen: u64,
 }
 
 impl Default for ScrollPosition {
@@ -109,7 +112,7 @@ impl Default for ScrollPosition {
             hidden: 0,
             align: Align::Cursor,
             anchor: None,
-            reported: 0,
+            screen: SCREENS.fetch_add(1, Ordering::Relaxed),
         }
     }
 }
@@ -132,6 +135,14 @@ impl ScrollPosition {
     /// the glass's top row.
     pub fn top(&self) -> i32 {
         self.hidden as i32 - lines_for(self.pos) as i32
+    }
+
+    /// The screen this position is over, as a number no other position in
+    /// the process carries. A position is made with the screen it scrolls
+    /// and kept beside it, so a renderer that records this beside the
+    /// [`top`](Self::top) it drew can tell another screen put under it.
+    pub fn screen(&self) -> u64 {
+        self.screen
     }
 
     pub fn align(&self) -> Align {
@@ -194,16 +205,18 @@ impl ScrollPosition {
         line.saturating_sub(self.absolute_line(term, 0)) + self.top().max(0) as usize
     }
 
-    /// The viewport rows whose lines changed since this was last asked, and
-    /// `None` for every row: the terminal damaged them all, or the viewport
-    /// moved, by whatever route. One renderer asks one position.
+    /// The viewport rows whose lines changed since the caller drew `drawn`,
+    /// the [`screen`](Self::screen) and [`top`](Self::top) it last drew from,
+    /// and `None` for every row: the terminal damaged them all, the viewport
+    /// moved by whatever route, or what was drawn was another screen or
+    /// nothing.
     pub fn changed_rows<L: EventListener>(
         &mut self,
         term: &mut Crosswords<L>,
+        drawn: Option<(u64, i32)>,
     ) -> Option<Vec<usize>> {
         self.sync(term, self.glass);
-        let top = self.top();
-        let moved = std::mem::replace(&mut self.reported, top) != top;
+        let moved = drawn != Some((self.screen, self.top()));
         // rio-vt names a damaged screen line with its display offset added.
         let offset = term.grid.display_offset() as i32;
         let rows = match term.damage() {
