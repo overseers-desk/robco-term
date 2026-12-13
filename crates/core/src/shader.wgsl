@@ -96,9 +96,13 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
 
     // builtin(position) is the pixel centre, so flooring gives the pixel index.
     let pixel = vec2<i32>(floor(in.pos.xy)) - vec2<i32>(u.origin_x, u.origin_y);
-    // Integer division. Both operands are non-negative inside the quad, so
-    // truncation is floor and every run of `scale` pixels maps to one texel.
-    let texel = in.src + (pixel / u.scale - in.dst);
+    // Integer division, which truncates toward zero. `pixel` itself goes
+    // negative left of or above the grid's origin, where a glyph with a
+    // negative bearing at column 0 or a tall one on row 0 reaches, so it is
+    // measured from the quad's own corner first: that offset is non-negative
+    // inside the quad, so truncation is floor and every run of `scale` pixels
+    // maps to one texel.
+    let texel = in.src + (pixel - in.dst * u.scale) / u.scale;
     let coverage = textureLoad(atlas, texel, 0).r;
     // Premultiplied, blended with One / OneMinusSrcAlpha. For a binary atlas
     // coverage is exactly 0.0 or 1.0, so this is either "leave the destination
