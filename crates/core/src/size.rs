@@ -143,13 +143,10 @@ pub struct Well {
     scale_factor: f64,
     /// Cell box in logical pixels.
     pub cell: CellSize,
-    /// The grid's inset from each edge of the well, in **physical** pixels:
-    /// `app::settings::distortion_margin`'s logical-pixel value scaled by
-    /// `scale_factor` at this boundary, the same way [`Well::physical_cell`]
-    /// turns the logical cell into a physical one. Zero (the default a bare
-    /// [`Well::new`] leaves it at) reproduces the pre-inset behavior a
-    /// caller that never sets it -- every test below and every headless
-    /// surface that never attaches a settings handle -- still gets.
+    /// The grid's inset from each edge of the well, in logical pixels as
+    /// `app::settings::distortion_margin` gives it, scaled where it is taken
+    /// off the well ([`Well::inset`]) as `cell` is where it is divided by.
+    /// Zero, where a bare [`Well::new`] leaves it, insets nothing.
     pub margin: f64,
 }
 
@@ -242,7 +239,7 @@ impl Well {
 
     /// The margin taken off both edges of an axis, in physical pixels.
     fn inset(&self) -> u32 {
-        (2.0 * self.margin).round().max(0.0) as u32
+        (2.0 * self.margin * self.scale_factor).round().max(0.0) as u32
     }
 }
 
@@ -324,7 +321,7 @@ mod tests {
             for cell in [(9.0, 20.0), (12.0, 28.0), (6.0, 13.0)] {
                 for margin in [0.0, 7.3, 8.966695551725909] {
                     let mut v = Well::new(0, 0, scale, CellSize::new(cell.0, cell.1));
-                    v.margin = margin * scale;
+                    v.margin = margin;
                     let (w, h) = v.minimum();
                     let at_floor = Well {
                         width: w,

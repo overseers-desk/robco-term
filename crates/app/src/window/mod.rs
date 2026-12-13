@@ -353,7 +353,7 @@ pub fn well_minimum_for(cfg: &Config, scale_factor: f64) -> (u32, u32) {
         scale_factor,
     );
     let mut well = Well::new(0, 0, scale_factor, cell);
-    well.margin = settings::distortion_margin(cfg) * scale_factor;
+    well.margin = settings::distortion_margin(cfg);
     well.minimum()
 }
 
@@ -910,7 +910,7 @@ impl TerminalSurface {
             scale_factor,
             cell,
         );
-        well.margin = settings::distortion_margin(&cfg) * scale_factor;
+        well.margin = settings::distortion_margin(&cfg);
         let (floor_w, floor_h) = logical_well_minimum(&well);
         chassis.set_well_minimum(floor_w, floor_h);
 
@@ -1562,9 +1562,8 @@ impl TerminalSurface {
             chassis.resized(f64::from(window_w) / scale, f64::from(window_h) / scale);
         }
         self.well.height = window_h.max(1);
-        // The margin is physical (see `Well::margin`), so a DPR change
-        // moves it even with the settings themselves untouched -- the same
-        // reason `relayout` is what `scale_factor_changed` calls.
+        // Whichever event re-divides the window, it is divided with the
+        // margin the live settings give now.
         let cfg = self.live_config();
         self.ensure_margin(&cfg);
         // Floor before boundary: the bank's width is a function of the floor
@@ -1735,17 +1734,14 @@ impl TerminalSurface {
         }
     }
 
-    /// Recompute the well's grid inset from the live settings and this
-    /// window's DPR, and say whether it moved.
+    /// Recompute the well's grid inset from the live settings, and say
+    /// whether it moved.
     ///
-    /// `settings::distortion_margin` is logical; [`Well::margin`] is
-    /// physical, so it is scaled by `scale_factor` here, the same boundary
-    /// [`Well::physical_cell`] crosses for the cell. This is the only
-    /// place that reads `distortion_margin`: the pointer path picks the
-    /// result up from [`Well::margin`] instead, by way of
+    /// This is the only place that reads `distortion_margin`: the pointer
+    /// path picks the result up from [`Well::margin`] instead, by way of
     /// [`Well::term_size`].
     fn ensure_margin(&mut self, cfg: &Config) -> bool {
-        let margin = settings::distortion_margin(cfg) * self.well.scale_factor();
+        let margin = settings::distortion_margin(cfg);
         if (margin - self.well.margin).abs() > f64::EPSILON {
             self.well.margin = margin;
             true
@@ -2734,10 +2730,6 @@ mod tests {
     /// `margin` itself being a lerp between two configured bounds plus a
     /// curvature term ([`settings::distortion_margin`], the same derivation
     /// [`TerminalSurface::ensure_margin`] reads to set [`Well::margin`]).
-    ///
-    /// The margin is logical; [`Well::margin`] is physical, so it is
-    /// scaled by the sampled DPR here the same way a caller wiring this up
-    /// (`TerminalSurface::new`/`apply_live_settings`) has to.
     #[test]
     fn the_grid_is_inset_by_the_distortion_margin_before_dividing_by_the_cell() {
         let mut cfg = Config::default();
@@ -2762,13 +2754,13 @@ mod tests {
         // number of pixels rather than an edge case.
         let scale_factor = 1.5;
         let mut well = Well::new(1000, 820, scale_factor, CellSize::new(9.0, 18.0));
-        well.margin = margin_logical * scale_factor;
+        well.margin = margin_logical;
 
         let size = well.term_size();
         assert_eq!(
             (size.cols(), size.rows()),
             (62, 25),
-            "875x695 physical pixels left after a 125px (2 * round(62.33..)) \
+            "875x695 physical pixels left after a 125px (round(2 * 41.55.. * 1.5)) \
              inset, divided by the 14x27 physical cell"
         );
 
