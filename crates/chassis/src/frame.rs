@@ -17,7 +17,8 @@
 //! bezel, ridge and chassis colours are the shell's own casting, because a
 //! chassis is one poured piece and its metal is not a per-profile tint. What
 //! the profile still moves is the *light* on it: ambient light, shininess,
-//! frame size, radius and curvature all come from the settings.
+//! frame size, radius and curvature all come from the settings, as the
+//! uniforms `crt::params` pushes for either frame body.
 //!
 //! **The frame is not chrome over the glass; it is drawn under the curvature.**
 //! The frame renders into a texture the dynamic pass samples, feeding the
@@ -283,62 +284,16 @@ fn outside_rounded_rect(x: f64, y: f64, w: f64, h: f64, radius: f64) -> bool {
     dx.max(0.0).hypot(dy.max(0.0)) + dx.max(dy).min(0.0) >= radius
 }
 
-/// The four settings-derived numbers the frame is drawn with.
-///
-/// The derivations are the point of this type: each one sits between the
-/// stored value `robco-config` holds and the shader uniform. Reading a
-/// stored value straight into a uniform gives the frame twenty times the
-/// moulding it should have.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct FrameScale {
-    /// [`frame_size`] for this well.
-    pub frame_size: f32,
-    /// `lint(4.0, 120.0, screen_radius)`. In pixels, not a fraction.
-    pub screen_radius: f32,
-    /// The frame-shininess setting times 0.5.
-    pub frame_shininess: f32,
-    /// The curvature setting, the size constant and the screen scale
-    /// together.
-    pub screen_curvature: f32,
-}
-
-impl FrameScale {
-    /// Derive the four from a profile and a window layout.
-    ///
-    /// The chassis half of the settings is what a shell frame reads, always:
-    /// a shell frame is only ever drawn when the chassis is shown, so it
-    /// picks the chassis copies of these keys rather than switching on the
-    /// flag itself. Curvature and ambient light have no chassis copy and
-    /// come from the screen half.
-    pub fn build(cfg: &Config, layout: &WindowLayout) -> Self {
-        let normalized = layout.normalized_screen_scale() as f32;
-        FrameScale {
-            frame_size: frame_size(cfg, layout.crt.width, layout.crt.height) as f32,
-            screen_radius: cfg.screen_radius_px() as f32,
-            frame_shininess: cfg.chassis.frame_shininess as f32 * 0.5,
-            screen_curvature: cfg.screen.screen_curvature as f32
-                * distortion::SCREEN_CURVATURE_SIZE as f32
-                * normalized,
-        }
-    }
-}
-
-/// The uniform set for `shaders/metal/frame_metal.slangp`.
-pub fn frame_params(
-    style: &FrameStyle,
-    shell: &ShellMetrics,
-    cfg: &Config,
-    layout: &WindowLayout,
-) -> Vec<Param> {
-    let scale = FrameScale::build(cfg, layout);
+/// The shell's half of the uniform set for `shaders/metal/frame_metal.slangp`:
+/// every uniform the shader names but the five it shares by name with
+/// `terminal_frame` (`screenCurvature`, `frameSize`, `screenRadius`,
+/// `ambientLight`, `frameShininess`). Those are the settings' half, and
+/// `crt::params` pushes them for whichever frame body holds the slot; this
+/// set completes them when the body is the shell's.
+pub fn frame_params(style: &FrameStyle, shell: &ShellMetrics) -> Vec<Param> {
     let light = shell.casting_light_dir;
     let chassis = shell.casting_color;
     vec![
-        ("screenCurvature", scale.screen_curvature),
-        ("frameSize", scale.frame_size),
-        ("screenRadius", scale.screen_radius),
-        ("ambientLight", cfg.screen.ambient_light as f32),
-        ("frameShininess", scale.frame_shininess),
         ("lightDirX", light[0]),
         ("lightDirY", light[1]),
         ("bezelColorR", style.bezel_color.r),
@@ -417,26 +372,14 @@ mod tests {
     }
 
     #[test]
-    fn the_derivations_between_the_stored_value_and_the_shader() {
+    fn the_frame_size_derives_from_the_stored_value() {
         let cfg = Config::default();
         // The stock chassis profile, as `robco-config` stores it.
         assert_eq!(cfg.chassis.frame_size, 0.3);
-        assert_eq!(cfg.chassis.screen_radius, 0.2);
-        assert_eq!(cfg.chassis.frame_shininess, 0.3);
-
         // A well of exactly 1024x1024 normalises to 1.0, so the scale factor
-        // drops out and the derivations stand alone.
-        let unit = WindowLayout::new(1024.0, 1024.0, 0.0);
-        assert_eq!(unit.normalized_screen_scale(), 1.0);
-        let s = FrameScale::build(&cfg, &unit);
-        // 0.3 * 0.05.
-        assert!((s.frame_size - 0.015).abs() < 1e-6);
-        // lint(4, 120, 0.2) = 4 + 116 * 0.2.
-        assert!((s.screen_radius - 27.2).abs() < 1e-4);
-        // 0.3 * 0.5.
-        assert!((s.frame_shininess - 0.15).abs() < 1e-6);
-        // 0.2 * 0.6 (the stock screen's curvature).
-        assert!((s.screen_curvature - cfg.screen.screen_curvature as f32 * 0.6).abs() < 1e-6);
+        // drops out and the derivation stands alone: 0.3 * 0.05.
+        assert_eq!(WindowLayout::new(1024.0, 1024.0, 0.0).normalized_screen_scale(), 1.0);
+        assert!((frame_size(&cfg, 1024.0, 1024.0) - 0.015).abs() < 1e-6);
     }
 
     #[test]
@@ -469,26 +412,24 @@ mod tests {
     }
 
     #[test]
-    fn frame_size_and_curvature_follow_the_well_not_the_window() {
+    fn the_frame_size_follows_the_well_not_the_window() {
         let cfg = Config::default();
         // The same window, once bare and once with the stock 184px bank. The
         // bank narrows the well, which raises the screen scale, which is what
         // keeps the moulding the same visible thickness rather than the same
         // pixel count.
-        let bare = FrameScale::build(&cfg, &WindowLayout::new(1024.0, 768.0, 0.0));
-        let banked = FrameScale::build(&cfg, &WindowLayout::new(1024.0, 768.0, 184.0));
-        assert!(banked.frame_size > bare.frame_size);
-        assert!(banked.screen_curvature > bare.screen_curvature);
-        // The radius is in pixels and takes no scale at all.
-        assert_eq!(banked.screen_radius, bare.screen_radius);
+        let bare = WindowLayout::new(1024.0, 768.0, 0.0).crt;
+        let banked = WindowLayout::new(1024.0, 768.0, 184.0).crt;
+        assert!(
+            frame_size(&cfg, banked.width, banked.height)
+                > frame_size(&cfg, bare.width, bare.height)
+        );
     }
 
     #[test]
     fn frame_params_carry_the_shells_casting_not_the_profiles_colour() {
         let cfg = Config::default();
-        let layout = WindowLayout::new(1024.0, 768.0, 184.0);
-        let shell = shells::annunciator();
-        let p = frame_params(&styles::annunciator_frame(), &shell, &cfg, &layout);
+        let p = frame_params(&styles::annunciator_frame(), &shells::annunciator());
 
         // #16130f, the shell's own casting colour, by way of the frame's
         // chassis-colour uniform. The profile's own frame colour (#001735 in
@@ -507,8 +448,18 @@ mod tests {
         assert_eq!(param(&p, "faceBandPx"), 0.0);
         assert_eq!(param(&p, "rimDistPx"), 0.0);
         assert_eq!(param(&p, "rimGain"), 0.0);
-        // Every uniform the shader names gets exactly one value.
-        assert_eq!(p.len(), 36);
+        // Every uniform the shader names but the five the chain pushes for
+        // either frame body gets exactly one value.
+        assert_eq!(p.len(), 31);
+        for shared in [
+            "screenCurvature",
+            "frameSize",
+            "screenRadius",
+            "ambientLight",
+            "frameShininess",
+        ] {
+            assert!(p.iter().all(|(n, _)| *n != shared), "{shared} is the chain's");
+        }
         let mut names: Vec<_> = p.iter().map(|(n, _)| *n).collect();
         names.sort_unstable();
         let before = names.len();
@@ -542,12 +493,7 @@ mod tests {
         assert_eq!(p.field_offset, [-(184.0 / 840.0), 0.0]);
         // The same casting the frame reads, so the metal is continuous
         // across the boundary rather than two pieces that happen to meet.
-        let frame = frame_params(
-            &styles::annunciator_frame(),
-            &shells::annunciator(),
-            &Config::default(),
-            &layout,
-        );
+        let frame = frame_params(&styles::annunciator_frame(), &shells::annunciator());
         for (i, c) in ["chassisColorR", "chassisColorG", "chassisColorB"]
             .iter()
             .enumerate()

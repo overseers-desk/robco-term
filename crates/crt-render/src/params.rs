@@ -132,8 +132,8 @@ impl Params {
         // halving is not decorative: the frame body reads it as
         // `frameAlpha = 1.0 - frameShininess * 0.4`, so this is what keeps a
         // raw 0.3 from darkening the moulding more than the shipped look
-        // calls for. `chassis::frame` applies the same halving for the
-        // bezel's own uniform set.
+        // calls for, and it reaches the shell's bezel and the screen's own
+        // moulding alike.
         let frame_shininess = cfg.raw_frame_shininess() as f32 * 0.5;
 
         // `bloom * 2.5`, and only when there is a bloom source at all. There
@@ -227,7 +227,7 @@ impl Params {
                 0.0
             };
 
-        let values = vec![
+        let mut values = vec![
             // Pass 3, static.
             ("ScreenCurvature", screen_curvature),
             ("RgbShift", rgb_shift),
@@ -319,8 +319,6 @@ impl Params {
             ),
         ];
 
-        let mut params = Self { values };
-
         // The rest of the shell's casting, when the shell's bezel is the
         // body in the frame-source slot (`crt::preset::CHASSIS_FRAME`,
         // switched on `chassis.shown`). `frame_metal.slang` names 36
@@ -329,29 +327,14 @@ impl Params {
         // ridge and chassis colours, the plate's margins, the well, the
         // grain, mottle and scratches -- sit at their `#pragma parameter`
         // defaults, which are not the shipped shell's numbers.
-        //
-        // `chassis::frame::frame_params` builds the whole set, the five
-        // included; only what is not already here is taken from it, so a
-        // uniform two modules both derive keeps one derivation rather than
-        // whichever ran last. The layout handed to it is the glass region
-        // itself with no bank, because `normalized_screen_scale` measures
-        // the screen well and `geom` already *is* the well.
+        // `chassis::frame::frame_params` is those 31 and none of the five.
         if cfg.chassis.shown {
-            let layout = chassis::WindowLayout::new(
-                geom.output_width as f64,
-                geom.output_height as f64,
-                0.0,
-            );
             let bezel = chassis::frame_style(cfg);
             let shell = chassis::shell_metrics(cfg);
-            for (name, value) in chassis::frame::frame_params(&bezel, &shell, cfg, &layout) {
-                if params.get(name).is_none() {
-                    params.set(name, value);
-                }
-            }
+            values.extend(chassis::frame::frame_params(&bezel, &shell));
         }
 
-        params
+        Self { values }
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &Param> {

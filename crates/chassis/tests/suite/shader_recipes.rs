@@ -39,13 +39,7 @@ fn casting(shell: Shell, bank: f64, well: f64) -> ChassisMetalParams {
 /// The bezel's uniforms as the chain takes them.
 fn bezel(shell: Shell) -> Vec<Param> {
     let cfg = wearing(shell);
-    let layout = WindowLayout::new(1200.0, 1080.0, 0.0);
-    frame::frame_params(
-        &chassis::frame_style(&cfg),
-        &chassis::shell_metrics(&cfg),
-        &cfg,
-        &layout,
-    )
+    frame::frame_params(&chassis::frame_style(&cfg), &chassis::shell_metrics(&cfg))
 }
 
 fn param(params: &[Param], name: &str) -> f32 {

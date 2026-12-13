@@ -21,7 +21,8 @@
 /// This one has a chain seat: the shell's frame and the bare screen frame
 /// pick between them for the same frame-source slot, so a host drawing a
 /// chassis mounts this where `terminal_frame` would otherwise go, with the
-/// uniforms [`crate::frame::frame_params`] builds. See [`crate::frame`]'s
+/// shell's uniforms [`crate::frame::frame_params`] builds beside the five the
+/// chain pushes for either body. See [`crate::frame`]'s
 /// module doc for why the bezel is the one piece of chassis that belongs
 /// inside the curvature rather than composited over it.
 pub const FRAME_METAL_SLANG: &str = include_str!("../shaders/metal/frame_metal.slang");

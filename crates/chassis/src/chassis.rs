@@ -453,7 +453,7 @@ impl Chassis {
 
     /// The uniforms for the bezel over the screen well.
     pub fn frame_params(&self) -> Vec<Param> {
-        frame::frame_params(&self.frame_style, &self.shell, &self.cfg, &self.layout)
+        frame::frame_params(&self.frame_style, &self.shell)
     }
 
     /// The parameter block for the casting under the bank column.
@@ -627,7 +627,7 @@ mod tests {
         // tube's 320.
         assert_eq!(c.min_bank_width(), 154);
         assert_eq!(c.min_inner_size(), (474, 240));
-        assert_eq!(c.frame_params().len(), 36);
+        assert_eq!(c.frame_params().len(), 31);
         assert_eq!(c.chassis_params().field_scale, [184.0 / 840.0, 1.0]);
     }
 

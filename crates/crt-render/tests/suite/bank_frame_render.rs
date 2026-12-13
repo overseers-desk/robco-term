@@ -3,10 +3,11 @@
 //!
 //! `robco-chassis`'s `bank_frame_geometry.rs` proves the arithmetic. This
 //! proves the arithmetic reaches the glass: the frame is rendered offscreen
-//! through this crate's own measurement rig with the uniform set
-//! [`chassis::frame::frame_params`] builds from a real [`WindowLayout`], and
-//! the screen opening it leaves is measured off the readback and compared
-//! against what the distortion formula says it should be.
+//! through this crate's own measurement rig with the uniform set the chain
+//! pushes for a real [`WindowLayout`]'s well -- [`Params::build`]'s five
+//! shared frame uniforms and the shell's [`chassis::frame::frame_params`] --
+//! and the screen opening it leaves is measured off the readback and
+//! compared against what the distortion formula says it should be.
 //!
 //! Why the opening is predictable without reimplementing the shader:
 //!
@@ -28,11 +29,14 @@
 //! a derivation dropped between the stored setting and the uniform, moves this
 //! edge.
 
-use chassis::frame::{self, FrameScale};
+use std::time::{Duration, Instant};
+
+use chassis::frame;
 use chassis::metrics::shells;
 use chassis::{BankGeometry, ChannelIndicator, LedMetrics, WindowLayout};
 use config::Config;
 use crt::harness::render_single_pass;
+use crt::{DegaussState, Geometry, Pacing, Params};
 use gpu::harness::{px_index, Locked};
 
 /// The stock appliance's bank: amber shell, LED strips, twelve characters,
@@ -47,6 +51,34 @@ fn stock_bank_width() -> f64 {
     .implicit_width as f64
 }
 
+/// The five uniforms the two frame bodies share by name, as the chain derives
+/// them for this layout's well.
+struct Shared {
+    screen_curvature: f32,
+    frame_size: f32,
+    screen_radius: f32,
+    ambient_light: f32,
+    frame_shininess: f32,
+}
+
+fn shared(cfg: &Config, layout: &WindowLayout) -> Shared {
+    let geom = Geometry {
+        output_width: layout.crt.width as f32,
+        output_height: layout.crt.height as f32,
+        ..Geometry::default()
+    };
+    let t = Pacing::new(Instant::now()).tick_by(Duration::from_millis(16));
+    let p = Params::build(cfg, &geom, t, DegaussState::IDLE);
+    let get = |name| p.get(name).unwrap_or_else(|| panic!("the chain never pushes {name}"));
+    Shared {
+        screen_curvature: get("screenCurvature"),
+        frame_size: get("frameSize"),
+        screen_radius: get("screenRadius"),
+        ambient_light: get("ambientLight"),
+        frame_shininess: get("frameShininess"),
+    }
+}
+
 /// The uniform set and the oracle's parameter struct, built from the same
 /// inputs by the two independent paths. Building both here is the point: a
 /// misspelled uniform name in `frame_params` reaches the shader as nothing at
@@ -57,13 +89,20 @@ fn params_pair(
 ) -> (Vec<(&'static str, f32)>, oracle::FrameMetalParams) {
     let shell = shells::annunciator();
     let style = frame::styles::annunciator_frame();
-    let scale = FrameScale::build(cfg, layout);
-    let gpu = frame::frame_params(&style, &shell, cfg, layout);
+    let scale = shared(cfg, layout);
+    let mut gpu = vec![
+        ("screenCurvature", scale.screen_curvature),
+        ("frameSize", scale.frame_size),
+        ("screenRadius", scale.screen_radius),
+        ("ambientLight", scale.ambient_light),
+        ("frameShininess", scale.frame_shininess),
+    ];
+    gpu.extend(frame::frame_params(&style, &shell));
     let cpu = oracle::FrameMetalParams {
         screen_curvature: scale.screen_curvature,
         frame_size: scale.frame_size,
         screen_radius: scale.screen_radius,
-        ambient_light: cfg.screen.ambient_light as f32,
+        ambient_light: scale.ambient_light,
         frame_shininess: scale.frame_shininess,
         light_dir: shell.casting_light_dir,
         bezel_color: [
@@ -156,7 +195,7 @@ fn every_screen_sits_inside_every_chassiss_moulding() {
             let [left, top, right, bottom] = style.bezel_margins;
 
             for (w, h) in wells {
-                let scale = FrameScale::build(&cfg, &WindowLayout::new(w, h, 0.0));
+                let scale = shared(&cfg, &WindowLayout::new(w, h, 0.0));
                 let well = [w as f32, h as f32];
                 let mut nearest = f32::INFINITY;
                 for y in (0..h as u32).step_by(2) {

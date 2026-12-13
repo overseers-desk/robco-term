@@ -516,15 +516,9 @@ fn the_shells_bezel_is_pushed_whole_when_it_holds_the_slot() {
     let mut cfg = Config::default();
     assert!(cfg.chassis.shown);
     let geom = Geometry::default();
-    let layout =
-        chassis::WindowLayout::new(geom.output_width as f64, geom.output_height as f64, 0.0);
-    let whole = chassis::frame::frame_params(
-        &chassis::frame_style(&cfg),
-        &chassis::shell_metrics(&cfg),
-        &cfg,
-        &layout,
-    );
-    assert_eq!(whole.len(), 36);
+    let whole =
+        chassis::frame::frame_params(&chassis::frame_style(&cfg), &chassis::shell_metrics(&cfg));
+    assert_eq!(whole.len(), 31);
 
     let p = params_for(&cfg, &geom);
     for (name, want) in &whole {
@@ -537,9 +531,17 @@ fn the_shells_bezel_is_pushed_whole_when_it_holds_the_slot() {
         );
     }
 
-    // The five shared by name keep this crate's own derivation rather than
-    // being overwritten by the chassis's, so a uniform two modules both derive
-    // has one answer whatever order they run in.
+    // The five shared by name are pushed once each, by this crate, with the
+    // derivation the terminal passes take under their own names.
+    for shared in [
+        "screenCurvature",
+        "frameSize",
+        "screenRadius",
+        "ambientLight",
+        "frameShininess",
+    ] {
+        assert_eq!(p.iter().filter(|(n, _)| *n == shared).count(), 1, "{shared}");
+    }
     assert!((p.get("frameSize").unwrap() - p.get("FrameSize").unwrap()).abs() < 1e-9);
     assert!((p.get("frameShininess").unwrap() - p.get("FrameShininess").unwrap()).abs() < 1e-9);
 
