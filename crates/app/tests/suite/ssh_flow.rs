@@ -534,6 +534,33 @@ fn the_picker_offers_the_configured_rows_and_the_default_stays_put() {
     assert!(!glass_contains(&s, "SELECT DESTINATION"));
 }
 
+/// A reload that moves the `[[ssh.host]]` rows while the picker stands
+/// repaints its page, and a digit dials the row the page shows under it.
+#[test]
+fn the_pickers_page_follows_a_reload_and_its_digits_follow_the_page() {
+    let far = far_side();
+    let row = |user: &str| config::SshHost {
+        host: "127.0.0.1".into(),
+        user: user.into(),
+        port: far.port,
+        key: String::new(),
+    };
+    let mut s = surface();
+    let mut cfg = config::Config::default();
+    cfg.ssh.hosts.push(row("nobody"));
+    s.set_config(cfg.clone());
+    press(&mut s, Key::Character("T".into()), ModifiersState::ALT | ModifiersState::SHIFT);
+    assert!(glass_contains(&s, "2  nobody@127.0.0.1"), "{:?}", s.viewport_text());
+
+    cfg.ssh.hosts.insert(0, row("overseer"));
+    s.set_config(cfg);
+    assert!(glass_contains(&s, "2  overseer@127.0.0.1"), "{:?}", s.viewport_text());
+    assert!(glass_contains(&s, "3  nobody@127.0.0.1"), "{:?}", s.viewport_text());
+
+    press(&mut s, Key::Character("2".into()), ModifiersState::empty());
+    assert_eq!(s.channels().current().unwrap().title, "overseer@127.0.0.1");
+}
+
 /// A third far side, authorizing one key and nothing else: what proves an
 /// `IdentityFile` the config file named reaches the named-key stage of
 /// authentication, where a `[[ssh.host]]` row's own `key` goes.

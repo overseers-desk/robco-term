@@ -1426,6 +1426,7 @@ impl TerminalSurface {
         self.base = config;
         let cfg = self.live_config();
         self.refresh_bindings(&cfg);
+        self.refresh_picker(&cfg);
     }
 
     /// Rebuild the chords when the `[bindings]` rows moved, and only then:
@@ -1663,6 +1664,7 @@ impl TerminalSurface {
     fn apply_live_settings(&mut self) {
         let cfg = self.live_config();
         self.refresh_bindings(&cfg);
+        self.refresh_picker(&cfg);
         self.critters.configure(
             cfg.critters.enabled,
             critter_interval(cfg.critters.minutes),

@@ -59,20 +59,21 @@ impl TerminalSurface {
             self.notice.raise("no free slot for the picker", Instant::now());
             return;
         }
-        self.picker = Some(crate::picker::Picker::new(slot));
+        let hosts = self.live_config().ssh.hosts;
+        self.picker = Some(crate::picker::Picker::new(slot, hosts));
         self.paint_picker();
         self.channel_changed();
     }
 
-    /// Repaint the picker's page from the live config and the page's own
-    /// state, whole: raise, resize, and every key it took, because a
-    /// keystroke moves more of the page than the column it landed in.
+    /// Repaint the picker's page whole: raise, resize, a reload that moved
+    /// its rows, and every key it took, because a keystroke moves more of
+    /// the page than the column it landed in.
     pub(super) fn paint_picker(&mut self) {
         let Some(picker) = self.picker.as_ref() else {
             return;
         };
         let slot = picker.slot;
-        let bytes = crate::picker::paint(&self.live_config().ssh.hosts, picker);
+        let bytes = crate::picker::paint(picker);
         let size = self.well.term_size();
         if let Some(row) = self
             .channels
@@ -113,8 +114,7 @@ impl TerminalSurface {
             }
             return false;
         }
-        let hosts = self.live_config().ssh.hosts;
-        let verdict = picker.key(logical, &hosts);
+        let verdict = picker.key(logical);
         let make_default = picker.make_default();
         match verdict {
             crate::picker::Verdict::Localhost => {
@@ -136,11 +136,11 @@ impl TerminalSurface {
                 true
             }
             crate::picker::Verdict::Host(index) => {
-                let Some(row) = hosts.get(index) else {
+                let Some(row) = picker.hosts.get(index).cloned() else {
                     self.picker = Some(picker);
                     return true;
                 };
-                let Some(req) = SshRequest::from_row(row) else {
+                let Some(req) = SshRequest::from_row(&row) else {
                     log::warn!(
                         "[[ssh.host]] {:?} names no user and {} is unset",
                         row.host,
@@ -153,7 +153,7 @@ impl TerminalSurface {
                 if make_default {
                     // The row is already in the file; the default is the
                     // only thing that has to move.
-                    self.set_default_connection(&crate::ssh::row_spec(row));
+                    self.set_default_connection(&crate::ssh::row_spec(&row));
                 }
                 self.connect_ssh(&req);
                 self.retire_picker(slot);
@@ -170,6 +170,19 @@ impl TerminalSurface {
                 self.paint_picker();
                 true
             }
+        }
+    }
+
+    /// Give a standing picker the `[[ssh.host]]` rows `cfg` holds, and
+    /// repaint it, when they moved: a page left showing the old rows would
+    /// have its digits dial rows it does not show.
+    pub(super) fn refresh_picker(&mut self, cfg: &config::Config) {
+        let Some(picker) = self.picker.as_mut() else {
+            return;
+        };
+        if picker.hosts != cfg.ssh.hosts {
+            picker.hosts = cfg.ssh.hosts.clone();
+            self.paint_picker();
         }
     }
 
