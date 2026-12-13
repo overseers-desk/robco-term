@@ -103,12 +103,18 @@ pub fn save_to(path: &Path, profile: &Profile) -> Result<(), ConfigError> {
 }
 
 /// The TOML value for one serialized field. The schema's serde spelling is
-/// already the config file's: snake_case keys, enums as words.
+/// already the config file's: snake_case keys, enums as words. An integer
+/// field serializes as a JSON integer and a float field, whole or not, as a
+/// JSON float, so each is written as the type it is read back as: a `12.0`
+/// in an integer field fails the load.
 fn to_scalar(value: &serde_json::Value) -> Scalar {
     match value {
         serde_json::Value::String(s) => Scalar::String(s.clone()),
         serde_json::Value::Bool(b) => Scalar::Boolean(*b),
-        serde_json::Value::Number(n) => Scalar::Float(round4(n.as_f64().unwrap_or(0.0))),
+        serde_json::Value::Number(n) => match n.as_i64() {
+            Some(integer) => Scalar::Integer(integer),
+            None => Scalar::Float(round4(n.as_f64().unwrap_or(0.0))),
+        },
         other => Scalar::String(other.to_string()),
     }
 }
@@ -182,6 +188,20 @@ mod tests {
         assert!(text.contains("# my workshop look"));
         assert!(text.contains("led_characters = 20"));
         assert!(text.contains("key = \"kept\""));
+    }
+
+    /// A field's number keeps its kind: an integer field is not written as a
+    /// float the load would refuse, and a whole float is not narrowed.
+    #[test]
+    fn numbers_are_written_as_the_kind_they_serialize_as() {
+        assert_eq!(
+            to_scalar(&serde_json::to_value(12_u32).unwrap()),
+            Scalar::Integer(12)
+        );
+        assert_eq!(
+            to_scalar(&serde_json::to_value(1.0_f64).unwrap()),
+            Scalar::Float(1.0)
+        );
     }
 
     /// Save, then load: the look a user keeps is the look they get back.
