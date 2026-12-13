@@ -951,11 +951,13 @@ impl TerminalSurface {
         );
         surface.glass = glass;
         // The set comes up on the connection instead of a shell; the tube
-        // arms after it, the law `Channels::start` applies to channel 1.
+        // arms after it, the law `Channels::start` applies to channel 1. The
+        // air has moved off the empty home bank, so the switch's work runs,
+        // the pager turning to the connection's bank with it.
         if let Some(req) = ssh {
             surface.connect_ssh(req);
             surface.channels.started();
-            surface.on_air = surface.channels.on_air();
+            surface.channel_changed();
         }
         surface
     }
