@@ -76,7 +76,9 @@ impl FrameStyle {
     /// for its moulding to be drawn whole: the reach of the lines
     /// `frame_metal.slang` strikes there. A standing rim is 3 px either side
     /// of `rim_dist_px`. Without one, the ridge runs to 4.4 px in from the
-    /// plate's edge and the lip to 4.5 px out from the glass.
+    /// plate's edge and the lip to 4.5 px out from the glass. A test reads
+    /// these numbers off the shader's source, so a change to either side
+    /// fails there rather than letting the glass creep over the moulding.
     fn moulding_px(&self) -> f32 {
         if self.rim_gain > 0.001 {
             self.rim_dist_px + 3.0
@@ -380,6 +382,55 @@ mod tests {
         // drops out and the derivation stands alone: 0.3 * 0.05.
         assert_eq!(WindowLayout::new(1024.0, 1024.0, 0.0).normalized_screen_scale(), 1.0);
         assert!((frame_size(&cfg, 1024.0, 1024.0) - 0.015).abs() < 1e-6);
+    }
+
+    /// The rest of the line of `frame_metal.slang` that starts with `start`.
+    fn shader_line(start: &str) -> &'static str {
+        let src = crate::shaders::FRAME_METAL_SLANG;
+        let at = src
+            .find(start)
+            .unwrap_or_else(|| panic!("frame_metal.slang no longer has {start:?}"));
+        let rest = &src[at + start.len()..];
+        &rest[..rest.find('\n').unwrap_or(rest.len())]
+    }
+
+    fn number(text: &str) -> f32 {
+        let text = text.trim().trim_end_matches([';', ')']);
+        text.parse()
+            .unwrap_or_else(|_| panic!("frame_metal.slang has {text:?} where a number stood"))
+    }
+
+    #[test]
+    fn the_moulding_reaches_as_far_as_the_shader_strikes_it() {
+        // `bool standingRim = params.rimGain > 0.001;`
+        let gate = number(shader_line("bool standingRim = params.rimGain > "));
+        // `float rimW = standingRim ? 3.0 : 2.5;`, the half widths of the rim
+        // and of the glass's lip.
+        let (rim_w, lip_w) = shader_line("float rimW = standingRim ? ")
+            .split_once(':')
+            .expect("the rim's two widths");
+        let (rim_w, lip_w) = (number(rim_w), number(lip_w));
+        // `... : abs(distPixels - 2.0);`, where the lip stands out from the glass.
+        let lip_at = number(shader_line("abs(-dOuter - params.rimDistPx) : abs(distPixels - "));
+        // `float ridgeLine = 1.0 - smoothstep(0.5, 2.4, abs(dOuter + 2.0));`,
+        // where the ridge stands in from the plate's edge and how far it runs.
+        let ridge = shader_line("float ridgeLine = 1.0 - smoothstep(");
+        let ridge_w = number(ridge.split(',').nth(1).expect("the ridge's reach"));
+        let ridge_at = number(
+            ridge
+                .split_once("abs(dOuter + ")
+                .expect("the ridge's place")
+                .1
+                .trim_end_matches([';', ')']),
+        );
+
+        let mut style = styles::slide_rule_frame();
+        let rim = style.rim_dist_px + rim_w;
+        let bare = ridge_at + ridge_w + lip_at + lip_w;
+        style.rim_gain = gate * 2.0;
+        assert!((style.moulding_px() - rim).abs() < 1e-5);
+        style.rim_gain = gate;
+        assert!((style.moulding_px() - bare).abs() < 1e-5);
     }
 
     #[test]
