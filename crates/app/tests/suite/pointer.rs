@@ -359,6 +359,44 @@ fn trackpad_pixels_scroll_the_view_by_fractions_of_a_row() {
     assert_eq!(surface.viewport_text(), bottom);
 }
 
+/// While the picture is shifted the spare row under the last is on the
+/// glass, and every gesture reaches it as it reaches any other row: a drag
+/// along it marks that row and no other, and a link drawn on it is
+/// underlined and opened.
+#[test]
+fn the_row_a_shifted_picture_brings_into_view_is_addressable() {
+    let mut surface = surface(
+        "i=1; while [ $i -le 60 ]; do echo line$i; i=$((i+1)); done; \
+         printf 'see https://example.com now'",
+        10,
+    );
+    wait_for_screen(&mut surface, "example.com");
+    surface.mouse_wheel(
+        MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, CELL_H / 2.0)),
+        none(),
+    );
+    assert_eq!(surface.scroll_offset(), 1, "half a row back holds one line");
+    // The bottom half-row of the grid's rectangle, which shows the top half
+    // of the screen's last line.
+    let spare = |column: u32| {
+        PhysicalPosition::new(
+            f64::from(column) * CELL_W + CELL_W / 2.0,
+            10.0 * CELL_H - CELL_H / 4.0,
+        )
+    };
+
+    surface.mouse_pressed(MouseButton::Left, spare(4), none());
+    surface.cursor_moved(spare(10), none());
+    surface.mouse_released(MouseButton::Left, spare(10), none());
+    assert_eq!(surface.last_selection(), Some("https:"), "the drag left its row");
+
+    surface.cursor_moved(spare(12), opening());
+    assert_eq!(surface.hovered_link(), Some("https://example.com"));
+    surface.mouse_pressed(MouseButton::Left, spare(14), opening());
+    surface.mouse_released(MouseButton::Left, spare(14), opening());
+    assert_eq!(surface.last_opened(), Some("https://example.com"));
+}
+
 /// A program that turned mouse reporting on owns the pointer: the click
 /// goes down the pty as an SGR report instead of marking the screen.
 ///

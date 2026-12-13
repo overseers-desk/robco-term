@@ -9,7 +9,7 @@ use rio_vt::performer::handler::Processor;
 
 use term::hotspots::UrlFilterChain;
 use term::links::link_at;
-use term::selection::MarkedRange;
+use term::selection::{MarkedRange, Window};
 use term::viewport_text;
 
 const COLS: usize = 40;
@@ -60,8 +60,13 @@ fn link(
     row: usize,
 ) -> Option<(MarkedRange, String)> {
     let top = term.history_size() - term.display_offset();
+    let win = Window {
+        top_line: top,
+        lines: term.screen_lines(),
+        columns: term.grid.columns(),
+    };
     let mut chain = UrlFilterChain::with_url_filter();
-    link_at(&mut chain, term, top, term.screen_lines(), (column, top + row))
+    link_at(&mut chain, term, win, (column, top + row))
 }
 
 const OPEN: &str = "\x1b]8;;https://example.org\x1b\\";

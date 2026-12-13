@@ -117,13 +117,9 @@ impl TerminalSurface {
         let row = (y / f64::from(size.cell_height)).floor();
         // The spare row under the last one is on the glass while the picture
         // is shifted, and a point on it is on that line.
-        let last = if self.shift_physical() > 0 {
-            size.rows()
-        } else {
-            size.rows().saturating_sub(1)
-        };
-        let row = row.clamp(0.0, last as f64) as usize;
-        Some(((column, self.absolute_line(row)), side))
+        let win = self.selection_window()?;
+        let row = row.clamp(0.0, win.lines.saturating_sub(1) as f64) as usize;
+        Some(((column, win.top_line + row), side))
     }
 
     /// The absolute cell under the pointer as the glass shows it now, which
@@ -175,21 +171,11 @@ impl TerminalSurface {
         self.channels.session().map_or(0, |s| s.term().lines_evicted())
     }
 
-    /// The absolute index of the line viewport row `row` shows.
-    fn absolute_line(&self, row: usize) -> usize {
-        match self.channels.current() {
-            Some(on_air) => on_air.scroll.absolute_line(on_air.session.term(), row),
-            None => 0,
-        }
-    }
-
+    /// The window the glass shows of the grid on the air, as the scroll
+    /// position answers it, the spare row counted while it shows.
     pub(super) fn selection_window(&self) -> Option<selection::Window> {
-        let size = self.on_air_size()?;
-        Some(selection::Window {
-            top_line: self.absolute_line(0),
-            lines: size.rows(),
-            columns: size.cols(),
-        })
+        let on_air = self.channels.current()?;
+        Some(on_air.scroll.window(on_air.session.term()))
     }
 
     pub(super) fn mode_contains(&self, mode: Mode) -> bool {
@@ -217,9 +203,9 @@ impl TerminalSurface {
 
     /// The link under `cell` as the glass shows it now, or `None` off any.
     fn link_under(&mut self, cell: (usize, usize)) -> Option<(selection::MarkedRange, String)> {
-        let (top_line, lines) = (self.absolute_line(0), self.on_air_size()?.rows());
+        let win = self.selection_window()?;
         let session = self.channels.session()?;
-        term::links::link_at(&mut self.links, session.term(), top_line, lines, cell)
+        term::links::link_at(&mut self.links, session.term(), win, cell)
     }
 
     /// What the pointer is over, read afresh: a link while the chord that

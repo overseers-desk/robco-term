@@ -399,7 +399,9 @@ fn a_wheel_notch_glides_three_lines_and_lands_on_the_line() {
 
 /// A touchpad's pixels move the view as they come, no glide: half a cell up
 /// is half a row into history, which rio-vt holds as one whole line drawn
-/// shifted up by the other half. Back down the same distance is the bottom.
+/// shifted up by the other half, with the spare row under the last in view
+/// and in the window a gesture is made in. Back down the same distance is
+/// the bottom.
 #[test]
 fn touchpad_pixels_move_the_view_by_fractions_of_a_row() {
     let mut term = twenty_lines();
@@ -413,11 +415,18 @@ fn touchpad_pixels_move_the_view_by_fractions_of_a_row() {
     assert_eq!(term.grid.display_offset(), 1);
     assert_eq!(view.shift(), 0.5);
     assert!(!view.is_following(), "any distance back pins the view");
+    let rows = view.glass_rows(&term);
+    assert_eq!(view.visible_rows(&term), rows + 1, "the spare row shows");
+    let win = view.window(&term);
+    assert_eq!(win.top_line, view.absolute_line(&term, 0));
+    assert_eq!(win.bottom_line(), view.absolute_line(&term, rows));
+    assert_eq!(win.columns, term.grid.columns());
 
     view.scroll_pixels(&mut term, 27.0, cell_h);
     assert_eq!(view.position(), 2.0);
     assert_eq!(view.offset(), 2);
     assert_eq!(view.shift(), 0.0);
+    assert_eq!(view.visible_rows(&term), rows, "on a line, no spare row shows");
 
     view.scroll_pixels(&mut term, -36.0, cell_h);
     assert_eq!(view.position(), 0.0);

@@ -21,28 +21,27 @@ use rio_vt::event::EventListener;
 use crate::grid::GridView;
 use crate::hotspots::UrlFilterChain;
 use crate::rio_grid::RioGrid;
-use crate::selection::MarkedRange;
+use crate::selection::{MarkedRange, Window};
 
 /// The link under `cell`, given as `(column, absolute line)` the way the
-/// pointer locates a cell, with `top_line` the absolute line the glass's top
-/// row shows and `lines` the rows it shows. The range is inclusive at both
-/// ends like a selection and covers exactly the link's cells; the string is
-/// what opening the link means: an OSC 8 URI as the program gave it,
-/// `http://` supplied for a bare `www.` address, `mailto:` for an e-mail
-/// address.
+/// pointer locates a cell, in the window the glass shows
+/// ([`crate::ScrollPosition::window`]). The range is inclusive at both ends
+/// like a selection and covers exactly the link's cells; the string is what
+/// opening the link means: an OSC 8 URI as the program gave it, `http://`
+/// supplied for a bare `www.` address, `mailto:` for an e-mail address.
 pub fn link_at<L: EventListener>(
     chain: &mut UrlFilterChain,
     term: &Crosswords<L>,
-    top_line: usize,
-    lines: usize,
+    win: Window,
     cell: (usize, usize),
 ) -> Option<(MarkedRange, String)> {
     let grid = RioGrid::new(term);
     let (column, line) = cell;
-    if column >= grid.columns() || line < top_line || line - top_line >= lines {
+    if column >= grid.columns() || line < win.top_line || line - win.top_line >= win.lines {
         return None;
     }
-    declared(term, &grid, cell).or_else(|| matched(chain, &grid, top_line, lines, cell))
+    declared(term, &grid, cell)
+        .or_else(|| matched(chain, &grid, win.top_line, win.lines, cell))
 }
 
 /// rio-vt numbers lines from the top of the live screen, history negative.

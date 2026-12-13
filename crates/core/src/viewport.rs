@@ -34,11 +34,14 @@
 //! [`absolute_line`](ScrollPosition::absolute_line),
 //! [`changed_rows`](ScrollPosition::changed_rows)), so a viewport that moved
 //! is nothing any of them has to be told. A change of shift alone moves the
-//! picture, not the rows, and changes none of them.
+//! picture, not the rows, and changes none of them, except that it shows or
+//! hides the spare row: the pointer's gestures and the links under it ask
+//! [`window`](ScrollPosition::window), which counts that row while it shows.
 
 use crate::grid::GridView;
 use crate::rio_grid::RioGrid;
-use rio_vt::crosswords::grid::Scroll;
+use crate::selection;
+use rio_vt::crosswords::grid::{Dimensions, Scroll};
 use rio_vt::crosswords::pos::Line;
 use rio_vt::crosswords::{Crosswords, TermDamage};
 use rio_vt::event::EventListener;
@@ -146,6 +149,24 @@ impl ScrollPosition {
     /// The rows the glass shows of this terminal's screen.
     pub fn glass_rows<L: EventListener>(&self, term: &Crosswords<L>) -> usize {
         term.screen_lines() - hidden(self.glass, term)
+    }
+
+    /// The rows the glass shows any of: its own, and while the picture is
+    /// shifted the spare row under them, which the shift brings up into
+    /// view. A shifted position is above the bottom, so that row has a line.
+    pub fn visible_rows<L: EventListener>(&self, term: &Crosswords<L>) -> usize {
+        self.glass_rows(term) + usize::from(self.shift() > 0.0)
+    }
+
+    /// The window a pointer gesture over the glass happens in: the absolute
+    /// line on the top row, the [`visible_rows`](Self::visible_rows), and the
+    /// grid's columns.
+    pub fn window<L: EventListener>(&self, term: &Crosswords<L>) -> selection::Window {
+        selection::Window {
+            top_line: self.absolute_line(term, 0),
+            lines: self.visible_rows(term),
+            columns: term.grid.columns(),
+        }
     }
 
     /// The terminal line viewport row `row` shows, and `None` past the screen's
