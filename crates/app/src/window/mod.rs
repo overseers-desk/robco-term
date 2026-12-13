@@ -698,11 +698,8 @@ pub struct TerminalSurface {
 impl Glass {
     /// Build the glass for a window that has a GPU.
     ///
-    /// `cfg` is the settings this window opens with. It is not necessarily the
-    /// user's: `TerminalSurface::new` runs before the settings handle is
-    /// attached, so the first frame's redraw is what reconciles the two, and
-    /// it does that through the same two paths a later edit takes
-    /// ([`TerminalSurface::apply_live_settings`]).
+    /// `cfg` is the settings this window opens with; a later edit reaches the
+    /// glass through [`TerminalSurface::apply_live_settings`].
     fn new(gpu: &Gpu, cfg: &Config, well: &Well, identity: &str) -> Option<Self> {
         let entry = font_entry(cfg);
         let request = sizing_request(cfg, well.scale_factor());
@@ -861,7 +858,10 @@ fn critter_cast(settings: &CritterSettings) -> [bool; critters::ART.len()] {
 }
 
 impl TerminalSurface {
-    /// Builds a surface for a window the shell has already created.
+    /// Builds a surface for a window the shell has already created, under
+    /// `settings`, or `base` where no file is watched
+    /// ([`Self::set_config`]). Both are in place before channel 1 is spawned
+    /// or the connection dialled, since each reads them.
     /// Failure to get a GPU or a PTY is logged and leaves an empty
     /// surface: a window that shows nothing beats a process that dies
     /// with no window at all, which is what the contract harness would
@@ -872,17 +872,18 @@ impl TerminalSurface {
         session: &SessionConfig,
         frame_stats_enabled: bool,
         ssh: Option<&SshRequest>,
+        base: Config,
+        settings: Option<Arc<SettingsHandle>>,
     ) -> Self {
         let window = Arc::clone(window);
         let physical = window.inner_size();
+        let cfg = settings
+            .as_ref()
+            .map_or_else(|| base.clone(), |handle| handle.current());
 
         // The cell comes from the font, and the font's metrics need no GPU:
         // the grid the session is spawned with is therefore the real grid on
-        // the first frame, not a guess corrected on the second. The settings
-        // are the defaults here because the handle is attached after this
-        // returns; a font the user chose instead arrives through
-        // `apply_live_settings` on the first redraw.
-        let cfg = Config::default();
+        // the first frame, not a guess corrected on the second.
         let entry = font_entry(&cfg);
         let scale_factor = window.scale_factor();
         let request = sizing_request(&cfg, scale_factor);
@@ -894,9 +895,7 @@ impl TerminalSurface {
         );
 
         // A window stands in a chassis, and the chassis is what says how much
-        // of it is glass. The profile is the defaults for the same reason the
-        // font is: the settings handle is attached after this returns, and
-        // `set_settings` re-measures.
+        // of it is glass.
         let window_size = (physical.width.max(1), physical.height.max(1));
         let mut chassis = Chassis::from_config(
             &cfg,
@@ -935,17 +934,26 @@ impl TerminalSurface {
             well,
             window_size,
             Some(chassis),
-            ssh.is_none(),
         );
         surface.glass = glass;
-        // The set comes up on the connection instead of a shell; the tube
-        // arms after it, the law `Channels::start` applies to channel 1. The
-        // air has moved off the empty home bank, so the switch's work runs,
-        // the pager turning to the connection's bank with it.
-        if let Some(req) = ssh {
-            surface.connect_ssh(req);
-            surface.channels.started();
-            surface.channel_changed();
+        surface.set_config(base);
+        if let Some(handle) = settings {
+            surface.set_settings(handle);
+        }
+        match ssh {
+            // The set comes up on the connection instead of a shell; the tube
+            // arms after it, the law `Channels::start` applies to channel 1.
+            // The air has moved off the empty home bank, so the switch's work
+            // runs, the pager turning to the connection's bank with it.
+            Some(req) => {
+                surface.connect_ssh(req);
+                surface.channels.started();
+                surface.channel_changed();
+            }
+            None => {
+                let (session, size) = (surface.session_now(), surface.well.term_size());
+                surface.channels.start(|| spawn(&session, size));
+            }
         }
         surface
     }
@@ -964,9 +972,16 @@ impl TerminalSurface {
     /// that wants one asks, and it is the only way a headless surface gets one.
     pub fn headless(session: &SessionConfig, well: Well) -> Self {
         let window_size = (well.width, well.height);
-        Self::assemble(None, None, session, well, window_size, None, true)
+        let mut surface = Self::assemble(None, None, session, well, window_size, None);
+        let size = surface.well.term_size();
+        surface.channels.start(|| spawn(session, size));
+        surface
     }
 
+    /// Everything but channel 1, which each constructor starts once the
+    /// surface holds what its session reads. The set comes up on channel 1
+    /// and the tube is armed only after it, so the first channel is not a
+    /// channel change and nothing flinches.
     fn assemble(
         window: Option<Arc<Window>>,
         gpu: Option<Gpu>,
@@ -974,18 +989,10 @@ impl TerminalSurface {
         well: Well,
         window_size: (u32, u32),
         chassis: Option<Chassis>,
-        start_home: bool,
     ) -> Self {
         let columns = well.term_size().cols();
         let window_has_display = window.is_some();
-        // The set comes up on channel 1, and the tube is armed only after
-        // it, so the first channel is not a channel change and nothing
-        // flinches.
-        let mut channels = Channels::new();
-        let size = well.term_size();
-        if start_home {
-            channels.start(|| spawn(session, size));
-        }
+        let channels = Channels::new();
         let on_air = channels.on_air();
         Self {
             window,
@@ -1422,8 +1429,8 @@ impl TerminalSurface {
     /// `--profile` overlay on whatever the flags left standing.
     ///
     /// Only consulted when no settings handle is attached. With one, the
-    /// watched file is the authority and this is never read, so `main` can
-    /// set it either way without having to know which it built.
+    /// watched file is the authority and this is never read, so it can be
+    /// set either way without knowing which `main` built.
     pub fn set_config(&mut self, config: Config) {
         self.base = config;
         let cfg = self.live_config();
@@ -1502,9 +1509,9 @@ impl TerminalSurface {
     pub fn set_settings(&mut self, settings: Arc<SettingsHandle>) {
         let cfg = settings.current();
         self.settings = Some(settings);
-        // The chassis was measured for the defaults in `new`, because the
-        // handle did not exist yet. Take the real profile now rather than on
-        // the first redraw, so the first frame is already the right shape.
+        // A chassis measured for another profile takes this one now rather
+        // than on the first redraw, so the first frame is already the right
+        // shape.
         self.apply_chassis_settings(&cfg);
         self.refresh_bindings(&cfg);
     }

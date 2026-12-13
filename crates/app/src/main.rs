@@ -469,17 +469,20 @@ fn main() -> ExitCode {
             None => app::ssh::default_request(&live_config()),
         };
         let ssh = ssh.or(default.as_ref());
-        let mut surface =
-            TerminalSurface::new(&instance, window, &session.clone(), frame_stats_enabled, ssh);
-        surface.set_shell_events(surface_proxy.clone());
         // The config this run resolved, whether or not a file is behind it.
         // Under `--default-settings` there is no handle to attach and this is
         // the only thing carrying `--profile`'s look to the glass; with a
         // handle the surface prefers the watched file and never reads it.
-        surface.set_config(initial_config.clone());
-        if let Some(handle) = &settings_handle {
-            surface.set_settings(Arc::clone(handle));
-        }
+        let mut surface = TerminalSurface::new(
+            &instance,
+            window,
+            &session.clone(),
+            frame_stats_enabled,
+            ssh,
+            initial_config.clone(),
+            settings_handle.clone(),
+        );
+        surface.set_shell_events(surface_proxy.clone());
         Box::new(surface)
     });
 
