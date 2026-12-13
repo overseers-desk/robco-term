@@ -62,13 +62,16 @@ pub(super) struct PointerGesture {
     /// the release: a Control let go while the button is still down would
     /// otherwise send a program a right press and a left release.
     pub(super) secondary_press: bool,
-    /// When and where the last left press landed, and how many presses deep
-    /// the run is: 1 a click, 2 a double, 3 a triple. A fourth press on the
-    /// same cell starts a new run at 1, which is what every terminal does.
-    pub(super) last_click: Option<(Instant, (usize, usize), u8)>,
+    /// When and where the last left press landed, with the grid's
+    /// `lines_evicted()` its cell is numbered under ([`rebased`]), and how
+    /// many presses deep the run is: 1 a click, 2 a double, 3 a triple. A
+    /// fourth press on the same cell starts a new run at 1, which is what
+    /// every terminal does.
+    pub(super) last_click: Option<(Instant, (usize, usize), u64, u8)>,
     /// A left press that landed on a link with the chord held: the cell it
-    /// landed on, and the link, opened if the button comes up on that cell.
-    pub(super) link_press: Option<((usize, usize), String)>,
+    /// landed on, with the `lines_evicted()` it is numbered under, and the
+    /// link, opened if the button comes up on that cell.
+    pub(super) link_press: Option<((usize, usize), u64, String)>,
     /// Pixels of wheel travel not yet worth a line, for the trackpads
     /// that report in pixels rather than notches.
     pub(super) wheel_pixels: f64,
@@ -163,6 +166,13 @@ impl TerminalSurface {
         let cell_h = f32::from(self.well.term_size().cell_height) / scale;
         let shift = self.channels.current().map_or(0.0, |row| row.scroll.shift());
         (shift * cell_h).round() as i32 * scale as i32
+    }
+
+    /// The grid's eviction count, which the absolute lines it is asked in
+    /// are numbered under: once the scrollback ring is full each new line
+    /// renames every absolute line one line later ([`rebased`]).
+    fn lines_evicted(&self) -> u64 {
+        self.channels.session().map_or(0, |s| s.term().lines_evicted())
     }
 
     /// The absolute index of the line viewport row `row` shows.
@@ -394,9 +404,10 @@ impl TerminalSurface {
             PointerAction::Mark | PointerAction::MarkAndActivateHotSpot => {
                 self.retarget_selection(self.selection_kind());
                 let now = Instant::now();
+                let evicted = self.lines_evicted();
                 let count = match self.gesture.last_click {
-                    Some((at, at_cell, count))
-                        if at_cell == cell
+                    Some((at, at_cell, then, count))
+                        if rebased(at_cell, then, evicted) == Some(cell)
                             && count < 3
                             && now.duration_since(at) < DOUBLE_CLICK_INTERVAL =>
                     {
@@ -421,13 +432,14 @@ impl TerminalSurface {
                     _ => self.begin_selection(cell, side, mods),
                 }
                 self.gesture.dragging = true;
-                self.gesture.last_click = Some((now, cell, count));
+                self.gesture.last_click = Some((now, cell, evicted, count));
                 // A link opens when the button comes up on the cell it went
                 // down on: a press that travels is a drag, and selects the
                 // link's text instead of following it. The first press of a
                 // run is the one that opens; the double and the triple that
                 // may follow it select the word and the line.
-                self.gesture.link_press = link.filter(|_| count == 1).map(|(_, url)| (cell, url));
+                self.gesture.link_press =
+                    link.filter(|_| count == 1).map(|(_, url)| (cell, evicted, url));
             }
             PointerAction::ReportToProgram => {
                 self.report_mouse(report_button(button), cell, mods, true)
@@ -482,11 +494,12 @@ impl TerminalSurface {
         // Before the drag's own release below, which returns: the press
         // that put a link here also set `dragging`.
         if button == pointer::Button::Left {
-            if let Some((pressed_at, url)) = self.gesture.link_press.take() {
+            if let Some((pressed_at, then, url)) = self.gesture.link_press.take() {
                 // Output may have rewritten the cell while the button was
                 // down; only the link it still shows is opened.
                 let still_there = self.link_under(cell).is_some_and(|(_, now)| now == url);
-                if cell == pressed_at && still_there {
+                let pressed_at = rebased(pressed_at, then, self.lines_evicted());
+                if pressed_at == Some(cell) && still_there {
                     if let Err(why) = self.opener.open(&url) {
                         self.notice.raise(why, Instant::now());
                     }
@@ -689,6 +702,14 @@ impl TerminalSurface {
             self.write(bytes);
         }
     }
+}
+
+/// `cell`, numbered when the grid had evicted `then` lines, in the numbering
+/// it holds now that it has evicted `now`: the same text, one line earlier
+/// for every line evicted since, and `None` once its line has left the ring.
+fn rebased(cell: (usize, usize), then: u64, now: u64) -> Option<(usize, usize)> {
+    let lines = usize::try_from(now.saturating_sub(then)).ok()?;
+    Some((cell.0, cell.1.checked_sub(lines)?))
 }
 
 /// Which of the three buttons the routing table knows about this is.

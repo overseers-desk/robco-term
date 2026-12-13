@@ -9,7 +9,9 @@
 //! the evicted count, until the model learned to rebase its coordinates on
 //! the grid's own eviction counter (`Konsole::rebase`,
 //! `Grid::lines_evicted`). These pin that end to end through the pointer
-//! path, against a control run below capacity where absolutes are stable.
+//! path, against a control run below capacity where absolutes are stable,
+//! and do the same for the gestures that compare two absolute cells: a run
+//! of clicks, and a chorded press on a link with its release.
 
 use std::time::{Duration, Instant};
 
@@ -18,19 +20,19 @@ use app::window::TerminalSurface;
 use term::{CellSize, SessionConfig, Well};
 use winit::dpi::PhysicalPosition;
 use winit::event::MouseButton;
-use winit::keyboard::ModifiersState;
+use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 const CELL_W: f64 = 9.0;
 const CELL_H: f64 = 18.0;
 const COLS: u32 = 80;
 const ROWS: u32 = 24;
 
-/// A child that fills the scrollback, prints a target line, then prints
-/// five more lines for every line it is fed.
+/// A child that fills the scrollback, prints a target line with a word and
+/// a link on it, then prints five more lines for every line it is fed.
 fn scripted(fill: usize, scrollback: usize) -> SessionConfig {
     let script = format!(
         "i=1; while [ $i -le {fill} ]; do echo fill-$i; i=$((i+1)); done; \
-         echo 'TARGET alpha beta'; \
+         echo 'TARGET alpha beta https://example.com'; \
          while IFS= read -r t; do j=1; while [ $j -le 5 ]; do echo more-$j; j=$((j+1)); done; done"
     );
     SessionConfig {
@@ -222,4 +224,74 @@ fn a_drag_over_streaming_output_still_selects_the_dragged_word_at_capacity() {
         "at capacity, each new line renames every absolute index one line later"
     );
     assert_eq!(outcome.text, "alpha");
+}
+
+/// The chord that opens a link: Command on macOS, Control everywhere else.
+fn opening() -> ModifiersState {
+    if cfg!(target_os = "macos") {
+        ModifiersState::SUPER
+    } else {
+        ModifiersState::CONTROL
+    }
+}
+
+/// At capacity, with the view held a line back so the target stays where it
+/// is on the glass while output evicts five lines under it, run `between`
+/// two halves of a gesture made at `column` of the target's row: the first
+/// half before the eviction, the second after it. The view is synced to
+/// the terminal as the shell's tick syncs it, so the cell under the pointer
+/// is the one the glass shows.
+fn across_an_eviction(
+    column: u32,
+    first: impl FnOnce(&mut TerminalSurface, PhysicalPosition<f64>),
+    second: impl FnOnce(&mut TerminalSurface, PhysicalPosition<f64>),
+) -> TerminalSurface {
+    let mut surface = surface(100, 50);
+    wait_for(&mut surface, "TARGET alpha beta");
+    surface.key_input(&Key::Named(NamedKey::ArrowUp), None, ModifiersState::SHIFT);
+    let row = wait_for(&mut surface, "TARGET alpha beta") as u32;
+    assert!(display_offset(&surface) > 0, "the view must be held back");
+    assert_eq!(history(&surface), 50, "the ring must be full");
+
+    first(&mut surface, at(column, row));
+    let before = evicted(&surface);
+    surface.write(b"go\n");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while evicted(&surface) < before + 5 {
+        assert!(Instant::now() < deadline, "the output never evicted five lines");
+        surface.tick();
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    surface.tick();
+    assert_eq!(
+        wait_for(&mut surface, "TARGET alpha beta") as u32,
+        row,
+        "the held view keeps the target where it was on the glass"
+    );
+    second(&mut surface, at(column, row));
+    surface
+}
+
+/// Two clicks on the same word are a double click, which takes the word,
+/// though every absolute line was renamed between them.
+#[test]
+fn a_double_click_across_an_eviction_takes_the_word() {
+    let click = |surface: &mut TerminalSurface, at| {
+        surface.mouse_pressed(MouseButton::Left, at, none());
+        surface.mouse_released(MouseButton::Left, at, none());
+    };
+    let surface = across_an_eviction(8, click, click);
+    assert_eq!(surface.last_selection(), Some("alpha"));
+}
+
+/// A chorded press on a link opens it when the button comes up on the same
+/// text, though every absolute line was renamed while the button was down.
+#[test]
+fn a_chorded_click_across_an_eviction_opens_the_link() {
+    let surface = across_an_eviction(
+        22,
+        |surface, at| surface.mouse_pressed(MouseButton::Left, at, opening()),
+        |surface, at| surface.mouse_released(MouseButton::Left, at, opening()),
+    );
+    assert_eq!(surface.last_opened(), Some("https://example.com"));
 }
