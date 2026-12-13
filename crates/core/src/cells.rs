@@ -125,9 +125,6 @@ pub mod vt {
     use rio_vt::crosswords::Crosswords;
     use rio_vt::event::EventListener;
 
-    use crate::grid::GridView;
-    use crate::rio_grid::RioGrid;
-
     /// Convert one packed `Square` plus its interned style.
     pub fn cell_from_square(square: Square, style: Style, scheme: &Scheme) -> Cell {
         // Untouched cells read `'\0'`, not `' '`. Normalise here, which is
@@ -235,31 +232,6 @@ pub mod vt {
         for cell in out.iter_mut().skip(columns) {
             *cell = Cell::blank(scheme);
         }
-    }
-
-    /// The whole *viewport* as text, trailing blanks trimmed.
-    ///
-    /// The viewport, not the live screen: scrolled back, this says what the
-    /// user is looking at, which is the question a renderer asks.
-    /// [`crate::rio_grid::live_text`] answers the other one.
-    ///
-    /// Both go through the same grid seam, so `'\0'` becomes `' '` in
-    /// exactly one place ([`GridView::cell`]) rather than once per caller.
-    pub fn viewport_text<L: EventListener>(term: &Crosswords<L>) -> Vec<String> {
-        let grid = RioGrid::new(term);
-        // A viewport row is an absolute line once history and the display
-        // offset are both accounted for.
-        let base = term.history_size() as isize - term.display_offset() as isize;
-        (0..grid.screen_lines())
-            .map(|row| {
-                let absolute = (base + row as isize).max(0) as usize;
-                let mut s = String::with_capacity(grid.columns());
-                for column in 0..grid.columns() {
-                    s.push(grid.cell(absolute, column));
-                }
-                s.trim_end().to_string()
-            })
-            .collect()
     }
 }
 

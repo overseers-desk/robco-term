@@ -300,7 +300,7 @@ impl<T: DcsTap> ChannelSession<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::viewport_text;
+    use crate::live_text;
     use rio_vt::crosswords::grid::Dimensions;
 
     fn size() -> TermSize {
@@ -311,7 +311,7 @@ mod tests {
     fn fed_bytes_land_on_the_grid_and_input_queues_until_drained() {
         let mut s = TmuxPane::new(size(), 100, false);
         s.feed(b"hello \x1b[1mworld\x1b[0m");
-        assert!(viewport_text(s.term())[0].starts_with("hello world"));
+        assert!(live_text(s.term())[0].starts_with("hello world"));
 
         s.write(b"ls");
         s.write(b"\r");
@@ -329,11 +329,11 @@ mod tests {
             ChannelSession::TmuxPane(TmuxPane::new(size(), 100, false));
         slot.feed(b"\x1b[?2026h");
         slot.feed(b"held");
-        assert!(!viewport_text(slot.term())[0].contains("held"), "the update holds");
+        assert!(!live_text(slot.term())[0].contains("held"), "the update holds");
         let deadline = slot.sync_deadline().expect("a deadline while it holds");
         std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
         slot.pump();
-        assert!(viewport_text(slot.term())[0].starts_with("held"));
+        assert!(live_text(slot.term())[0].starts_with("held"));
         assert_eq!(slot.sync_deadline(), None);
     }
 
@@ -343,6 +343,6 @@ mod tests {
         s.feed(b"abc");
         s.resize(TermSize::new(40, 10, 9, 18));
         assert_eq!(s.term().grid.columns(), 40);
-        assert!(viewport_text(s.term())[0].starts_with("abc"));
+        assert!(live_text(s.term())[0].starts_with("abc"));
     }
 }

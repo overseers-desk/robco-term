@@ -280,7 +280,7 @@ impl<T: DcsTap> SshChannel<T> {
 mod tests {
     use super::*;
     use crate::dcs::NoopTap;
-    use crate::viewport_text;
+    use crate::live_text;
     use rio_vt::crosswords::grid::Dimensions;
     use std::collections::VecDeque;
     use std::sync::{Arc, Mutex};
@@ -339,7 +339,7 @@ mod tests {
         let pumped = s.pump();
         assert_eq!(pumped.bytes, 19);
         assert!(!pumped.eof);
-        assert!(viewport_text(s.term())[0].starts_with("hello world"));
+        assert!(live_text(s.term())[0].starts_with("hello world"));
 
         s.write(b"ls\r");
         assert_eq!(*wire.sent.lock().unwrap(), b"ls\r");
@@ -391,7 +391,7 @@ mod tests {
             !pumped.eof,
             "an unlived connection's end is not a row's end"
         );
-        assert!(viewport_text(s.term())[0].contains("refused"));
+        assert!(live_text(s.term())[0].contains("refused"));
         assert!(!s.pump().eof, "and stays not-ended: the user closes it");
     }
 
@@ -400,7 +400,7 @@ mod tests {
         let wire = FakeWire::default();
         let mut s = SshChannel::new(size(), 100, false, NoopTap::default(), Box::new(wire.clone()));
         s.feed(b"password: ");
-        assert!(viewport_text(s.term())[0].starts_with("password:"));
+        assert!(live_text(s.term())[0].starts_with("password:"));
         assert!(wire.sent.lock().unwrap().is_empty(), "a question is not a keystroke");
         // A control-mode envelope typed at the glass opens nothing: the tap
         // is fed by the wire alone.
@@ -472,7 +472,7 @@ mod tests {
         assert!(!s.lost(), "nothing pumped yet");
         assert!(!s.pump().eof, "the row stays");
         assert!(s.lost());
-        assert!(viewport_text(s.term()).concat().contains("connection lost"), "on a 20-column grid");
+        assert!(live_text(s.term()).concat().contains("connection lost"), "on a 20-column grid");
         assert!(!s.pump().eof && s.lost(), "and stays, and stays lost");
     }
 }

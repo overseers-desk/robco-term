@@ -10,7 +10,7 @@ use rio_vt::performer::handler::Processor;
 use term::hotspots::UrlFilterChain;
 use term::links::link_at;
 use term::selection::{MarkedRange, Window};
-use term::viewport_text;
+use term::live_text;
 
 const COLS: usize = 40;
 const ROWS: usize = 6;
@@ -126,7 +126,7 @@ fn a_matched_url_resolves_under_a_scrolled_top_line_and_stops_at_its_last_charac
     let term = written(b"\r\n\r\n\r\n\r\n\r\n\r\n\r\nsee https://example.com now\r\n");
     let top = term.history_size();
     assert!(top > 0, "the screen should have scrolled");
-    let row = viewport_text(&term)
+    let row = live_text(&term)
         .iter()
         .position(|l| l.contains("example.com"))
         .expect("the URL is on screen");

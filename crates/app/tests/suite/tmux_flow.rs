@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 use app::shell::Surface;
 use app::window::TerminalSurface;
 use term::rio_vt::crosswords::grid::Dimensions;
-use term::{viewport_text, CellSize, SessionConfig, Well};
+use term::{CellSize, SessionConfig, Well};
 use winit::dpi::PhysicalSize;
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
@@ -278,7 +278,7 @@ fn detach_key(surface: &mut TerminalSurface) {
 /// gone to the tap and nowhere else.
 fn assert_carrier_clean(surface: &TerminalSurface) {
     let row = surface.channels().rows().iter().find(|r| (r.bank(), r.channel()) == (0, 1));
-    let text = viewport_text(row.expect("the carrier row").session.term()).join("\n");
+    let text = glass_text(row.expect("the carrier row"));
     for leak in ["%begin", "%output", "\x1b"] {
         assert!(!text.contains(leak), "{leak:?} on the carrier's glass:\n{text}");
     }
@@ -289,6 +289,18 @@ fn window_on_air(surface: &TerminalSurface) -> &str {
     let row = surface.channels().current().expect("a channel on the air");
     let (window, _) = row.tmux.as_ref().expect("a tmux row");
     window.as_str()
+}
+
+/// What a channel's glass shows, one row per line, whether or not the
+/// channel is on the air: the lines its scroll position puts on the glass,
+/// as the surface's own `viewport_text` reads the channel that is.
+fn glass_text(row: &app::channels::Row<app::window::AppSession>) -> String {
+    let term = row.session.term();
+    (0..row.scroll.glass_rows(term))
+        .filter_map(|at| row.scroll.line(term, at))
+        .map(|line| term::row_text(term, line.0))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// The row a window id landed on.
@@ -354,11 +366,7 @@ fn phase_1_a_fresh_attach_populates_a_channel_for_every_window_from_slot_one() {
     // glass: every byte of that capture survived the DCS tap.
     pump_until(&mut surface, "the coloured capture to land", |s| {
         row_of(s, bank, &windows[0])
-            .map(|r| {
-                viewport_text(r.session.term())
-                    .join("\n")
-                    .contains("RED-PROMPT")
-            })
+            .map(|r| glass_text(r).contains("RED-PROMPT"))
             .unwrap_or(false)
     });
 
@@ -476,14 +484,14 @@ fn phase_4_output_flows_to_the_channel_of_its_pane_and_keystrokes_divert_back() 
     pump_until(&mut surface, "both panes' output to route", |s| {
         let sees = |window: &str, word: &str| {
             row_of(s, bank, window)
-                .map(|r| viewport_text(r.session.term()).join("\n").contains(word))
+                .map(|r| glass_text(r).contains(word))
                 .unwrap_or(false)
         };
         sees(&windows[0], "word-zero") && sees(&windows[1], "word-one")
     });
     let crossed = |s: &TerminalSurface, window: &str, word: &str| {
         row_of(s, bank, window)
-            .map(|r| viewport_text(r.session.term()).join("\n").contains(word))
+            .map(|r| glass_text(r).contains(word))
             .unwrap_or(false)
     };
     assert!(
@@ -499,9 +507,7 @@ fn phase_4_output_flows_to_the_channel_of_its_pane_and_keystrokes_divert_back() 
     assert_eq!(surface.channels().current_channel(), 1);
     surface.write(b"typed-into-tmux\r");
     pump_until(&mut surface, "the diverted keystrokes to echo back", |s| {
-        viewport_text(s.channels().current().unwrap().session.term())
-            .join("\n")
-            .contains("typed-into-tmux")
+        s.viewport_text().join("\n").contains("typed-into-tmux")
     });
     assert!(
         !crossed(&surface, &windows[1], "typed-into-tmux"),
@@ -729,7 +735,7 @@ fn phase_10_a_keytab_key_and_a_control_key_reach_the_tmux_pane_as_bytes() {
 
     let shows = |s: &TerminalSurface, what: &str| {
         row_of(s, bank, &window)
-            .map(|r| viewport_text(r.session.term()).join("\n").contains(what))
+            .map(|r| glass_text(r).contains(what))
             .unwrap_or(false)
     };
 
@@ -759,7 +765,7 @@ fn phase_10_a_keytab_key_and_a_control_key_reach_the_tmux_pane_as_bytes() {
     // And neither key crossed into the other window's channel.
     let other = server.windows()[0].clone();
     let crossed = row_of(&surface, bank, &other)
-        .map(|r| viewport_text(r.session.term()).join("\n"))
+        .map(glass_text)
         .unwrap_or_default();
     assert!(!crossed.contains("^[[A") && !crossed.contains("^C"));
 }
@@ -920,9 +926,7 @@ fn phase_13_a_tmux_panes_output_is_counted_as_the_redraw_it_asks_for() {
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         counted += surface.pump();
-        let arrived = viewport_text(surface.channels().current().unwrap().session.term())
-            .join("\n")
-            .contains("REDRAW-ME");
+        let arrived = surface.viewport_text().join("\n").contains("REDRAW-ME");
         if arrived {
             break;
         }
@@ -1541,7 +1545,7 @@ fn phase_24_output_behind_a_close_that_moved_the_air_is_counted_as_on_the_air() 
         rows_of(&surface)
     );
     assert_eq!(surface.channels().on_air(), (bank, 2), "the air fell beside the close");
-    let glass = viewport_text(surface.channels().current().unwrap().session.term()).join("\n");
+    let glass = surface.viewport_text().join("\n");
     assert!(glass.contains("AFTER-THE-CLOSE"), "the output was not in this read: {glass}");
     assert!(counted > 0, "output that landed on the air was not counted");
 }

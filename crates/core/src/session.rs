@@ -771,7 +771,7 @@ mod tests {
         );
         let mut processor = Processor::default();
         processor.advance(&mut term, "[\u{26a0}\u{fe0f} X]".as_bytes());
-        crate::viewport_text(&term)[0]
+        crate::live_text(&term)[0]
             .chars()
             .position(|c| c == 'X')
             .expect("the row holds an X")

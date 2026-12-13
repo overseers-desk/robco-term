@@ -82,11 +82,6 @@ pub use grid::{GridView, ScriptedGrid};
 pub use hotspots::{HotSpot, HotSpotType, UrlFilterChain, UrlType};
 pub use links::link_at;
 pub use render::{GridRenderer, SyncStats};
-// The two grid-to-text answers, both at the root because both are asked
-// from outside: `live_text` is what the program below has written on the
-// screen, `viewport_text` is what the user is looking at. They differ the
-// moment the view is scrolled back, which is the case the renderer is in.
-pub use cells::vt::viewport_text;
 pub use rio_grid::{all_text, cell_char, live_text, row_cells, row_text, screen_contains, RioGrid};
 // `distortion::Point` and `selection::Window` stay behind their modules.
 // Both are common words that mean something else one crate up (a winit

@@ -15,7 +15,7 @@ use app::window::TerminalSurface;
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 use ssh_link::russh::keys::{ssh_key, Algorithm, PrivateKey};
 use ssh_link::test_server::{mint, serve_agent, serve_echo, serve_with, AuthPlan};
-use term::{viewport_text, CellSize, SessionConfig, Well};
+use term::{CellSize, SessionConfig, Well};
 
 /// One far side for the whole suite: an echo server whose host key the
 /// fixtures record, and an agent holding the one identity it authorizes.
@@ -154,19 +154,11 @@ fn pump_until(surface: &mut TerminalSurface, what: &str, pred: impl Fn(&Terminal
 /// enough to fold is still one sentence, and a test looking for a phrase
 /// in it should not have to know where the fold fell.
 fn glass_unwrapped(surface: &TerminalSurface) -> String {
-    surface
-        .channels()
-        .current()
-        .map(|row| viewport_text(row.session.term()).join(""))
-        .unwrap_or_default()
+    surface.viewport_text().join("")
 }
 
 fn glass_contains(surface: &TerminalSurface, word: &str) -> bool {
-    surface
-        .channels()
-        .current()
-        .map(|row| viewport_text(row.session.term()).join("\n").contains(word))
-        .unwrap_or(false)
+    surface.viewport_text().join("\n").contains(word)
 }
 
 #[test]

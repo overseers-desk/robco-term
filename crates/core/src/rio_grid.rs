@@ -109,9 +109,9 @@ pub fn cell_char(c: char) -> char {
 /// One row as a `String`, normalised, with trailing blanks trimmed.
 ///
 /// `line` is rio-vt's signed index: `0..screen_lines` is the live screen
-/// and negative indices walk up into scrollback, so this reads both. Note
-/// that this is the *live* screen, not the viewport -- see
-/// [`crate::cells::vt::viewport_text`] for the scrolled-back view.
+/// and negative indices walk up into scrollback, so this reads both; which
+/// line a row of the glass shows is [`crate::ScrollPosition::line`]'s to
+/// say.
 pub fn row_text<U: EventListener>(term: &Crosswords<U>, line: i32) -> String {
     let grid = RioGrid::new(term);
     let absolute = (line + term.history_size() as i32).max(0) as usize;
@@ -137,8 +137,8 @@ pub fn row_cells<U: EventListener>(term: &Crosswords<U>, line: i32) -> Vec<char>
 /// The live screen, one entry per row, top to bottom.
 ///
 /// The live screen, which is not the viewport: scrolled back, the user is
-/// looking at something else. [`crate::cells::vt::viewport_text`] answers
-/// that question.
+/// looking at something else, which the scroll position answers
+/// ([`crate::ScrollPosition::line`]).
 pub fn live_text<U: EventListener>(term: &Crosswords<U>) -> Vec<String> {
     (0..term.grid.screen_lines() as i32)
         .map(|l| row_text(term, l))
