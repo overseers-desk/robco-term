@@ -21,7 +21,7 @@ use russh::client::AuthResult;
 use russh::{ChannelMsg, MethodKind, MethodSet};
 use tokio::sync::mpsc;
 
-use crate::channel::{ChannelCmd, WireEvent, EVENT_QUEUE};
+use crate::channel::{ChannelCmd, WireEnd, WireEvent, EVENT_QUEUE};
 use crate::{Answer, Asker, ChannelHandle, HostPolicy, SshTarget};
 
 /// How many times a secret may be got wrong -- a key file's passphrase, a
@@ -91,7 +91,7 @@ pub(crate) fn spawn(
                     let _ = wire.events.blocking_send(WireEvent::Notice(format!(
                         "runtime failed to start: {e}"
                     )));
-                    let _ = wire.events.blocking_send(WireEvent::Eof);
+                    let _ = wire.events.blocking_send(WireEvent::Eof(WireEnd::Refused));
                     return;
                 }
             };
@@ -214,7 +214,7 @@ async fn run(
                 None => format!("connection failed: {e}"),
             };
             notice(&wire, text).await;
-            let _ = wire.events.send(WireEvent::Eof).await;
+            let _ = wire.events.send(WireEvent::Eof(WireEnd::Refused)).await;
             return;
         }
     };
@@ -226,11 +226,11 @@ async fn run(
             // so is what distinguishes the row they meant to close from the
             // row that could not get in.
             notice(&wire, "the question was cancelled").await;
-            let _ = wire.events.send(WireEvent::Eof).await;
+            let _ = wire.events.send(WireEvent::Eof(WireEnd::Refused)).await;
             return;
         }
         Authenticated::No => {
-            let _ = wire.events.send(WireEvent::Eof).await;
+            let _ = wire.events.send(WireEvent::Eof(WireEnd::Refused)).await;
             return;
         }
     }
@@ -265,7 +265,7 @@ async fn raise(
         Ok(c) => c,
         Err(e) => {
             notice(&wire, format!("channel refused: {e}")).await;
-            let _ = wire.events.send(WireEvent::Eof).await;
+            let _ = wire.events.send(WireEvent::Eof(WireEnd::Refused)).await;
             return;
         }
     };
@@ -287,7 +287,7 @@ async fn raise(
     };
     if let Err(e) = shell {
         notice(&wire, format!("shell refused: {e}")).await;
-        let _ = wire.events.send(WireEvent::Eof).await;
+        let _ = wire.events.send(WireEvent::Eof(WireEnd::Refused)).await;
         return;
     }
     tokio::spawn(drive(channel, wire, hanging_up.clone()));
@@ -295,12 +295,18 @@ async fn raise(
 
 /// Pump one raised channel against its wire until either side ends it, or
 /// the connection under it goes. That last end is the only one nobody chose,
-/// so it is the one said on the wire before the `Eof`, unless `hanging_up`
-/// shows it was the loop side's own disconnect.
+/// so it is the one said on the wire before the `Eof`; `hanging_up` tells it
+/// from the loop side's own disconnect, which reads the same from here.
 async fn drive(channel: russh::Channel<client::Msg>, mut wire: ChannelWire, hanging_up: Arc<AtomicBool>) {
     let mut channel = channel;
-    let mut lost = false;
-    loop {
+    let gone = || {
+        if hanging_up.load(Ordering::Relaxed) {
+            WireEnd::HungUp
+        } else {
+            WireEnd::Lost
+        }
+    };
+    let end = loop {
         tokio::select! {
             cmd = wire.cmd.recv() => match cmd {
                 Some(ChannelCmd::Data(bytes)) => {
@@ -308,8 +314,7 @@ async fn drive(channel: russh::Channel<client::Msg>, mut wire: ChannelWire, hang
                     let sent = channel.data(&bytes[..]).await;
                     wire.queued.fetch_sub(len, Ordering::Relaxed);
                     if sent.is_err() {
-                        lost = true;
-                        break;
+                        break gone();
                     }
                 }
                 Some(ChannelCmd::WindowChange { cols, rows, pix_w, pix_h }) => {
@@ -324,12 +329,12 @@ async fn drive(channel: russh::Channel<client::Msg>, mut wire: ChannelWire, hang
                 }
                 // Close, or the loop side dropped the handle: this channel
                 // is done, and the connection's own end is the Link's.
-                Some(ChannelCmd::Close) | None => break,
+                Some(ChannelCmd::Close) | None => break WireEnd::HungUp,
             },
             msg = channel.wait() => match msg {
                 Some(ChannelMsg::Data { data }) => {
                     if wire.events.send(WireEvent::Data(data.to_vec())).await.is_err() {
-                        break;
+                        break WireEnd::HungUp;
                     }
                 }
                 // A pty merges stderr into the stream server-side; extended
@@ -337,27 +342,24 @@ async fn drive(channel: russh::Channel<client::Msg>, mut wire: ChannelWire, hang
                 // glass is where it belongs either way.
                 Some(ChannelMsg::ExtendedData { data, .. }) => {
                     if wire.events.send(WireEvent::Data(data.to_vec())).await.is_err() {
-                        break;
+                        break WireEnd::HungUp;
                     }
                 }
                 Some(ChannelMsg::ExitStatus { exit_status }) => {
                     let _ = wire.events.send(WireEvent::ExitStatus(exit_status)).await;
                 }
-                Some(ChannelMsg::Eof) | Some(ChannelMsg::Close) => break,
-                None => {
-                    lost = true;
-                    break;
-                }
+                Some(ChannelMsg::Eof) | Some(ChannelMsg::Close) => break WireEnd::Exited,
+                None => break gone(),
                 Some(_) => {}
             },
         }
-    }
+    };
 
-    if lost && !hanging_up.load(Ordering::Relaxed) {
+    if end == WireEnd::Lost {
         notice(&wire, "connection lost").await;
     }
     let _ = channel.eof().await;
-    let _ = wire.events.send(WireEvent::Eof).await;
+    let _ = wire.events.send(WireEvent::Eof(end)).await;
 }
 
 /// Publickey auth, in intent order: the keys the configuration names, in

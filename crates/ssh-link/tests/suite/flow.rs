@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use ssh_link::russh::keys::{ssh_key, Algorithm, PrivateKey, PublicKeyOrCertificate};
 use ssh_link::test_server::{mint, serve_agent, serve_echo, serve_with, AuthPlan};
-use ssh_link::{Answer, Asker, ChannelHandle, HostPolicy, Link, SshTarget, WireEvent};
+use ssh_link::{Answer, Asker, ChannelHandle, HostPolicy, Link, SshTarget, WireEnd, WireEvent};
 
 /// A policy for the transport tests: scripted verdict, recorded evidence.
 /// The real known_hosts policy lives in the app crate with its fixtures;
@@ -80,7 +80,7 @@ fn wait_for(handle: &mut ChannelHandle, mut hit: impl FnMut(&WireEvent) -> bool)
     while std::time::Instant::now() < deadline {
         while let Some(event) = handle.try_event() {
             let done = hit(&event);
-            let ended = !done && matches!(event, WireEvent::Eof);
+            let ended = !done && matches!(event, WireEvent::Eof(_));
             log.push(event);
             if done {
                 return log;
@@ -131,7 +131,7 @@ async fn a_connection_lives_and_dies_on_the_glass() {
     let (_link, mut handle) =
         Link::connect(target(port), Box::new(policy), Asker::closed()).unwrap();
     let log = tokio::task::spawn_blocking(move || {
-        wait_for(&mut handle, |e| matches!(e, WireEvent::Eof))
+        wait_for(&mut handle, |e| matches!(e, WireEvent::Eof(WireEnd::Refused)))
     })
     .await
     .unwrap();
@@ -174,7 +174,7 @@ async fn a_connection_lives_and_dies_on_the_glass() {
     let (_sealed_link, mut handle) =
         Link::connect(with_sealed, Box::new(policy), Asker::closed()).unwrap();
     let log = tokio::task::spawn_blocking(move || {
-        wait_for(&mut handle, |e| matches!(e, WireEvent::Eof))
+        wait_for(&mut handle, |e| matches!(e, WireEvent::Eof(WireEnd::Refused)))
     })
     .await
     .unwrap();
@@ -219,7 +219,7 @@ async fn a_connection_lives_and_dies_on_the_glass() {
         }));
 
         handle.send(b"\x04");
-        log.extend(wait_for(&mut handle, |e| matches!(e, WireEvent::Eof)));
+        log.extend(wait_for(&mut handle, |e| matches!(e, WireEvent::Eof(WireEnd::Exited))));
         log
     })
     .await
@@ -341,7 +341,7 @@ async fn an_encrypted_key_opens_on_a_passphrase_and_a_cancel_ends_the_attempt() 
     let (_link, mut handle) =
         Link::connect(sealed_target, Box::new(Scripted::verdict(Ok(()))), asker).unwrap();
     let log = tokio::task::spawn_blocking(move || {
-        wait_for(&mut handle, |e| matches!(e, WireEvent::Eof))
+        wait_for(&mut handle, |e| matches!(e, WireEvent::Eof(WireEnd::Refused)))
     })
     .await
     .unwrap();
@@ -395,7 +395,7 @@ async fn a_password_is_asked_for_retried_and_finally_given_up_on() {
     let (_link, mut handle) =
         Link::connect(target(port), Box::new(Scripted::verdict(Ok(()))), asker).unwrap();
     let log = tokio::task::spawn_blocking(move || {
-        wait_for(&mut handle, |e| matches!(e, WireEvent::Eof))
+        wait_for(&mut handle, |e| matches!(e, WireEvent::Eof(WireEnd::Refused)))
     })
     .await
     .unwrap();
@@ -443,6 +443,48 @@ async fn a_servers_challenge_is_asked_in_its_own_order() {
     );
 }
 
+/// The far side dropping the connection is an end nobody here chose, so it
+/// is said; this side dropping its `Link` is one it chose, and is not.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_channels_end_carries_who_ended_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let identity = ed25519();
+    let (port, _seen) = serve_echo(vec![ed25519()], identity.public_key().clone()).await;
+    let key_path = dir.path().join("vault_key");
+    std::fs::write(
+        &key_path,
+        identity.to_openssh(ssh_key::LineEnding::LF).unwrap().as_bytes(),
+    )
+    .unwrap();
+    let mut with_key = target(port);
+    with_key.key_files = vec![key_path];
+    let ready = |e: &WireEvent| matches!(e, WireEvent::Data(d) if d.windows(5).any(|w| w == b"ready"));
+
+    // Ctrl+\ has the far side drop the connection under the channel.
+    let (_link, mut handle) =
+        Link::connect(with_key.clone(), Box::new(Scripted::verdict(Ok(()))), Asker::closed())
+            .unwrap();
+    let log = tokio::task::spawn_blocking(move || {
+        wait_for(&mut handle, ready);
+        handle.send(b"\x1c");
+        wait_for(&mut handle, |e| matches!(e, WireEvent::Eof(WireEnd::Lost)))
+    })
+    .await
+    .unwrap();
+    assert!(text_of(&log).contains("connection lost"), "{log:?}");
+
+    let (link, mut handle) =
+        Link::connect(with_key, Box::new(Scripted::verdict(Ok(()))), Asker::closed()).unwrap();
+    let log = tokio::task::spawn_blocking(move || {
+        wait_for(&mut handle, ready);
+        drop(link);
+        wait_for(&mut handle, |e| matches!(e, WireEvent::Eof(WireEnd::HungUp)))
+    })
+    .await
+    .unwrap();
+    assert!(!text_of(&log).contains("connection lost"), "{log:?}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_refused_host_key_speaks_the_policy_and_ends_the_row() {
     let identity = ed25519();
@@ -452,7 +494,7 @@ async fn a_refused_host_key_speaks_the_policy_and_ends_the_row() {
     let (_link, mut handle) =
         Link::connect(target(port), Box::new(policy), Asker::closed()).unwrap();
     let log = tokio::task::spawn_blocking(move || {
-        wait_for(&mut handle, |e| matches!(e, WireEvent::Eof))
+        wait_for(&mut handle, |e| matches!(e, WireEvent::Eof(WireEnd::Refused)))
     })
     .await
     .unwrap();
@@ -495,7 +537,7 @@ async fn a_policys_question_reaches_the_desk_and_the_answer_is_the_verdict() {
             assert_eq!(question.kind(), Answer::YesNo);
             question.answer(answer.to_string());
             wait_for(&mut handle, |e| {
-                matches!(e, WireEvent::Eof)
+                matches!(e, WireEvent::Eof(_))
                     || matches!(e, WireEvent::Data(d) if d.windows(5).any(|w| w == b"ready"))
             })
         })
@@ -536,7 +578,7 @@ async fn the_recorded_algorithm_leads_the_negotiation() {
     };
     let (_link, mut handle) =
         Link::connect(target(port), Box::new(policy), Asker::closed()).unwrap();
-    tokio::task::spawn_blocking(move || wait_for(&mut handle, |e| matches!(e, WireEvent::Eof)))
+    tokio::task::spawn_blocking(move || wait_for(&mut handle, |e| matches!(e, WireEvent::Eof(WireEnd::Refused))))
         .await
         .unwrap();
     assert_eq!(

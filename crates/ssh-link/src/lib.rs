@@ -38,7 +38,7 @@ pub mod test_server;
 mod thread;
 
 pub use ask::{Ask, AskDesk, Answer, Asker, Question};
-pub use channel::{ChannelHandle, WireEvent};
+pub use channel::{ChannelHandle, WireEnd, WireEvent};
 /// The one russh everything downstream compiles against: re-exported so the
 /// policy implementation and this crate cannot drift apart on a version.
 pub use russh;

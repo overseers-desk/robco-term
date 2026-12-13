@@ -44,8 +44,8 @@ use std::path::PathBuf;
 use ssh_link::russh::keys::ssh_key::known_hosts::Entry;
 use ssh_link::russh::keys::ssh_key::{Fingerprint, HashAlg};
 use ssh_link::russh::keys::{known_hosts, Algorithm, Error as KeysError, PublicKeyOrCertificate};
-use ssh_link::{Answer, Asker, ChannelHandle, HostPolicy, WireEvent};
-use term::ssh_channel::{SshEvent, SshWire};
+use ssh_link::{Answer, Asker, ChannelHandle, HostPolicy, WireEnd, WireEvent};
+use term::ssh_channel::{SshEnd, SshEvent, SshWire};
 
 /// The environment variable that names the invoking user on this
 /// platform: what `ssh` itself falls back on when no user is spelled.
@@ -569,7 +569,12 @@ impl SshWire for WireAdapter {
             WireEvent::Data(bytes) => SshEvent::Data(bytes),
             WireEvent::Notice(text) => SshEvent::Notice(notice_bytes(&text)),
             WireEvent::ExitStatus(status) => SshEvent::ExitStatus(status),
-            WireEvent::Eof => SshEvent::Eof,
+            WireEvent::Eof(end) => SshEvent::Eof(match end {
+                WireEnd::Exited => SshEnd::Exited,
+                WireEnd::Refused => SshEnd::Refused,
+                WireEnd::Lost => SshEnd::Lost,
+                WireEnd::HungUp => SshEnd::HungUp,
+            }),
         })
     }
 

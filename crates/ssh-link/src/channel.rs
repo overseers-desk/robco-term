@@ -25,8 +25,25 @@ pub enum WireEvent {
     ExitStatus(u32),
     /// Connection progress and failure text, one line, no trailing newline.
     Notice(String),
-    /// The channel is over: remote close, or the connection under it died.
-    Eof,
+    /// The channel is over, and why.
+    Eof(WireEnd),
+}
+
+/// Why a channel ended. The supervisor knows, so it says, and nothing
+/// downstream has to work it out from what came before.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WireEnd {
+    /// The far side closed it: its shell, or the command forced in its
+    /// place, exited, whether or not it ever printed a byte.
+    Exited,
+    /// It never had a shell: the connection, the host key, authentication
+    /// or the channel's own requests were refused, or a question was
+    /// withdrawn. The notices before it say which.
+    Refused,
+    /// The connection went from under it, and nobody here asked for that.
+    Lost,
+    /// This side ended it: the channel was closed, or the `Link` dropped.
+    HungUp,
 }
 
 /// Commands from the loop side to this channel's task.
@@ -64,14 +81,16 @@ pub struct ChannelHandle {
 
 impl ChannelHandle {
     /// The next event, if one is waiting. Called from the surface's pump.
-    /// A sender that vanished without its `Eof` (a task cancelled by the
-    /// runtime going down) reads as `Eof`, so no row waits on a wire that is
-    /// gone.
+    /// A sender that vanished without its `Eof` reads as a hang-up, so no
+    /// row waits on a wire that is gone: what drops one is the runtime going
+    /// down under a channel's task, and the supervisor leaves channels
+    /// standing when it returns only once the loop side has dropped its
+    /// `Link`.
     pub fn try_event(&mut self) -> Option<WireEvent> {
         match self.events.try_recv() {
             Ok(event) => Some(event),
             Err(mpsc::error::TryRecvError::Empty) => None,
-            Err(mpsc::error::TryRecvError::Disconnected) => Some(WireEvent::Eof),
+            Err(mpsc::error::TryRecvError::Disconnected) => Some(WireEvent::Eof(WireEnd::HungUp)),
         }
     }
 

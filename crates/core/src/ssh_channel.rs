@@ -7,8 +7,8 @@
 //! its bytes are its own (drained here, not routed by a gateway), its
 //! writes name their destination (no queue-and-drain), its resize has a far
 //! half (`window_change` where the PTY does `TIOCSWINSZ`), and its end is
-//! session state (the wire's `Eof`, where a pane waits on a model
-//! transition).
+//! session state (the wire's `Eof` and its cause, where a pane waits on a
+//! model transition).
 //!
 //! The wire itself stays behind [`SshWire`], a trait with no SSH types in
 //! it, so this crate compiles with no transport, no runtime and no crypto
@@ -34,15 +34,37 @@ pub enum SshEvent {
     Data(Vec<u8>),
     /// Transport progress or failure text, arriving already rendered as
     /// bytes: how a notice looks on the glass is the adapter's decision,
-    /// not this crate's. A separate variant from `Data` because a notice
-    /// is not the connection having lived (see [`SshChannel::pump`]'s Eof
-    /// law), and because nothing a transport says can open a DCS envelope.
+    /// not this crate's. A separate variant from `Data` because nothing a
+    /// transport says can open a DCS envelope.
     Notice(Vec<u8>),
     /// The remote command's exit status. Carried for a consumer that
     /// wants it; not printed, for parity with a local shell's exit.
     ExitStatus(u32),
-    /// The channel is over: remote close, or the connection died.
-    Eof,
+    /// The channel is over, and why.
+    Eof(SshEnd),
+}
+
+/// Why a channel's wire ended, as the transport knows it. Whether the row
+/// goes with it is [`SshChannel::pump`]'s Eof law.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SshEnd {
+    /// The remote shell exited, output or none.
+    Exited,
+    /// The connection never reached a shell; a notice before this said why.
+    Refused,
+    /// The connection went from under the channel.
+    Lost,
+    /// This side hung the connection up.
+    HungUp,
+}
+
+impl SshEnd {
+    /// Whether the row ends with the wire: an end somebody chose does, as
+    /// a local shell's exit does; an end nobody chose leaves the row as
+    /// the only place its reason is readable.
+    fn ends_row(self) -> bool {
+        matches!(self, SshEnd::Exited | SshEnd::HungUp)
+    }
 }
 
 /// The transport as this crate is allowed to see it.
@@ -75,16 +97,8 @@ pub struct SshChannel<T: DcsTap> {
     /// What the grid owes the remote side, waiting for the end of the pump
     /// that parsed the question. See [`crate::session::ReplyListener`].
     replies: Replies,
-    /// A remote byte has arrived: the connection lived. What `Eof` means
-    /// depends on it.
-    lived: bool,
-    /// The transport spoke after the connection lived. Once a channel has
-    /// carried a byte, `connection lost` is the one notice the connection
-    /// thread sends it, so a notice then means the `Eof` behind it ends the
-    /// wire and not the row.
-    lost: bool,
-    /// The wire's `Eof` has arrived; nothing more will.
-    ended: bool,
+    /// The wire's `Eof` has arrived, and why; nothing more will.
+    end: Option<SshEnd>,
 }
 
 impl<T: DcsTap> SshChannel<T> {
@@ -109,9 +123,7 @@ impl<T: DcsTap> SshChannel<T> {
             size,
             wire,
             replies,
-            lived: false,
-            lost: false,
-            ended: false,
+            end: None,
         }
     }
 
@@ -125,24 +137,24 @@ impl<T: DcsTap> SshChannel<T> {
     /// owning the loop means nothing else will.
     ///
     /// The Eof law: a channel the far side closed, its shell having exited,
-    /// ends its row through `Pumped::eof`, the path a died PTY walks. One
-    /// whose connection never lived, or went under it, does not: the row
-    /// stays, wearing the transport's refusal or `connection lost`, with
-    /// whatever its screen last held ([`Self::lost`]). A shell that fails
-    /// to spawn never takes a slot; a connection that fails or drops already
-    /// has one, and that slot is the only place its end is readable. Closing
-    /// it is the user's, once they have read why it is dead.
+    /// ends its row through `Pumped::eof`, the path a died PTY walks, and so
+    /// does one whose connection this side hung up. One whose connection
+    /// never reached a shell, or went under it, does not: the row stays,
+    /// wearing the transport's refusal or `connection lost`, with whatever
+    /// its screen last held ([`Self::lost`]). A shell that fails to spawn
+    /// never takes a slot; a connection that fails or drops already has one,
+    /// and that slot is the only place its end is readable. Closing it is
+    /// the user's, once they have read why it is dead.
     pub fn pump(&mut self) -> Pumped {
         let mut out = Pumped::default();
-        if self.ended {
-            out.eof = self.lived && !self.lost;
+        if let Some(end) = self.end {
+            out.eof = end.ends_row();
             return out;
         }
         let mut grid = Vec::new();
         while let Some(event) = self.wire.try_event() {
             match event {
                 SshEvent::Data(chunk) => {
-                    self.lived = true;
                     out.bytes += chunk.len();
                     grid.clear();
                     self.dcs.feed(&chunk, &mut grid);
@@ -150,13 +162,12 @@ impl<T: DcsTap> SshChannel<T> {
                 }
                 SshEvent::Notice(chunk) => {
                     out.bytes += chunk.len();
-                    self.lost |= self.lived;
                     self.processor.advance(&mut self.term, &chunk);
                 }
                 SshEvent::ExitStatus(_) => {}
-                SshEvent::Eof => {
-                    self.ended = true;
-                    out.eof = self.lived && !self.lost;
+                SshEvent::Eof(end) => {
+                    self.end = Some(end);
+                    out.eof = end.ends_row();
                     break;
                 }
             }
@@ -181,15 +192,10 @@ impl<T: DcsTap> SshChannel<T> {
     /// the path a question asked on the glass, and the echo of what is typed
     /// into it, take.
     ///
-    /// Two things follow from local bytes being local. `lived` does not
-    /// move -- a prompt is the connection asking, not the connection having
-    /// lived, so a refusal that arrives after one still leaves the row under
-    /// the Eof law and the user still gets to read why. And the DCS tap
-    /// never sees them, nor does the grid while an envelope is open: control
-    /// mode is a remote program's envelope, nothing typed at this glass may
-    /// open one, and nothing the terminal draws belongs on a channel whose
-    /// wire is tmux's protocol. `SshEvent::Notice` shares the first reason
-    /// and not the second.
+    /// The DCS tap never sees them, nor does the grid while an envelope is
+    /// open: control mode is a remote program's envelope, nothing typed at
+    /// this glass may open one, and nothing the terminal draws belongs on a
+    /// channel whose wire is tmux's protocol.
     pub fn feed(&mut self, bytes: &[u8]) {
         if self.dcs.tap().in_control_mode() {
             return;
@@ -260,10 +266,10 @@ impl<T: DcsTap> SshChannel<T> {
         self.wire.writer()
     }
 
-    /// The connection went under this channel after it lived, and the row
-    /// stands to say so: whatever the channel carried has lost its wire.
+    /// The connection went from under this channel, and the row stands to
+    /// say so: whatever the channel carried has lost its wire.
     pub fn lost(&self) -> bool {
-        self.ended && self.lost
+        self.end == Some(SshEnd::Lost)
     }
 
     /// Force the DCS parser out of an envelope that will never close, the
@@ -381,7 +387,7 @@ mod tests {
         {
             let mut q = wire.events.lock().unwrap();
             q.push_back(SshEvent::Notice(b"[ssh: refused]".to_vec()));
-            q.push_back(SshEvent::Eof);
+            q.push_back(SshEvent::Eof(SshEnd::Refused));
         }
         let mut s = SshChannel::new(size(), 100, false, NoopTap::default(), Box::new(wire.clone()));
         let pumped = s.pump();
@@ -407,15 +413,37 @@ mod tests {
         assert_eq!(s.tap().body_bytes, 0);
     }
 
+    /// `/bin/false` for a login shell, or a forced `true`: the far side
+    /// starts the shell and closes the channel without a byte. That is a
+    /// shell's exit all the same, and the row goes with it.
     #[test]
-    fn feeding_does_not_make_a_connection_lived() {
+    fn a_shell_that_exits_without_a_word_ends_its_row() {
         let wire = FakeWire::default();
-        wire.events.lock().unwrap().push_back(SshEvent::Eof);
+        {
+            let mut q = wire.events.lock().unwrap();
+            q.push_back(SshEvent::Notice(b"[ssh: authenticated]".to_vec()));
+            q.push_back(SshEvent::ExitStatus(1));
+            q.push_back(SshEvent::Eof(SshEnd::Exited));
+        }
         let mut s = SshChannel::new(size(), 100, false, NoopTap::default(), Box::new(wire.clone()));
-        s.feed(b"passphrase for id_ed25519: ");
-        let pumped = s.pump();
-        assert!(!pumped.eof, "a prompt is not the connection having lived");
-        assert!(viewport_text(s.term())[0].contains("passphrase"));
+        assert!(s.pump().eof);
+        assert!(!s.lost());
+    }
+
+    #[test]
+    fn a_hang_up_ends_the_row_whatever_the_channel_had_carried() {
+        for carried in [&b""[..], b"$ "] {
+            let wire = FakeWire::default();
+            {
+                let mut q = wire.events.lock().unwrap();
+                q.push_back(SshEvent::Data(carried.to_vec()));
+                q.push_back(SshEvent::Eof(SshEnd::HungUp));
+            }
+            let mut s =
+                SshChannel::new(size(), 100, false, NoopTap::default(), Box::new(wire.clone()));
+            assert!(s.pump().eof, "{carried:?}");
+            assert!(!s.lost());
+        }
     }
 
     #[test]
@@ -425,7 +453,7 @@ mod tests {
             let mut q = wire.events.lock().unwrap();
             q.push_back(SshEvent::Data(b"bye".to_vec()));
             q.push_back(SshEvent::ExitStatus(1));
-            q.push_back(SshEvent::Eof);
+            q.push_back(SshEvent::Eof(SshEnd::Exited));
         }
         let mut s = SshChannel::new(size(), 100, false, NoopTap::default(), Box::new(wire.clone()));
         let pumped = s.pump();
@@ -442,7 +470,7 @@ mod tests {
             let mut q = wire.events.lock().unwrap();
             q.push_back(SshEvent::Data(b"$ ".to_vec()));
             q.push_back(SshEvent::Notice(b"[ssh: connection lost]".to_vec()));
-            q.push_back(SshEvent::Eof);
+            q.push_back(SshEvent::Eof(SshEnd::Lost));
         }
         let mut s = SshChannel::new(size(), 100, false, NoopTap::default(), Box::new(wire.clone()));
         assert!(!s.lost(), "nothing pumped yet");
