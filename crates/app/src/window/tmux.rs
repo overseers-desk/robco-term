@@ -66,7 +66,7 @@ impl TerminalSurface {
         let mut detected: Vec<(BankId, u32)> = Vec::new();
         for row in self.channels.rows_mut() {
             if row.session.tap_mut().is_some_and(|tap| tap.take_detected()) {
-                detected.push((row.bank, row.channel));
+                detected.push((row.bank(), row.channel()));
             }
         }
         for (bank, channel) in detected {
@@ -108,11 +108,7 @@ impl TerminalSurface {
     /// `tmux -CC` raised the bank, else the client this surface started.
     fn wire_mut(&mut self, bank: BankId) -> Option<&mut AppSession> {
         match self.channels.manager_of(bank)?.carrier() {
-            Some(pair) => self
-                .channels
-                .rows_mut()
-                .find(|r| (r.bank, r.channel) == pair)
-                .map(|r| &mut r.session),
+            Some((on, slot)) => self.channels.row_mut(on, slot).map(|r| &mut r.session),
             None => self.banks.get_mut(&bank)?.wire.as_mut(),
         }
     }
@@ -286,7 +282,7 @@ impl TerminalSurface {
         // they reach here, by `key_input` and `write`: a window's land in its
         // `TmuxPane`.
         let mut inputs: Vec<(PaneId, Vec<u8>)> = Vec::new();
-        for row in self.channels.rows_mut().filter(|r| r.bank == bank) {
+        for row in self.channels.rows_mut().filter(|r| r.bank() == bank) {
             let Some((_, pane)) = row.tmux.clone() else {
                 continue;
             };
@@ -369,11 +365,8 @@ impl TerminalSurface {
                 } => {
                     let size = self.pane_size(columns, rows);
                     let current = self.channels.on_air();
-                    let row = self.channels.rows_mut().find(|r| {
-                        r.bank == bank && r.tmux.as_ref().is_some_and(|(w, _)| *w == window)
-                    });
-                    if let Some(row) = row {
-                        let on_air = (row.bank, row.channel) == current;
+                    if let Some(row) = self.channels.window_row_mut(bank, &window) {
+                        let on_air = (row.bank(), row.channel()) == current;
                         if let Some(pane_session) = row.session.tmux_pane_mut() {
                             pane_session.resize(size);
                         }
@@ -395,11 +388,8 @@ impl TerminalSurface {
                     // The air as it stands at this event: a close or a
                     // landing earlier in the batch may have moved it.
                     let current = self.channels.on_air();
-                    let row = self.channels.rows_mut().find(|r| {
-                        r.bank == bank && r.tmux.as_ref().is_some_and(|(_, p)| *p == pane)
-                    });
-                    if let Some(row) = row {
-                        let on_air = (row.bank, row.channel) == current;
+                    if let Some(row) = self.channels.pane_row_mut(bank, &pane) {
+                        let on_air = (row.bank(), row.channel()) == current;
                         if let Some(pane_session) = row.session.tmux_pane_mut() {
                             pane_session.feed(&bytes);
                             if on_air {
@@ -436,8 +426,8 @@ impl TerminalSurface {
                 self.channels
                     .rows()
                     .iter()
-                    .filter(|r| r.bank == bank)
-                    .filter_map(|r| r.tmux.as_ref().map(|(window, _)| (window, r.channel))),
+                    .filter(|r| r.bank() == bank)
+                    .filter_map(|r| r.tmux.as_ref().map(|(window, _)| (window, r.channel()))),
             );
             self.banks.entry(bank).or_default().gateway = Some(gateway);
         }
@@ -491,7 +481,7 @@ impl TerminalSurface {
         let Some((bank, (window, _))) = self
             .channels
             .current()
-            .and_then(|row| Some((row.bank, row.tmux.clone()?)))
+            .and_then(|row| Some((row.bank(), row.tmux.clone()?)))
         else {
             return false;
         };

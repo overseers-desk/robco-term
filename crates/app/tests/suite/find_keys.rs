@@ -251,7 +251,7 @@ fn a_store_takes_the_line_down_on_its_own_channel() {
     character(&mut surface, "T", CTRL_SHIFT);
     wait_for(&mut surface, "ping three");
     let cursor = |surface: &TerminalSurface, channel: u32| {
-        let row = surface.channels().rows().iter().find(|r| r.channel == channel);
+        let row = surface.channels().rows().iter().find(|r| r.channel() == channel);
         row.expect("an open slot").session.term().cursor().pos
     };
     let first = cursor(&surface, 1);

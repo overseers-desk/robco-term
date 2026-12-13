@@ -201,19 +201,19 @@ fn an_ssh_bank_lives_types_and_dies_on_the_glass() {
         (s.channels().current_bank(), s.channels().current_channel()),
         (bank, 2),
         "rows: {:?}",
-        s.channels().rows().iter().map(|r| (r.bank, r.channel)).collect::<Vec<_>>()
+        s.channels().rows().iter().map(|r| (r.bank(), r.channel())).collect::<Vec<_>>()
     );
     pump_until(&mut s, "the second channel's greeting", |s| glass_contains(s, "ready"));
     s.write(b"twin");
     pump_until(&mut s, "the second channel's echo", |s| glass_contains(s, "twin"));
     s.close_channel();
-    assert!(s.channels().rows().iter().any(|r| (r.bank, r.channel) == (bank, 1)));
+    assert!(s.channels().rows().iter().any(|r| (r.bank(), r.channel()) == (bank, 1)));
 
     // The remote end exits: the row dies the way a shell's does, the bank
     // goes with it, and the air falls home.
     s.write(b"\x04");
     pump_until(&mut s, "the bank to be swept", |s| {
-        s.channels().rows().iter().all(|r| r.bank == 0)
+        s.channels().rows().iter().all(|r| r.bank() == 0)
     });
     assert_eq!(s.channels().current_bank(), 0);
 }
@@ -295,7 +295,7 @@ fn a_link_lost_under_a_carrier_ends_its_attachment_and_the_carrier_says_so() {
         Some("tmux -CC ended: connection lost")
     );
     assert_eq!(
-        s.channels().rows().iter().filter(|r| r.bank == ssh_bank).count(),
+        s.channels().rows().iter().filter(|r| r.bank() == ssh_bank).count(),
         2,
         "both channels stand"
     );
@@ -312,7 +312,7 @@ fn a_disconnect_asked_for_takes_the_rows_with_it() {
     pump_until(&mut s, "the remote shell's greeting", |s| glass_contains(s, "ready"));
     assert!(s.detach_bank());
     pump_until(&mut s, "the bank to be swept", |s| {
-        s.channels().rows().iter().all(|r| r.bank == 0)
+        s.channels().rows().iter().all(|r| r.bank() == 0)
     });
     assert_eq!(s.channels().banks().len(), 1);
 }
@@ -342,7 +342,7 @@ fn a_dropped_link_leaves_its_rows_saying_so_until_each_is_closed() {
         s.pump();
     }
     assert!(glass_contains(&s, "lastword"), "the screen as the link left it");
-    let rows = |s: &TerminalSurface| s.channels().rows().iter().filter(|r| r.bank == bank).count();
+    let rows = |s: &TerminalSurface| s.channels().rows().iter().filter(|r| r.bank() == bank).count();
     assert_eq!(rows(&s), 2, "both channels stand");
 
     s.close_channel();
@@ -383,7 +383,7 @@ fn a_refused_host_key_is_readable_until_the_user_closes_it() {
 
     // The user, having read it, closes the channel: the bank goes.
     s.close_channel();
-    assert!(s.channels().rows().iter().all(|r| r.bank == 0));
+    assert!(s.channels().rows().iter().all(|r| r.bank() == 0));
 }
 
 #[test]
@@ -543,8 +543,8 @@ fn the_picker_offers_the_configured_rows_and_the_default_stays_put() {
 
     // Esc: the page goes, nothing opened, nothing dialled.
     press(&mut s, Key::Named(NamedKey::Escape), ModifiersState::empty());
-    assert!(s.channels().rows().iter().all(|r| r.channel != slot));
-    assert!(s.channels().rows().iter().all(|r| r.bank == 0));
+    assert!(s.channels().rows().iter().all(|r| r.channel() != slot));
+    assert!(s.channels().rows().iter().all(|r| r.bank() == 0));
 
     // Again, choose the configured server: a connection bank stands and
     // the page is gone. (The trust verdict is the real policy's and this
@@ -555,13 +555,13 @@ fn the_picker_offers_the_configured_rows_and_the_default_stays_put() {
     let bank = s.channels().current_bank();
     assert_ne!(bank, 0, "the chosen server stands as its own bank");
     assert_eq!(s.channels().current().unwrap().title, "overseer@127.0.0.1");
-    assert!(s.channels().rows().iter().all(|r| r.bank != 0 || r.channel == 1));
+    assert!(s.channels().rows().iter().all(|r| r.bank() != 0 || r.channel() == 1));
 
     // Again, choose localhost: a second local shell, no connection.
     press(&mut s, Key::Character("T".into()), chord);
     press(&mut s, Key::Character("1".into()), ModifiersState::empty());
     assert_eq!(s.channels().current_bank(), 0);
-    let home_rows = s.channels().rows().iter().filter(|r| r.bank == 0).count();
+    let home_rows = s.channels().rows().iter().filter(|r| r.bank() == 0).count();
     assert_eq!(home_rows, 2, "the shell that was asked for, beside the first");
     assert!(!glass_contains(&s, "SELECT DESTINATION"));
 }
@@ -788,7 +788,7 @@ fn a_new_channel_on_a_local_bank_follows_the_configured_default() {
     // the terminal an empty `[ssh]` table leaves standing.
     s.new_channel();
     assert_eq!(s.channels().current_bank(), 0);
-    assert_eq!(s.channels().rows().iter().filter(|r| r.bank == 0).count(), 2);
+    assert_eq!(s.channels().rows().iter().filter(|r| r.bank() == 0).count(), 2);
 
     let mut cfg = config::Config::default();
     cfg.ssh.hosts.push(config::SshHost {
@@ -806,7 +806,7 @@ fn a_new_channel_on_a_local_bank_follows_the_configured_default() {
     assert_eq!(s.channels().current().unwrap().title, "overseer@127.0.0.1");
     assert_eq!(s.channels().current_channel(), 1);
     assert_eq!(
-        s.channels().rows().iter().filter(|r| r.bank == 0).count(),
+        s.channels().rows().iter().filter(|r| r.bank() == 0).count(),
         2,
         "the home bank kept the shells it had and gained none"
     );

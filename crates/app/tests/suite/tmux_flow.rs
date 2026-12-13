@@ -185,7 +185,7 @@ fn rows_of(surface: &TerminalSurface) -> String {
         .map(|r| {
             format!(
                 "(bank {} ch {} tmux {:?} title {:?})",
-                r.bank, r.channel, r.tmux, r.title
+                r.bank(), r.channel(), r.tmux, r.title
             )
         })
         .collect::<Vec<_>>()
@@ -277,7 +277,7 @@ fn detach_key(surface: &mut TerminalSurface) {
 /// The carrier's own glass holds none of tmux's protocol, the envelope having
 /// gone to the tap and nowhere else.
 fn assert_carrier_clean(surface: &TerminalSurface) {
-    let row = surface.channels().rows().iter().find(|r| (r.bank, r.channel) == (0, 1));
+    let row = surface.channels().rows().iter().find(|r| (r.bank(), r.channel()) == (0, 1));
     let text = viewport_text(row.expect("the carrier row").session.term()).join("\n");
     for leak in ["%begin", "%output", "\x1b"] {
         assert!(!text.contains(leak), "{leak:?} on the carrier's glass:\n{text}");
@@ -301,7 +301,7 @@ fn row_of<'a>(
         .channels()
         .rows()
         .iter()
-        .find(|r| r.bank == bank && r.tmux.as_ref().is_some_and(|(w, _)| w.as_str() == window))
+        .find(|r| r.bank() == bank && r.tmux.as_ref().is_some_and(|(w, _)| w.as_str() == window))
 }
 
 #[test]
@@ -365,7 +365,7 @@ fn phase_1_a_fresh_attach_populates_a_channel_for_every_window_from_slot_one() {
     // Every pre-existing window has a channel, from slot 1, and nothing else
     // stands on the bank: the carrier stays home.
     assert!(surface.channels().is_carrier(0, 1));
-    let on_bank = surface.channels().rows().iter().filter(|r| r.bank == bank);
+    let on_bank = surface.channels().rows().iter().filter(|r| r.bank() == bank);
     assert_eq!(on_bank.count(), server.windows().len(), "{}", rows_of(&surface));
     for (slot, window) in server.windows().iter().enumerate() {
         let row = row_of(&surface, bank, window).unwrap_or_else(|| {
@@ -374,7 +374,7 @@ fn phase_1_a_fresh_attach_populates_a_channel_for_every_window_from_slot_one() {
                 rows_of(&surface)
             )
         });
-        assert_eq!(row.channel as usize, slot + 1, "windows fill from slot 1");
+        assert_eq!(row.channel() as usize, slot + 1, "windows fill from slot 1");
     }
 
     assert_carrier_clean(&surface);
@@ -533,7 +533,7 @@ fn phase_5_a_killed_window_loses_its_channel_and_the_bank_stands() {
             .channels()
             .rows()
             .iter()
-            .filter(|r| r.bank == bank)
+            .filter(|r| r.bank() == bank)
             .count(),
         2,
         "two survivors: {}",
@@ -588,7 +588,7 @@ fn phase_7_issue_4_reattach_after_appliance_death_restores_every_window() {
         s.channels()
             .rows()
             .iter()
-            .filter(|r| r.bank == bank)
+            .filter(|r| r.bank() == bank)
             .count()
             == 3
     });
@@ -668,7 +668,7 @@ fn phase_8_the_carrier_takes_the_air_and_alt_shift_d_on_it_detaches() {
     press(&mut surface, Key::Named(NamedKey::PageDown), None, CHORD);
     surface.new_channel();
     pump_until(&mut surface, "a window asked for", |s| {
-        s.channels().rows().iter().filter(|r| r.bank == bank).count() == 3
+        s.channels().rows().iter().filter(|r| r.bank() == bank).count() == 3
     });
     let fresh = server.windows()[2].clone();
     pump_until(&mut surface, "the fresh window's title", |s| {
@@ -875,7 +875,7 @@ fn phase_12_a_paste_at_scale_reaches_the_pane_whole_and_the_pairing_holds() {
     // with every reply landing on the intent that was registered for it.
     surface.new_channel();
     pump_until(&mut surface, "a window asked for after the paste", |s| {
-        s.channels().rows().iter().filter(|r| r.bank == bank).count() == 3
+        s.channels().rows().iter().filter(|r| r.bank() == bank).count() == 3
     });
     let fresh = server.windows()[2].clone();
     pump_until(&mut surface, "the fresh window's title", |s| {
@@ -970,8 +970,8 @@ fn phase_14_a_second_session_on_the_server_gets_a_bank_and_a_client_of_its_own()
         .unwrap_or_else(|| panic!("no bank for the session found; rows: {}", rows_of(&surface)));
 
     for bank in [typed, found] {
-        let rows = surface.channels().rows().iter().filter(|r| r.bank == bank);
-        let windows: Vec<u32> = rows.map(|r| r.tmux.as_ref().map_or(0, |_| r.channel)).collect();
+        let rows = surface.channels().rows().iter().filter(|r| r.bank() == bank);
+        let windows: Vec<u32> = rows.map(|r| r.tmux.as_ref().map_or(0, |_| r.channel())).collect();
         assert_eq!(windows, vec![1], "one window row, from slot 1");
     }
 
@@ -1009,7 +1009,7 @@ fn phase_15_a_killed_session_takes_its_bank_and_home_keeps_its_slots() {
         .channels()
         .rows()
         .iter()
-        .filter(|r| r.bank == 0)
+        .filter(|r| r.bank() == 0)
         .count();
 
     server.run(&["kill-session", "-t", "two"]);
@@ -1026,7 +1026,7 @@ fn phase_15_a_killed_session_takes_its_bank_and_home_keeps_its_slots() {
             .channels()
             .rows()
             .iter()
-            .filter(|r| r.bank == 0)
+            .filter(|r| r.bank() == 0)
             .count(),
         rows
     );
@@ -1285,7 +1285,7 @@ fn settled(
 /// The carrier's row: a PTY channel, so its grid is the glass's.
 fn glass(surface: &TerminalSurface) -> (usize, usize) {
     let channels = surface.channels();
-    let row = channels.rows().iter().find(|r| channels.is_carrier(r.bank, r.channel));
+    let row = channels.rows().iter().find(|r| channels.is_carrier(r.bank(), r.channel()));
     let grid = &row.expect("the carrier row").session.term().grid;
     (grid.columns(), grid.screen_lines())
 }
@@ -1446,7 +1446,7 @@ fn phase_22_a_reattach_finds_the_bank_as_it_was_arranged_gap_included() {
     let arranged = |s: &TerminalSurface, bank: u32| {
         windows
             .iter()
-            .map(|w| row_of(s, bank, w).map(|r| r.channel))
+            .map(|w| row_of(s, bank, w).map(|r| r.channel()))
             .collect::<Vec<_>>()
     };
     assert_eq!(arranged(&surface, bank), vec![Some(4), Some(1), Some(2)]);
@@ -1516,7 +1516,7 @@ fn phase_24_output_behind_a_close_that_moved_the_air_is_counted_as_on_the_air() 
     let bank = attach(&mut surface, &server);
     let windows = server.windows();
     assert_eq!(surface.channels().on_air(), (bank, 1));
-    assert_eq!(row_of(&surface, bank, &windows[1]).map(|r| r.channel), Some(2));
+    assert_eq!(row_of(&surface, bank, &windows[1]).map(|r| r.channel()), Some(2));
     // Drain what the attach is still delivering.
     for _ in 0..20 {
         surface.pump();

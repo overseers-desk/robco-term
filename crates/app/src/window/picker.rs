@@ -72,11 +72,7 @@ impl TerminalSurface {
         let slot = picker.slot;
         let bytes = crate::picker::paint(picker);
         let size = self.well.term_size();
-        if let Some(row) = self
-            .channels
-            .rows_mut()
-            .find(|r| r.bank == 0 && r.channel == slot)
-        {
+        if let Some(row) = self.channels.row_mut(0, slot) {
             // The page rides a pane's screen, but no tmux sizes it: the
             // window does, at the glass's size.
             if let Some(screen) = row.session.tmux_pane_mut() {

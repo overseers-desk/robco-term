@@ -100,7 +100,7 @@ use winit::keyboard::ModifiersState;
 use winit::window::{CursorIcon, Window};
 
 use crate::bank::BankPager;
-use crate::channels::{BankId, Channels, Close};
+use crate::channels::{BankId, Channels, Close, Manager};
 use crate::chord::ChordInput;
 use crate::chrome::Chrome;
 use crate::frame_stats::Mark;
@@ -1087,22 +1087,24 @@ impl TerminalSurface {
         let current = self.channels.on_air();
         let mut visible_bytes = 0;
         let mut died: Vec<(BankId, u32)> = Vec::new();
+        let mut titles = Vec::new();
         for row in self.channels.rows_mut() {
             let pumped = row.session.pump();
-            if (row.bank, row.channel) == current {
+            let pair = (row.bank(), row.channel());
+            if pair == current {
                 visible_bytes = pumped.bytes;
             }
             if pumped.eof {
-                died.push((row.bank, row.channel));
+                died.push(pair);
             }
-            // On bank 0, the one this program manages, a shell's title is its
-            // own and rio-vt keeps whatever the OSC set; on an attachment the
-            // title is tmux's to give.
-            if row.bank == 0 {
-                let title = row.session.term().title.clone();
-                if title != row.title {
-                    row.title = title.trim().to_string();
-                }
+            titles.push((pair, row.session.term().title.clone()));
+        }
+        // On a bank this program manages, a shell's title is its own and
+        // rio-vt keeps whatever the OSC set; on an attachment the title is
+        // tmux's to give, and on a connection the destination is.
+        for ((bank, channel), title) in titles {
+            if self.channels.manager_of(bank) == Some(&Manager::Home) {
+                self.channels.set_title(bank, channel, &title);
             }
         }
         // A channel whose session finished tells the model, and the model

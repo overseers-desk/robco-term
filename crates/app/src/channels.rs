@@ -118,8 +118,8 @@ pub struct Bank {
 /// One channel slot with a session in it.
 #[derive(Clone, Debug)]
 pub struct Row<S> {
-    pub bank: BankId,
-    pub channel: u32,
+    bank: BankId,
+    channel: u32,
     pub title: String,
     /// Where tmux draws this row: the window and the pane showing in it.
     pub tmux: Option<(WindowId, PaneId)>,
@@ -134,6 +134,19 @@ pub struct Row<S> {
     pub height: usize,
     /// Where the viewport sits on this channel's screen and scrollback.
     pub scroll: ScrollPosition,
+}
+
+impl<S> Row<S> {
+    /// The bank this row is numbered on. With the slot below, the key the
+    /// rows are sorted on, which only the model's transitions write.
+    pub fn bank(&self) -> BankId {
+        self.bank
+    }
+
+    /// The slot this row stands on.
+    pub fn channel(&self) -> u32 {
+        self.channel
+    }
 }
 
 /// A bank's stretch of the pager's flattened space.
@@ -222,14 +235,30 @@ impl<S> Channels<S> {
         &self.rows
     }
 
-    /// Every row, for the two things the surface writes on one directly:
-    /// pumping its session and taking the title that session's escapes set.
-    ///
-    /// `bank` and `channel` are the sort key and are not the surface's to
-    /// write: the transition that moves them re-sorts, and a write here would
-    /// not.
+    /// Every row, for the surface to work its session. The sort key stays
+    /// out of reach ([`Row::bank`], [`Row::channel`]): the transition that
+    /// moves it re-sorts, and a write here would not.
     pub fn rows_mut(&mut self) -> impl Iterator<Item = &mut Row<S>> {
         self.rows.iter_mut()
+    }
+
+    /// The row standing at `channel` of `bank`.
+    pub fn row_mut(&mut self, bank: BankId, channel: u32) -> Option<&mut Row<S>> {
+        let i = self.row_of(bank, channel)?;
+        Some(&mut self.rows[i])
+    }
+
+    /// The row a tmux window of `bank` is drawn on.
+    pub fn window_row_mut(&mut self, bank: BankId, window: &WindowId) -> Option<&mut Row<S>> {
+        let i = self.row_of_window(bank, window)?;
+        Some(&mut self.rows[i])
+    }
+
+    /// The row showing a tmux pane of `bank`.
+    pub fn pane_row_mut(&mut self, bank: BankId, pane: &PaneId) -> Option<&mut Row<S>> {
+        self.rows
+            .iter_mut()
+            .find(|r| r.bank == bank && r.tmux.as_ref().is_some_and(|(_, p)| p == pane))
     }
 
     pub fn banks(&self) -> &[Bank] {
@@ -292,6 +321,12 @@ impl<S> Channels<S> {
         self.rows
             .iter()
             .position(|r| r.bank == bank && r.channel == channel)
+    }
+
+    fn row_of_window(&self, bank: BankId, window: &WindowId) -> Option<usize> {
+        self.rows
+            .iter()
+            .position(|r| r.bank == bank && r.tmux.as_ref().is_some_and(|(w, _)| w == window))
     }
 
     fn bank_of(&self, bank: BankId) -> Option<usize> {
@@ -968,11 +1003,8 @@ impl<S> Channels<S> {
     }
 
     pub fn channel_of_window(&self, bank: BankId, window: &WindowId) -> u32 {
-        self.rows
-            .iter()
-            .find(|r| r.bank == bank && r.tmux.as_ref().is_some_and(|(w, _)| w == window))
-            .map(|r| r.channel)
-            .unwrap_or(0)
+        self.row_of_window(bank, window)
+            .map_or(0, |i| self.rows[i].channel)
     }
 
     /// tmux says a window shows another pane; its row's address follows.

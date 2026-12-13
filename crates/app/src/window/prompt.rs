@@ -93,11 +93,7 @@ impl TerminalSurface {
     /// which is always slot 1: everything asked here is asked before a
     /// shell exists, so there is no second channel yet to ask on.
     fn feed_prompt_channel(&mut self, bank: BankId, bytes: &[u8]) {
-        if let Some(row) = self
-            .channels
-            .rows_mut()
-            .find(|r| r.bank == bank && r.channel == 1)
-        {
+        if let Some(row) = self.channels.row_mut(bank, 1) {
             if let ChannelSession::Ssh(channel) = &mut row.session {
                 channel.feed(bytes);
             }
@@ -304,11 +300,7 @@ impl TerminalSurface {
         self.last_find = find.query().to_string();
         let (bank, channel) = find.on;
         drop(find);
-        if let Some(row) = self
-            .channels
-            .rows_mut()
-            .find(|row| row.bank == bank && row.channel == channel)
-        {
+        if let Some(row) = self.channels.row_mut(bank, channel) {
             row.session.feed(b"\r\n");
         }
     }
