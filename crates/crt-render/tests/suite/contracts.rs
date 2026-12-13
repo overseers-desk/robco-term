@@ -509,8 +509,8 @@ fn the_outputs_alpha_carries_the_window_opacity_premultiplied() {
 ///
 /// With `chassis.shown` -- the shipped default -- the slot carries
 /// `frame_metal.slang`, which names 36 parameters. Five are shared by name with
-/// `terminal_frame` and were the only five the chain pushed; the other 31 sat
-/// at their `#pragma` defaults, which are not the shipped shell's casting.
+/// `terminal_frame`; the other 31 sit at their `#pragma` defaults, which are
+/// not the shipped shell's casting, unless the chain pushes them.
 #[test]
 fn the_shells_bezel_is_pushed_whole_when_it_holds_the_slot() {
     let mut cfg = Config::default();

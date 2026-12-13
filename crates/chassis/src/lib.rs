@@ -53,8 +53,9 @@
 //!    character count and the indicator law. Its `implicit_width` is the bank's
 //!    footprint.
 //! 3. Build the [`layout::WindowLayout`] from the window size and that width.
-//! 4. Draw: [`frame::frame_params`] over the well, [`frame::chassis_params`]
-//!    over the bank column.
+//! 4. Draw: the chain's own uniforms over the well, completed by
+//!    [`frame::frame_params`] when the shell's bezel is its body, and
+//!    [`frame::chassis_params`] over the bank column.
 //! 5. Hand `implicit_width` to `app::shell::Shell::set_bank_width`, so the
 //!    window's minimum-size hint follows.
 //!

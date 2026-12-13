@@ -327,7 +327,7 @@ impl Params {
         // ridge and chassis colours, the plate's margins, the well, the
         // grain, mottle and scratches -- sit at their `#pragma parameter`
         // defaults, which are not the shipped shell's numbers.
-        // `chassis::frame::frame_params` is those 31 and none of the five.
+        // `chassis::frame::frame_params` is the rest, and none of the five.
         if cfg.chassis.shown {
             let bezel = chassis::frame_style(cfg);
             let shell = chassis::shell_metrics(cfg);

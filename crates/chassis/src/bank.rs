@@ -167,11 +167,10 @@ impl BankGeometry {
         width - self.content_x
     }
 
-    /// Where the row `row` pitches down the page stands, in the bank column's
-    /// own coordinates: the content lane to the bank's own right edge, one
-    /// row high, the shell's top padding and `row` pitches down. The window
-    /// inside a row, the selector beside it and how many rows fit are all
-    /// taken from this.
+    /// Where row `row` stands, counting from 0 below the shell's top padding,
+    /// in the bank column's own coordinates: the content lane to the bank's
+    /// own right edge, one row high. The window inside a row, the selector
+    /// beside it and how many rows fit are all taken from this.
     pub fn row_rect(&self, row: usize) -> Rect {
         Rect::new(
             f64::from(self.content_x),
@@ -202,7 +201,7 @@ impl BankGeometry {
             return None;
         }
         // A row fits when the one after it would start no lower than the
-        // pager's top less the shell's foot: its own spacing stands below it.
+        // pager's top less the shell's bottom padding: its own spacing stands below it.
         let floor = f64::from(height - self.bottom_padding - pager_height);
         Some(1.max(((floor - self.row_rect(0).y) / self.row_pitch()).floor() as i32))
     }
