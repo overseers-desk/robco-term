@@ -12,35 +12,19 @@
 //! window last selected while the pasteboard the rest of the machine shares
 //! stays exactly where the user left it.
 //!
-//! One [`arboard::Clipboard`] is held open for the life of the process, and
-//! that is load-bearing rather than an economy. On X11 the selection lives
-//! inside the application that owns it: `arboard`'s `Drop` hands CLIPBOARD to
-//! a clipboard manager on the way out and then destroys its window, and
-//! nothing anywhere takes PRIMARY. A handle made per call would therefore
-//! leave PRIMARY empty the instant the copy returned.
+//! Behind a window the store reaches the platform through rio-vt's
+//! [`Clipboard`], of which the process has one: made from the event loop's
+//! display above the windows and handed down to each, since on Wayland it
+//! speaks over the application's own connection.
 //!
 //! A surface with no window ([`crate::window::TerminalSurface::headless`])
 //! has no display to reach, so both targets are the in-memory slots. That is
 //! also what a test reads.
 
-use arboard::Clipboard;
+use std::cell::RefCell;
+use std::rc::Rc;
 
-#[derive(Debug)]
-pub struct ClipboardError(pub String);
-
-impl std::fmt::Display for ClipboardError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "clipboard error: {}", self.0)
-    }
-}
-
-impl std::error::Error for ClipboardError {}
-
-impl From<arboard::Error> for ClipboardError {
-    fn from(e: arboard::Error) -> Self {
-        ClipboardError(e.to_string())
-    }
-}
+use term::rio_vt::clipboard::{Clipboard, ClipboardType};
 
 /// Which of the two selections a copy or a paste means.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,8 +37,8 @@ pub enum Target {
 
 /// Where the platform half of the store stands.
 enum Backend {
-    /// There is a display. The handle is made on first use and then kept.
-    Platform(Option<Box<Clipboard>>),
+    /// There is a display, and this is the process's clipboard on it.
+    Platform(Rc<RefCell<Clipboard>>),
     /// There is not. The slots below are the whole store.
     Memory,
 }
@@ -73,9 +57,9 @@ pub struct Store {
 
 impl Store {
     /// The store for a surface with a window on a display.
-    pub fn platform() -> Self {
+    pub fn platform(handle: Rc<RefCell<Clipboard>>) -> Self {
         Self {
-            backend: Backend::Platform(None),
+            backend: Backend::Platform(handle),
             clipboard: None,
             primary: None,
         }
@@ -99,100 +83,38 @@ impl Store {
         }
     }
 
-    pub fn set(&mut self, target: Target, text: &str) -> Result<(), ClipboardError> {
+    pub fn set(&mut self, target: Target, text: &str) {
         match target {
             Target::Clipboard => self.clipboard = Some(text.to_owned()),
             Target::Primary => self.primary = Some(text.to_owned()),
         }
-        let Some(handle) = self.handle() else {
-            return Ok(());
-        };
-        match target {
-            Target::Clipboard => handle.set_text(text.to_owned())?,
-            Target::Primary => set_primary(handle, text)?,
-        }
-        Ok(())
-    }
-
-    pub fn get(&mut self, target: Target) -> Result<String, ClipboardError> {
-        let remembered = self.last(target).map(str::to_owned);
-        let Some(handle) = self.handle() else {
-            return Ok(remembered.unwrap_or_default());
-        };
-        match target {
-            Target::Clipboard => Ok(handle.get_text()?),
-            // No PRIMARY on this platform: what this window last selected is
-            // the answer, which is what the middle button is asking for.
-            Target::Primary => match get_primary(handle) {
-                Some(text) => Ok(text?),
-                None => Ok(remembered.unwrap_or_default()),
-            },
+        if let (Backend::Platform(handle), Some(ty)) = (&self.backend, platform_type(target)) {
+            handle.borrow_mut().set(ty, text);
         }
     }
 
-    /// The platform handle, made on first use. A display that cannot be
-    /// reached leaves the store on its slots rather than failing the copy.
-    fn handle(&mut self) -> Option<&mut Clipboard> {
-        let Backend::Platform(held) = &mut self.backend else {
-            return None;
-        };
-        if held.is_none() {
-            match Clipboard::new() {
-                Ok(clipboard) => *held = Some(Box::new(clipboard)),
-                Err(e) => {
-                    log::debug!("no clipboard on this display: {e}");
-                    return None;
-                }
-            }
+    pub fn get(&self, target: Target) -> String {
+        match (&self.backend, platform_type(target)) {
+            (Backend::Platform(handle), Some(ty)) => handle.borrow_mut().get(ty),
+            // No display, or no PRIMARY on this platform: what this window
+            // last wrote there is the answer.
+            _ => self.last(target).unwrap_or_default().to_owned(),
         }
-        held.as_deref_mut()
     }
 }
 
-// -- PRIMARY, where the platform has one ----------------------------------
-//
-// The gate is `arboard`'s own: it offers the Linux extension traits on every
-// unix that is not macOS, Android or emscripten, which is the set of targets
-// whose window systems carry a second selection.
-
-#[cfg(all(
-    unix,
-    not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
-))]
-fn set_primary(handle: &mut Clipboard, text: &str) -> Result<(), arboard::Error> {
-    use arboard::{LinuxClipboardKind, SetExtLinux};
-    handle
-        .set()
-        .clipboard(LinuxClipboardKind::Primary)
-        .text(text.to_owned())
-}
-
-#[cfg(all(
-    unix,
-    not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
-))]
-fn get_primary(handle: &mut Clipboard) -> Option<Result<String, arboard::Error>> {
-    use arboard::{GetExtLinux, LinuxClipboardKind};
-    Some(handle.get().clipboard(LinuxClipboardKind::Primary).text())
-}
-
-/// macOS and Windows have one pasteboard, and writing a selection to it is
-/// the behaviour this pair exists to avoid. The selection stays in the
-/// store's own slot, where the middle button reads it.
-#[cfg(not(all(
-    unix,
-    not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
-)))]
-fn set_primary(_handle: &mut Clipboard, _text: &str) -> Result<(), arboard::Error> {
-    Ok(())
-}
-
-#[cfg(not(all(
-    unix,
-    not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
-)))]
-fn get_primary(_handle: &mut Clipboard) -> Option<Result<String, arboard::Error>> {
-    None
+/// The platform selection behind `target`. PRIMARY has one where the manifest
+/// builds rio-vt with X11 and Wayland; macOS and Windows have one pasteboard,
+/// and writing a selection to it is the behaviour this pair exists to avoid,
+/// so there the selection stays in the store's own slot.
+fn platform_type(target: Target) -> Option<ClipboardType> {
+    match target {
+        Target::Clipboard => Some(ClipboardType::Clipboard),
+        Target::Primary if cfg!(all(unix, not(target_os = "macos"))) => {
+            Some(ClipboardType::Selection)
+        }
+        Target::Primary => None,
+    }
 }
 
 /// The bytes a paste puts on the wire: what the clipboard held, shaped so
@@ -261,11 +183,11 @@ mod tests {
     #[test]
     fn the_two_targets_do_not_write_over_each_other() {
         let mut store = Store::memory();
-        store.set(Target::Clipboard, "copied").unwrap();
-        store.set(Target::Primary, "selected").unwrap();
+        store.set(Target::Clipboard, "copied");
+        store.set(Target::Primary, "selected");
 
-        assert_eq!(store.get(Target::Clipboard).unwrap(), "copied");
-        assert_eq!(store.get(Target::Primary).unwrap(), "selected");
+        assert_eq!(store.get(Target::Clipboard), "copied");
+        assert_eq!(store.get(Target::Primary), "selected");
         assert_eq!(store.last(Target::Clipboard), Some("copied"));
     }
 
@@ -273,8 +195,8 @@ mod tests {
     #[test]
     fn an_unwritten_target_is_empty() {
         let mut store = Store::memory();
-        store.set(Target::Primary, "selected").unwrap();
-        assert_eq!(store.get(Target::Clipboard).unwrap(), "");
+        store.set(Target::Primary, "selected");
+        assert_eq!(store.get(Target::Clipboard), "");
         assert_eq!(store.last(Target::Clipboard), None);
     }
 }

@@ -71,7 +71,9 @@
 //!    [`crate::mouse`]-encoded report down the PTY, or a
 //!    [`crate::clipboard`] copy.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -82,6 +84,7 @@ use crt::{Chain, Degauss, Geometry, Pacing, Params};
 use term::distortion;
 use term::fonts::sizing::SizingRequest;
 use term::hotspots::UrlFilterChain;
+use term::rio_vt::clipboard::Clipboard;
 use term::rio_vt::crosswords::grid::Dimensions;
 use term::rio_vt::crosswords::pos::Side;
 use term::rio_vt::crosswords::Mode;
@@ -473,7 +476,7 @@ struct BankRuntime {
 pub struct TerminalSurface {
     /// `None` in a headless surface (see [`TerminalSurface::headless`]).
     /// It is read for the window's own size on a DPI change, and it is
-    /// what says whether there is a display to reach a clipboard through.
+    /// what says whether a link goes to the platform's handler.
     window: Option<Arc<Window>>,
     gpu: Option<Gpu>,
     /// This window's channels, one session each, and which of them is on the
@@ -614,10 +617,8 @@ pub struct TerminalSurface {
     opener: Opener,
     /// What the pointer's gesture leaves for the events after it.
     gesture: pointer::PointerGesture,
-    /// The two selections this window writes to, and the platform handle
-    /// behind them ([`crate::clipboard`]). Held rather than made per call
-    /// because on X11 the primary selection lives inside the process that
-    /// owns it.
+    /// The two selections this window writes to, and the process's one
+    /// clipboard behind them ([`crate::clipboard`]).
     clipboard: clipboard::Store,
     /// The watched settings file, read through [`TerminalSurface::live_config`].
     /// `None` under `--default-settings`, and in a headless surface that
@@ -866,6 +867,7 @@ impl TerminalSurface {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         instance: &wgpu::Instance,
+        clipboard: Rc<RefCell<Clipboard>>,
         window: &Arc<Window>,
         identity: &str,
         session: &SessionConfig,
@@ -928,6 +930,7 @@ impl TerminalSurface {
 
         let mut surface = Self::assemble(
             Some(window),
+            Some(clipboard),
             gpu,
             session,
             well,
@@ -971,7 +974,7 @@ impl TerminalSurface {
     /// that wants one asks, and it is the only way a headless surface gets one.
     pub fn headless(session: &SessionConfig, well: Well) -> Self {
         let window_size = (well.width, well.height);
-        let mut surface = Self::assemble(None, None, session, well, window_size, None);
+        let mut surface = Self::assemble(None, None, None, session, well, window_size, None);
         let size = surface.well.term_size();
         surface.channels.start(|| spawn(session, size));
         surface
@@ -983,6 +986,7 @@ impl TerminalSurface {
     /// channel change and nothing flinches.
     fn assemble(
         window: Option<Arc<Window>>,
+        clipboard: Option<Rc<RefCell<Clipboard>>>,
         gpu: Option<Gpu>,
         session: &SessionConfig,
         well: Well,
@@ -1044,11 +1048,7 @@ impl TerminalSurface {
                 Opener::recording()
             },
             gesture: pointer::PointerGesture::default(),
-            clipboard: if window_has_display {
-                clipboard::Store::platform()
-            } else {
-                clipboard::Store::memory()
-            },
+            clipboard: clipboard.map_or_else(clipboard::Store::memory, clipboard::Store::platform),
             settings: None,
             base: Config::default(),
             next_effects_frame: None,
@@ -2268,9 +2268,7 @@ impl TerminalSurface {
         let Some(text) = text.filter(|t| !t.is_empty()) else {
             return;
         };
-        if let Err(e) = self.clipboard.set(clipboard::Target::Primary, &text) {
-            log::debug!("could not write the primary selection: {e}");
-        }
+        self.clipboard.set(clipboard::Target::Primary, &text);
     }
 
     /// A mark left on the glass covers what a copy yields. Once the session
@@ -2308,33 +2306,24 @@ impl TerminalSurface {
         else {
             return;
         };
-        if let Err(e) = self.clipboard.set(clipboard::Target::Clipboard, &text) {
-            log::debug!("could not copy the selection: {e}");
-        }
+        self.clipboard.set(clipboard::Target::Clipboard, &text);
     }
 
     /// `force_bracketed` is the pointer's Ctrl asking for brackets the
     /// terminal's own mode did not.
     fn paste_from(&mut self, target: clipboard::Target, force_bracketed: bool) {
-        match self.clipboard.get(target) {
-            // An empty selection is nothing to type, and typing it would
-            // still send a pair of paste brackets to a program waiting for
-            // a command.
-            Ok(text) if text.is_empty() => {}
-            Ok(text) => {
-                // A question standing on the air takes the paste instead of
-                // the wire.
-                if self.paste_into_prompt(&text) {
-                    return;
-                }
-                // The terminal's own DECSET 2004 decides bracketing; the
-                // routing table asks for it too when Ctrl was held.
-                let bracketed = force_bracketed || self.mode_contains(Mode::BRACKETED_PASTE);
-                let bytes = clipboard::bracket_paste(&text, bracketed);
-                self.type_bytes(&bytes);
-            }
-            Err(e) => log::debug!("could not paste: {e}"),
+        let text = self.clipboard.get(target);
+        // An empty selection is nothing to type, and typing it would still
+        // send a pair of paste brackets to a program waiting for a command.
+        // A question standing on the air takes the paste instead of the wire.
+        if text.is_empty() || self.paste_into_prompt(&text) {
+            return;
         }
+        // The terminal's own DECSET 2004 decides bracketing; the routing
+        // table asks for it too when Ctrl was held.
+        let bracketed = force_bracketed || self.mode_contains(Mode::BRACKETED_PASTE);
+        let bytes = clipboard::bracket_paste(&text, bracketed);
+        self.type_bytes(&bytes);
     }
 }
 

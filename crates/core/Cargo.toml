@@ -19,6 +19,11 @@ path = "src/lib.rs"
 name = "esctest-harness"
 path = "src/bin/esctest_harness.rs"
 
+[features]
+clipboard = ["rio-vt/clipboard"]
+x11 = ["rio-vt/x11"]
+wayland = ["rio-vt/wayland"]
+
 [dependencies]
 # Exact pins, per the Wave 0 lessons: rio-vt's version tracks the Rio
 # application rather than the core, and one wgpu 30.x serves librashader (^30.0.0).

@@ -30,7 +30,8 @@ use app::instance::{self, NewWindow, Role};
 use app::shell::{Shell, ShellConfig, ShellEvent};
 use app::window::TerminalSurface;
 use app::{crashlog, paths, settings};
-use term::SessionConfig;
+use term::{rio_vt::clipboard::Clipboard, SessionConfig};
+use winit::raw_window_handle::HasDisplayHandle;
 
 /// Adopt the console this process was launched from, where there is one.
 ///
@@ -460,6 +461,11 @@ fn main() -> ExitCode {
     let surface_proxy = event_loop.create_proxy();
     let frame_stats_enabled = options.frame_stats;
     let instance = app::gpu::create_instance(event_loop.owned_display_handle());
+    let display = event_loop.display_handle().expect("the event loop's display").as_raw();
+    // SAFETY: the display is the event loop's, and `Shell::exiting` swaps the
+    // clipboard for a no-op before the loop and its Wayland connection drop.
+    *shell_config.clipboard.borrow_mut() = unsafe { Clipboard::new(display) };
+    let clipboard = shell_config.clipboard.clone();
     shell_config.surface_factory = Box::new(move |window, ssh| {
         // A window no launch named a destination for starts on the `[ssh]`
         // table's default as it reads now, the request resolved here so the
@@ -475,6 +481,7 @@ fn main() -> ExitCode {
         // handle the surface prefers the watched file and never reads it.
         let mut surface = TerminalSurface::new(
             &instance,
+            clipboard.clone(),
             window,
             &identity,
             &session.clone(),

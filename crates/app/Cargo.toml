@@ -91,9 +91,10 @@ regex = "1.13"
 directories = "5"
 log = "0.4"
 env_logger = "0.11"
+# rio-vt's clipboard reports its failures through `tracing`; this hands them to env_logger.
+tracing = { version = "0.1", features = ["log"] }
 pollster = "0.4"
 notify = "8"
-arboard = "3"
 bytemuck = { version = "1", features = ["derive"] }
 
 [target.'cfg(unix)'.dependencies]
@@ -103,10 +104,14 @@ signal-hook = "0.3"
 # monitor's own rectangle and nothing takes a panel's strut off it. The
 # X11 root window carries `_NET_WORKAREA`, which is the value a panel
 # publishes for exactly this question, and this reads it. Already in the
-# lock file through winit's own X11 backend and through arboard, so it
-# costs a dependency line rather than a download.
+# lock file through winit's own X11 backend, so it costs a dependency line
+# rather than a download.
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 x11rb = "0.13"
+robco-core = { path = "../core", features = ["x11", "wayland"] }
+
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+robco-core = { path = "../core", features = ["clipboard"] }
 
 # The application menu (`crate::menu`): the bar macOS draws for every
 # application, which is where a Mac expects Settings and Command-comma to

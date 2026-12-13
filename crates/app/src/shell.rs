@@ -24,10 +24,13 @@
 //!   application's own name until a session supplies one;
 //! - the size overlay, in [`crate::overlay`].
 
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
+use term::rio_vt::clipboard::Clipboard;
 use winit::application::ApplicationHandler;
 use winit::dpi::{PhysicalPosition, PhysicalSize, Size};
 use winit::event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
@@ -302,6 +305,8 @@ pub struct ShellConfig {
     /// Builds whatever goes inside a window. Called once per window, so
     /// each window gets its own surface and session.
     pub surface_factory: SurfaceFactory,
+    /// The process's one clipboard, made a no-op in `exiting` before its display closes.
+    pub clipboard: Rc<RefCell<Clipboard>>,
 }
 
 impl ShellConfig {
@@ -315,6 +320,7 @@ impl ShellConfig {
             bank_minimum: 0,
             well_minimum: Box::new(|| (0, 0)),
             surface_factory: Box::new(|_, _| Box::new(EmptySurface)),
+            clipboard: Rc::new(RefCell::new(Clipboard::new_nop())),
         }
     }
 }
@@ -887,6 +893,10 @@ impl ApplicationHandler<ShellEvent> for Shell {
             Some(at) => ControlFlow::WaitUntil(at),
             None => ControlFlow::Wait,
         });
+    }
+
+    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        *self.config.clipboard.borrow_mut() = Clipboard::new_nop();
     }
 }
 
