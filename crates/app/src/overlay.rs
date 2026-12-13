@@ -47,25 +47,9 @@ pub struct SizeOverlay {
     /// one, which is why a window that has never been resized shows
     /// nothing.
     since_change: Option<Duration>,
-    /// The `showTerminalSize` setting.
-    enabled: bool,
 }
 
 impl SizeOverlay {
-    /// A new overlay for a window, with the `showTerminalSize` setting.
-    pub fn new(enabled: bool) -> Self {
-        SizeOverlay {
-            enabled,
-            ..Default::default()
-        }
-    }
-
-    /// Applies the `showTerminalSize` setting (it is live-reloadable, so
-    /// this can change mid-run).
-    pub fn set_enabled(&mut self, enabled: bool) {
-        self.enabled = enabled;
-    }
-
     /// The grid size last reported.
     pub fn size(&self) -> GridSize {
         self.size
@@ -102,12 +86,9 @@ impl SizeOverlay {
     }
 
     /// The badge's opacity right now: 0.5 while held, fading linearly to
-    /// 0 over the 200 ms after the 1 s hold, and 0 when the setting is
-    /// off or no size has ever been reported.
+    /// 0 over the 200 ms after the 1 s hold, and 0 when no size has ever
+    /// been reported.
     pub fn opacity(&self) -> f32 {
-        if !self.enabled {
-            return 0.0;
-        }
         let Some(since) = self.since_change else {
             return 0.0;
         };
@@ -227,25 +208,25 @@ mod tests {
 
     #[test]
     fn text_is_columns_by_rows() {
-        let mut o = SizeOverlay::new(true);
+        let mut o = SizeOverlay::default();
         o.resized(grid(80, 24));
         assert_eq!(o.text(), "80x24");
     }
 
     #[test]
     fn nothing_shows_before_a_resize() {
-        let o = SizeOverlay::new(true);
+        let o = SizeOverlay::default();
         assert!(!o.visible());
         // Nor does the window's first size report, which is the window
         // coming up rather than a user resizing it.
-        let mut o = SizeOverlay::new(true);
+        let mut o = SizeOverlay::default();
         o.resized(grid(80, 24));
         assert!(!o.visible());
     }
 
     #[test]
     fn a_resize_shows_it_at_half_opacity_for_a_second() {
-        let mut o = SizeOverlay::new(true);
+        let mut o = SizeOverlay::default();
         o.resized(grid(80, 24));
         o.resized(grid(100, 30));
         assert_eq!(o.opacity(), PEAK_OPACITY);
@@ -255,7 +236,7 @@ mod tests {
 
     #[test]
     fn it_fades_out_over_two_hundred_milliseconds() {
-        let mut o = SizeOverlay::new(true);
+        let mut o = SizeOverlay::default();
         o.resized(grid(80, 24));
         o.resized(grid(100, 30));
         o.tick(HOLD);
@@ -273,7 +254,7 @@ mod tests {
 
     #[test]
     fn a_further_resize_restarts_the_hold() {
-        let mut o = SizeOverlay::new(true);
+        let mut o = SizeOverlay::default();
         o.resized(grid(80, 24));
         o.resized(grid(100, 30));
         o.tick(HOLD + FADE);
@@ -286,22 +267,12 @@ mod tests {
     /// alive: only a change in cell count should restart the hold.
     #[test]
     fn a_resize_within_the_same_cell_count_does_not_restart_it() {
-        let mut o = SizeOverlay::new(true);
+        let mut o = SizeOverlay::default();
         o.resized(grid(80, 24));
         o.resized(grid(100, 30));
         o.tick(HOLD + FADE);
         o.resized(grid(100, 30));
         assert!(!o.visible());
-    }
-
-    #[test]
-    fn the_setting_gates_it_entirely() {
-        let mut o = SizeOverlay::new(false);
-        o.resized(grid(80, 24));
-        o.resized(grid(100, 30));
-        assert!(!o.visible());
-        o.set_enabled(true);
-        assert!(o.visible());
     }
 
     #[test]
@@ -347,7 +318,7 @@ mod tests {
 
     #[test]
     fn idle_time_does_not_accumulate_without_bound() {
-        let mut o = SizeOverlay::new(true);
+        let mut o = SizeOverlay::default();
         o.resized(grid(80, 24));
         o.resized(grid(100, 30));
         for _ in 0..1000 {

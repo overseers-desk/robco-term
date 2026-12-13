@@ -496,9 +496,7 @@ impl Shell {
         window.set_ime_allowed(true);
 
         let surface = (self.config.surface_factory)(&window, ssh);
-        // On: `showTerminalSize` is live, so the surface reads it where the
-        // badge is drawn.
-        let mut overlay = SizeOverlay::new(true);
+        let mut overlay = SizeOverlay::default();
         overlay.resized(grid_size(window.inner_size(), surface.cell_size()));
 
         let id = window.id();

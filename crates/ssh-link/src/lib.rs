@@ -21,7 +21,7 @@
 //! everything else, and hands the answer back. That is what keeps the
 //! whole prompted half of authentication out of a transport, exactly as
 //! trust is. See [`ask`] for why the channel underneath is std's and not
-//! tokio's, and for the ordering that keeps a question behind the notice
+//! tokio's, and for the ordering that keeps a question behind the line
 //! explaining it.
 //!
 //! The auth sequence in `thread` is `ssh`'s: public keys first (the named

@@ -1081,8 +1081,10 @@ impl TerminalSurface {
     /// the one a redraw would show.
     pub fn pump(&mut self) -> usize {
         // What the connections said and asked before their shells started,
-        // first: a channel's wire carries only what came after, so the line
-        // said last before a shell lands above the shell's first byte.
+        // first: a channel's wire carries only what came after. The line said
+        // last before a shell lands above the shell's first byte because the
+        // round trips that start the shell put a pump between them, not by
+        // any guarantee this order gives.
         self.pump_asks();
         let current = self.channels.on_air();
         let mut visible_bytes = 0;

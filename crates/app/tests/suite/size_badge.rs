@@ -146,7 +146,7 @@ fn the_badge_lands_on_the_frame_and_leaves_the_glass_untouched() {
 
     // The state machine's own answer, not a number typed here: a resize, and
     // the opacity it reports at that moment.
-    let mut overlay = SizeOverlay::new(true);
+    let mut overlay = SizeOverlay::default();
     overlay.resized(GridSize {
         columns: 80,
         rows: 24,
@@ -231,7 +231,7 @@ fn a_faded_badge_leaves_the_frame_exactly_as_it_found_it() {
     let fx = fixture();
     let mut badge = Chrome::new(&fx.gpu.device, FRAME_FORMAT);
 
-    let mut overlay = SizeOverlay::new(true);
+    let mut overlay = SizeOverlay::default();
     overlay.resized(GridSize {
         columns: 80,
         rows: 24,
@@ -397,7 +397,7 @@ fn the_fade_is_visible_in_the_pixels() {
     let fx = fixture();
     let mut badge = Chrome::new(&fx.gpu.device, FRAME_FORMAT);
 
-    let mut overlay = SizeOverlay::new(true);
+    let mut overlay = SizeOverlay::default();
     overlay.resized(GridSize {
         columns: 80,
         rows: 24,
