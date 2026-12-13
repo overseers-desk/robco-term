@@ -863,9 +863,11 @@ impl TerminalSurface {
     /// surface: a window that shows nothing beats a process that dies
     /// with no window at all, which is what the contract harness would
     /// see.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         instance: &wgpu::Instance,
         window: &Arc<Window>,
+        identity: &str,
         session: &SessionConfig,
         frame_stats_enabled: bool,
         ssh: Option<&SshRequest>,
@@ -922,7 +924,7 @@ impl TerminalSurface {
         };
         let glass = gpu
             .as_ref()
-            .and_then(|gpu| Glass::new(gpu, &cfg, &well, &crate::identity()));
+            .and_then(|gpu| Glass::new(gpu, &cfg, &well, identity));
 
         let mut surface = Self::assemble(
             Some(window),

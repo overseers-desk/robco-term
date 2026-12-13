@@ -106,6 +106,9 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// contract's reading is the one the harness can actually check, so it
 /// wins. The `.exe` suffix is dropped there, since a WM_CLASS-equivalent of
 /// `robco-term.exe` would be odd.
+///
+/// Asked once, by `main`, and handed down: once a package upgrade has
+/// replaced the binary, Linux names the running one `robco-term (deleted)`.
 pub fn identity() -> String {
     let exe = std::env::current_exe().ok();
     let name = exe

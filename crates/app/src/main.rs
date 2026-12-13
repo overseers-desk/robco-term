@@ -163,7 +163,7 @@ fn main() -> ExitCode {
                 // carries nothing to prove.
                 return app::settings_embed::run(&["--selftest"], std::path::Path::new(""));
             }
-            let (program, args) = app::settings::settings_command();
+            let (program, args) = app::settings::settings_command(&identity);
             let mut command = std::process::Command::new(&program);
             command.args(args);
             // The spawner names itself, as the right-click spawn does, so
@@ -476,6 +476,7 @@ fn main() -> ExitCode {
         let mut surface = TerminalSurface::new(
             &instance,
             window,
+            &identity,
             &session.clone(),
             frame_stats_enabled,
             ssh,

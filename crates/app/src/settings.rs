@@ -535,11 +535,11 @@ const SETTINGS_BINARY: &str = if cfg!(windows) {
 /// binary are the same code for both, and the terminal goes on running while
 /// the window is up.
 #[cfg(all(windows, feature = "embedded-settings"))]
-pub fn settings_command() -> (std::path::PathBuf, Vec<&'static str>) {
+pub fn settings_command(identity: &str) -> (std::path::PathBuf, Vec<&'static str>) {
     // A path that cannot be read is not a reason to give up: the binary's own
     // name is what a launcher would have used, and the PATH is where it looks.
     let program = std::env::current_exe()
-        .unwrap_or_else(|_| std::path::PathBuf::from(format!("{}.exe", crate::identity())));
+        .unwrap_or_else(|_| std::path::PathBuf::from(format!("{identity}.exe")));
     (program, vec!["--settings"])
 }
 
@@ -548,7 +548,7 @@ pub fn settings_command() -> (std::path::PathBuf, Vec<&'static str>) {
 /// binary first and by bare name after, taking no arguments. The whole rule
 /// is on the embedded arm of this function.
 #[cfg(not(all(windows, feature = "embedded-settings")))]
-pub fn settings_command() -> (std::path::PathBuf, Vec<&'static str>) {
+pub fn settings_command(_identity: &str) -> (std::path::PathBuf, Vec<&'static str>) {
     let beside = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|dir| dir.join(SETTINGS_BINARY)))
@@ -587,7 +587,7 @@ impl SettingsApp {
     /// source that ran `cargo build -p robco-app` and nothing else legitimately
     /// has no `robco-settings` to run, so this says so once in the log and
     /// leaves the screen alone.
-    pub fn open(&mut self) {
+    pub fn open(&mut self, identity: &str) {
         if let Some(child) = self.child.as_mut() {
             match child.try_wait() {
                 Ok(None) => {
@@ -614,7 +614,7 @@ impl SettingsApp {
             }
         }
 
-        let (program, args) = settings_command();
+        let (program, args) = settings_command(identity);
 
         // Detached from this terminal's own input: a child that inherited
         // stdin would be reading the keystrokes meant for the terminal's own

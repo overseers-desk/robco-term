@@ -630,7 +630,7 @@ impl ApplicationHandler<ShellEvent> for Shell {
                 self.open_window(event_loop, request.fullscreen, ssh.as_ref());
             }
             ShellEvent::SetBankWidth { width, minimum } => self.set_bank_width(width, minimum),
-            ShellEvent::OpenSettings => self.settings.open(),
+            ShellEvent::OpenSettings => self.settings.open(&self.config.identity),
             ShellEvent::CloseWindow => {
                 let open: Vec<WindowId> = self.windows.keys().copied().collect();
                 if let Some(id) = menu_target(self.focused, &open) {
