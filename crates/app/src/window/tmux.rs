@@ -185,7 +185,6 @@ impl TerminalSurface {
         self.sessions
             .insert((socket.clone(), pid, attached), SessionSlot::Banked(bank));
         if !server_is_local(&socket, pid) {
-            log::info!("tmux: the server on {socket} is not this machine's; its other sessions keep to themselves");
             return;
         }
         let enumerator = self

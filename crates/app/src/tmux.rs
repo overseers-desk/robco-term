@@ -196,30 +196,45 @@ pub enum GatewayEvent {
 }
 
 /// Ours and local: `/proc/<pid>` is a process of our uid and the socket path
-/// stats to a socket; anything that will not answer is a no.
-#[cfg(unix)]
+/// stats to a socket; anything that will not answer is a no, said in the log.
+#[cfg(target_os = "linux")]
 pub fn server_is_local(socket: &str, pid: u32) -> bool {
     use std::os::unix::fs::{FileTypeExt, MetadataExt};
     let uid = |path: String| std::fs::metadata(path).ok().map(|m| m.uid());
     let server = uid(format!("/proc/{pid}"));
-    server.is_some()
+    let local = server.is_some()
         && server == uid("/proc/self".to_string())
-        && std::fs::metadata(socket).is_ok_and(|m| m.file_type().is_socket())
+        && std::fs::metadata(socket).is_ok_and(|m| m.file_type().is_socket());
+    if !local {
+        log::info!("tmux: the server on {socket} is not this machine's; its other sessions keep to themselves");
+    }
+    local
 }
 
-/// No tmux runs on this platform, so no server can be ours and local; the
-/// caller's refusal path is the whole answer.
-#[cfg(not(unix))]
-pub fn server_is_local(_socket: &str, _pid: u32) -> bool {
+/// No `/proc` to ask whose a server's pid is, so no server is known to be
+/// ours and local, and the log says why.
+#[cfg(not(target_os = "linux"))]
+pub fn server_is_local(socket: &str, _pid: u32) -> bool {
+    log::info!(
+        "tmux: finding a server's other sessions is not available on this platform; those on {socket} get no bank"
+    );
     false
 }
 
 /// The server's own binary, so both ends speak one dialect; `tmux` on PATH if `/proc` will not say.
+#[cfg(target_os = "linux")]
 pub fn tmux_binary(pid: u32) -> String {
     std::fs::read_link(format!("/proc/{pid}/exe"))
         .ok()
         .and_then(|path| path.to_str().map(str::to_string))
         .unwrap_or_else(|| "tmux".to_string())
+}
+
+/// `tmux` on PATH: no `/proc` to name the server's binary, and no server
+/// is ever local here to need it ([`server_is_local`]).
+#[cfg(not(target_os = "linux"))]
+pub fn tmux_binary(_pid: u32) -> String {
+    "tmux".to_string()
 }
 
 /// One `tmux -CC` attachment's client half.
