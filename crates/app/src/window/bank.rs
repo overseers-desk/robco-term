@@ -342,17 +342,14 @@ impl TerminalSurface {
             self.dragging = false;
             self.secondary_press = false;
             self.last_click = None;
-            // And the memory the next gesture reads: the cell the pointer
-            // was last over is a cell of the grid that just left, and a
-            // motion event on the new one must not be swallowed for matching
-            // it; the wheel's banked trackpad pixels were travel over that
-            // same grid.
-            self.pointer_cell = (0, 0);
+            // And the memory the next gesture reads: the wheel's banked
+            // trackpad pixels were travel over that same grid, and the link
+            // a press landed on is a link of it.
             self.wheel_pixels = 0.0;
-            // And the link the pointer was over, or had pressed: cells of
-            // that grid too.
             self.link_press = None;
-            self.set_hover(None);
+            // The pointer has not moved, but the text under it is the new
+            // grid's, and so is any link it is over.
+            self.refresh_hover();
             // A held strip carries whatever is on the air, and digits
             // waiting on the chord's release commit against it too: once the
             // air has moved, a drop or a store would land a channel the user

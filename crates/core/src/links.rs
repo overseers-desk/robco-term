@@ -8,10 +8,11 @@
 //! opening it means.
 //!
 //! The filters run over the viewport on every call. The pointer asks once
-//! per cell crossing while the opening chord is held, and once per press; a
-//! regex pass over a screen of text costs less than the frame drawn after
-//! it, so nothing here remembers an earlier answer or has to notice that the
-//! screen moved under it.
+//! per cell crossing while the opening chord is held, once per press, and
+//! again when output or a scroll moves the text under it; a regex pass over
+//! a screen of text costs less than the frame drawn after it, so nothing
+//! here remembers an earlier answer or has to notice that the screen moved
+//! under it.
 
 use rio_vt::crosswords::pos::{Column, Line};
 use rio_vt::crosswords::Crosswords;

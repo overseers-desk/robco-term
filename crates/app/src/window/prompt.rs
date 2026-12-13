@@ -276,7 +276,7 @@ impl TerminalSurface {
             return;
         };
         row.scroll.reveal(row.session.term_mut(), range.start.1);
-        self.set_hover(None);
+        self.refresh_hover();
     }
 
     /// The line comes down, its mark comes off the glass with it, and the

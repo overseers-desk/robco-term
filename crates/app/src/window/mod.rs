@@ -587,11 +587,18 @@ pub struct TerminalSurface {
     selection: SelectionModel,
     /// What the last finished gesture put on PRIMARY, while its mark stands.
     marked_text: Option<String>,
-    /// The absolute cell the pointer was last over.
-    pointer_cell: (usize, usize),
+    /// Where the pointer was last over the grid, in window pixels. Kept as a
+    /// position and not a cell because the view and the text move under a
+    /// pointer at rest: the cell under it is worked out each time a hover, a
+    /// wheel report or a modifier asks ([`TerminalSurface::pointer_cell`]).
+    pointer: PhysicalPosition<f64>,
     /// Whether the pointer is inside the window at all, so a modifier
     /// pressed with it over another window raises no underline here.
     pointer_present: bool,
+    /// The modifiers as the shell last reported them, so output or a scroll
+    /// that moves a link under a resting pointer can ask whether the chord
+    /// that opens one is held.
+    modifiers: term::pointer::Modifiers,
     /// The URL filters, run over the viewport when the pointer asks what
     /// link it is over (`term::links::link_at`).
     links: UrlFilterChain,
@@ -1034,8 +1041,9 @@ impl TerminalSurface {
             // on the glass to mark yet.
             selection: SelectionModel::new(Kind::Konsole, columns),
             marked_text: None,
-            pointer_cell: (0, 0),
+            pointer: PhysicalPosition::new(0.0, 0.0),
             pointer_present: false,
+            modifiers: term::pointer::Modifiers::NONE,
             links: UrlFilterChain::with_url_filter(),
             hover: None,
             link_press: None,
@@ -2143,7 +2151,7 @@ impl TerminalSurface {
         self.paint_picker();
         self.sync_scroll();
         // The cells under the pointer are other cells at the new geometry.
-        self.set_hover(None);
+        self.refresh_hover();
         self.settle_selection_columns();
         // The client-size law's resize half: the glass's grid to every
         // gateway, debounced by the gateway itself against the drag's burst.
@@ -2473,6 +2481,11 @@ impl Surface for TerminalSurface {
             }
             self.output_pending = true;
         }
+        // Either moves the text under a pointer at rest, and the link under
+        // it with the text.
+        if bytes > 0 || gliding {
+            self.refresh_hover();
+        }
         // Where the caret is, for the input method's candidate window.
         self.publish_ime_cursor();
         if self.eof {
@@ -2617,7 +2630,8 @@ impl Surface for TerminalSurface {
         }
         // The chord that opens a link, pressed or let go with the pointer
         // resting on one, is the other edge a surface reads here.
-        self.refresh_hover(modifiers_from(modifiers));
+        self.modifiers = modifiers_from(modifiers);
+        self.refresh_hover();
     }
 }
 

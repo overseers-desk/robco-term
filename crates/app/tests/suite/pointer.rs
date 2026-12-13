@@ -601,18 +601,6 @@ fn the_link_under_the_pointer_follows_the_chord_and_leaves_with_the_view() {
     surface.modifiers_changed(opening());
     assert_eq!(surface.hovered_link(), Some("https://example.com"));
 
-    // The view moving under the pointer takes the underline with it, and
-    // the next motion asks again.
-    surface.mouse_wheel(MouseScrollDelta::LineDelta(0.0, 1.0), opening());
-    assert_eq!(surface.hovered_link(), None);
-    surface.cursor_moved(at(12, 0), opening());
-    assert_eq!(surface.hovered_link(), Some("https://example.com"));
-    // So does the keyboard moving it.
-    surface.key_input(&Key::Named(NamedKey::PageUp), None, ModifiersState::SHIFT);
-    assert_eq!(surface.hovered_link(), None, "a scroll key left the underline");
-    surface.cursor_moved(at(11, 0), opening());
-    assert_eq!(surface.hovered_link(), Some("https://example.com"));
-
     surface.focus_changed(false);
     assert_eq!(surface.hovered_link(), None, "focus lost");
     surface.cursor_moved(at(13, 0), opening());
@@ -622,6 +610,70 @@ fn the_link_under_the_pointer_follows_the_chord_and_leaves_with_the_view() {
     // A chord pressed while the pointer is elsewhere raises nothing here.
     surface.modifiers_changed(opening());
     assert_eq!(surface.hovered_link(), None);
+}
+
+/// Forty lines with a link on the thirty-sixth: on a glass of ten rows, at
+/// the bottom, the link is on row 4, and a notch back puts it on row 7.
+const LINKED_IN_HISTORY: &str = "i=1; while [ $i -le 40 ]; do \
+    if [ $i -eq 36 ]; then echo 'see https://example.com now'; else echo line$i; fi; \
+    i=$((i+1)); done";
+
+/// The underline is on the text under the pointer as the glass shows it
+/// now: the view moving under a pointer at rest takes the underline off a
+/// link that left, and puts it on one that came, and the chord pressed after
+/// the view moved asks about the text the pointer is over then.
+#[test]
+fn the_underline_follows_the_text_under_a_resting_pointer() {
+    let mut surface = surface(LINKED_IN_HISTORY, 10);
+    wait_for_screen(&mut surface, "line40");
+
+    surface.cursor_moved(at(10, 4), none());
+    surface.mouse_wheel(MouseScrollDelta::LineDelta(0.0, 1.0), none());
+    settle(&mut surface);
+    surface.modifiers_changed(opening());
+    assert_eq!(
+        surface.hovered_link(),
+        None,
+        "the chord underlined the link the pointer was over before the view moved"
+    );
+    surface.cursor_moved(at(10, 7), opening());
+    assert_eq!(surface.hovered_link(), Some("https://example.com"));
+
+    // The pointer held still with the chord down while the view moves.
+    surface.mouse_wheel(MouseScrollDelta::LineDelta(0.0, -1.0), opening());
+    settle(&mut surface);
+    assert_eq!(surface.hovered_link(), None, "the link scrolled away, the underline stayed");
+    surface.key_input(&Key::Named(NamedKey::ArrowUp), None, ModifiersState::SHIFT);
+    surface.key_input(&Key::Named(NamedKey::ArrowUp), None, ModifiersState::SHIFT);
+    surface.key_input(&Key::Named(NamedKey::ArrowUp), None, ModifiersState::SHIFT);
+    assert_eq!(
+        surface.hovered_link(),
+        Some("https://example.com"),
+        "the scroll keys brought the link back under the pointer"
+    );
+}
+
+/// A program hears a wheel notch at the cell the pointer is on, whatever the
+/// glass did since the pointer last moved: here the keyboard turned it to a
+/// new channel, whose program asked for the mouse too.
+#[test]
+fn a_wheel_notch_after_a_keyboard_switch_is_reported_where_the_pointer_is() {
+    // DECSET 1000 (report clicks) and 1006 (SGR encoding), on every channel.
+    let mut surface = surface("printf '\\033[?1000h\\033[?1006h'; sleep 10", 24);
+    surface.cursor_moved(at(4, 2), none());
+
+    let ctrl_shift = ModifiersState::CONTROL.union(ModifiersState::SHIFT);
+    surface.key_input(&Key::Character("T".into()), Some("T"), ctrl_shift);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline && !surface.terminal_uses_mouse() {
+        surface.pump();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(surface.terminal_uses_mouse(), "the new channel never asked for the mouse");
+
+    // Wheel up is button 64; the pty's echo shows the report on the screen.
+    surface.mouse_wheel(MouseScrollDelta::LineDelta(0.0, 1.0), none());
+    wait_for_screen(&mut surface, "[<64;5;3M");
 }
 
 #[test]

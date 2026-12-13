@@ -145,6 +145,7 @@ impl TerminalSurface {
             row.attachment_ended = None;
             row.scroll.to_bottom(row.session.term_mut());
         }
+        self.refresh_hover();
         self.write(bytes);
     }
 
@@ -158,8 +159,6 @@ impl TerminalSurface {
     /// anywhere else would give the keyboard a second idea of where the view
     /// is, and rio-vt's display offset is the only authority there is.
     fn scroll_key(&mut self, action: KeyAction) {
-        // As on the wheel: the view moves out from under the pointer's link.
-        self.set_hover(None);
         let Some(row) = self.channels.current_mut() else {
             return;
         };
@@ -185,6 +184,8 @@ impl TerminalSurface {
             // `key_input` has already taken this arm.
             KeyAction::Bytes(_) => {}
         }
+        // As on the wheel: the view moved under the pointer.
+        self.refresh_hover();
     }
 
     /// The window-level chords, which run before the keytab. Answers
@@ -344,11 +345,11 @@ impl TerminalSurface {
     /// scrollback, whatever the program has claimed of the wheel and the
     /// Shift keys.
     fn pan(&mut self, lines: i32) -> bool {
-        self.set_hover(None);
         let Some(row) = self.channels.current_mut() else {
             return false;
         };
         row.scroll.scroll(row.session.term_mut(), lines);
+        self.refresh_hover();
         true
     }
 

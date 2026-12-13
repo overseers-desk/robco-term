@@ -157,9 +157,11 @@ as the URI the program gave, whatever text it showed. The terminal starts
 browser answered.
 
 While the key is held and the pointer rests on a link, the link is
-underlined and the pointer becomes a hand; let the key go, move off, or
-scroll, and both go. The underline is the glass's own: a copy of the
-screen carries no mark the session did not send.
+underlined and the pointer becomes a hand; let the key go or move off, and
+both go. They answer to the text under the pointer, so a scroll or output
+that carries a link out from under a resting pointer takes them with it,
+and one that carries a link under it brings them. The underline is the
+glass's own: a copy of the screen carries no mark the session did not send.
 
 The press is the same one that copies a wrapped run unbroken, so what the
 hand does next decides: a click that stays on its cell opens the link, a

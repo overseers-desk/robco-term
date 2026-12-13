@@ -15,11 +15,12 @@
 //! The seam gets first refusal on every press, drag and hover before any of
 //! it ([`super::seam`]).
 //!
-//! Fields touched: `pointer_cell`, the cell the pointer was last over;
-//! `dragging`, `secondary_press` and `last_click`, the state one gesture
-//! carries; `wheel_pixels`, a trackpad's travel not yet worth a line; and
-//! `well` and `settings`, which together are the whole of the
-//! inverse-distortion transform.
+//! Fields touched: `pointer`, where the pointer was last over the grid, and
+//! `modifiers`, what was held with it, from which the cell and the link under
+//! it are worked out afresh; `dragging`, `secondary_press` and `last_click`,
+//! the state one gesture carries; `wheel_pixels`, a trackpad's travel not yet
+//! worth a line; and `well` and `settings`, which together are the whole of
+//! the inverse-distortion transform.
 
 use std::time::{Duration, Instant};
 
@@ -94,6 +95,13 @@ impl TerminalSurface {
         };
         let row = row.clamp(0.0, last as f64) as usize;
         Some(((column, self.absolute_line(row)), side))
+    }
+
+    /// The absolute cell under the pointer as the glass shows it now, which
+    /// is not the cell it was over when it last moved if the view or the
+    /// text has moved since.
+    fn pointer_cell(&self) -> Option<(usize, usize)> {
+        self.cell_side_at(self.pointer).map(|(cell, _)| cell)
     }
 
     /// A window pixel in the grid's own space: past the bank column and
@@ -180,11 +188,14 @@ impl TerminalSurface {
 
     /// What the pointer is over, read afresh: a link while the chord that
     /// opens one is held and the pointer is in the window, nothing otherwise.
-    pub(super) fn refresh_hover(&mut self, mods: Modifiers) {
-        let hover = if opens_link(mods) && self.pointer_present {
-            self.link_under(self.pointer_cell)
-        } else {
-            None
+    /// Asked whenever the pointer, the chord, or the text under the pointer
+    /// moves, so the underline stays on the text the pointer is over.
+    pub(super) fn refresh_hover(&mut self) {
+        let hover = match self.pointer_cell() {
+            Some(cell) if opens_link(self.modifiers) && self.pointer_present => {
+                self.link_under(cell)
+            }
+            _ => None,
         };
         self.set_hover(hover);
     }
@@ -330,8 +341,9 @@ impl TerminalSurface {
         let Some((cell, side)) = self.cell_side_at(position) else {
             return;
         };
-        self.pointer_cell = cell;
+        self.pointer = position;
         self.pointer_present = true;
+        self.modifiers = mods;
 
         // The link under the press, asked only when the chord that opens
         // one is held: a plain press marks, whatever it lands on.
@@ -428,7 +440,8 @@ impl TerminalSurface {
         let Some((cell, side)) = self.cell_side_at(position) else {
             return;
         };
-        self.pointer_cell = cell;
+        self.pointer = position;
+        self.modifiers = mods;
 
         // Before the drag's own release below, which returns: the press
         // that put a link here also set `dragging`.
@@ -465,6 +478,8 @@ impl TerminalSurface {
         position: PhysicalPosition<f64>,
         modifiers: ModifiersState,
     ) {
+        let mods = modifiers_from(modifiers);
+        self.modifiers = mods;
         // A window of the bank held down takes every motion until it comes up.
         if self.strip_dragged(position) {
             return;
@@ -488,15 +503,15 @@ impl TerminalSurface {
             return;
         };
         // Every pointer path is expressed in cells, so a move within one
-        // cell has nothing to say, including to a program tracking
-        // motion, which is addressed in cells too.
-        if cell == self.pointer_cell {
+        // cell of the glass has nothing to say, including to a program
+        // tracking motion, which is addressed in cells too.
+        let from = self.pointer_cell();
+        self.pointer = position;
+        if self.pointer_present && from == Some(cell) {
             return;
         }
-        self.pointer_cell = cell;
         self.pointer_present = true;
-        let mods = modifiers_from(modifiers);
-        self.refresh_hover(mods);
+        self.refresh_hover();
 
         if self.dragging {
             log::trace!("drag to {cell:?} {side:?}");
@@ -526,10 +541,8 @@ impl TerminalSurface {
 
     pub(super) fn on_mouse_wheel(&mut self, delta: MouseScrollDelta, modifiers: ModifiersState) {
         self.attended();
-        // The view is about to move under the pointer, so the link it was
-        // over is no longer under it; the next motion asks again.
-        self.set_hover(None);
         let mods = modifiers_from(modifiers);
+        self.modifiers = mods;
         let cell_height = f64::from(self.well.term_size().cell_height).max(1.0);
 
         // Shift is the user's override: it scrolls the view even while a
@@ -544,7 +557,9 @@ impl TerminalSurface {
             } else {
                 mouse::MouseButton::WheelDown
             };
-            let cell = self.pointer_cell;
+            let Some(cell) = self.pointer_cell() else {
+                return;
+            };
             for _ in 0..notches.abs() {
                 self.report_mouse(button, cell, mods, true);
             }
@@ -600,6 +615,9 @@ impl TerminalSurface {
                 scroll.scroll_pixels(term, pixels.y as f32, cell_height as f32);
             }
         }
+        // The view moved under the pointer, or set off gliding, which asks
+        // again on every tick until it arrives.
+        self.refresh_hover();
     }
 
     pub(super) fn on_focus_changed(&mut self, focused: bool) {
