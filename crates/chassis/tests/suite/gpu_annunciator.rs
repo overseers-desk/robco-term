@@ -1,13 +1,12 @@
 //! Optional GPU-backed done-test, kept because it strengthens the claim
 //! cheaply: renders the annunciator shell's `chassis_metal` region
 //! through the real shader body (`shaders/wgsl/chassis_metal.wgsl`) using
-//! parameters this crate's drawing-recipe function produced, and checks the
+//! the parameters `frame::chassis_params` builds for that shell, and checks the
 //! readback against [`oracle`] -- the same cross-check
 //! `tests/suite/chassis_metal.rs` runs, here anchored to this shell's actual fixed
 //! parameters instead of arbitrary test values.
 
-use chassis::shells::annunciator;
-use chassis::shells::common::{self, Rect};
+use chassis::WindowLayout;
 use gpu::harness::{px_index, render_wgsl_quad, Locked};
 
 const W: u32 = 64;
@@ -40,12 +39,16 @@ fn annunciator_chassis_metal_region_renders_as_the_oracle_predicts() {
         }
     };
 
-    // A chassis region 349x1080 inside a 1200x1080 frame region, offset
-    // 851px in -- a plausible real layout for this shell's bank sitting
-    // right of the frame's screen well.
-    let chassis = Rect::new(851.0, 0.0, 349.0, 1080.0);
-    let frame_region = Rect::new(0.0, 0.0, 1200.0, 1080.0);
-    let params = common::chassis_metal_params(&annunciator::CASTING, chassis, Some(frame_region));
+    // A bank 349 px wide beside a 1200x1080 screen well, a plausible real
+    // layout for this shell.
+    let cfg = config::Config::default();
+    assert_eq!(cfg.chassis.shell, config::Shell::Annunciator);
+    let layout = WindowLayout::new(1549.0, 1080.0, 349.0);
+    let params = chassis::frame::chassis_params(
+        &chassis::chassis_style(&cfg),
+        &chassis::shell_metrics(&cfg),
+        &layout,
+    );
 
     let input = vec![0u8; (W * H * 4) as usize];
     let record: Vec<u8> = params

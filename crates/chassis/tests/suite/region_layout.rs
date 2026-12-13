@@ -1,10 +1,11 @@
 //! Done-test: each shell's region layout, pure geometry, sampled at a few
-//! window sizes. No GPU needed -- these are the rect/field-mapping formulas
-//! each shell's chassis and frame compute from margins and offsets, checked
-//! against hand-derived expected values at each sampled size.
+//! window sizes. No GPU needed -- these are the rects each shell's chassis
+//! computes from margins and offsets, and the field the casting is drawn in,
+//! checked against hand-derived expected values at each sampled size.
 
-use chassis::shells::common::{field_mapping, Rect};
+use chassis::shells::common::Rect;
 use chassis::shells::{annunciator, slide_rule, switchboard};
+use chassis::WindowLayout;
 
 /// Chassis sizes sampled: a small bank, the mock's own approximate size, and
 /// a wide one (the seam-drag's stretch direction is handled elsewhere, but
@@ -62,28 +63,23 @@ fn switchboard_has_no_plate_or_rail_region() {
     }
 }
 
-/// Frame-region field mapping at sampled (chassis, frame) size pairs,
-/// modelling the bank sitting to the right of a frame that spans the whole
-/// window. Formula is identical across all three shells
-/// (`shells::common::field_mapping`); this test samples a few realistic
-/// window widths rather than re-deriving the math per shell.
+/// The casting's field at sampled window sizes: the bank stands left of the
+/// screen well and is drawn in the well's coordinates
+/// (`WindowLayout::chassis_field`), whichever shell it is. This samples a
+/// few realistic window widths rather than re-deriving the math per shell.
 #[test]
-fn field_mapping_at_sampled_window_sizes() {
+fn chassis_field_at_sampled_window_sizes() {
     for &(window_w, window_h, bank_w) in &[
         (1200.0, 1080.0, 357.0),
         (1600.0, 900.0, 420.0),
         (900.0, 700.0, 300.0),
     ] {
-        let frame_region = Rect::new(0.0, 0.0, window_w, window_h);
-        let bank_x = window_w - bank_w;
-        let chassis = Rect::new(bank_x, 0.0, bank_w, window_h);
-
-        let fm = field_mapping(chassis, Some(frame_region));
-        assert_eq!(fm.viewport, [window_w as f32, window_h as f32]);
-        assert!((fm.scale[0] - (bank_w / window_w) as f32).abs() < 1e-5);
-        assert!((fm.scale[1] - 1.0).abs() < 1e-5);
-        assert!((fm.offset[0] - (bank_x / window_w) as f32).abs() < 1e-5);
-        assert_eq!(fm.offset[1], 0.0);
+        let well_w = window_w - bank_w;
+        let (viewport, scale, offset) = WindowLayout::new(window_w, window_h, bank_w).chassis_field();
+        assert_eq!(viewport, [well_w as f32, window_h as f32]);
+        assert!((scale[0] - (bank_w / well_w) as f32).abs() < 1e-5);
+        assert!((scale[1] - 1.0).abs() < 1e-5);
+        assert!((offset[0] + (bank_w / well_w) as f32).abs() < 1e-5);
+        assert_eq!(offset[1], 0.0);
     }
 }
-

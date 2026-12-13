@@ -1,12 +1,10 @@
-//! Geometry every shell's chassis and frame repeat verbatim.
-//!
-//! Held once here rather than three times, byte-for-byte identical across
-//! the three shells' chassis and frame field-mapping formulas.
+//! What the three shells draw alike, held once rather than three times: the
+//! rectangle their anchors are measured in, the colour literal read, the
+//! lettering's measures, the numeral jitter and the screw head.
 
 use crate::color::{hex_literal_to_color, with_alpha, Rgba};
 use crate::layout::Rect as Rect2;
 use crate::paint::{ArcOp, Fill, Painting, RectOp, Stop};
-use crate::params::{ChassisMetalParams, FrameMetalParams, MetalParams};
 
 /// A rectangle in the coordinate space of the item it is measured against,
 /// pixels, top-left origin: the convention every chassis/frame anchor
@@ -30,62 +28,6 @@ impl Rect {
     }
 }
 
-/// The three uniforms a chassis derives so its `chassis_metal` region
-/// continues the frame's own procedural field instead of keeping a UV space
-/// of its own: viewport size, field scale, field offset.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct FieldMapping {
-    pub viewport: [f32; 2],
-    pub scale: [f32; 2],
-    pub offset: [f32; 2],
-}
-
-/// The chassis's viewport size / field scale / field offset formula:
-///
-/// ```text
-/// viewport_size = (field_width, field_height)
-/// field_scale = (width / field_width, height / field_height)
-/// field_offset = frame_region
-///     ? ((x - frame_region.x) / field_width, (y - frame_region.y) / field_height)
-///     : (0, 0)
-/// field_width = frame_region ? max(1, frame_region.width) : 1
-/// field_height = frame_region ? max(1, frame_region.height) : 1
-/// ```
-///
-/// `frame_region: None` is the pre-load beat before the frame region has
-/// resolved (the same beat every other measure in this crate treats the
-/// same way): field width/height fall back to `1`, offset to `(0, 0)`.
-pub fn field_mapping(chassis: Rect, frame_region: Option<Rect>) -> FieldMapping {
-    let field_width = frame_region.map_or(1.0, |r| r.width.max(1.0));
-    let field_height = frame_region.map_or(1.0, |r| r.height.max(1.0));
-    let offset = frame_region.map_or([0.0, 0.0], |r| {
-        [
-            ((chassis.x - r.x) / field_width) as f32,
-            ((chassis.y - r.y) / field_height) as f32,
-        ]
-    });
-    FieldMapping {
-        viewport: [field_width as f32, field_height as f32],
-        scale: [
-            (chassis.width / field_width) as f32,
-            (chassis.height / field_height) as f32,
-        ],
-        offset,
-    }
-}
-
-/// The frame's viewport size (identical in all three shells): `(width /
-/// window_scaling, height / window_scaling)`. `width`/`height` are the
-/// frame item's own size, in window (device) pixels; `window_scaling` is
-/// the profile's window-scaling setting, this shell's metrics contract
-/// knows nothing about it and it is supplied by the caller.
-pub fn frame_viewport_size(width: f64, height: f64, window_scaling: f64) -> [f32; 2] {
-    [
-        (width / window_scaling) as f32,
-        (height / window_scaling) as f32,
-    ]
-}
-
 /// Every shell colour this crate reads through `rgb` is a hex colour
 /// literal (a shell's casting colour, and its chassis's/frame's base,
 /// highlight, shadow, bezel and ridge colours), never a runtime-parsed
@@ -97,111 +39,6 @@ pub fn frame_viewport_size(width: f64, height: f64, window_scaling: f64) -> [f32
 pub fn rgb(hex: &str) -> [f32; 3] {
     let c = hex_literal_to_color(hex);
     [c.r, c.g, c.b]
-}
-
-/// The fixed half of a shell's casting recipe: every `chassis_metal`
-/// uniform that is the shell's own constant rather than a measurement of
-/// where the chassis landed. Each shell declares one of these beside its
-/// metrics.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct CastingRecipe {
-    pub light_dir: [f32; 2],
-    /// A hex colour literal, read through [`rgb`].
-    pub color: &'static str,
-    pub metal: MetalParams,
-    pub vignette_strength: f32,
-}
-
-/// A shell's casting uniforms: its own recipe over the field mapping the
-/// chassis's rectangle inside the frame region gives ([`field_mapping`]),
-/// which is where `field_scale` and `field_offset` come from.
-///
-/// The mapping's `viewport` is not among them. A caller measuring this
-/// against the `robco-shader-oracle` crate's `chassis_metal` passes it
-/// separately, matching that function's `(uv, viewport, params)` signature.
-pub fn chassis_metal_params(
-    recipe: &CastingRecipe,
-    chassis: Rect,
-    frame_region: Option<Rect>,
-) -> ChassisMetalParams {
-    let fm = field_mapping(chassis, frame_region);
-    ChassisMetalParams {
-        field_scale: fm.scale,
-        field_offset: fm.offset,
-        light_dir: recipe.light_dir,
-        chassis_color: rgb(recipe.color),
-        metal: recipe.metal,
-        vignette_strength: recipe.vignette_strength,
-    }
-}
-
-/// The five settings-derived frame uniforms (screen curvature, frame
-/// shininess, frame size, screen radius, ambient light): not part of any
-/// shell's fixed metrics contract, supplied by the config crate at render
-/// time. Grouped so [`frame_metal_params`] takes one argument instead of
-/// five positional floats.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct FrameRuntime {
-    pub screen_curvature: f32,
-    pub frame_shininess: f32,
-    pub frame_size: f32,
-    pub screen_radius: f32,
-    pub ambient_light: f32,
-}
-
-/// The fixed half of a shell's bezel recipe: every `frame_metal` uniform
-/// the settings do not supply. Each shell declares one of these beside its
-/// metrics.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct FrameRecipe {
-    pub light_dir: [f32; 2],
-    /// Hex colour literals, read through [`rgb`].
-    pub bezel_color: &'static str,
-    pub chassis_color: &'static str,
-    pub ridge_color: &'static str,
-    pub bezel_margins: [f32; 4],
-    pub outer_radius: f32,
-    pub well_depth: f32,
-    pub well_floor: f32,
-    pub ridge_gain: f32,
-    pub metal: MetalParams,
-    pub vignette_strength: f32,
-    pub fill_gain: f32,
-    pub trough_gain: f32,
-    /// The face-band law: a lit band along the plate's own moulding and a
-    /// bright rim standing on the well wall. All three zero switches it
-    /// off, which is a shell whose bezel is lit by the fill alone.
-    pub face_band_px: f32,
-    pub rim_dist_px: f32,
-    pub rim_gain: f32,
-}
-
-/// A shell's bezel uniforms: its own fixed recipe merged with the runtime
-/// half a live config supplies.
-pub fn frame_metal_params(recipe: &FrameRecipe, runtime: FrameRuntime) -> FrameMetalParams {
-    FrameMetalParams {
-        screen_curvature: runtime.screen_curvature,
-        frame_size: runtime.frame_size,
-        screen_radius: runtime.screen_radius,
-        ambient_light: runtime.ambient_light,
-        frame_shininess: runtime.frame_shininess,
-        light_dir: recipe.light_dir,
-        bezel_color: rgb(recipe.bezel_color),
-        chassis_color: rgb(recipe.chassis_color),
-        ridge_color: rgb(recipe.ridge_color),
-        bezel_margins: recipe.bezel_margins,
-        outer_radius: recipe.outer_radius,
-        well_depth: recipe.well_depth,
-        well_floor: recipe.well_floor,
-        ridge_gain: recipe.ridge_gain,
-        metal: recipe.metal,
-        vignette_strength: recipe.vignette_strength,
-        fill_gain: recipe.fill_gain,
-        trough_gain: recipe.trough_gain,
-        face_band_px: recipe.face_band_px,
-        rim_dist_px: recipe.rim_dist_px,
-        rim_gain: recipe.rim_gain,
-    }
 }
 
 /// The natural width of one run of the platform's own sans face, which is
@@ -408,56 +245,6 @@ pub fn screw_head_with(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn field_mapping_matches_the_defining_formula_with_frame_region() {
-        // chassis at (200, 0, 350, 1080) inside a frame region at
-        // (0, 0, 1200, 1080): roughly annunciator's bank sitting right of
-        // its own frame's left margin, window 1200x1080.
-        let chassis = Rect::new(200.0, 0.0, 350.0, 1080.0);
-        let frame_region = Rect::new(0.0, 0.0, 1200.0, 1080.0);
-        let fm = field_mapping(chassis, Some(frame_region));
-        assert_eq!(fm.viewport, [1200.0, 1080.0]);
-        assert!((fm.scale[0] - 350.0 / 1200.0).abs() < 1e-6);
-        assert!((fm.scale[1] - 1080.0 / 1080.0).abs() < 1e-6);
-        assert!((fm.offset[0] - 200.0 / 1200.0).abs() < 1e-6);
-        assert_eq!(fm.offset[1], 0.0);
-    }
-
-    #[test]
-    fn field_mapping_falls_back_before_frame_region_resolves() {
-        let chassis = Rect::new(200.0, 0.0, 350.0, 1080.0);
-        let fm = field_mapping(chassis, None);
-        // field_width/field_height fall back to 1, field_offset to (0, 0).
-        assert_eq!(fm.viewport, [1.0, 1.0]);
-        assert_eq!(fm.scale, [350.0, 1080.0]);
-        assert_eq!(fm.offset, [0.0, 0.0]);
-    }
-
-    #[test]
-    fn field_mapping_floors_a_zero_width_frame_region_at_one() {
-        // max(1, frame_region.width): a still-collapsing frame region
-        // (width 0) must not divide the chassis's own scale by zero.
-        let chassis = Rect::new(0.0, 0.0, 100.0, 50.0);
-        let frame_region = Rect::new(0.0, 0.0, 0.0, 0.0);
-        let fm = field_mapping(chassis, Some(frame_region));
-        assert_eq!(fm.viewport, [1.0, 1.0]);
-        assert_eq!(fm.scale, [100.0, 50.0]);
-    }
-
-    #[test]
-    fn frame_viewport_size_matches_the_defining_formula_at_sampled_sizes() {
-        // width / window_scaling, height / window_scaling, at a few (size,
-        // scaling) pairs including a non-1 window_scaling (a HiDPI profile).
-        for &(w, h, scaling) in &[
-            (1200.0, 1080.0, 1.0),
-            (2400.0, 2160.0, 2.0),
-            (900.0, 600.0, 1.5),
-        ] {
-            let got = frame_viewport_size(w, h, scaling);
-            assert_eq!(got, [(w / scaling) as f32, (h / scaling) as f32]);
-        }
-    }
 
     #[test]
     fn rgb_divides_by_255_like_a_hex_literal() {

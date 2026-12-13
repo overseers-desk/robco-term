@@ -10,7 +10,7 @@ use crate::layout::Rect as PaintRect;
 use crate::params::{MetalParams, PlateMetalParams};
 use crate::paint::{Align, Face, Painting, PolygonOp, RectOp, Stop, TextOp};
 
-use super::common::{numeral_line_height, rgb, sans_width, CastingRecipe, FrameRecipe, Rect};
+use super::common::{numeral_line_height, rgb, sans_width, Rect};
 
 /// This shell's fixed geometry, field for field.
 ///
@@ -77,19 +77,6 @@ pub fn rail_rect(chassis_size: (f64, f64)) -> Rect {
     )
 }
 
-/// The casting's fixed uniforms (`opacity` excluded per the same reasoning
-/// as the annunciator's).
-pub const CASTING: CastingRecipe = CastingRecipe {
-    light_dir: metrics::CASTING_LIGHT_DIR,
-    color: metrics::CASTING_COLOR,
-    metal: MetalParams {
-        grain_amount: 0.4,
-        mottle_amount: 1.35,
-        scratch_amount: 0.7,
-    },
-    vignette_strength: 0.3,
-};
-
 /// The rail's fixed uniforms. `size_px` is filled in by the caller from
 /// [`rail_rect`]'s own size.
 pub fn rail_metal_params(size_px: [f32; 2]) -> PlateMetalParams {
@@ -112,32 +99,6 @@ pub fn rail_metal_params(size_px: [f32; 2]) -> PlateMetalParams {
         seed: 0.53,
     }
 }
-
-/// The bezel's fixed uniforms.
-pub const FRAME: FrameRecipe = FrameRecipe {
-    light_dir: metrics::CASTING_LIGHT_DIR,
-    bezel_color: "#2e2820",
-    chassis_color: metrics::CASTING_COLOR,
-    ridge_color: "#8c8068",
-    bezel_margins: [6.0, 10.0, 14.0, 12.0],
-    outer_radius: 45.0,
-    well_depth: 45.0,
-    well_floor: 0.16,
-    ridge_gain: 0.45,
-    metal: MetalParams {
-        grain_amount: 0.35,
-        mottle_amount: 1.0,
-        scratch_amount: 0.55,
-    },
-    vignette_strength: 0.35,
-    fill_gain: 0.35,
-    trough_gain: 0.0,
-    // The plate is lit only in a band along its own moulding, with a bright
-    // rim standing on the well wall.
-    face_band_px: 12.0,
-    rim_dist_px: 14.0,
-    rim_gain: 1.6,
-};
 
 /// The fixed colours of one row's furniture, each a hex colour literal
 /// read at /255.

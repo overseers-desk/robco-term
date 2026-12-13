@@ -9,7 +9,7 @@ use crate::layout::Rect as PaintRect;
 use crate::params::{MetalParams, PlateMetalParams};
 use crate::paint::{Align, ArcOp, Face, Painting, PolygonOp, RectOp, Stop, TextOp};
 
-use super::common::{numeral_line_height, rgb, sans_width, CastingRecipe, FrameRecipe, Rect};
+use super::common::{numeral_line_height, rgb, sans_width, Rect};
 
 /// This shell's fixed geometry, field for field.
 ///
@@ -83,44 +83,6 @@ pub mod pager {
 pub fn chassis_rect(chassis_size: (f64, f64)) -> Rect {
     Rect::new(0.0, 0.0, chassis_size.0, chassis_size.1)
 }
-
-/// The casting's fixed uniforms (`opacity` excluded as in the other two
-/// shells).
-pub const CASTING: CastingRecipe = CastingRecipe {
-    light_dir: metrics::CASTING_LIGHT_DIR,
-    color: metrics::CASTING_COLOR,
-    metal: MetalParams {
-        grain_amount: 0.45,
-        mottle_amount: 0.7,
-        scratch_amount: 0.45,
-    },
-    vignette_strength: 0.22,
-};
-
-/// The bezel's fixed uniforms.
-pub const FRAME: FrameRecipe = FrameRecipe {
-    light_dir: metrics::CASTING_LIGHT_DIR,
-    bezel_color: "#20242b",
-    chassis_color: metrics::CASTING_COLOR,
-    ridge_color: "#737a83",
-    bezel_margins: [0.0, 6.0, 10.0, 10.0],
-    outer_radius: 26.0,
-    well_depth: 30.0,
-    well_floor: 0.18,
-    ridge_gain: 0.4,
-    metal: MetalParams {
-        grain_amount: 0.35,
-        mottle_amount: 0.8,
-        scratch_amount: 0.45,
-    },
-    vignette_strength: 0.4,
-    fill_gain: 0.35,
-    trough_gain: 0.0,
-    // Same face-band law as the slide rule's, shallower well.
-    face_band_px: 10.0,
-    rim_dist_px: 12.0,
-    rim_gain: 1.3,
-};
 
 /// The row's fixed colours, each a hex colour literal read at /255 except
 /// the two derived from the plastic and the one that is the profile's own

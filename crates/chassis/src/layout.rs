@@ -233,6 +233,17 @@ mod tests {
     }
 
     #[test]
+    fn the_chassis_field_floors_a_well_of_no_width_at_one_pixel() {
+        // A window narrower than the bank leaves the well nothing, and the
+        // field the casting is divided by must not be zero.
+        let l = WindowLayout::new(100.0, 50.0, 184.0);
+        let (viewport, scale, offset) = l.chassis_field();
+        assert_eq!(viewport, [1.0, 50.0]);
+        assert_eq!(scale, [100.0, 1.0]);
+        assert_eq!(offset, [-100.0, 0.0]);
+    }
+
+    #[test]
     fn min_inner_size_tracks_the_bank() {
         assert_eq!(min_inner_size(0, (320, 240)), (320, 240));
         assert_eq!(min_inner_size(184, (320, 240)), (504, 240));

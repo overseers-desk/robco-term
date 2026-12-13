@@ -8,9 +8,7 @@ use crate::layout::Rect as PaintRect;
 use crate::params::{MetalParams, PlateMetalParams};
 use crate::paint::{Align, Face, Painting, RectOp, Stop, TextOp};
 
-use super::common::{
-    jitter, numeral_line_height, rgb, sans_width, CastingRecipe, FrameRecipe, Rect,
-};
+use super::common::{jitter, numeral_line_height, rgb, sans_width, Rect};
 
 /// This shell's fixed geometry, field for field.
 ///
@@ -96,20 +94,6 @@ pub fn plate_rect(chassis_size: (f64, f64)) -> Rect {
     Rect::new(8.0, 2.0, (w - 8.0).max(0.0), (h - 2.0 - 8.0).max(0.0))
 }
 
-/// The casting's fixed uniforms: everything but `opacity`, which is the
-/// profile's window-opacity setting and not part of this shell's fixed
-/// contract.
-pub const CASTING: CastingRecipe = CastingRecipe {
-    light_dir: metrics::CASTING_LIGHT_DIR,
-    color: metrics::CASTING_COLOR,
-    metal: MetalParams {
-        grain_amount: 0.16,
-        mottle_amount: 0.4,
-        scratch_amount: 0.08,
-    },
-    vignette_strength: 0.42,
-};
-
 /// The raised plate's fixed uniforms. `size_px` is filled in by the caller
 /// from [`plate_rect`]'s own size, since it follows the item's own
 /// width/height rather than a fixed constant.
@@ -133,33 +117,6 @@ pub fn plate_metal_params(size_px: [f32; 2]) -> PlateMetalParams {
         seed: 0.17,
     }
 }
-
-/// The bezel's fixed uniforms, the half of `frame_metal`'s block the
-/// settings do not supply.
-pub const FRAME: FrameRecipe = FrameRecipe {
-    light_dir: metrics::CASTING_LIGHT_DIR,
-    bezel_color: "#26211c",
-    chassis_color: metrics::CASTING_COLOR,
-    ridge_color: "#6e5c48",
-    bezel_margins: [0.0, 12.0, 10.0, 9.0],
-    outer_radius: 60.0,
-    well_depth: 9.0,
-    well_floor: 0.4,
-    ridge_gain: 0.7,
-    metal: MetalParams {
-        grain_amount: 0.16,
-        mottle_amount: 0.5,
-        scratch_amount: 0.15,
-    },
-    vignette_strength: 0.42,
-    fill_gain: 0.95,
-    trough_gain: 0.35,
-    // The face-band law is switched off for this shell: declared as zeros,
-    // not left unset -- every uniform the shader names gets a value here.
-    face_band_px: 0.0,
-    rim_dist_px: 0.0,
-    rim_gain: 0.0,
-};
 
 /// The four slotted screws, as `(rectangle, slot angle in degrees)` in the
 /// chassis item's own coordinates.

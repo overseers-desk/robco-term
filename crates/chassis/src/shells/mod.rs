@@ -13,20 +13,13 @@
 //!   selector track, handled elsewhere) is built against; keeping it
 //!   here regardless of which later consumer reads which field is what
 //!   keeps the contract in one place per shell.
-//! - **Chassis + frame**: the drawing recipe. Each region is painted with
-//!   one of the three procedural metal shaders whose math lives in
-//!   the `robco-shader-oracle` crate (`chassis_metal`, `plate_metal`, `frame_metal`). What
-//!   differs shell to shell is which regions exist, their geometry, and the
-//!   fixed parameters (colors, light direction, grain/mottle/scratch/vignette
-//!   amounts) that shell chooses: held here as functions that build
-//!   [`crate::params`]'s structs, so a done-test can hand them
-//!   straight to the oracle (or to a real GPU render of the same preset).
-//!
-//! Two things every shell's chassis does identically, factored into
-//! [`common`] rather than repeated three times: the frame-region field
-//! mapping (viewport size / field scale / field offset) that lets the
-//! chassis metal continue the frame's own procedural field, and the
-//! frame's own viewport-size formula.
+//! - **Plate regions**: where a shell screws a `plate_metal` plate or rail
+//!   over its casting, and that metal's fixed parameters, held as
+//!   functions that build [`crate::params`]'s structs. The casting under
+//!   the bank and the bezel over the well are not here: their fixed
+//!   parameters are [`crate::frame::styles`]', which [`crate::frame`]
+//!   turns into uniforms, and the field the casting continues the bezel's
+//!   grain in is [`crate::layout::WindowLayout::chassis_field`].
 //!
 //! Each module also holds its shell's **bank furniture** (row furniture,
 //! pager, selector track, and where the shell has them the chassis screw
