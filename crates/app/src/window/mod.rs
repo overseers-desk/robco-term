@@ -523,6 +523,9 @@ pub struct TerminalSurface {
     /// The window's own inner size in physical pixels. The swapchain is this
     /// big; the well is this less the bank column.
     window_size: (u32, u32),
+    /// The well and the window size the sessions were last fitted to, which
+    /// between them place every cell under the pointer.
+    synced_geometry: Option<(Well, (u32, u32))>,
     /// The last clipped-frame report, so the log carries one line per
     /// distinct disagreement rather than one per frame.
     logged_clip: Option<(u32, u32, u32, u32, u32)>,
@@ -1002,6 +1005,7 @@ impl TerminalSurface {
             critters: shipped_critters(),
             well,
             window_size,
+            synced_geometry: None,
             chassis,
             chassis_cfg: Config::default(),
             seam_press: false,
@@ -2125,10 +2129,14 @@ impl TerminalSurface {
         self.paint_picker();
         self.sync_scroll();
         self.settle_selection_columns();
-        // The cells under the pointer are other cells at the new geometry:
-        // a gesture made over the old ones ends, and the link under the
-        // pointer is asked again.
-        self.end_gesture();
+        // At a new geometry the cells under the pointer are other cells: a
+        // gesture made over the old ones ends. A sync at the geometry already
+        // fitted (a settings reload, a configure at the same size) leaves a
+        // drag standing. The link under the pointer is asked again either way.
+        let geometry = (self.well, self.window_size);
+        if self.synced_geometry.replace(geometry) != Some(geometry) {
+            self.end_gesture();
+        }
         self.refresh_hover();
         // The client-size law's resize half: the glass's grid to every
         // gateway, debounced by the gateway itself against the drag's burst.

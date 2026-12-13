@@ -94,14 +94,6 @@ impl TerminalSurface {
         settings::distortion_params(&self.live_config(), &self.well, grid)
     }
 
-    /// A window pixel becomes an absolute grid cell: measured from the well's
-    /// left edge, through the inverse distortion, divided by the cell, offset
-    /// by where the view sits.
-    ///
-    /// The bank column is subtracted first because every term after it is the
-    /// glass's own: the distortion is the curvature of a tube that starts where
-    /// the casting ends, and a click 200 px into a window with a 247 px bank is
-    /// not on the glass at all.
     /// The cell under the pointer, and which half of it the pointer is on.
     ///
     /// The side is what the rio selection model anchors on: it points at the
@@ -131,6 +123,11 @@ impl TerminalSurface {
 
     /// A window pixel in the grid's own space: past the bank column and
     /// through the inverse distortion, measured from the grid's corner.
+    ///
+    /// The bank column is subtracted first because every term after it is the
+    /// glass's own: the distortion is the curvature of a tube that starts where
+    /// the casting ends, and a click 200 px into a window with a 247 px bank is
+    /// not on the glass at all.
     fn grid_point(&self, position: PhysicalPosition<f64>, grid: TermSize) -> distortion::Point {
         let x = position.x - f64::from(self.bank_physical());
         correct_distortion(x, position.y, &self.distortion_params(grid))

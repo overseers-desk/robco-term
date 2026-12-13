@@ -179,6 +179,31 @@ fn a_short_drag_selects_only_what_it_crossed() {
     assert_eq!(surface.last_selection(), Some("hello"));
 }
 
+/// A drag ends when the cells under the pointer change, and only then: a
+/// relayout at the size already fitted, as a settings reload or a
+/// compositor's configure brings, leaves it standing. The control is the
+/// same drag with no relayout in it.
+#[test]
+fn a_drag_outlives_a_relayout_at_the_same_size() {
+    let drag = |relayout_midway: bool| {
+        let mut surface = surface("printf 'hello world\\n'", 24);
+        wait_for_screen(&mut surface, "hello world");
+        let size = PhysicalSize::new(COLS * CELL_W as u32, 24 * CELL_H as u32);
+        surface.resized(size);
+        surface.mouse_pressed(MouseButton::Left, at(1, 1), none());
+        surface.cursor_moved(at(5, 1), none());
+        if relayout_midway {
+            surface.resized(size);
+        }
+        surface.cursor_moved(at(11, 1), none());
+        surface.mouse_released(MouseButton::Left, at(11, 1), none());
+        surface.last_selection().map(str::to_string)
+    };
+    let control = drag(false);
+    assert!(control.is_some(), "the control drag selected nothing");
+    assert_eq!(drag(true), control);
+}
+
 /// A press off the grid is the window's handle, not a mark: the drag that
 /// follows moves the window and crosses no text. Headless there is no window
 /// to move, so what is measured is the half that is the pointer path's own,
