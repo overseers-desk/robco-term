@@ -305,7 +305,7 @@ pub struct ShellConfig {
     /// Builds whatever goes inside a window. Called once per window, so
     /// each window gets its own surface and session.
     pub surface_factory: SurfaceFactory,
-    /// The process's one clipboard, made a no-op in `exiting` before its display closes.
+    /// The process's one clipboard, made a no-op in `Shell::drop`, display still open.
     pub clipboard: Rc<RefCell<Clipboard>>,
 }
 
@@ -894,8 +894,11 @@ impl ApplicationHandler<ShellEvent> for Shell {
             None => ControlFlow::Wait,
         });
     }
+}
 
-    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+/// On every exit, a panic's too, before the fields holding the display drop.
+impl Drop for Shell {
+    fn drop(&mut self) {
         *self.config.clipboard.borrow_mut() = Clipboard::new_nop();
     }
 }

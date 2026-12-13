@@ -91,7 +91,7 @@ regex = "1.13"
 directories = "5"
 log = "0.4"
 env_logger = "0.11"
-# rio-vt's clipboard reports its failures through `tracing`; this hands them to env_logger.
+# Hands rio-vt's clipboard failures to env_logger; only --verbose or RUST_LOG shows them.
 tracing = { version = "0.1", features = ["log"] }
 pollster = "0.4"
 notify = "8"

@@ -462,8 +462,8 @@ fn main() -> ExitCode {
     let frame_stats_enabled = options.frame_stats;
     let instance = app::gpu::create_instance(event_loop.owned_display_handle());
     let display = event_loop.display_handle().expect("the event loop's display").as_raw();
-    // SAFETY: the display is the event loop's, and `Shell::exiting` swaps the
-    // clipboard for a no-op before the loop and its Wayland connection drop.
+    // SAFETY: the GPU instance and each window hold the display past the loop;
+    // `Shell::drop` swaps in a no-op before they drop, unwinding included.
     *shell_config.clipboard.borrow_mut() = unsafe { Clipboard::new(display) };
     let clipboard = shell_config.clipboard.clone();
     shell_config.surface_factory = Box::new(move |window, ssh| {
