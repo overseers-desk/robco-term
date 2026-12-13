@@ -248,7 +248,6 @@ impl TerminalSurface {
     /// One gateway's turn: drain its tap, advance, apply; answers the bytes that
     /// reached the channel on the air (see [`Self::pump`]).
     fn pump_gateway(&mut self, bank: BankId) -> usize {
-        let current = self.channels.on_air();
         let mut visible = 0;
         let Some(mut gateway) = self
             .banks
@@ -363,6 +362,7 @@ impl TerminalSurface {
                     rows,
                 } => {
                     let size = self.pane_size(columns, rows);
+                    let current = self.channels.on_air();
                     let row = self.channels.rows_mut().find(|r| {
                         r.bank == bank && r.tmux.as_ref().is_some_and(|(w, _)| *w == window)
                     });
@@ -386,6 +386,9 @@ impl TerminalSurface {
                     self.channels.window_pane_changed(bank, &window, &pane);
                 }
                 GatewayEvent::Output { pane, bytes } => {
+                    // The air as it stands at this event: a close or a
+                    // landing earlier in the batch may have moved it.
+                    let current = self.channels.on_air();
                     let row = self.channels.rows_mut().find(|r| {
                         r.bank == bank && r.tmux.as_ref().is_some_and(|(_, p)| *p == pane)
                     });

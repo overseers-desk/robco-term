@@ -1498,3 +1498,47 @@ fn phase_23_a_killed_server_leaves_its_end_on_the_carrier_until_a_key() {
     assert!(surface.carrier_plate().is_empty(), "read, and gone");
     assert_ne!(surface.channels().current_title().as_deref(), Some(ended));
 }
+
+/// One read can carry a close of the window on the air and output from the
+/// window the air then falls to. The output is on the air when it lands, so
+/// the pump counts it as the redraw it asks for.
+#[test]
+fn phase_24_output_behind_a_close_that_moved_the_air_is_counted_as_on_the_air() {
+    if !have_tmux() {
+        return;
+    }
+    let server = Server::start();
+    server.run(&["new-window", "-t", "one", "-n", "logs"]);
+    let mut surface = surface();
+    let bank = attach(&mut surface, &server);
+    let windows = server.windows();
+    assert_eq!(surface.channels().on_air(), (bank, 1));
+    assert_eq!(row_of(&surface, bank, &windows[1]).map(|r| r.channel), Some(2));
+    // Drain what the attach is still delivering.
+    for _ in 0..20 {
+        surface.pump();
+        std::thread::sleep(Duration::from_millis(15));
+    }
+
+    // No pump between the close and the output: cat's copy of the line on
+    // the pane (the tty's echo of it comes first) means both are waiting.
+    server.run(&["kill-window", "-t", &windows[0]]);
+    server.send_raw(&windows[1], b"AFTER-THE-CLOSE\r");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while server.captured(&windows[1]).matches("AFTER-THE-CLOSE").count() < 2 {
+        assert!(Instant::now() < deadline, "the pane never printed the line");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::thread::sleep(Duration::from_millis(100));
+
+    let counted = surface.pump();
+    assert!(
+        row_of(&surface, bank, &windows[0]).is_none(),
+        "the close was not in this read; rows: {}",
+        rows_of(&surface)
+    );
+    assert_eq!(surface.channels().on_air(), (bank, 2), "the air fell beside the close");
+    let glass = viewport_text(surface.channels().current().unwrap().session.term()).join("\n");
+    assert!(glass.contains("AFTER-THE-CLOSE"), "the output was not in this read: {glass}");
+    assert!(counted > 0, "output that landed on the air was not counted");
+}
