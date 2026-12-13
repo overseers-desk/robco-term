@@ -22,6 +22,14 @@
 //! search that ignored the fact would hand back the find line reading itself
 //! aloud. [`Find::floor`] is the first line the find line occupies, and a
 //! hit at or below it is discarded and stepped over rather than shown.
+//!
+//! # Eviction
+//!
+//! Every coordinate here is an absolute line, and once the scrollback ring
+//! is full each new line renames every absolute line one line later. The
+//! find line's own echo scrolls the grid as surely as the program's output
+//! does, so the step and the mark each read the grid's eviction count and
+//! answer in the numbering it holds then ([`Find::follow`]).
 
 use term::rio_vt::crosswords::pos::{Boundary, Column, Direction, Line, Pos, Side};
 use term::rio_vt::crosswords::search::{Match, RegexSearch};
@@ -89,18 +97,19 @@ impl Find {
     /// the caret, the floor and the mark back onto the text they named; a
     /// hit whose text has left the ring comes off the glass.
     pub fn follow(&mut self, evicted: u64) {
-        let lines = evicted.saturating_sub(self.evicted).min(usize::MAX as u64) as usize;
+        let lines = self.evicted_since(evicted);
         self.evicted = evicted;
         if lines == 0 {
             return;
         }
         self.caret.1 = self.caret.1.saturating_sub(lines);
         self.floor = self.floor.saturating_sub(lines);
-        self.mark = self.mark.filter(|m| m.start.1 >= lines).map(|m| MarkedRange {
-            start: (m.start.0, m.start.1 - lines),
-            end: (m.end.0, m.end.1 - lines),
-            block: m.block,
-        });
+        self.mark = rebased(self.mark, lines);
+    }
+
+    /// Lines evicted since the coordinates here were last numbered.
+    fn evicted_since(&self, evicted: u64) -> usize {
+        evicted.saturating_sub(self.evicted).min(usize::MAX as u64) as usize
     }
 
     /// The grid was rewrapped at a new width, so the hit's coordinates no
@@ -118,10 +127,11 @@ impl Find {
         self.floor = floor;
     }
 
-    /// The hit the glass is painting, or `None` before the first Enter and
-    /// after a miss.
-    pub fn mark(&self) -> Option<MarkedRange> {
-        self.mark
+    /// The hit the glass is painting, in the numbering `term` holds now, or
+    /// `None` before the first Enter, after a miss, and once its text has
+    /// left the ring.
+    pub fn mark<U: EventListener>(&self, term: &Crosswords<U>) -> Option<MarkedRange> {
+        rebased(self.mark, self.evicted_since(term.lines_evicted()))
     }
 
     /// What has been typed so far.
@@ -141,6 +151,7 @@ impl Find {
         term: &Crosswords<U>,
         forward: bool,
     ) -> Option<MarkedRange> {
+        self.follow(term.lines_evicted());
         let query = self.line.shown();
         if query.is_empty() {
             return None;
@@ -224,6 +235,16 @@ fn marked<U: EventListener>(term: &Crosswords<U>, hit: &Match) -> MarkedRange {
         end: (hit.end().col.0, absolute(hit.end().row, history)),
         block: false,
     }
+}
+
+/// `mark` with `lines` fewer lines above it, and `None` once it was among
+/// them.
+fn rebased(mark: Option<MarkedRange>, lines: usize) -> Option<MarkedRange> {
+    mark.filter(|m| m.start.1 >= lines).map(|m| MarkedRange {
+        start: (m.start.0, m.start.1 - lines),
+        end: (m.end.0, m.end.1 - lines),
+        block: m.block,
+    })
 }
 
 fn absolute(row: Line, history: usize) -> usize {

@@ -1120,7 +1120,6 @@ impl TerminalSurface {
         visible_bytes += self.pump_gateways();
         if visible_bytes > 0 {
             self.unmark_if_rewritten();
-            self.find_follows_eviction();
         }
         self.channel_changed();
         self.watch_the_write_queues();
@@ -1160,15 +1159,12 @@ impl TerminalSurface {
     /// highlights at once would leave the answer to it unreadable.
     pub fn marked_range(&self) -> Option<term::MarkedRange> {
         let on = self.channels.on_air();
+        let term = self.channels.session()?.term();
         self.find
             .as_ref()
             .filter(|find| find.on == on)
-            .and_then(crate::find::Find::mark)
-            .or_else(|| {
-                self.channels
-                    .session()
-                    .and_then(|session| self.selection.range(session.term()))
-            })
+            .and_then(|find| find.mark(term))
+            .or_else(|| self.selection.range(term))
     }
 
     pub fn find_query(&self) -> Option<&str> {
@@ -2287,16 +2283,6 @@ impl TerminalSurface {
         if self.selection.selected_text(gesture) != self.marked_text {
             self.selection.clear();
             self.marked_text = None;
-        }
-    }
-
-    fn find_follows_eviction(&mut self) {
-        let on = self.channels.on_air();
-        let Some(find) = self.find.as_mut().filter(|find| find.on == on) else {
-            return;
-        };
-        if let Some(session) = self.channels.session() {
-            find.follow(session.term().grid.lines_evicted());
         }
     }
 

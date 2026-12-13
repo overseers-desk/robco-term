@@ -241,6 +241,68 @@ fn the_hit_stays_on_its_text_as_the_full_ring_evicts() {
     assert_eq!(&row[after.start.0..=after.end.0], "target", "the mark slid off its text");
 }
 
+/// A surface over a full ring of twenty lines, with "ping target" on the
+/// glass and the cursor at the bottom, so every row the find line adds
+/// evicts a line.
+fn full_ring() -> TerminalSurface {
+    let config = SessionConfig {
+        args: vec![
+            "-c".to_string(),
+            "i=1; while [ $i -le 60 ]; do echo fill-$i; i=$((i+1)); done; \
+             echo 'ping target'; \
+             while IFS= read -r l; do echo \"[$l]\"; done"
+                .to_string(),
+        ],
+        scrollback: 20,
+        ..scripted()
+    };
+    let well = Well::new(WINDOW_W, WINDOW_H, 1.0, CellSize::new(CELL_W, CELL_H));
+    let mut surface = TerminalSurface::headless(&config, well);
+    wait_for(&mut surface, "ping target");
+    surface
+}
+
+fn evicted(surface: &TerminalSurface) -> u64 {
+    surface.channels().session().unwrap().term().grid.lines_evicted()
+}
+
+/// The find line's own echo scrolls the grid, and with the ring full each
+/// row it adds evicts a line, though no output came from the program: the
+/// floor follows, so a query found nowhere but on the find line is a miss.
+#[test]
+fn a_query_wrapping_onto_a_second_row_does_not_find_itself() {
+    let mut surface = full_ring();
+    character(&mut surface, "F", CTRL_SHIFT);
+    let before = evicted(&surface);
+    // "Find: " and seventy-six more fill the 80-column row and wrap.
+    typed(&mut surface, &"q".repeat(76));
+    assert!(evicted(&surface) > before, "the wrap evicted nothing");
+    named(&mut surface, NamedKey::Enter, NONE);
+    assert_eq!(surface.marked_range(), None, "the search found the find line");
+}
+
+/// The hit on the glass stays on its text while the find line's own echo
+/// evicts lines under it.
+#[test]
+fn the_hit_stays_on_its_text_as_the_query_wraps() {
+    let mut surface = full_ring();
+    character(&mut surface, "F", CTRL_SHIFT);
+    typed(&mut surface, "target");
+    named(&mut surface, NamedKey::Enter, NONE);
+    let hit = surface.marked_range().expect("Enter found nothing");
+    let before = evicted(&surface);
+
+    typed(&mut surface, &"q".repeat(70));
+    let gone = evicted(&surface) - before;
+    assert!(gone > 0, "the wrap evicted nothing");
+    let after = surface.marked_range().expect("the hit left the glass");
+    assert_eq!(after.start.1, hit.start.1 - gone as usize);
+    let term = surface.channels().session().unwrap().term();
+    let top = term.history_size() - term.grid.display_offset();
+    let row = &surface.viewport_text()[after.start.1 - top];
+    assert_eq!(&row[after.start.0..=after.end.0], "target", "the mark slid off its text");
+}
+
 /// A store gives the line's channel another number, and the line comes down
 /// before it does: the newline that closes the line lands on its own
 /// channel, not on the session the store leaves on the number it had.
