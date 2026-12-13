@@ -160,7 +160,7 @@ version = "1.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "76a5cf9d05ffa9c878c447b33b069605e890ebcd36d2761f86367873c2ecaa7f"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -171,7 +171,7 @@ checksum = "2c2d00c1b2d84cef823d89d4da02ad8ff1e76c969e029da990b40f16dc834221"
 dependencies = [
  "anstyle",
  "once_cell_polyfill",
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -689,7 +689,7 @@ dependencies = [
 [[package]]
 name = "corcovado"
 version = "0.5.32"
-source = "git+https://github.com/overseers-desk/rio?rev=453db154b01976cc555fba79c8cc219edfcff77f#453db154b01976cc555fba79c8cc219edfcff77f"
+source = "git+https://github.com/overseers-desk/rio?rev=2b0d191087bd30d4e356ccaa9441a6b541a1c76a#2b0d191087bd30d4e356ccaa9441a6b541a1c76a"
 dependencies = [
  "libc",
  "miow 0.5.0",
@@ -1035,7 +1035,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users 0.5.3",
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -1226,7 +1226,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3519,7 +3519,7 @@ dependencies = [
 [[package]]
 name = "rio-grapheme-width"
 version = "0.5.32"
-source = "git+https://github.com/overseers-desk/rio?rev=453db154b01976cc555fba79c8cc219edfcff77f#453db154b01976cc555fba79c8cc219edfcff77f"
+source = "git+https://github.com/overseers-desk/rio?rev=2b0d191087bd30d4e356ccaa9441a6b541a1c76a#2b0d191087bd30d4e356ccaa9441a6b541a1c76a"
 dependencies = [
  "phf",
  "ucd-trie",
@@ -3528,7 +3528,7 @@ dependencies = [
 [[package]]
 name = "rio-graphics"
 version = "0.5.32"
-source = "git+https://github.com/overseers-desk/rio?rev=453db154b01976cc555fba79c8cc219edfcff77f#453db154b01976cc555fba79c8cc219edfcff77f"
+source = "git+https://github.com/overseers-desk/rio?rev=2b0d191087bd30d4e356ccaa9441a6b541a1c76a#2b0d191087bd30d4e356ccaa9441a6b541a1c76a"
 dependencies = [
  "rustc-hash 2.1.4",
  "tracing",
@@ -3538,12 +3538,12 @@ dependencies = [
 [[package]]
 name = "rio-unicode"
 version = "0.5.32"
-source = "git+https://github.com/overseers-desk/rio?rev=453db154b01976cc555fba79c8cc219edfcff77f#453db154b01976cc555fba79c8cc219edfcff77f"
+source = "git+https://github.com/overseers-desk/rio?rev=2b0d191087bd30d4e356ccaa9441a6b541a1c76a#2b0d191087bd30d4e356ccaa9441a6b541a1c76a"
 
 [[package]]
 name = "rio-vt"
 version = "0.5.32"
-source = "git+https://github.com/overseers-desk/rio?rev=453db154b01976cc555fba79c8cc219edfcff77f#453db154b01976cc555fba79c8cc219edfcff77f"
+source = "git+https://github.com/overseers-desk/rio?rev=2b0d191087bd30d4e356ccaa9441a6b541a1c76a#2b0d191087bd30d4e356ccaa9441a6b541a1c76a"
 dependencies = [
  "base64",
  "bitflags 2.13.2",
@@ -3898,7 +3898,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4493,7 +4493,7 @@ dependencies = [
 [[package]]
 name = "teletypewriter"
 version = "0.5.32"
-source = "git+https://github.com/overseers-desk/rio?rev=453db154b01976cc555fba79c8cc219edfcff77f#453db154b01976cc555fba79c8cc219edfcff77f"
+source = "git+https://github.com/overseers-desk/rio?rev=2b0d191087bd30d4e356ccaa9441a6b541a1c76a#2b0d191087bd30d4e356ccaa9441a6b541a1c76a"
 dependencies = [
  "corcovado",
  "dirs",
@@ -4515,7 +4515,7 @@ dependencies = [
  "getrandom 0.4.4",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

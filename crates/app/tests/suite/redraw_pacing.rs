@@ -119,11 +119,17 @@ fn an_update_left_to_time_out_is_answered_as_change() {
     pump_until(&mut surface, begin.len(), "the update's start");
     surface.write(b"HELD");
     pump_until(&mut surface, 4, "the update's output");
-    assert!(shown(&surface, "HELD"), "the update's output never reached the grid");
+    // The glass holds while the visible channel's update is open; there is
+    // no glass here, so this asks the session.
+    let open = |s: &TerminalSurface| {
+        s.channels().session().map(|session| session.term().synchronized_output())
+    };
+    assert_eq!(open(&surface), Some(true), "the update ended before its deadline");
 
     // Past the update's deadline, with the child writing nothing more.
     std::thread::sleep(term::rio_vt::crosswords::SYNC_UPDATE_TIMEOUT);
     let answered = surface.pump();
+    assert_eq!(open(&surface), Some(false), "the pump past the deadline left the update open");
     assert!(
         answered > 0,
         "the pump that ended the held update answered no change"

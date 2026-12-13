@@ -12,14 +12,15 @@
 //!   actually narrowing the work rather than redrawing the screen every frame;
 //! * a terminal swapped underneath the renderer rebuilds the screen, which
 //!   no damage either side of the swap reports;
-//! * a synchronized update keeps the cells from before it until it ends;
+//! * a synchronized update keeps the cells from before it until it ends, by
+//!   its own ESU or at its deadline;
 //! * a position between two lines (a wheel glide, a touchpad's pixels) is
 //!   held as rio-vt's whole lines plus a shift, and drawn as the grid moved
 //!   up by the shift with the next line filling the gap at the bottom.
 
 use rio_vt::ansi::CursorShape;
 use rio_vt::crosswords::grid::Dimensions;
-use rio_vt::crosswords::Crosswords;
+use rio_vt::crosswords::{Crosswords, SYNC_UPDATE_TIMEOUT};
 use rio_vt::event::{VoidListener, WindowId};
 use rio_vt::performer::handler::Processor;
 
@@ -296,7 +297,8 @@ fn a_terminal_swapped_underneath_rebuilds_the_screen() {
 }
 
 /// A synchronized update's bytes reach the grid as they arrive, and the
-/// renderer keeps the cells from before it until it ends.
+/// renderer keeps the cells from before it until it ends: by its own ESU, or
+/// by the session's pump once its deadline has passed.
 #[test]
 fn a_synchronized_update_holds_the_cells_until_it_ends() {
     let Some((gpu, _lock)) = gpu() else { return };
@@ -312,14 +314,27 @@ fn a_synchronized_update_holds_the_cells_until_it_ends() {
         SCROLLBACK,
     );
     let mut processor = Processor::default();
-    let mut frame = |bytes: &[u8]| {
+    // A pump at `now`, as a session runs one: the child's bytes, then what
+    // `expire_sync` does to an update past its deadline, then the frame.
+    let mut frame = |bytes: &[u8], now: Instant| {
         processor.advance(&mut term, bytes);
+        if term.sync_update_expired(now) {
+            term.end_sync_update();
+        }
         renderer.sync(&gpu.device, &gpu.queue, &mut font, &mut term, &mut scroll, None, None);
         renderer.grid().row_text(0).trim_end().to_string()
     };
-    assert_eq!(frame(b"before"), "before");
-    assert_eq!(frame(b"\x1b[?2026h\rduring"), "before", "the update showed before it ended");
-    assert_eq!(frame(b"\x1b[?2026l"), "during");
+    let now = Instant::now;
+    assert_eq!(frame(b"before", now()), "before");
+    let held = frame(b"\x1b[?2026h\rduring", now());
+    assert_eq!(held, "before", "the update showed before it ended");
+    assert_eq!(frame(b"\x1b[?2026l", now()), "during");
+
+    // One the child never ends: held until a pump past its deadline.
+    let held = frame(b"\x1b[?2026h\rstalled", now());
+    assert_eq!(held, "during", "the update showed before its deadline");
+    let late = now() + SYNC_UPDATE_TIMEOUT;
+    assert_eq!(frame(b"", late), "stalled", "the expired update never reached the glass");
 }
 
 #[test]
