@@ -858,7 +858,7 @@ impl TerminalSurface {
     /// Builds a surface for a window the shell has already created, under
     /// `settings`, or `base` where no file is watched
     /// ([`Self::set_config`]). Both are in place before channel 1 is spawned
-    /// or the connection dialled, since each reads them.
+    /// or the connection dialled, since the spawn and the dial both read them.
     /// Failure to get a GPU or a PTY is logged and leaves an empty
     /// surface: a window that shows nothing beats a process that dies
     /// with no window at all, which is what the contract harness would
