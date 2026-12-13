@@ -85,8 +85,9 @@ impl TerminalSurface {
             return;
         }
         let mods = modifiers_from(modifiers);
+        let modes = self.keyboard_modes();
         // The keytab next: it is the authority on every key it binds.
-        if let Some(action) = encode_winit_key(logical, mods, self.keyboard_modes()) {
+        if let Some(action) = encode_winit_key(logical, mods, modes) {
             match action {
                 KeyAction::Bytes(bytes) => self.type_bytes(&bytes),
                 other => self.scroll_key(other),
@@ -102,7 +103,7 @@ impl TerminalSurface {
         if let Some(text) = text {
             if !text.is_empty() {
                 let mut bytes = Vec::with_capacity(text.len() + 1);
-                if mods.alt && crate::input::alt_is_meta() {
+                if mods.alt && modes.alt_is_meta {
                     bytes.push(0x1b);
                 }
                 bytes.extend_from_slice(text.as_bytes());
