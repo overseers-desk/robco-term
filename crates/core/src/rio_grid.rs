@@ -4,7 +4,7 @@
 //! numbers lines with 0 at the top of the screen and negatives walking up into
 //! scrollback; everything above [`crate::grid`] numbers them from the oldest
 //! line in history. One addition converts between them, [`rio_line`] one way
-//! and [`absolute_line`] the other, and every crossing goes through the pair.
+//! and [`absolute_line`] the other.
 //!
 //! `line_len` is where the packed-`Square` trap is paid off: an untouched cell
 //! reads `'\0'`, so the written length of a line is one past its last non-NUL

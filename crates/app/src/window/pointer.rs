@@ -162,8 +162,7 @@ impl TerminalSurface {
     }
 
     /// The grid's eviction count, which the absolute lines it is asked in
-    /// are numbered under: once the scrollback ring is full each new line
-    /// renames every absolute line one line later ([`rebased`]).
+    /// are numbered under ([`rebased`]).
     fn lines_evicted(&self) -> u64 {
         self.channels.session().map_or(0, |s| s.term().lines_evicted())
     }
