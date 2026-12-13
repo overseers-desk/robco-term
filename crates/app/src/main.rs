@@ -431,31 +431,44 @@ fn main() -> ExitCode {
         session.program = Some(program.to_string_lossy().into_owned());
     }
 
+    // The settings as they read now: the watched file, or with no handle the
+    // config this run resolved, as a surface's own live read has it.
+    let live_config = {
+        let (handle, base) = (settings_handle.clone(), initial_config.clone());
+        move || handle.as_ref().map_or_else(|| base.clone(), |handle| handle.current())
+    };
+
     let mut shell_config = ShellConfig::empty(&identity);
     shell_config.fullscreen = options.fullscreen;
-    // The flag outranks the config's default connection; both feed the
-    // same field every window this process opens reads, and both feed it a
-    // resolved request, so the row's key travels with its destination. The
-    // flag's spelling was validated at the CLI, before any window existed;
-    // one that fails anyway names nothing, and the config's default stands.
+    // The flag outranks the config's default connection for the window this
+    // launch opens. Its spelling was validated at the CLI, before any window
+    // existed; one that fails anyway names nothing, and the default stands.
     shell_config.ssh = options
         .ssh
         .as_deref()
-        .and_then(|spec| app::ssh::SshRequest::parse(spec).ok())
-        .or_else(|| app::ssh::default_request(&initial_config));
+        .and_then(|spec| app::ssh::SshRequest::parse(spec).ok());
     shell_config.bank_width = bank_width;
     shell_config.bank_minimum = bank_minimum;
     // At scale factor 1, which is the unit the default window size is quoted
     // in; each window re-measures against its own factor once it has one.
-    shell_config.well_minimum = app::window::well_minimum_for(&initial_config, 1.0);
+    shell_config.well_minimum = Box::new({
+        let live_config = live_config.clone();
+        move || app::window::well_minimum_for(&live_config(), 1.0)
+    });
     // A second proxy, for the other direction: the single-instance listener's
     // hands new windows in, and each surface hands its bank width back out.
     let surface_proxy = event_loop.create_proxy();
     let frame_stats_enabled = options.frame_stats;
     let instance = app::gpu::create_instance(event_loop.owned_display_handle());
     shell_config.surface_factory = Box::new(move |window, ssh| {
-        // The destination arrives resolved, keys and all; nothing is
-        // re-read on the way in, and `None` opens the window on a shell.
+        // A window no launch named a destination for starts on the `[ssh]`
+        // table's default as it reads now, the request resolved here so the
+        // row's key travels with it; no default opens it on a shell.
+        let default = match ssh {
+            Some(_) => None,
+            None => app::ssh::default_request(&live_config()),
+        };
+        let ssh = ssh.or(default.as_ref());
         let mut surface =
             TerminalSurface::new(&instance, window, &session.clone(), frame_stats_enabled, ssh);
         surface.set_shell_events(surface_proxy.clone());

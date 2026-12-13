@@ -177,9 +177,11 @@ pub trait Surface {
 }
 
 /// Builds the surface for a newly created window. The second argument is the
-/// destination this window dials, if it has one: the resolved request itself,
-/// so what a `[[ssh.host]]` row named -- its key above all -- reaches the
-/// window whole rather than through a spelling that carries none of it.
+/// destination the window's launch named, if one did: `--ssh` on this
+/// process's command line for its first window, or on a second launch's for
+/// the window it handed over. A window opened with none starts where sessions
+/// start, the `[ssh]` table's default as the settings read when it opens, and
+/// resolving that is the factory's because the factory holds the settings.
 pub type SurfaceFactory =
     Box<dyn FnMut(&Arc<Window>, Option<&crate::ssh::SshRequest>) -> Box<dyn Surface>>;
 
@@ -259,18 +261,10 @@ pub struct ShellConfig {
     pub identity: String,
     /// Whether the first window comes up fullscreen (`--fullscreen`).
     pub fullscreen: bool,
-    /// The destination every window this process opens dials, the way the
-    /// session config's program applies to every window: `--ssh`'s spelling
-    /// parsed, or the `[ssh]` table's default row resolved. `None` opens
-    /// shells, which is the default.
-    ///
-    /// A resolved request rather than a spelling, because the row names
-    /// things no spelling has room for: the key it offers is part of the
-    /// destination, and re-parsing a `user@host:port` on the way to a window
-    /// would drop it.
+    /// The destination the window this launch opens dials, and that window
+    /// only: `--ssh`'s spelling, parsed. `None` leaves it to start where
+    /// every other window starts ([`SurfaceFactory`]).
     pub ssh: Option<crate::ssh::SshRequest>,
-    /// The `showTerminalSize` setting for the size overlay.
-    pub show_terminal_size: bool,
     /// The channel bank's width in *logical* pixels, which sets the
     /// minimum-width hint. Zero when no bank stands, i.e. the chassis is
     /// hidden; each window scales it by its own factor at the hint site
@@ -300,21 +294,21 @@ pub struct ShellConfig {
     /// a hint that rose as the bank widened would grow a window the user had
     /// narrowed.
     pub bank_minimum: u32,
-    /// The screen well's floor in *logical* pixels -- filled from
-    /// `crate::window::well_minimum_for` at scale factor 1, where the logical
-    /// and physical numbers are the same one -- for the size the first window
-    /// opens at: the room this profile's font needs for a
-    /// `term::FLOOR_COLS` x `term::FLOOR_ROWS` grid. Zero leaves the default
-    /// window size alone, which is what a shell whose windows are empty
-    /// ([`ShellConfig::empty`]) wants.
+    /// The screen well's floor in *logical* pixels, asked for as each window
+    /// opens -- `crate::window::well_minimum_for` at scale factor 1, where the
+    /// logical and physical numbers are the same one, under the settings as
+    /// they stand -- for the size the window opens at: the room the profile's
+    /// font needs for a `term::FLOOR_COLS` x `term::FLOOR_ROWS` grid. Zero
+    /// leaves the default window size alone, which is what a shell whose
+    /// windows are empty ([`ShellConfig::empty`]) wants.
     ///
-    /// It is asked for here, before any window exists, because that is the
-    /// only moment it can be acted on: a window is mapped at the size it was
+    /// It is asked for before the window exists, because that is the only
+    /// moment it can be acted on: a window is mapped at the size it was
     /// created with, and a resize asked for between creation and the first
     /// frame is a resize the user watches happen. The rule itself is each
     /// window's own minimum-size hint, which every surface measures against
     /// the font it is drawing with and re-applies as that font moves.
-    pub well_minimum: (u32, u32),
+    pub well_minimum: Box<dyn Fn() -> (u32, u32)>,
     /// Builds whatever goes inside a window. Called once per window, so
     /// each window gets its own surface and session.
     pub surface_factory: SurfaceFactory,
@@ -327,10 +321,9 @@ impl ShellConfig {
             identity: identity.into(),
             fullscreen: false,
             ssh: None,
-            show_terminal_size: true,
             bank_width: 0,
             bank_minimum: 0,
-            well_minimum: (0, 0),
+            well_minimum: Box::new(|| (0, 0)),
             surface_factory: Box::new(|_, _| Box::new(EmptySurface)),
         }
     }
@@ -466,15 +459,10 @@ impl Shell {
         let usable = (!fullscreen)
             .then(|| workarea::usable_size(event_loop))
             .flatten();
+        let well_minimum = (self.config.well_minimum)();
         let (width, height) = opening_size(
-            (
-                self.config.bank_width + self.config.well_minimum.0,
-                self.config.well_minimum.1,
-            ),
-            (
-                self.config.bank_minimum + self.config.well_minimum.0,
-                self.config.well_minimum.1,
-            ),
+            (self.config.bank_width + well_minimum.0, well_minimum.1),
+            (self.config.bank_minimum + well_minimum.0, well_minimum.1),
             usable,
         );
 
@@ -508,7 +496,9 @@ impl Shell {
         window.set_ime_allowed(true);
 
         let surface = (self.config.surface_factory)(&window, ssh);
-        let mut overlay = SizeOverlay::new(self.config.show_terminal_size);
+        // On: `showTerminalSize` is live, so the surface reads it where the
+        // badge is drawn.
+        let mut overlay = SizeOverlay::new(true);
         overlay.resized(grid_size(window.inner_size(), surface.cell_size()));
 
         let id = window.id();
@@ -628,7 +618,7 @@ impl ApplicationHandler<ShellEvent> for Shell {
             crate::menu::install(&self.config.identity, proxy);
         }
         let fullscreen = self.config.fullscreen;
-        let ssh = self.config.ssh.clone();
+        let ssh = self.config.ssh.take();
         self.open_window(event_loop, fullscreen, ssh.as_ref());
     }
 
@@ -636,17 +626,15 @@ impl ApplicationHandler<ShellEvent> for Shell {
         match event {
             ShellEvent::NewWindow(request) => {
                 // A handoff that named a destination gets it; one that did
-                // not follows this process's own answer, config default
-                // included, like any other new window. The handoff crosses
-                // as the spelling it was typed as, which is all a command
-                // line ever had, so it is parsed here; a spelling that fails
-                // to parse is no destination and the window opens on this
-                // process's own.
+                // not, and a window asked for here, starts where sessions
+                // start, like any other new window. The handoff crosses as
+                // the spelling it was typed as, which is all a command line
+                // ever had, so it is parsed here; a spelling that fails to
+                // parse is no destination.
                 let ssh = request
                     .ssh
                     .as_deref()
-                    .and_then(|spec| crate::ssh::SshRequest::parse(spec).ok())
-                    .or_else(|| self.config.ssh.clone());
+                    .and_then(|spec| crate::ssh::SshRequest::parse(spec).ok());
                 self.open_window(event_loop, request.fullscreen, ssh.as_ref());
             }
             ShellEvent::SetBankWidth { width, minimum } => self.set_bank_width(width, minimum),

@@ -2037,10 +2037,9 @@ impl TerminalSurface {
         //
         // `showTerminalSize` is gated here and not at the state machine,
         // because it is live-reloadable and this is the side of the seam that
-        // holds live settings: the shell reads the setting once, when it builds
-        // a window, while `glass.applied` is whatever the last config edit
-        // said. This stops the drawing itself rather than the timer that
-        // drives it.
+        // holds live settings: `glass.applied` is whatever the last config
+        // edit said, and the shell holds no settings. This stops the drawing
+        // itself rather than the timer that drives it.
         //
         // Below it, in the stack's second slot, whatever the appliance itself
         // has to say this moment (`crate::overlay::Notice`): a write queue

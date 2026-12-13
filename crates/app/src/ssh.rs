@@ -200,7 +200,7 @@ impl SshRequest {
     ///
     /// The tests hold the spelling against [`parse`](Self::parse) so the
     /// round trip keeps a gap a gap. Requests
-    /// themselves travel typed (`ShellConfig::ssh`), because the spelling
+    /// themselves travel typed (`TerminalSurface::new`), because the spelling
     /// cannot carry a key file.
     pub fn spec(&self) -> String {
         spell(
