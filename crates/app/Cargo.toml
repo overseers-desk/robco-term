@@ -51,6 +51,10 @@ russh-config = "0.58"
 # blocks apply to a host, and agreement is cheapest when it is the same
 # matcher.
 globset = "0.4"
+# The buffer a typed answer is held in, zeroed when it is freed
+# (`crate::prompt`). Already in the graph through russh, so this is a name for
+# a dependency rather than a new one.
+zeroize = "1.9"
 robco-core = { path = "../core" }
 # The feature set this crate's surface device is created with. The CRT chain
 # runs on that device and both features it wants have to be asked for at

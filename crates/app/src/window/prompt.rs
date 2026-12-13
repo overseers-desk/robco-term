@@ -131,8 +131,12 @@ impl TerminalSurface {
         match stroke {
             crate::prompt::Stroke::Commit => {
                 if let Some(mut pending) = self.take_prompt(bank) {
+                    // The question carries a plain `String` into the
+                    // transport: that copy is the answer alone, and the
+                    // line's buffer, rubbed-out characters and all, is
+                    // zeroed as `answer` drops.
                     let answer = pending.line.take();
-                    pending.question.answer(answer);
+                    pending.question.answer(answer.as_str().to_owned());
                 }
             }
             crate::prompt::Stroke::Cancel => {

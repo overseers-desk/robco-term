@@ -15,10 +15,13 @@
 //! backspace, since a rub-out that erases a visible column would restore the
 //! count the silence was hiding.
 //!
-//! A secret does not outlive its use either: [`Line`] zeroes its buffer on
-//! drop, so an abandoned prompt leaves no passphrase in a freed page.
+//! A secret does not outlive its use either: [`Line`] holds the answer in a
+//! buffer that is zeroed when it is freed, and [`Line::take`] hands it over
+//! in one, so neither an abandoned prompt nor an answered one leaves a
+//! passphrase in a freed page.
 
 use winit::keyboard::{Key, NamedKey};
+use zeroize::Zeroizing;
 
 /// What one key did to the line.
 #[derive(Debug, PartialEq, Eq)]
@@ -37,7 +40,9 @@ pub enum Stroke {
 
 /// One question's answer as it is being typed.
 pub struct Line {
-    text: String,
+    /// Zeroed whole, spare capacity included, when it is freed: a rubbed-out
+    /// character stays in the buffer past its end until then.
+    text: Zeroizing<String>,
     /// Whether the glass may show what is in `text`.
     echo: bool,
 }
@@ -46,7 +51,7 @@ impl Line {
     /// An empty answer. `echo` false is a secret: a password, a passphrase,
     /// a keyboard-interactive prompt the server marked no-echo.
     pub fn new(echo: bool) -> Self {
-        Self { text: String::new(), echo }
+        Self { text: Zeroizing::new(String::new()), echo }
     }
 
     /// Read one key, and hand back what the glass owes for it.
@@ -75,7 +80,7 @@ impl Line {
                     .filter(|t| !t.chars().any(char::is_control));
                 match typed {
                     Some(typed) => {
-                        self.text.push_str(typed);
+                        self.push(typed);
                         (Stroke::Typed, self.echoed(typed))
                     }
                     None => (Stroke::Ignored, Vec::<u8>::new()),
@@ -90,14 +95,17 @@ impl Line {
     /// with its trailing newline is a password, not a password and a commit,
     /// and a paste is not where a line should decide it is finished.
     pub fn paste(&mut self, text: &str) -> Vec<u8> {
-        let kept: String = text.chars().filter(|c| !c.is_control()).collect();
-        self.text.push_str(&kept);
-        self.echoed(&kept)
+        let start = self.text.len();
+        for c in text.chars().filter(|c| !c.is_control()) {
+            self.push(c.encode_utf8(&mut [0; 4]));
+        }
+        self.echoed(&self.text[start..])
     }
 
-    /// The answer, leaving the line empty behind it.
-    pub fn take(&mut self) -> String {
-        std::mem::take(&mut self.text)
+    /// The answer, leaving the line empty behind it. It comes in a buffer
+    /// that zeroes itself when it is freed, as the line's own does.
+    pub fn take(&mut self) -> Zeroizing<String> {
+        std::mem::replace(&mut self.text, Zeroizing::new(String::new()))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -146,21 +154,19 @@ impl Line {
             Vec::new()
         }
     }
-}
 
-impl Drop for Line {
-    fn drop(&mut self) {
-        // The buffer is overwritten before it is freed: a passphrase the
-        // user abandoned should not still be legible in the allocator's
-        // pages. NUL is valid UTF-8, so the string stays a string while it
-        // is being erased; the fence is there because a write nobody reads
-        // is exactly what an optimiser is entitled to delete.
-        let bytes = unsafe { self.text.as_mut_vec() };
-        for byte in bytes.iter_mut() {
-            *byte = 0;
+    /// Append to the answer. The buffer is grown here rather than by
+    /// `String`, whose own growth frees the outgrown buffer with the answer
+    /// still in it: the answer is copied into a larger zeroing buffer, and
+    /// the old one is zeroed as it drops.
+    fn push(&mut self, typed: &str) {
+        let needed = self.text.len() + typed.len();
+        if needed > self.text.capacity() {
+            let mut grown = String::with_capacity(needed.max(2 * self.text.capacity()).max(64));
+            grown.push_str(&self.text);
+            self.text = Zeroizing::new(grown);
         }
-        std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
-        bytes.clear();
+        self.text.push_str(typed);
     }
 }
 
@@ -208,7 +214,7 @@ mod tests {
             line.key(&named(NamedKey::Enter), Some("\r")),
             (Stroke::Commit, b"\r\n".to_vec())
         );
-        assert_eq!(line.take(), "hi");
+        assert_eq!(line.take().as_str(), "hi");
         assert!(line.is_empty(), "taking the answer empties the line");
     }
 
@@ -229,7 +235,7 @@ mod tests {
             (Stroke::Commit, b"\r\n".to_vec()),
             "the commit still leaves the question's row"
         );
-        assert_eq!(line.take(), "s3");
+        assert_eq!(line.take().as_str(), "s3");
     }
 
     #[test]
@@ -266,11 +272,25 @@ mod tests {
     fn a_paste_obeys_the_same_echo_rule_and_commits_nothing() {
         let mut shown = Line::new(true);
         assert_eq!(shown.paste("yes\n"), b"yes".to_vec());
-        assert_eq!(shown.take(), "yes");
+        assert_eq!(shown.take().as_str(), "yes");
 
         let mut secret = Line::new(false);
         assert_eq!(secret.paste("hunter2\n"), Vec::<u8>::new());
-        assert_eq!(secret.take(), "hunter2", "the newline was not a commit");
+        assert_eq!(secret.take().as_str(), "hunter2", "the newline was not a commit");
+    }
+
+    /// The line grows its buffer itself, copying the answer across; what
+    /// comes out the far side of several growths is the answer as typed.
+    #[test]
+    fn a_long_answer_survives_the_line_growing_its_buffer() {
+        let mut line = Line::new(false);
+        let answer: String = (0..300).map(|n| char::from(b'a' + (n % 26) as u8)).collect();
+        for c in answer.chars().take(150) {
+            let typed = c.to_string();
+            line.key(&ch(&typed), Some(&typed));
+        }
+        line.paste(&answer[150..]);
+        assert_eq!(line.take().as_str(), answer);
     }
 
     #[test]

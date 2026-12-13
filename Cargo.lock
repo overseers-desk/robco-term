@@ -3687,6 +3687,7 @@ dependencies = [
  "wgpu",
  "winit",
  "x11rb",
+ "zeroize",
 ]
 
 [[package]]
