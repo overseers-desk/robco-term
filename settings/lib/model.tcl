@@ -689,7 +689,7 @@ namespace eval ::rcsettings::model {
         set fallback [ssh_field_default $key]
         set type [::tomledit::type_of $fallback]
         set raw [::tomledit::format_value $type $value]
-        # `host` is the heart of the row's name, so it is written even when
+        # A row has no name without its `host`, so it is written even when
         # it holds the default's own empty value.
         # Every other field equal to the default is removed instead, which
         # is the minimal edit for it.

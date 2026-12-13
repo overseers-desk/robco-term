@@ -121,8 +121,7 @@ fn key_path(row_key: &str) -> Vec<std::path::PathBuf> {
 ///
 /// The brackets are what an address made of colons needs before a colon
 /// can also mean "port", so they are read wherever `ssh` itself reads
-/// them and written back by [`SshRequest::spec`] under the same
-/// condition. Bare, an address of more than one colon is itself and
+/// them and written back by [`spell`] under the same condition. Bare, an address of more than one colon is itself and
 /// carries no port: nothing else it could be, and reading its last group
 /// as a port is how `2001:db8::1` became a name that no resolver has ever
 /// heard of.
@@ -199,8 +198,8 @@ impl SshRequest {
     /// leaving unsaid what was unsaid: spelling in the invoking user's name
     /// here would have `~/.ssh/config` answering a question nobody asked.
     ///
-    /// The spelling is the grammar's writer, and the tests hold it against
-    /// [`parse`](Self::parse) so the round trip keeps a gap a gap. Requests
+    /// The tests hold the spelling against [`parse`](Self::parse) so the
+    /// round trip keeps a gap a gap. Requests
     /// themselves travel typed (`ShellConfig::ssh`), because the spelling
     /// cannot carry a key file.
     pub fn spec(&self) -> String {
@@ -299,8 +298,8 @@ fn spell(user: Option<&str>, host: &str, port: Option<u16>) -> String {
 
 /// The name `ssh.default` gives a `[[ssh.host]]` row: its destination
 /// spelled as `--ssh` spells one, carrying the user and the port only where
-/// the row says them. Two rows answer to one name only when they share
-/// host, user and port, which is the same server dialled the same way.
+/// the row says them. Rows sharing host, user and port share a name,
+/// whatever key each names.
 pub fn row_spec(row: &config::SshHost) -> String {
     spell(
         (!row.user.is_empty()).then_some(row.user.as_str()),

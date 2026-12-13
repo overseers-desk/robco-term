@@ -277,7 +277,7 @@ test ssh-layout-2.2 {the checked row is worked out from the rows' names} -constr
 } -body {
     # Positions are not what `default` names. Rows on one host answer to
     # different names when they dial it as different users or ports, two
-    # rows dialling it the same way check the first, and a name no row
+    # rows sharing user and port check the first, and a name no row
     # answers to checks localhost.
     set rows {
         {host srv user alice port 22 key {}}
