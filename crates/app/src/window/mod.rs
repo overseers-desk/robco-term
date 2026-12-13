@@ -1198,8 +1198,8 @@ impl TerminalSurface {
     /// differs: an unread tty is a shell this program spawned, a full gateway
     /// queue is the tmux server, a full SSH queue is the connection. Several
     /// at once are one event, "your typing is being thrown away", and raise
-    /// one badge, the first of those three; the log line beside it carries
-    /// the byte counts.
+    /// one badge, the first named above, that wire being the nearest the
+    /// user's hand; the log line beside it carries the byte counts.
     fn watch_the_write_queues(&mut self) {
         let mut pty: u64 = 0;
         let mut ssh: u64 = 0;

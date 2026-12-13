@@ -767,9 +767,9 @@ impl<S> Channels<S> {
     }
 
     /// Whether [`Channels::move_current_to`] would take the session on screen
-    /// to `channel` of `bank`. The surface's own check stands on this one,
-    /// and a drag asks that before the drop, to show only a store that will
-    /// land.
+    /// to `channel` of `bank`. The surface adds the slots it holds, and a
+    /// drag asks the surface's check before the drop, to show only a store
+    /// that will land.
     pub fn can_store(&self, bank: BankId, channel: u32) -> bool {
         // The pager can be viewing one bank while another holds the air, and a
         // store chord lands on the bank on view: there is no slot on it the

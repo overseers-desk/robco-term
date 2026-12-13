@@ -287,9 +287,7 @@ impl TerminalSurface {
     /// The closing bytes go to the channel named in [`crate::find::Find::on`]
     /// rather than the one on the air, because the two differ exactly when a
     /// switch is what closed the line. A row that has gone takes its query
-    /// row with it, so there is nothing to close. A store takes the line
-    /// down before it renumbers, since after it that pair can name another
-    /// session.
+    /// row with it, so there is nothing to close.
     pub(super) fn close_find(&mut self) {
         let Some(find) = self.find.take() else {
             return;
