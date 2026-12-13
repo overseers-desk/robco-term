@@ -130,3 +130,92 @@ fn both_crates_bend_by_the_same_frame_and_curvature() {
         }
     }
 }
+
+/// The kernel the glass places the text by and the one a click is pushed back
+/// through agree point for point, not only in the two factors the test above
+/// holds equal.
+///
+/// The glass's side is `terminal_dynamic.slang`'s `distortCoordinates`, which
+/// places the burn-in ghost and the raster mask over the text the static pass
+/// warped by the identical body. That body is `terminal_frame.slang`'s under
+/// the chain's uniform names, which `oracle::distort_coordinates` transcribes
+/// and `crt-render`'s `terminal_frame.rs` measures on the GPU, so the oracle
+/// fed the uniforms `crt::params` pushes is the shader. The pointer's side is
+/// `term::distortion::correct_distortion` under the app's own parameters.
+/// The grid fills the well, so the two land on the same pixel with no
+/// placement between them.
+#[test]
+fn a_click_lands_where_the_glass_drew_the_text() {
+    use config::Config;
+    use crt::{DegaussState, Geometry, Params};
+    use std::time::{Duration, Instant};
+    use term::{CellSize, TermSize, Well};
+
+    let kernel = |file: &str| -> String {
+        let source = crt::preset::PASSES
+            .iter()
+            .find(|pass| pass.file == file)
+            .unwrap_or_else(|| panic!("no pass {file}"))
+            .source;
+        let start = source
+            .find("vec2 distortCoordinates(vec2 coords) {")
+            .unwrap_or_else(|| panic!("{file} has no distortCoordinates"));
+        let end = start + source[start..].find("\n}").expect("the body's end") + 2;
+        source[start..end].to_string()
+    };
+    let dynamic = kernel("terminal_dynamic.slang");
+    assert_eq!(dynamic, kernel("terminal_static.slang"));
+    assert_eq!(
+        dynamic,
+        kernel("terminal_frame.slang")
+            .replace("params.frameSize", "global.FrameSize")
+            .replace("params.screenCurvature", "global.ScreenCurvature")
+    );
+
+    // 164 x 60 cells of 15 x 30 at 5/3: a grid that is the whole well.
+    let scale = 5.0 / 3.0;
+    let (w, h) = (2460.0, 1800.0);
+    let well = Well::new(w as u32, h as u32, scale, CellSize::new(9.0, 18.0));
+    let grid = TermSize::new(164, 60, 15, 30);
+    assert_eq!(grid.pixel_size(), (w as u16, h as u16));
+    let geom = Geometry {
+        output_width: (w / scale) as f32,
+        output_height: (h / scale) as f32,
+        device_pixel_ratio: scale as f32,
+        ..Geometry::default()
+    };
+
+    for (chassis_shown, curvature) in [(true, 0.2), (true, 0.0), (false, 0.2), (true, 0.7)] {
+        let mut cfg = Config::default();
+        cfg.chassis.shown = chassis_shown;
+        cfg.screen.screen_curvature = curvature;
+
+        let mut pacing = crt::Pacing::new(Instant::now());
+        let time = pacing.tick_by(Duration::from_millis(16));
+        let uniforms = Params::build(&cfg, &geom, time, DegaussState::IDLE);
+        let frame_size = uniforms.get("FrameSize").expect("the FrameSize uniform");
+        let bend = uniforms.get("ScreenCurvature").expect("the ScreenCurvature uniform");
+        let pointer = app::settings::distortion_params(&cfg, &well, grid);
+
+        for i in 0..=8 {
+            for j in 0..=8 {
+                let (x, y) = (w * f64::from(i) / 8.0, h * f64::from(j) / 8.0);
+                let glass = oracle::distort_coordinates(
+                    [(x / w) as f32, (y / h) as f32],
+                    frame_size,
+                    bend,
+                );
+                let click = term::distortion::correct_distortion(x, y, &pointer);
+                let (gx, gy) = (f64::from(glass[0]) * w, f64::from(glass[1]) * h);
+                assert!(
+                    (click.x - gx).abs() < 0.01 && (click.y - gy).abs() < 0.01,
+                    "with chassis_shown={chassis_shown}, curvature {curvature}, the glass draws \
+                     the grid's ({gx:.3}, {gy:.3}) at ({x}, {y}) and a click there lands on \
+                     ({:.3}, {:.3})",
+                    click.x,
+                    click.y
+                );
+            }
+        }
+    }
+}

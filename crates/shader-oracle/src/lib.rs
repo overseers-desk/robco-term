@@ -105,7 +105,9 @@ fn step(edge: f32, x: f32) -> f32 {
     }
 }
 
-/// `distortCoordinates`, shared by terminal_frame.frag and frame_metal.frag.
+/// `distortCoordinates`, shared by terminal_frame.frag and frame_metal.frag,
+/// and under the chain's own uniform names by `terminal_static.slang` and
+/// `terminal_dynamic.slang`, which place the text and its ghost by it.
 pub fn distort_coordinates(coords: [f32; 2], frame_size: f32, screen_curvature: f32) -> [f32; 2] {
     let padded = [
         coords[0] * (1.0 + frame_size * 2.0) - frame_size,
