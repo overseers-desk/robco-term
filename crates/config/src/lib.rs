@@ -130,10 +130,6 @@ fn warn_retired_keys(doc: &::toml_edit::DocumentMut) {
 
 use serde::{Deserialize, Serialize};
 
-/// The screen radius knob maps through `lint(4.0, 120.0, raw)` to pixels;
-/// this pair is that range's one home.
-pub const SCREEN_RADIUS_PX: (f64, f64) = (4.0, 120.0);
-
 impl Config {
     /// While a chassis stands, its bezel is the frame; bare, the screen
     /// wears the moulding it came in. These four accessors are that
@@ -153,6 +149,13 @@ impl Config {
         } else {
             self.screen.screen_radius
         }
+    }
+
+    /// The glass's corner radius in pixels: [`Config::raw_screen_radius`]
+    /// mapped through `lint(4.0, 120.0, raw)`. The glass, the bezel's fit
+    /// and the pointer's margin all read it here.
+    pub fn screen_radius_px(&self) -> f64 {
+        4.0 + (120.0 - 4.0) * self.raw_screen_radius()
     }
 
     pub fn raw_frame_color(&self) -> &str {

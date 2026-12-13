@@ -235,13 +235,6 @@ fn lint(a: f64, b: f64, t: f64) -> f64 {
     a + (b - a) * t
 }
 
-/// The screen radius in pixels: `raw_screen_radius` interpolated across
-/// [`config::SCREEN_RADIUS_PX`].
-pub fn screen_radius(config: &Config) -> f64 {
-    let (lo, hi) = config::SCREEN_RADIUS_PX;
-    lint(lo, hi, config.raw_screen_radius())
-}
-
 /// The logical pixel value [`term::Well::margin`] takes directly, with no
 /// `normalized_screen_scale` factor applied on top, unlike
 /// `chassis::frame::frame_size`:
@@ -250,11 +243,11 @@ pub fn screen_radius(config: &Config) -> f64 {
 /// margin = lint(1.0, 40.0, screen.margin) + (1.0 - sqrt(0.5)) * screen_radius
 /// ```
 ///
-/// `screen_radius` here is the chassis- or screen-governed one above, not
-/// `config.screen.screen_radius` directly.
+/// `screen_radius` here is the chassis- or screen-governed
+/// [`Config::screen_radius_px`], not `config.screen.screen_radius` directly.
 pub fn distortion_margin(config: &Config) -> f64 {
     lint(1.0, 40.0, config.screen.margin)
-        + (1.0 - std::f64::consts::FRAC_1_SQRT_2) * screen_radius(config)
+        + (1.0 - std::f64::consts::FRAC_1_SQRT_2) * config.screen_radius_px()
 }
 
 /// The transform a pointer position is pushed back through
@@ -733,7 +726,7 @@ mod tests {
     fn default_config_derives_the_default_margin() {
         let config = Config::default();
         assert!(config.chassis.shown);
-        assert!(approx_eq(screen_radius(&config), 27.2, 1e-9));
+        assert!(approx_eq(config.screen_radius_px(), 27.2, 1e-9));
         assert!(approx_eq(
             distortion_margin(&config),
             8.966695551725909,
@@ -752,7 +745,7 @@ mod tests {
     fn chassis_hidden_derives_from_the_screens_own_radius() {
         let mut config = Config::default();
         config.chassis.shown = false;
-        assert!(approx_eq(screen_radius(&config), 15.6, 1e-9));
+        assert!(approx_eq(config.screen_radius_px(), 15.6, 1e-9));
         let expected_margin = 1.0 + 39.0 * 0.0 + (1.0 - std::f64::consts::FRAC_1_SQRT_2) * 15.6;
         assert!(approx_eq(distortion_margin(&config), expected_margin, 1e-9));
     }

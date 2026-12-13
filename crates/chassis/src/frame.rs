@@ -41,16 +41,6 @@ use term::distortion::{self, DistortionParams};
 /// One named uniform, the same shape `crt::params::Param` uses.
 pub type Param = (&'static str, f32);
 
-/// `crt-render/src/params.rs:23` and `term/src/distortion.rs:102` hold this
-/// same 0.6: a fixed constant rather than a setting, and the frame has to
-/// distort by exactly the number the glass distorts by or the bezel and the
-/// tube part company at the rim.
-pub const SCREEN_CURVATURE_SIZE: f32 = 0.6;
-
-fn lint(a: f32, b: f32, t: f32) -> f32 {
-    (1.0 - t) * a + t * b
-}
-
 /// A shell's bezel: everything fixed about it that is not read from the
 /// settings or from the shell's own metrics.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -227,7 +217,7 @@ pub fn frame_size(cfg: &Config, well_width: f64, well_height: f64) -> f64 {
     }
 
     let line = moulding_line(&crate::frame_style(cfg), w, h);
-    let radius = f64::from(lint(4.0, 120.0, cfg.chassis.screen_radius as f32));
+    let radius = cfg.screen_radius_px();
     let clears = |frame_size: f64| {
         let warp = DistortionParams {
             width: w,
@@ -324,10 +314,10 @@ impl FrameScale {
         let normalized = layout.normalized_screen_scale() as f32;
         FrameScale {
             frame_size: frame_size(cfg, layout.crt.width, layout.crt.height) as f32,
-            screen_radius: lint(4.0, 120.0, cfg.chassis.screen_radius as f32),
+            screen_radius: cfg.screen_radius_px() as f32,
             frame_shininess: cfg.chassis.frame_shininess as f32 * 0.5,
             screen_curvature: cfg.screen.screen_curvature as f32
-                * SCREEN_CURVATURE_SIZE
+                * distortion::SCREEN_CURVATURE_SIZE as f32
                 * normalized,
         }
     }

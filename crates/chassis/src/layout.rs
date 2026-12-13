@@ -30,10 +30,6 @@ pub const CRT_MINIMUM_WIDTH: i32 = 320;
 
 pub const MINIMUM_HEIGHT: i32 = 240;
 
-/// The numerator of the screen-scale normalisation, and this crate's own
-/// default window width.
-const NORMALISATION_WIDTH: f64 = 1024.0;
-
 /// A rectangle in window coordinates, logical pixels, y down. See
 /// [`crate::chassis`]'s module doc on which pixel and why.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -101,7 +97,7 @@ impl WindowLayout {
     /// which is why the seam drag moves the frame's apparent curvature as well
     /// as its width.
     pub fn normalized_screen_scale(&self) -> f64 {
-        NORMALISATION_WIDTH / (0.5 * self.crt.width + 0.5 * self.crt.height).max(1.0)
+        term::distortion::normalized_screen_scale(self.crt.width, self.crt.height)
     }
 
     /// The chassis metal continues the frame's field leftwards, so it is

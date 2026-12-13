@@ -538,13 +538,8 @@ pub fn bank_pieces(
 /// colours that [`font_color`] and [`background_color`] compute.
 /// `crt::params` builds the same value for the frame pass.
 pub fn plastic(cfg: &Config) -> Rgba {
-    let frame = if cfg.chassis.shown {
-        &cfg.chassis.frame_color
-    } else {
-        &cfg.screen.frame_color
-    };
     color::frame_base_color(
-        color::str_to_color(frame),
+        color::str_to_color(cfg.raw_frame_color()),
         font_color(cfg),
         background_color(cfg),
         cfg.screen.ambient_light as f32,

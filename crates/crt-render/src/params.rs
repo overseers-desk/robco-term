@@ -14,13 +14,12 @@
 //! at the uniform it feeds.
 
 use config::{Config, Rasterization, ScreenSettings};
+use term::distortion;
 
 use crate::color::{self, lint, smoothstep, Rgba};
 use crate::degauss::DegaussState;
 use crate::pacing::FrameTime;
 
-/// The fixed curvature scale a screen-curvature setting of 1.0 maps to.
-const SCREEN_CURVATURE_SIZE: f32 = 0.6;
 /// The noise texture is 512x512.
 const NOISE_TEXTURE_SIZE: f32 = 512.0;
 /// The type size, in logical pixels, against which the shaders' displacement
@@ -81,7 +80,10 @@ impl Geometry {
     /// same pixel count. Logical pixels, per this type's doc: dividing by a
     /// physical size here would fold the device pixel ratio in as well.
     fn normalized_screen_scale(&self) -> f32 {
-        1024.0 / (0.5 * self.output_width + 0.5 * self.output_height).max(1.0)
+        distortion::normalized_screen_scale(
+            f64::from(self.output_width),
+            f64::from(self.output_height),
+        ) as f32
     }
 
     /// How many *device* pixels there are per virtual pixel, on the tighter
@@ -113,7 +115,8 @@ impl Params {
         let normalized = geom.normalized_screen_scale();
         // The setting is a shape; the size constant and the screen scale
         // turn it into the number the shader distorts by.
-        let screen_curvature = s.screen_curvature as f32 * SCREEN_CURVATURE_SIZE * normalized;
+        let screen_curvature =
+            s.screen_curvature as f32 * distortion::SCREEN_CURVATURE_SIZE as f32 * normalized;
         // One function for the glass, its frame and the pointer
         // (`app::settings::distortion_params`): a pointer that un-bends a
         // different warp from the one the shader drew is a defect no pixel
@@ -214,10 +217,7 @@ impl Params {
             s.ambient_light as f32,
         );
         // In pixels, chassis-or-screen governed exactly as the frame size is.
-        let screen_radius = {
-            let (lo, hi) = config::SCREEN_RADIUS_PX;
-            lint(lo as f32, hi as f32, cfg.raw_screen_radius() as f32)
-        };
+        let screen_radius = cfg.screen_radius_px() as f32;
 
         // Whether the frame is drawn at all. The pass is always in the
         // chain; this is the uniform that zeroes its contribution when
