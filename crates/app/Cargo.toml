@@ -93,7 +93,7 @@ log = "0.4"
 env_logger = "0.11"
 # Hands rio-vt's clipboard failures to env_logger; only --verbose or RUST_LOG shows them.
 tracing = { version = "0.1", features = ["log"] }
-pollster = "0.4"
+pollster = "1"
 notify = "8"
 bytemuck = { version = "1", features = ["derive"] }
 

@@ -23,4 +23,4 @@ harness = []
 # another version is a different type at the FilterChain boundary.
 # Nothing here uses librashader, but everything here hands its device to it.
 wgpu = "=30.0.2"
-pollster = "0.4"
+pollster = "1"
