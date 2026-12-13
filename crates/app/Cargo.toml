@@ -88,7 +88,7 @@ libc = "0.2"
 # The same version `robco-core` pins, and already in the graph through it, so
 # this is a name for a dependency rather than a new one.
 regex = "1.13"
-directories = "5"
+directories = "6"
 log = "0.4"
 env_logger = "0.11"
 # Hands rio-vt's clipboard failures to env_logger; only --verbose or RUST_LOG shows them.
