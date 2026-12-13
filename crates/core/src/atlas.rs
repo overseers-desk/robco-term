@@ -58,6 +58,7 @@
 //!   offsets we just spent the previous point removing.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use cosmic_text::{
     fontdb, Attrs, Buffer, CacheKeyFlags, Family, FontSystem, Metrics, Shaping, SwashContent,
@@ -469,7 +470,7 @@ pub struct FontContext {
 impl FontContext {
     pub fn new(spec: &FontEntry) -> Self {
         let mut db = fontdb::Database::new();
-        db.load_font_data(spec.data().to_vec());
+        db.load_font_source(fontdb::Source::Binary(Arc::new(spec.data())));
         // A bundled face cannot fail here -- it is `include_bytes!` of a file
         // in this repository. A system face can: `FontEntry::data` reads it
         // from the machine at selection time, and a font uninstalled since the
@@ -494,7 +495,7 @@ impl FontContext {
             if let Some(fallback) =
                 crate::fonts::font_by_name(FALLBACK_FACE, crate::fonts::FontSource::Bundled)
             {
-                db.load_font_data(fallback.data().to_vec());
+                db.load_font_source(fontdb::Source::Binary(Arc::new(fallback.data())));
             }
         }
         let face = db
@@ -570,7 +571,7 @@ impl FontContext {
             for face in crate::fonts::fallback_faces(self.name) {
                 self.font_system
                     .db_mut()
-                    .load_font_data(face.data().to_vec());
+                    .load_font_source(fontdb::Source::Binary(Arc::new(face.data())));
                 log::debug!(
                     "{:?} is not covered by {}; {} is loaded now",
                     text,
