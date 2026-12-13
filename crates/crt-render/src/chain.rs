@@ -27,7 +27,7 @@
 //! |---|---|
 //! | `push()` every frame, before `FilterChain::frame` | [`Chain::frame`], first thing it does |
 //! | `set_burn_in()` when the setting moves | [`Chain::set_params`], from the same `Params` the uniforms come from |
-//! | `restart()` when the accumulator is discontinued | [`Chain::apply_settings`], on the rebuild path only |
+//! | `restart()` when the accumulator is discontinued | [`Chain::apply_settings`] on the rebuild path, and [`Chain::frame_at`] when the input changes size |
 
 use std::path::{Path, PathBuf};
 
@@ -92,6 +92,10 @@ pub struct Chain {
     /// so does anything measuring the ~10 ms a reload costs against a uniform
     /// write.
     loads: u64,
+    /// The size of the input the last frame was drawn from. An input of
+    /// another size is another picture, and the ghost of the old one would
+    /// decay in place over it.
+    input_size: Option<(u32, u32)>,
 }
 
 impl Chain {
@@ -115,6 +119,7 @@ impl Chain {
             preset_path,
             structure,
             loads: 1,
+            input_size: None,
         })
     }
 
@@ -234,6 +239,10 @@ impl Chain {
         encoder: &mut wgpu::CommandEncoder,
         time: FrameTime,
     ) -> Result<(), Error> {
+        let input_size = (input.width(), input.height());
+        if self.input_size.replace(input_size) != Some(input_size) {
+            self.burn_in.restart();
+        }
         self.burn_in.push(self.inner.parameters(), time.now);
 
         let size = Size::new(output_size.0, output_size.1);
@@ -251,10 +260,10 @@ impl Chain {
 
     /// The accumulator, for a caller with a reason the settings cannot express.
     ///
-    /// The application has one: `restart()` after a resize or a font change,
-    /// which discontinue the ghost without moving a settings key, so
-    /// [`Chain::apply_settings`] never sees them. Tests have another, the mask
-    /// switch.
+    /// The application has one: `restart()` after a font change, which
+    /// discontinues the ghost without moving a settings key or the input's
+    /// size, so neither [`Chain::apply_settings`] nor [`Chain::frame_at`] sees
+    /// it. Tests have another, the mask switch.
     pub fn burn_in(&mut self) -> &mut BurnInPass {
         &mut self.burn_in
     }

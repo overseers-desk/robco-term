@@ -1709,15 +1709,10 @@ impl TerminalSurface {
                 glass.applied = cfg;
             }
 
-            // The two discontinuities the settings cannot express, which
-            // `crt::burn_in`'s mount contract leaves to the application: a
-            // resized target and a rebuilt atlas both mean the accumulator's
-            // contents describe a picture that is no longer on screen, and a
-            // ghost of the old one would otherwise decay in place over it.
-            //
             // The target is the *well*, so a seam drag resizes it too: the
             // glass really is narrower afterwards, and a target still sized to
-            // the old well would stretch the picture into the new one.
+            // the old well would stretch the picture into the new one. The
+            // chain restarts the burn-in itself when its input changes size.
             let (width, height) = well;
             if (glass.target.width, glass.target.height) != (width, height) {
                 log::debug!(
@@ -1726,8 +1721,10 @@ impl TerminalSurface {
                     glass.target.height
                 );
                 glass.target = Target::new(&gpu.device, width, height, gpu::TARGET_FORMAT);
-                glass.chain.burn_in().restart();
             }
+            // The one discontinuity the chain cannot see: a rebuilt atlas
+            // redraws the picture at the same size, and a ghost of the old
+            // one would otherwise decay in place over it.
             if refonted {
                 glass.chain.burn_in().restart();
             }

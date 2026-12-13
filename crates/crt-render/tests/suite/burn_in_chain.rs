@@ -399,3 +399,65 @@ fn switching_burn_in_off_takes_the_ghost_with_it() {
         );
     }
 }
+
+#[test]
+fn an_input_of_another_size_restarts_the_ghost() {
+    // A resized input is another picture, and the ghost of the old one must
+    // not decay in place over it: the chain sees the size change itself, so
+    // the frame drawn from the new input decays by nothing and the one after
+    // it by the clock again, with no call from the host.
+    let _guard = serial();
+    let h = support::Harness::new("burnin-resize", W, H).expect("gpu");
+    let cfg = config();
+    let mut chain = Chain::from_config(&h.gpu.device, &h.gpu.queue, &h.dir, &cfg).expect("chain");
+    let resized = gpu::Target::new(&h.gpu.device, W / 2, H, gpu::TARGET_FORMAT);
+
+    let output = h.gpu.make_output(W, H);
+    let view = output.create_view(&wgpu::TextureViewDescriptor::default());
+    let mut pacing = Pacing::new(Instant::now());
+
+    let mut decays = Vec::new();
+    for input in [&h.input, &h.input, &resized, &resized] {
+        let time = pacing.tick_by(DT);
+        chain.set_params(&Params::build(&cfg, &geometry(), time, DegaussState::IDLE));
+        let mut encoder = h
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("burn-in resize frame"),
+            });
+        chain
+            .frame(
+                &input.texture,
+                &view,
+                (W, H),
+                gpu::harness::OUTPUT_FORMAT,
+                &mut encoder,
+                time,
+            )
+            .expect("chain frame");
+        let index = h.gpu.queue.submit([encoder.finish()]);
+        h.gpu
+            .device
+            .poll(wgpu::PollType::Wait {
+                submission_index: Some(index),
+                timeout: None,
+            })
+            .expect("poll");
+        decays.push(chain.last_burn_in_decay().expect("a decay was pushed"));
+    }
+
+    let step = decay_step(BURN_IN, DT.as_secs_f64());
+    println!("decays: {}", fmt(&decays));
+    assert!((decays[1] - step).abs() < 1e-6, "{}", fmt(&decays));
+    assert_eq!(
+        decays[2], 0.0,
+        "the first frame from the resized input decayed a ghost of the old picture"
+    );
+    assert!(
+        (decays[3] - step).abs() < 1e-6,
+        "the clock did not resume after the restart: {}",
+        fmt(&decays)
+    );
+    assert_eq!(chain.loads(), 1, "a resized input rebuilt the chain");
+}
