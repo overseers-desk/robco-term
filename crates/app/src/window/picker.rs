@@ -21,18 +21,6 @@ use crate::ssh::SshRequest;
 use super::TerminalSurface;
 
 impl TerminalSurface {
-    /// Put a shed write queue on the glass.
-    ///
-    /// Both write queues are capped (`term::session::INPUT_CAP`,
-    /// `crate::tmux::PENDING_CAP`), and what a cap does when it bites is throw
-    /// away what the user just typed, until now traced only by a `log::warn!`
-    /// nobody is watching. So the counters are read once per pump and a rise
-    /// raises the badge, two words wide because the plate is twice the text.
-    /// The two wires get two words because the remedy differs: an unread tty is
-    /// a shell this program spawned, a full gateway queue is the tmux server.
-    /// Both at once is one badge -- the pty one, the wire nearer the user's
-    /// hand -- because they are one event, "your typing is being thrown away",
-    /// and the log line beside it carries the byte counts.
     /// Raise the destination picker on a free home slot: a bare screen
     /// painted with the configured servers, taking the air. Idempotent
     /// while one stands: the chord again only brings it back on air.

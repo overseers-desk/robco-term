@@ -9,7 +9,6 @@
 
 use std::time::{Duration, Instant};
 
-use app::shell::Surface;
 use app::window::TerminalSurface;
 use chassis::{Chassis, Display, LedMetrics};
 use config::{Config, KeyBinding};
