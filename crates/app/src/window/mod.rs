@@ -606,34 +606,16 @@ pub struct TerminalSurface {
     /// the cells it occupies, which the renderer underlines, and what
     /// opening it means.
     hover: Option<(MarkedRange, String)>,
-    /// A left press that landed on a link with the chord held: the cell it
-    /// landed on, and the link, opened if the button comes up on that cell.
-    link_press: Option<((usize, usize), String)>,
     /// What opens a link: the platform's handler behind a window, a
     /// recording behind a headless surface (`crate::opener`).
     opener: Opener,
-    /// The left button is down and a move extends the selection.
-    dragging: bool,
-    /// The left press that is down was Control-held and became a secondary
-    /// click ([`pointer::control_click_is_secondary`]), so the release that
-    /// closes it is a secondary release too.
-    ///
-    /// Held rather than recomputed because the modifiers are read afresh at
-    /// the release: a Control let go while the button is still down would
-    /// otherwise send a program a right press and a left release.
-    secondary_press: bool,
-    /// When and where the last left press landed, and how many presses deep
-    /// the run is: 1 a click, 2 a double, 3 a triple. A fourth press on the
-    /// same cell starts a new run at 1, which is what every terminal does.
-    last_click: Option<(Instant, (usize, usize), u8)>,
+    /// What the pointer's gesture leaves for the events after it.
+    gesture: pointer::PointerGesture,
     /// The two selections this window writes to, and the platform handle
     /// behind them ([`crate::clipboard`]). Held rather than made per call
     /// because on X11 the primary selection lives inside the process that
     /// owns it.
     clipboard: clipboard::Store,
-    /// Pixels of wheel travel not yet worth a line, for the trackpads
-    /// that report in pixels rather than notches.
-    wheel_pixels: f64,
     /// The watched settings file, read through [`TerminalSurface::live_config`].
     /// `None` under `--default-settings`, and in a headless surface that
     /// never attached one ([`TerminalSurface::set_settings`]); `base` then
@@ -1046,21 +1028,17 @@ impl TerminalSurface {
             modifiers: term::pointer::Modifiers::NONE,
             links: UrlFilterChain::with_url_filter(),
             hover: None,
-            link_press: None,
             opener: if window_has_display {
                 Opener::platform()
             } else {
                 Opener::recording()
             },
-            dragging: false,
-            secondary_press: false,
-            last_click: None,
+            gesture: pointer::PointerGesture::default(),
             clipboard: if window_has_display {
                 clipboard::Store::platform()
             } else {
                 clipboard::Store::memory()
             },
-            wheel_pixels: 0.0,
             settings: None,
             base: Config::default(),
             next_effects_frame: None,
@@ -2150,9 +2128,12 @@ impl TerminalSurface {
         // ragged: paint it again at the new geometry.
         self.paint_picker();
         self.sync_scroll();
-        // The cells under the pointer are other cells at the new geometry.
-        self.refresh_hover();
         self.settle_selection_columns();
+        // The cells under the pointer are other cells at the new geometry:
+        // a gesture made over the old ones ends, and the link under the
+        // pointer is asked again.
+        self.end_gesture();
+        self.refresh_hover();
         // The client-size law's resize half: the glass's grid to every
         // gateway, debounced by the gateway itself against the drag's burst.
         self.set_client_size();
@@ -2184,7 +2165,7 @@ impl TerminalSurface {
             return;
         };
         if self.selection.columns() != cols {
-            if self.dragging {
+            if self.gesture.dragging {
                 log::debug!("{cols} columns mid-drag: the drag marks nothing more");
             }
             self.selection.set_columns(cols);
@@ -2289,7 +2270,7 @@ impl TerminalSurface {
     /// has rewritten the cells under it (a redraw in place, a switch to the
     /// other screen), the mark goes; PRIMARY keeps what was selected.
     fn unmark_if_rewritten(&mut self) {
-        if self.dragging || self.marked_text.is_none() {
+        if self.gesture.dragging || self.marked_text.is_none() {
             return;
         }
         let Some(win) = self.selection_window() else {

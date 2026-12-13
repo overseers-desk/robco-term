@@ -337,18 +337,10 @@ impl TerminalSurface {
             // channel is running.
             self.ime.abandon();
             // The gesture the pointer is in the middle of belongs to the
-            // grid it started on, exactly as the mark does. This is what the
-            // focus-loss path clears for the same reason (`on_focus_changed`).
-            self.dragging = false;
-            self.secondary_press = false;
-            self.last_click = None;
-            // And the memory the next gesture reads: the wheel's banked
-            // trackpad pixels were travel over that same grid, and the link
-            // a press landed on is a link of it.
-            self.wheel_pixels = 0.0;
-            self.link_press = None;
-            // The pointer has not moved, but the text under it is the new
-            // grid's, and so is any link it is over.
+            // grid it started on, exactly as the mark does. The pointer has
+            // not moved, but the text under it is the new grid's, and so is
+            // any link it is over.
+            self.end_gesture();
             self.refresh_hover();
             // A held strip carries whatever is on the air, and digits
             // waiting on the chord's release commit against it too: once the

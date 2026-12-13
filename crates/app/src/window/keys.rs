@@ -140,7 +140,7 @@ impl TerminalSurface {
     /// Typing at a row is also the user having read why its attachment
     /// ended: the record goes, and the session's own title comes back.
     pub(super) fn type_bytes(&mut self, bytes: &[u8]) {
-        self.wheel_pixels = 0.0;
+        self.gesture.wheel_pixels = 0.0;
         if let Some(row) = self.channels.current_mut() {
             row.attachment_ended = None;
             row.scroll.to_bottom(row.session.term_mut());

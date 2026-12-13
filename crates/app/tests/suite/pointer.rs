@@ -18,7 +18,7 @@ use app::clipboard::Target;
 use app::shell::Surface;
 use app::window::TerminalSurface;
 use term::{CellSize, SessionConfig, Well};
-use winit::dpi::PhysicalPosition;
+use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{MouseButton, MouseScrollDelta};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
@@ -583,6 +583,28 @@ fn a_chorded_press_that_drags_selects_the_link_and_opens_nothing() {
     surface.mouse_released(MouseButton::Left, at(23, 0), opening());
     assert_eq!(surface.last_opened(), None, "a drag followed the link");
     assert_eq!(surface.last_selection(), Some("https://example.com"));
+}
+
+/// A resize ends the gesture in hand, as a switch and a lost focus do: the
+/// cells it was made over are other cells at the new geometry, so the drag
+/// marks nothing more and the link pressed opens on no release.
+#[test]
+fn a_resize_ends_the_gesture_in_hand() {
+    let mut surface = surface(LINKED, 24);
+    wait_for_screen(&mut surface, "example.com");
+    let narrower = PhysicalSize::new(60 * CELL_W as u32, 24 * CELL_H as u32);
+    let wider = PhysicalSize::new(COLS * CELL_W as u32, 24 * CELL_H as u32);
+
+    surface.mouse_pressed(MouseButton::Left, at(4, 0), none());
+    surface.resized(narrower);
+    surface.cursor_moved(at(23, 0), none());
+    surface.mouse_released(MouseButton::Left, at(23, 0), none());
+    assert_eq!(surface.last_selection(), None, "the drag went on across the resize");
+
+    surface.mouse_pressed(MouseButton::Left, at(12, 0), opening());
+    surface.resized(wider);
+    surface.mouse_released(MouseButton::Left, at(12, 0), opening());
+    assert_eq!(surface.last_opened(), None, "a press made before the resize opened a link");
 }
 
 #[test]

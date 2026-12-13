@@ -17,10 +17,9 @@
 //!
 //! Fields touched: `pointer`, where the pointer was last over the grid, and
 //! `modifiers`, what was held with it, from which the cell and the link under
-//! it are worked out afresh; `dragging`, `secondary_press` and `last_click`,
-//! the state one gesture carries; `wheel_pixels`, a trackpad's travel not yet
-//! worth a line; and `well` and `settings`, which together are the whole of
-//! the inverse-distortion transform.
+//! it are worked out afresh; `gesture` ([`PointerGesture`]), what a gesture
+//! leaves for the events after it; and `well` and `settings`, which together
+//! are the whole of the inverse-distortion transform.
 
 use std::time::{Duration, Instant};
 
@@ -47,6 +46,33 @@ use super::TerminalSurface;
 /// winit does not expose the platform's own double-click interval, so this
 /// is the X11/GTK desktop default an application would otherwise be handed.
 const DOUBLE_CLICK_INTERVAL: Duration = Duration::from_millis(400);
+
+/// What a pointer gesture leaves for the events after it. All of it is about
+/// the grid on the air at its geometry, so a channel switch, a lost focus and
+/// a resize each end it whole ([`TerminalSurface::end_gesture`]).
+#[derive(Debug, Default)]
+pub(super) struct PointerGesture {
+    /// The left button is down and a move extends the selection.
+    pub(super) dragging: bool,
+    /// The left press that is down was Control-held and became a secondary
+    /// click ([`pointer::control_click_is_secondary`]), so the release that
+    /// closes it is a secondary release too.
+    ///
+    /// Held rather than recomputed because the modifiers are read afresh at
+    /// the release: a Control let go while the button is still down would
+    /// otherwise send a program a right press and a left release.
+    pub(super) secondary_press: bool,
+    /// When and where the last left press landed, and how many presses deep
+    /// the run is: 1 a click, 2 a double, 3 a triple. A fourth press on the
+    /// same cell starts a new run at 1, which is what every terminal does.
+    pub(super) last_click: Option<(Instant, (usize, usize), u8)>,
+    /// A left press that landed on a link with the chord held: the cell it
+    /// landed on, and the link, opened if the button comes up on that cell.
+    pub(super) link_press: Option<((usize, usize), String)>,
+    /// Pixels of wheel travel not yet worth a line, for the trackpads
+    /// that report in pixels rather than notches.
+    pub(super) wheel_pixels: f64,
+}
 
 impl TerminalSurface {
     /// Someone is here. Stamped by every path a hand reaches the glass
@@ -234,6 +260,16 @@ impl TerminalSurface {
         }
     }
 
+    /// The gesture in hand ends where it stands, with no release to follow:
+    /// a drag marks nothing more, a press opens no link, the next press
+    /// starts a run of clicks of its own.
+    pub(super) fn end_gesture(&mut self) {
+        if self.gesture.dragging {
+            log::debug!("the drag ends unreleased");
+        }
+        self.gesture = PointerGesture::default();
+    }
+
     /// The pointer left the window: nothing is under it, and a modifier
     /// pressed over another window raises no underline here.
     pub(super) fn on_cursor_left(&mut self) {
@@ -303,7 +339,7 @@ impl TerminalSurface {
         // arrived.
         let mods = modifiers_from(modifiers);
         let button = if button == MouseButton::Left && pointer::control_click_is_secondary(mods) {
-            self.secondary_press = true;
+            self.gesture.secondary_press = true;
             MouseButton::Right
         } else {
             button
@@ -358,7 +394,7 @@ impl TerminalSurface {
             PointerAction::Mark | PointerAction::MarkAndActivateHotSpot => {
                 self.retarget_selection(self.selection_kind());
                 let now = Instant::now();
-                let count = match self.last_click {
+                let count = match self.gesture.last_click {
                     Some((at, at_cell, count))
                         if at_cell == cell
                             && count < 3
@@ -384,14 +420,14 @@ impl TerminalSurface {
                     }
                     _ => self.begin_selection(cell, side, mods),
                 }
-                self.dragging = true;
-                self.last_click = Some((now, cell, count));
+                self.gesture.dragging = true;
+                self.gesture.last_click = Some((now, cell, count));
                 // A link opens when the button comes up on the cell it went
                 // down on: a press that travels is a drag, and selects the
                 // link's text instead of following it. The first press of a
                 // run is the one that opens; the double and the triple that
                 // may follow it select the word and the line.
-                self.link_press = link.filter(|_| count == 1).map(|(_, url)| (cell, url));
+                self.gesture.link_press = link.filter(|_| count == 1).map(|(_, url)| (cell, url));
             }
             PointerAction::ReportToProgram => {
                 self.report_mouse(report_button(button), cell, mods, true)
@@ -414,7 +450,7 @@ impl TerminalSurface {
         // remembered rather than recomputed: the press went out as a right
         // one, so this release does too, whether or not Control is still
         // down.
-        let button = if button == MouseButton::Left && std::mem::take(&mut self.secondary_press) {
+        let button = if button == MouseButton::Left && std::mem::take(&mut self.gesture.secondary_press) {
             MouseButton::Right
         } else {
             button
@@ -430,7 +466,7 @@ impl TerminalSurface {
         // A release on the chassis is the chassis's, as the press was: it
         // ends no mark and reaches no program. A drag that began on the
         // glass is the exception, and ends at the edge it ran off.
-        if button == MouseButton::Left && !self.dragging && self.off_grid(position) {
+        if button == MouseButton::Left && !self.gesture.dragging && self.off_grid(position) {
             return;
         }
         let Some(button) = pointer_button(button) else {
@@ -446,7 +482,7 @@ impl TerminalSurface {
         // Before the drag's own release below, which returns: the press
         // that put a link here also set `dragging`.
         if button == pointer::Button::Left {
-            if let Some((pressed_at, url)) = self.link_press.take() {
+            if let Some((pressed_at, url)) = self.gesture.link_press.take() {
                 // Output may have rewritten the cell while the button was
                 // down; only the link it still shows is opened.
                 let still_there = self.link_under(cell).is_some_and(|(_, now)| now == url);
@@ -458,8 +494,8 @@ impl TerminalSurface {
             }
         }
 
-        if button == pointer::Button::Left && self.dragging {
-            self.dragging = false;
+        if button == pointer::Button::Left && self.gesture.dragging {
+            self.gesture.dragging = false;
             // The selection goes to the primary selection here, not on a
             // keystroke: it is what a middle click pastes the moment the
             // button comes up.
@@ -494,7 +530,7 @@ impl TerminalSurface {
         // Over the chassis nothing is under the pointer: no link to
         // underline, no cell to report. A drag begun on the glass still
         // follows the pointer out, to the edge.
-        if !self.dragging && self.off_grid(position) {
+        if !self.gesture.dragging && self.off_grid(position) {
             self.pointer_present = false;
             self.set_hover(None);
             return;
@@ -513,7 +549,7 @@ impl TerminalSurface {
         self.pointer_present = true;
         self.refresh_hover();
 
-        if self.dragging {
+        if self.gesture.dragging {
             log::trace!("drag to {cell:?} {side:?}");
             self.drag_selection_to(cell, side);
             return;
@@ -530,9 +566,9 @@ impl TerminalSurface {
         match delta {
             MouseScrollDelta::LineDelta(_, lines) => f64::from(lines),
             MouseScrollDelta::PixelDelta(pixels) => {
-                self.wheel_pixels += pixels.y;
-                let lines = (self.wheel_pixels / cell_height).trunc();
-                self.wheel_pixels -= lines * cell_height;
+                self.gesture.wheel_pixels += pixels.y;
+                let lines = (self.gesture.wheel_pixels / cell_height).trunc();
+                self.gesture.wheel_pixels -= lines * cell_height;
                 lines
             }
         }
@@ -629,25 +665,19 @@ impl TerminalSurface {
             self.attended();
         }
         if !focused {
-            // A window that loses focus never sees the button come up,
-            // so a drag left running would resume on the next move. The seam's
-            // release also writes what its drag landed, which is why it is the
-            // same call the button makes and not a flag cleared here.
-            if self.dragging {
-                log::debug!("focus lost with the button down; the drag ends unreleased");
-            }
-            self.dragging = false;
+            // A window that loses focus never sees the button come up, so a
+            // drag left running would resume on the next move, a secondary
+            // press would turn the next window's first ordinary press into a
+            // right release, and the link a press landed on would open on a
+            // release that goes to another window. The seam's release also
+            // writes what its drag landed, which is why it is the same call
+            // the button makes and not a flag cleared here.
+            self.end_gesture();
             self.seam_released();
             // A bank strip held down as focus goes drops nowhere.
             self.drop_strip();
-            // And the press that was a secondary click is over with it: a
-            // flag left standing would turn the next window's first ordinary
-            // press into a right release.
-            self.secondary_press = false;
-            // The link a press landed on goes with it, and so does the
-            // underline: the release that would have opened it goes to
-            // another window.
-            self.link_press = None;
+            // The underline goes too: the chord that raised it is being
+            // held over another window now.
             self.set_hover(None);
             // A window that goes away under a half-typed chord commits it
             // rather than holding the digits for whenever it comes back.
