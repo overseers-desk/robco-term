@@ -191,10 +191,10 @@ impl Critters {
             return None;
         }
         let art = on[rng::below(&mut self.rng, on.len() as u64) as usize];
-        let facing_left = match art.faces() {
+        let facing_left = match (art.goes_left(), art.goes_right()) {
             (true, true) => rng::below(&mut self.rng, 2) == 1,
-            (true, false) => false,
-            (false, true) => true,
+            (true, false) => true,
+            (false, true) => false,
             (false, false) => return None,
         };
         let height = i32::from(art.height);
@@ -265,5 +265,24 @@ mod tests {
     fn an_interval_of_nothing_is_a_second() {
         let (_, into) = interval_now(Duration::ZERO);
         assert!(into < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn a_piece_drawn_one_way_round_crosses_that_way_round() {
+        let mut one_way = 0;
+        for (index, art) in ART.iter().enumerate() {
+            if art.goes_left() == art.goes_right() {
+                continue;
+            }
+            one_way += 1;
+            let mut allowed = [false; ART.len()];
+            allowed[index] = true;
+            for seed in 1..20 {
+                let mut critters = Critters::new(seed, true, Duration::from_secs(1), false, allowed);
+                let crossing = critters.cast(40).expect("the one piece switched on");
+                assert_eq!(crossing.facing_left, art.goes_left(), "{}", art.name);
+            }
+        }
+        assert!(one_way > 0, "every piece was drawn both ways round");
     }
 }

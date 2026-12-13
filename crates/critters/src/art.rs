@@ -62,9 +62,14 @@ pub struct Art {
 }
 
 impl Art {
-    /// Whether this piece may be sent leftwards, and whether rightwards.
-    pub fn faces(&self) -> (bool, bool) {
-        (!self.right.is_empty(), !self.left.is_empty())
+    /// Whether this piece may be sent rightwards: it was drawn that way.
+    pub fn goes_right(&self) -> bool {
+        !self.right.is_empty()
+    }
+
+    /// Whether this piece may be sent leftwards: it was drawn that way.
+    pub fn goes_left(&self) -> bool {
+        !self.left.is_empty()
     }
 
     /// The frames for a facing. Empty only if the caller asked for a facing
@@ -311,8 +316,7 @@ mod tests {
     #[test]
     fn every_piece_goes_at_least_one_way() {
         for art in &ART {
-            let (right, left) = art.faces();
-            assert!(right || left, "{} goes nowhere", art.name);
+            assert!(art.goes_right() || art.goes_left(), "{} goes nowhere", art.name);
         }
     }
 
