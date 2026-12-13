@@ -201,7 +201,8 @@ impl BankGeometry {
             return None;
         }
         // A row fits when the one after it would start no lower than the
-        // pager's top less the shell's bottom padding: its own spacing stands below it.
+        // pager's top less the shell's bottom padding: its own spacing
+        // stands below it.
         let floor = f64::from(height - self.bottom_padding - pager_height);
         Some(1.max(((floor - self.row_rect(0).y) / self.row_pitch()).floor() as i32))
     }
