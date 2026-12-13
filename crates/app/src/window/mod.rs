@@ -366,7 +366,7 @@ pub fn well_minimum_for(cfg: &Config, scale_factor: f64) -> (u32, u32) {
 /// stands, through [`crate::shell::Surface::well_minimum`].
 fn logical_well_minimum(well: &Well) -> (i32, i32) {
     let (width, height) = well.minimum();
-    let scale = well.scale_factor.max(f64::EPSILON);
+    let scale = well.scale_factor().max(f64::EPSILON);
     (
         (f64::from(width) / scale).ceil() as i32,
         (f64::from(height) / scale).ceil() as i32,
@@ -705,7 +705,7 @@ impl Glass {
     /// ([`TerminalSurface::apply_live_settings`]).
     fn new(gpu: &Gpu, cfg: &Config, well: &Well, identity: &str) -> Option<Self> {
         let entry = font_entry(cfg);
-        let request = sizing_request(cfg, well.scale_factor);
+        let request = sizing_request(cfg, well.scale_factor());
         let (resolved, font, atlas) = term::build_font(&gpu.device, &gpu.queue, entry, &request);
 
         let size = well.term_size();
@@ -1547,7 +1547,7 @@ impl TerminalSurface {
     /// free to ignore the minimum-size hint).
     fn bank_physical(&self) -> u32 {
         match self.chassis.as_ref() {
-            Some(chassis) => bank_physical(chassis, self.well.scale_factor, self.window_size.0),
+            Some(chassis) => bank_physical(chassis, self.well.scale_factor(), self.window_size.0),
             None => 0,
         }
     }
@@ -1556,7 +1556,7 @@ impl TerminalSurface {
     /// carry the well's new size through to the session, the surface and the
     /// chain's target.
     fn relayout(&mut self) {
-        let scale = self.well.scale_factor.max(f64::EPSILON);
+        let scale = self.well.scale_factor().max(f64::EPSILON);
         let (window_w, window_h) = self.window_size;
         if let Some(chassis) = self.chassis.as_mut() {
             chassis.resized(f64::from(window_w) / scale, f64::from(window_h) / scale);
@@ -1601,7 +1601,7 @@ impl TerminalSurface {
         };
         let geometry = *chassis.geometry();
         let pager_height = chassis.pager_height();
-        let height = (f64::from(self.window_size.1) / self.well.scale_factor.max(f64::EPSILON))
+        let height = (f64::from(self.window_size.1) / self.well.scale_factor().max(f64::EPSILON))
             .round() as i32;
         self.pager
             .settle(&geometry, height, pager_height, &self.channels);
@@ -1745,7 +1745,7 @@ impl TerminalSurface {
     /// result up from [`Well::margin`] instead, by way of
     /// [`Well::term_size`].
     fn ensure_margin(&mut self, cfg: &Config) -> bool {
-        let margin = settings::distortion_margin(cfg) * self.well.scale_factor;
+        let margin = settings::distortion_margin(cfg) * self.well.scale_factor();
         if (margin - self.well.margin).abs() > f64::EPSILON {
             self.well.margin = margin;
             true
@@ -1763,7 +1763,7 @@ impl TerminalSurface {
     /// burn-in ghost away for no visible reason.
     fn ensure_font(&mut self, cfg: &Config) -> bool {
         let entry = font_entry(cfg);
-        let request = sizing_request(cfg, self.well.scale_factor);
+        let request = sizing_request(cfg, self.well.scale_factor());
         let resolved = term::resolve(entry, &request);
 
         match self.glass.as_ref() {
@@ -1779,7 +1779,7 @@ impl TerminalSurface {
         self.well.cell = logical_cell(
             FontContext::new(entry).cell_metrics(&resolved),
             &resolved,
-            self.well.scale_factor,
+            self.well.scale_factor(),
         );
         if let (Some(gpu), Some(glass)) = (self.gpu.as_ref(), self.glass.as_mut()) {
             let (_, font, atlas) = term::build_font(&gpu.device, &gpu.queue, entry, &request);
@@ -1852,7 +1852,7 @@ impl TerminalSurface {
                         (bank + width, height),
                         (bank, height),
                         (width, height),
-                        self.well.scale_factor,
+                        self.well.scale_factor(),
                         column_params.as_ref(),
                         &column_pieces,
                         Some(crate::chrome::Badges {
@@ -1867,7 +1867,7 @@ impl TerminalSurface {
             }
         };
 
-        let scale_factor = self.well.scale_factor;
+        let scale_factor = self.well.scale_factor();
 
         // One instant for the whole frame: the chain's clock and the degauss
         // transient are two readings of the same moment.
@@ -2343,13 +2343,14 @@ impl Surface for TerminalSurface {
     }
 
     fn scale_factor_changed(&mut self, scale_factor: f64) {
-        self.well.scale_factor = scale_factor;
+        self.well.set_scale_factor(scale_factor);
         if let Some(window) = self.window.as_ref() {
             let physical = window.inner_size();
             self.window_size = (physical.width.max(1), physical.height.max(1));
         }
         // The face is resolved at the new density before the grid is
-        // refitted, so the session sees one resize rather than two.
+        // refitted, so the session sees one resize rather than two. A face
+        // that resolves the same keeps the cell `set_scale_factor` left.
         let cfg = self.live_config();
         self.ensure_font(&cfg);
         self.relayout();
@@ -2701,6 +2702,30 @@ mod tests {
             narrow.virtual_height, 250.0,
             "font width narrows the columns and leaves the rows alone"
         );
+    }
+
+    /// A display-scale change the face resolves the same at, a bitmap face's
+    /// integer magnification rounding to 2 at both 1.0 and 1.25, leaves the
+    /// well dividing by the cell the face draws at the new scale.
+    #[test]
+    fn a_scale_change_the_face_rounds_the_same_at_divides_by_the_drawn_cell() {
+        let mut cfg = Config::default();
+        cfg.screen.font_name = "EXCELSIOR_SCALED".into();
+        cfg.general.font_size = 24;
+        let entry = font_entry(&cfg);
+        let at = |scale_factor: f64| {
+            let resolved = term::resolve(entry, &sizing_request(&cfg, scale_factor));
+            let metrics = FontContext::new(entry).cell_metrics(&resolved);
+            let cell = logical_cell(metrics, &resolved, scale_factor);
+            (resolved, Well::new(1600, 1000, scale_factor, cell))
+        };
+        let (before, mut well) = at(1.0);
+        let (after, drawn) = at(1.25);
+        assert_eq!(before, after, "the face resolves the same at both scales");
+
+        well.set_scale_factor(1.25);
+        assert_eq!(well.physical_cell(), drawn.physical_cell());
+        assert_eq!(well.term_size(), drawn.term_size());
     }
 
     /// Done-test: the well's grid is inset by `settings::distortion_margin`

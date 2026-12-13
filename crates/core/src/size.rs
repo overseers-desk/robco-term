@@ -3,10 +3,11 @@
 //! Three quantities decide the grid, and they change independently:
 //! the window's size in *physical* pixels, the display's scale factor
 //! (DPR), and the cell size the font gives us in *logical* pixels. A DPR
-//! change moves only the middle one, but it moves the cell's physical
-//! size with it, so the column count changes without the window ever
-//! being resized. Keeping all three in one type is what lets a DPR
-//! change and a resize run through the same code path.
+//! change moves the middle one, and the face resolved at the new density
+//! usually moves the cell's physical size with it, so the column count
+//! changes without the window ever being resized. Keeping all three in
+//! one type is what lets a DPR change and a resize run through the same
+//! code path.
 
 use rio_vt::crosswords::grid::Dimensions;
 use rio_vt::crosswords::pos::Side;
@@ -137,8 +138,9 @@ pub struct Well {
     pub width: u32,
     /// Height in physical pixels.
     pub height: u32,
-    /// Device pixel ratio.
-    pub scale_factor: f64,
+    /// Device pixel ratio. It moves only through
+    /// [`Well::set_scale_factor`], which moves `cell` with it.
+    scale_factor: f64,
     /// Cell box in logical pixels.
     pub cell: CellSize,
     /// The grid's inset from each edge of the well, in **physical** pixels:
@@ -160,6 +162,31 @@ impl Well {
             cell,
             margin: 0.0,
         }
+    }
+
+    /// Device pixel ratio.
+    pub fn scale_factor(&self) -> f64 {
+        self.scale_factor
+    }
+
+    /// Stand on a display of `scale_factor`, keeping the physical cell.
+    ///
+    /// The atlas is rasterised in physical pixels, and a new density alone
+    /// does not change it: the cell on the glass is the one it was until the
+    /// face is resolved again, so the logical cell is restated to scale back
+    /// to it. A face that resolves differently at the new density sets its
+    /// own cell after this. One that resolves the same (a bitmap face whose
+    /// integer magnification rounds the same on both displays) does not, and
+    /// a cell left at its old logical size would divide the well into cells
+    /// the glass does not draw.
+    pub fn set_scale_factor(&mut self, scale_factor: f64) {
+        let (width, height) = self.physical_cell();
+        let scale = scale_factor.max(f64::EPSILON);
+        self.scale_factor = scale_factor;
+        self.cell = CellSize::new(
+            (f64::from(width) / scale) as f32,
+            (f64::from(height) / scale) as f32,
+        );
     }
 
     /// The cell box in physical pixels: the logical cell scaled by DPR.
@@ -261,6 +288,22 @@ mod tests {
             (doubled.term_size().cols(), doubled.term_size().rows()),
             (40, 12)
         );
+    }
+
+    #[test]
+    fn a_new_scale_factor_keeps_the_cell_the_glass_draws() {
+        // A 9x18 logical cell at DPR 1 is 9x18 physical, and a move to 1.25
+        // with the atlas unchanged still draws 9x18: the grid divides the
+        // well by that, not by the 11x23 the old logical cell would scale to.
+        let mut v = Well::new(1000, 600, 1.0, CellSize::new(9.0, 18.0));
+        v.set_scale_factor(1.25);
+        assert_eq!(v.scale_factor(), 1.25);
+        assert_eq!(v.physical_cell(), (9, 18));
+        assert_eq!((v.term_size().cols(), v.term_size().rows()), (111, 33));
+        for scale in [1.5, 1.1, 2.0, 1.0] {
+            v.set_scale_factor(scale);
+            assert_eq!(v.physical_cell(), (9, 18), "at {scale}");
+        }
     }
 
     #[test]

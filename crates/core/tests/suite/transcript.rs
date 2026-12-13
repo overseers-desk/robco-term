@@ -159,9 +159,11 @@ fn transcript_survives_a_resize_and_a_dpr_change() {
 
     // ---- a DPR change, with the window untouched -----------------------
     // Dragging to a HiDPI screen: same physical pixels, denser display,
+    // and a face resolved again at the new density keeps its logical cell,
     // so the cell doubles and half as much fits. There is no `Resized`
     // event behind this, which is exactly why it gets its own handling.
-    well.scale_factor = 2.0;
+    well.set_scale_factor(2.0);
+    well.cell = CellSize::new(10.0, 20.0);
     let scaled = well.term_size();
     assert_eq!(
         (scaled.cols(), scaled.rows()),
@@ -179,7 +181,8 @@ fn transcript_survives_a_resize_and_a_dpr_change() {
     // ---- and back down again -------------------------------------------
     // Returning to DPR 1 must restore the grid, not leave it stuck at
     // the scaled size.
-    well.scale_factor = 1.0;
+    well.set_scale_factor(1.0);
+    well.cell = CellSize::new(10.0, 20.0);
     let restored = well.term_size();
     assert_eq!((restored.cols(), restored.rows()), (100, 30));
     session.resize(restored).expect("resize back");

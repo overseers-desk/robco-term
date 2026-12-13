@@ -281,7 +281,7 @@ pub fn distortion_params(
     let (grid_width, grid_height) = grid.pixel_size();
     let width = f64::from(well.width);
     let height = f64::from(well.height);
-    let scale = well.scale_factor.max(f64::EPSILON);
+    let scale = well.scale_factor().max(f64::EPSILON);
     let normalized_screen_scale =
         distortion::normalized_screen_scale(width / scale, height / scale);
 
