@@ -259,9 +259,7 @@ pub fn distortion_margin(config: &Config) -> f64 {
 
 /// The transform a pointer position is pushed back through
 /// ([`term::distortion::correct_distortion`]) for a well of `well`'s
-/// size under `config`. No config is flat glass in a bare chassis: zero
-/// frame inset and zero curvature, the map reduced to where the grid sits
-/// in the well.
+/// size under `config`.
 ///
 /// Every length here is the well's physical pixels, the unit a pointer
 /// position arrives in, except the curvature's scale: `crt`'s `Geometry`
@@ -276,7 +274,7 @@ pub fn distortion_margin(config: &Config) -> f64 {
 /// shrinking the glass's grid (`Well::term_size`); a tmux pane's grid
 /// may be smaller still.
 pub fn distortion_params(
-    config: Option<&Config>,
+    config: &Config,
     well: &Well,
     grid: TermSize,
 ) -> DistortionParams {
@@ -287,19 +285,11 @@ pub fn distortion_params(
     let normalized_screen_scale =
         distortion::normalized_screen_scale(width / scale, height / scale);
 
-    let (frame_size, screen_curvature) = match config {
-        Some(config) => (
-            chassis::frame::frame_size(config, width / scale, height / scale),
-            config.screen.screen_curvature,
-        ),
-        None => (0.0, 0.0),
-    };
-
     DistortionParams {
         width,
         height,
-        frame_size,
-        screen_curvature,
+        frame_size: chassis::frame::frame_size(config, width / scale, height / scale),
+        screen_curvature: config.screen.screen_curvature,
         screen_curvature_size: distortion::SCREEN_CURVATURE_SIZE,
         normalized_screen_scale,
         total_width: f64::from(grid_width),

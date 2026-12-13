@@ -54,7 +54,9 @@ fn surface(fill: usize, scrollback: usize) -> TerminalSurface {
         1.0,
         CellSize::new(CELL_W as f32, CELL_H as f32),
     );
-    TerminalSurface::headless(&scripted(fill, scrollback), well)
+    let mut surface = TerminalSurface::headless(&scripted(fill, scrollback), well);
+    surface.set_config(crate::flat_glass());
+    surface
 }
 
 fn at(column: u32, row: u32) -> PhysicalPosition<f64> {

@@ -33,3 +33,15 @@ mod size_badge;
 mod ssh_flow;
 mod structure_subset;
 mod tmux_flow;
+
+/// Flat glass in a bare tube: no curvature and no frame, so the pointer maps
+/// a window pixel straight onto the cell under it. A test that places its
+/// presses by cell arithmetic sets this on its surface; the shipped look
+/// bends the glass, and the pointer un-bends every press by it.
+pub fn flat_glass() -> config::Config {
+    let mut cfg = config::Config::default();
+    cfg.chassis.shown = false;
+    cfg.screen.screen_curvature = 0.0;
+    cfg.screen.frame_size = 0.0;
+    cfg
+}

@@ -102,7 +102,9 @@ fn surface(script: &str) -> TerminalSurface {
         1.0,
         CellSize::new(CELL_W as f32, CELL_H as f32),
     );
-    TerminalSurface::headless(&scripted(script), well)
+    let mut surface = TerminalSurface::headless(&scripted(script), well);
+    surface.set_config(crate::flat_glass());
+    surface
 }
 
 /// The screen as one string, with every space taken out.

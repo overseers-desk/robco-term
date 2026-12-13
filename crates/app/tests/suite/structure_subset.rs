@@ -108,7 +108,7 @@ fn both_crates_bend_by_the_same_frame_and_curvature() {
         let mut pacing = crt::Pacing::new(Instant::now());
         let time = pacing.tick_by(Duration::from_millis(16));
         let uniforms = Params::build(&cfg, &geom, time, DegaussState::IDLE);
-        let pointer = app::settings::distortion_params(Some(&cfg), &well, well.term_size());
+        let pointer = app::settings::distortion_params(&cfg, &well, well.term_size());
 
         for (name, un_bent) in [
             ("FrameSize", pointer.frame_size),

@@ -57,11 +57,11 @@ impl TerminalSurface {
         self.next_effects_frame = None;
     }
 
-    /// [`settings::distortion_params`] for this window's well, under whatever
-    /// [`TerminalSurface::set_settings`] last attached.
+    /// [`settings::distortion_params`] for this window's well, under the
+    /// settings the glass is drawn from, so a click is un-bent by the
+    /// curvature the picture was bent by.
     pub(super) fn distortion_params(&self, grid: TermSize) -> DistortionParams {
-        let config = self.settings.as_ref().map(|handle| handle.current());
-        settings::distortion_params(config.as_ref(), &self.well, grid)
+        settings::distortion_params(&self.live_config(), &self.well, grid)
     }
 
     /// A window pixel becomes an absolute grid cell: measured from the well's

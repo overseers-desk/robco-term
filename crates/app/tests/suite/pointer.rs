@@ -50,7 +50,9 @@ fn surface(script: &str, rows: u32) -> TerminalSurface {
         1.0,
         CellSize::new(CELL_W as f32, CELL_H as f32),
     );
-    TerminalSurface::headless(&scripted(script), well)
+    let mut surface = TerminalSurface::headless(&scripted(script), well);
+    surface.set_config(crate::flat_glass());
+    surface
 }
 
 /// The middle of a cell, in window pixels: what the shell would hand the
@@ -205,6 +207,47 @@ fn a_double_click_takes_the_word_under_the_pointer() {
     surface.mouse_pressed(MouseButton::Left, at(7, 0), none());
 
     assert_eq!(surface.last_selection(), Some("world"));
+}
+
+/// With no settings file behind the surface (`--default-settings`), the
+/// config it was given is the one the glass is bent by, and a press is
+/// un-bent by that same curvature: a double click off the glass's centre
+/// takes the word the curved picture shows under the pointer, not the one
+/// flat glass would have there.
+#[test]
+fn with_no_settings_file_a_press_is_un_bent_by_the_given_curvature() {
+    let rows = 10;
+    let mut surface = surface(
+        "for r in A B C D E F G H; do for c in 0 1 2 3 4 5 6 7 8 9; do \
+         printf '%s%sxyz ' $r $c; done; printf '\\n'; done",
+        rows,
+    );
+    let mut cfg = crate::flat_glass();
+    cfg.screen.screen_curvature = config::Config::default().screen.screen_curvature;
+    surface.set_config(cfg.clone());
+    wait_for_screen(&mut surface, "H9xyz");
+
+    // Each word is five letters and a space, so a cell's column names its
+    // word. The press is two rows down and six columns in, where the
+    // curvature moves the cell under it a word to the left.
+    let press = at(6, 2);
+    let well = Well::new(
+        COLS * CELL_W as u32,
+        rows * CELL_H as u32,
+        1.0,
+        CellSize::new(CELL_W as f32, CELL_H as f32),
+    );
+    let params = app::settings::distortion_params(&cfg, &well, well.term_size());
+    let bent = term::correct_distortion(press.x, press.y, &params);
+    let (column, row) = ((bent.x / CELL_W) as usize, (bent.y / CELL_H) as usize);
+    assert_ne!(column % 6, 5, "test setup: the press lands on a space");
+    assert_ne!(column / 6, 1, "test setup: the curvature does not move the press off its word");
+    let word = format!("{}{}xyz", ["A", "B", "C", "D", "E", "F", "G", "H"][row], column / 6);
+
+    surface.mouse_pressed(MouseButton::Left, press, none());
+    surface.mouse_released(MouseButton::Left, press, none());
+    surface.mouse_pressed(MouseButton::Left, press, none());
+    assert_eq!(surface.last_selection(), Some(word.as_str()));
 }
 
 /// One wheel notch sends the view three lines back into history, gliding

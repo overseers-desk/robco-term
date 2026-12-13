@@ -627,14 +627,10 @@ pub struct TerminalSurface {
     /// Pixels of wheel travel not yet worth a line, for the trackpads
     /// that report in pixels rather than notches.
     wheel_pixels: f64,
-    /// The live config the pointer's inverse-distortion transform reads
-    /// (margin, frame size, screen curvature) on every press/release/move.
-    /// `None` in a headless surface with no settings handle
-    /// attached (see [`TerminalSurface::headless`] and
-    /// [`TerminalSurface::set_settings`]): every distortion parameter then
-    /// falls back to the neutral/identity value, matching this crate's
-    /// original placeholder behavior so a test that never opts in is
-    /// unaffected by a settings handle it never asked for.
+    /// The watched settings file, read through [`TerminalSurface::live_config`].
+    /// `None` under `--default-settings`, and in a headless surface that
+    /// never attached one ([`TerminalSurface::set_settings`]); `base` then
+    /// stands in for it.
     settings: Option<Arc<SettingsHandle>>,
     /// What the settings are when there is no handle to ask.
     ///
@@ -648,8 +644,8 @@ pub struct TerminalSurface {
     /// A plain `Config` rather than a second handle: there is no file behind
     /// it and nothing to reload, so the only thing it needs to do is be
     /// readable once a frame. Defaults until [`TerminalSurface::set_config`]
-    /// says otherwise, which keeps every headless test that never sets one
-    /// exactly where it was.
+    /// says otherwise, so a headless surface's pointer un-bends the shipped
+    /// curvature unless its test sets flat glass.
     base: Config,
     /// When the next effects frame is due. The CRT animates on wall time --
     /// the glowing line sweeps, the noise crawls, the ghost fades -- so a
@@ -2506,10 +2502,7 @@ impl Surface for TerminalSurface {
         // what its child says: what stops is the animation over it.
         let mut effects_due = false;
         if self.glass.is_some() && !self.unattended {
-            let cfg = match self.settings.as_ref() {
-                Some(handle) => handle.current().general,
-                None => Config::default().general,
-            };
+            let cfg = self.live_config().general;
             let interval = EFFECTS_BASE_FRAME * cfg.effects_frame_skip.max(1) as u32;
             match self.next_effects_frame {
                 Some(at) if at > now => wake_at = wake_at.min(at),

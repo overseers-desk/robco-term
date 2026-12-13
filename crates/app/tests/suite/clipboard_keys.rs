@@ -53,7 +53,9 @@ fn scripted() -> SessionConfig {
 
 fn surface() -> TerminalSurface {
     let well = Well::new(WINDOW_W, WINDOW_H, 1.0, CellSize::new(CELL_W, CELL_H));
-    TerminalSurface::headless(&scripted(), well)
+    let mut surface = TerminalSurface::headless(&scripted(), well);
+    surface.set_config(crate::flat_glass());
+    surface
 }
 
 fn wait_for(surface: &mut TerminalSurface, text: &str) -> String {
