@@ -538,15 +538,20 @@ impl<W: Write> Gateway<W> {
     /// for its screen and cursor. The surface calls this after
     /// `open_tmux_window` granted the slot, with that channel's scrollback; a
     /// window refused a channel is never attached.
-    pub fn attach_window(&mut self, window: &WindowId, pane: &PaneId, history: usize) {
+    ///
+    /// The pane is the one these books hold for the window now, which need
+    /// not be the one the surface's `WindowAdded` named: the advance that
+    /// listed the window may have gone on to switch its pane or close it.
+    /// Answers the pane attached, for the row to show, and `None` for a
+    /// window closed since, which stays closed.
+    pub fn attach_window(&mut self, window: &WindowId, history: usize) -> Option<PaneId> {
+        let pane = self.windows.get(window)?.clone();
         // A re-attach replaces the wiring, never doubles it.
-        self.panes.remove(pane);
         let gate = PaneGate {
             history,
             ..PaneGate::default()
         };
         self.panes.insert(pane.clone(), gate);
-        self.windows.insert(window.clone(), pane.clone());
         // What the pane already holds, then where its cursor stands in it.
         // Both asked now so the pane's live output has a definite boundary to
         // be dropped before and kept after.
@@ -559,6 +564,7 @@ impl<W: Write> Gateway<W> {
             &Command::CursorPosition(pane.clone()),
             Intent::Cursor(pane.clone()),
         );
+        Some(pane)
     }
 
     /// Where each window's channel stands now: a slot tmux does not already
@@ -933,7 +939,7 @@ impl<W: Write> Gateway<W> {
             pane: pane.clone(),
         });
         if let Some(history) = history {
-            self.attach_window(window, &pane, history);
+            self.attach_window(window, history);
         }
     }
 
@@ -1395,7 +1401,7 @@ mod tests {
         let window = WindowId::parse("@0").unwrap();
         let pane = PaneId::parse("%0").unwrap();
         wire.clear();
-        gateway.attach_window(&window, &pane, 10_000);
+        assert_eq!(gateway.attach_window(&window, 10_000), Some(pane.clone()));
         assert_eq!(wire.lines().len(), 2, "capture and cursor, together");
         assert_eq!(wire.lines()[0], "capture-pane -peqJ -t %0 -S -10000");
 
@@ -1534,7 +1540,7 @@ mod tests {
         let (mut gateway, _wire) = gateway();
         attach(&mut gateway);
         let pane = PaneId::parse("%0").unwrap();
-        gateway.attach_window(&WindowId::parse("@0").unwrap(), &pane, 1000);
+        assert_eq!(gateway.attach_window(&WindowId::parse("@0").unwrap(), 1000), Some(pane));
         let events = gateway.advance(b"%unlinked-window-close @0\r\n");
         assert_eq!(
             events,
@@ -1544,6 +1550,54 @@ mod tests {
         );
         // The pane went with it: its output has nowhere to draw.
         assert_eq!(gateway.advance(b"%output %0 orphan\r\n"), vec![]);
+    }
+
+    /// `tmux new-window true`: the re-listing names the window and its close
+    /// follows in the same read, so the surface attaches a window these books
+    /// have already let go. It stays let go: no capture for it, and no size
+    /// for it on any later resize, where tmux would refuse every one.
+    #[test]
+    fn a_window_closed_in_the_advance_that_listed_it_stays_closed() {
+        let (mut gateway, wire) = gateway();
+        attach(&mut gateway);
+        gateway.advance(b"%window-add @5\r\n");
+        let burst = reply(4, "@0 %0 1 80 24  bash\n@5 %5 1 80 24  true")
+            + "%unlinked-window-close @5\r\n";
+        let events = gateway.advance(burst.as_bytes());
+        let window = WindowId::parse("@5").unwrap();
+        assert!(matches!(
+            events.as_slice(),
+            [GatewayEvent::WindowAdded { window: added, .. }, GatewayEvent::WindowClosed { window: closed }]
+                if *added == window && *closed == window
+        ));
+        wire.clear();
+        assert_eq!(gateway.attach_window(&window, 1000), None);
+        assert!(wire.lines().is_empty(), "nothing asked of a closed window");
+        gateway.set_client_size(100, 30);
+        assert_eq!(
+            wire.lines(),
+            vec!["refresh-client -C 100x30", "refresh-client -C @0:100x30"]
+        );
+    }
+
+    /// The listing says `%1` is active and the same read switches the window
+    /// to `%2`: the window is attached showing `%2`, and the answer says so
+    /// for the row the listing's `%1` opened.
+    #[test]
+    fn a_window_switched_in_the_advance_that_listed_it_attaches_the_pane_it_shows() {
+        let (mut gateway, wire) = gateway();
+        gateway.advance(reply(0, "/tmp/tmux-1000/default 4242 $0 prime").as_bytes());
+        let burst = reply(1, "@0 %1 1 80 24  bash") + "%window-pane-changed @0 %2\r\n";
+        let events = gateway.advance(burst.as_bytes());
+        let (window, shown) = (WindowId::parse("@0").unwrap(), PaneId::parse("%2").unwrap());
+        assert!(matches!(
+            events.as_slice(),
+            [GatewayEvent::WindowAdded { pane, .. }, GatewayEvent::WindowPaneChanged { pane: now, .. }]
+                if pane.as_str() == "%1" && *now == shown
+        ));
+        wire.clear();
+        assert_eq!(gateway.attach_window(&window, 1000), Some(shown));
+        assert_eq!(wire.lines()[0], "capture-pane -peqJ -t %2 -S -1000");
     }
 
     #[test]
@@ -1662,7 +1716,7 @@ mod tests {
         let (mut gateway, wire) = gateway();
         attach(&mut gateway);
         let window = WindowId::parse("@0").unwrap();
-        gateway.attach_window(&window, &PaneId::parse("%0").unwrap(), 5000);
+        gateway.attach_window(&window, 5000);
         // Finish %0's bootstrap so the switch is from a live pane.
         gateway.advance(reply(4, "old").as_bytes());
         gateway.advance(reply(5, "0 0 24").as_bytes());
@@ -1690,7 +1744,7 @@ mod tests {
         let (mut gateway, _wire) = gateway();
         attach(&mut gateway);
         let pane = PaneId::parse("%0").unwrap();
-        gateway.attach_window(&WindowId::parse("@0").unwrap(), &pane, 1000);
+        gateway.attach_window(&WindowId::parse("@0").unwrap(), 1000);
         // Both replies error (command 4, 5): the pane must not stay deaf.
         let err = "%begin 1 104 1\r\nno such pane\r\n%error 1 104 1\r\n";
         gateway.advance(err.as_bytes());
@@ -1718,7 +1772,7 @@ mod tests {
         let (mut gateway, _wire) = gateway();
         attach(&mut gateway);
         let pane = PaneId::parse("%0").unwrap();
-        gateway.attach_window(&WindowId::parse("@0").unwrap(), &pane, 1000);
+        gateway.attach_window(&WindowId::parse("@0").unwrap(), 1000);
 
         // The capture (command 4) errors...
         let err = "%begin 1 104 1\r\nno such pane\r\n%error 1 104 1\r\n";
@@ -1904,7 +1958,7 @@ mod tests {
         attach(&mut gateway);
         let window = WindowId::parse("@0").unwrap();
         let pane = PaneId::parse("%0").unwrap();
-        gateway.attach_window(&window, &pane, 1000);
+        gateway.attach_window(&window, 1000);
         // The capture (command 4) comes back; the cursor never will.
         let events = gateway.advance(reply(4, "the screen").as_bytes());
         assert!(

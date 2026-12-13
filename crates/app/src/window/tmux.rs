@@ -328,7 +328,16 @@ impl TerminalSurface {
                             });
                     if opened {
                         landed = true;
-                        gateway.attach_window(&window, &pane, scrollback);
+                        // The pane tmux shows there now, which a later event
+                        // of this batch may have moved off the one listed;
+                        // a window closed since stays closed, its row going
+                        // with the close event behind this one.
+                        match gateway.attach_window(&window, scrollback) {
+                            Some(shown) if shown != pane => {
+                                self.channels.window_pane_changed(bank, &window, &shown)
+                            }
+                            _ => {}
+                        }
                     } else {
                         // A window added with no free slot to take it stays
                         // channelless: tmux keeps it, but nothing here draws
@@ -374,13 +383,7 @@ impl TerminalSurface {
                     // The channel keeps its emulation and scrollback; only
                     // its routing moves. The gateway's fresh capture redraws
                     // the screen through the ordinary output path.
-                    for row in self.channels.rows_mut().filter(|r| r.bank == bank) {
-                        if let Some((known, showing)) = row.tmux.as_mut() {
-                            if *known == window {
-                                *showing = pane.clone();
-                            }
-                        }
-                    }
+                    self.channels.window_pane_changed(bank, &window, &pane);
                 }
                 GatewayEvent::Output { pane, bytes } => {
                     let row = self.channels.rows_mut().find(|r| {

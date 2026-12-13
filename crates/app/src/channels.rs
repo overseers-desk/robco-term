@@ -1000,6 +1000,17 @@ impl<S> Channels<S> {
             .unwrap_or(0)
     }
 
+    /// tmux says a window shows another pane; its row's address follows.
+    pub fn window_pane_changed(&mut self, bank: BankId, window: &WindowId, pane: &PaneId) {
+        for row in self.rows.iter_mut().filter(|r| r.bank == bank) {
+            if let Some((known, showing)) = row.tmux.as_mut() {
+                if known == window {
+                    *showing = pane.clone();
+                }
+            }
+        }
+    }
+
     /// tmux says a window closed; its row goes.
     pub fn window_closed(&mut self, bank: BankId, window: &WindowId) {
         let channel = self.channel_of_window(bank, window);
