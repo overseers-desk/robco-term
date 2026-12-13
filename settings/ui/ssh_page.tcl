@@ -10,10 +10,11 @@
 # coming from the model, which is the only way the port box can be right about
 # a 22 the minimal edit has just removed from the file.
 #
-# The radio is on `ssh.default`, which names a row by its `host` string rather
-# than by position. So the check is worked out on every repaint by looking for
-# that string among the rows, and a `default` naming no row draws the check on
-# localhost, which is what the terminal makes of it too.
+# The radio is on `ssh.default`, which names a row by its destination
+# (`::rcsettings::model::row_spec`) rather than by position. So the check is
+# worked out on every repaint by looking for that name among the rows, and a
+# `default` naming no row draws the check on localhost, which is what the
+# terminal makes of it too.
 
 package require Tcl 9
 package require Tk
@@ -230,15 +231,15 @@ proc ::rcsettings::ui::ssh_page::on_select {} {
     variable Repainting
     variable Selected
     if {$Repainting} { return }
-    set host ""
+    set name ""
     if {$Selected >= 0} {
         set hosts [::rcsettings::model::ssh_hosts]
         if {$Selected >= [llength $hosts]} { refresh; return }
-        set host [dict get [lindex $hosts $Selected] host]
+        set name [::rcsettings::model::row_spec [lindex $hosts $Selected]]
     }
-    if {[write [list ::rcsettings::model::set_ssh_default $host]]} {
-        say [expr {$host eq "" ? "new sessions start on a local shell"
-            : "new sessions start on $host"}]
+    if {[write [list ::rcsettings::model::set_ssh_default $name]]} {
+        say [expr {$name eq "" ? "new sessions start on a local shell"
+            : "new sessions start on $name"}]
     }
 }
 
@@ -317,7 +318,7 @@ proc ::rcsettings::ui::ssh_page::refresh {} {
     }
 }
 
-# Which radio `default` checks: the first row carrying that host string, or
+# Which radio `default` checks: the first row answering to that name, or
 # localhost. A name no row answers to is read as localhost by the terminal
 # and logged there, so it is drawn that way rather than leaving the list with
 # no check at all.
@@ -325,7 +326,7 @@ proc ::rcsettings::ui::ssh_page::checked {hosts default} {
     if {$default eq ""} { return -1 }
     set i 0
     foreach row $hosts {
-        if {[dict get $row host] eq $default} { return $i }
+        if {[::rcsettings::model::row_spec $row] eq $default} { return $i }
         incr i
     }
     return -1

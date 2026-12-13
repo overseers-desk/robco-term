@@ -288,7 +288,7 @@ test ssh-8.1 {rows resolve their fields against the row defaults} -constraints r
     with_config $::sshfixture
 } -body {
     list [ssh_view] [lindex [::rcsettings::model::ssh_hosts] 1]
-} -result {{{vault relay spare} vault} {host relay user {} port 2222 key {}}}
+} -result {{{vault relay spare} overseer@vault} {host relay user {} port 2222 key {}}}
 
 test ssh-8.2 {a file with no rows has none, and starts on localhost} -constraints realBinary -setup {
     with_config $::fixture
@@ -348,21 +348,21 @@ test ssh-10.1 {renaming the checked row takes the check with it} -constraints re
 } -body {
     ::rcsettings::model::set_ssh_host 0 host "vault.example.com"
     list [surgery $before [on_disk]] [ssh_view]
-} -result {{{{default = "vault"} {odd_key = "kept"} {} {# the vault, behind the door} {[[ssh.host]]} {host = "vault"}} {{default = "vault.example.com"} {odd_key = "kept"} {} {# the vault, behind the door} {[[ssh.host]]} {host = "vault.example.com"}}} {{vault.example.com relay spare} vault.example.com}}
+} -result {{{{default = "overseer@vault"} {odd_key = "kept"} {} {# the vault, behind the door} {[[ssh.host]]} {host = "vault"}} {{default = "overseer@vault.example.com"} {odd_key = "kept"} {} {# the vault, behind the door} {[[ssh.host]]} {host = "vault.example.com"}}} {{vault.example.com relay spare} overseer@vault.example.com}}
 
 test ssh-10.2 {renaming a row the check is not on leaves the check} -constraints realBinary -setup {
     with_config $::sshfixture
 } -body {
     ::rcsettings::model::set_ssh_host 1 host "relay.example.com"
     ssh_view
-} -result {{vault relay.example.com spare} vault}
+} -result {{vault relay.example.com spare} overseer@vault}
 
-test ssh-11.1 {checking a row writes its host as the default} -constraints realBinary -setup {
+test ssh-11.1 {checking a row writes its name as the default} -constraints realBinary -setup {
     set before [with_config $::sshfixture]
 } -body {
     ::rcsettings::model::set_ssh_default "spare"
     list [surgery $before [on_disk]] [::rcsettings::model::ssh_default]
-} -result {{{{default = "vault"}} {{default = "spare"}}} spare}
+} -result {{{{default = "overseer@vault"}} {{default = "spare"}}} spare}
 
 test ssh-11.2 {checking localhost removes the key rather than emptying it} -constraints realBinary -setup {
     set before [with_config $::sshfixture]
@@ -371,7 +371,7 @@ test ssh-11.2 {checking localhost removes the key rather than emptying it} -cons
     list [surgery $before [on_disk]] \
         [dict exists [::tomledit::parse [on_disk]] tables ssh default] \
         [::rcsettings::model::ssh_default]
-} -result {{{{default = "vault"}} {}} 0 {}}
+} -result {{{{default = "overseer@vault"}} {}} 0 {}}
 
 test ssh-11.3 {a default for rows that have no table above them} -constraints realBinary -setup {
     with_config "\[\[ssh.host\]\]\nhost = \"a\"\n"
@@ -403,7 +403,7 @@ test ssh-13.1 {removing a row leaves every other row's bytes} -constraints realB
 } -body {
     ::rcsettings::model::remove_ssh_host 1
     list [surgery $before [on_disk]] [ssh_view]
-} -result {{{{host = "relay"} {port = 2222} {} {[[ssh.host]]}} {}} {{vault spare} vault}}
+} -result {{{{host = "relay"} {port = 2222} {} {[[ssh.host]]}} {}} {{vault spare} overseer@vault}}
 
 test ssh-13.2 {removing the checked row unchecks it} -constraints realBinary -setup {
     with_config $::sshfixture
@@ -414,11 +414,45 @@ test ssh-13.2 {removing the checked row unchecks it} -constraints realBinary -se
 } -result {{{relay spare} {}} 0}
 
 test ssh-13.3 {a row of the same name still answering keeps the check} -constraints realBinary -setup {
-    with_config "\[ssh\]\ndefault = \"a\"\n\n\[\[ssh.host\]\]\nhost = \"a\"\n\n\[\[ssh.host\]\]\nhost = \"a\"\nport = 2222\n"
+    with_config "\[ssh\]\ndefault = \"a\"\n\n\[\[ssh.host\]\]\nhost = \"a\"\n\n\[\[ssh.host\]\]\nhost = \"a\"\nkey = \"/k\"\n"
 } -body {
     ::rcsettings::model::remove_ssh_host 0
     ssh_view
 } -result {a a}
+
+test ssh-13.4 {a row on the same host dialled another way does not keep it} -constraints realBinary -setup {
+    with_config "\[ssh\]\ndefault = \"a\"\n\n\[\[ssh.host\]\]\nhost = \"a\"\n\n\[\[ssh.host\]\]\nhost = \"a\"\nport = 2222\n"
+} -body {
+    ::rcsettings::model::remove_ssh_host 0
+    ssh_view
+} -result {a {}}
+
+test ssh-11.4 {a row is named by its destination, said parts only} -body {
+    lmap row {
+        {host vault user {} port 22 key {}}
+        {host vault user root port 22 key {}}
+        {host vault user root port 2222 key /k}
+        {host 2001:db8::1 user {} port 2222 key {}}
+        {host 2001:db8::1 user {} port 22 key {}}
+        {host {} user root port 22 key {}}
+    } { ::rcsettings::model::row_spec $row }
+} -result {vault root@vault root@vault:2222 {[2001:db8::1]:2222} 2001:db8::1 {}}
+
+test ssh-14.2 {editing the checked row's user and port moves the check with it} -constraints realBinary -setup {
+    with_config $::sshfixture
+} -body {
+    ::rcsettings::model::set_ssh_host 0 user "root"
+    set first [::rcsettings::model::ssh_default]
+    ::rcsettings::model::set_ssh_host 0 port 2200
+    list $first [::rcsettings::model::ssh_default]
+} -result {root@vault root@vault:2200}
+
+test ssh-14.3 {editing a row that is not checked leaves the check} -constraints realBinary -setup {
+    with_config $::sshfixture
+} -body {
+    ::rcsettings::model::set_ssh_host 1 user "root"
+    ::rcsettings::model::ssh_default
+} -result overseer@vault
 
 test ssh-14.1 {the file is re-read before an ssh write too} -constraints realBinary -setup {
     with_config $::sshfixture

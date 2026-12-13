@@ -56,7 +56,7 @@ use term::ssh_channel::{SshEvent, SshWire};
 pub const USER_VAR: &str = if cfg!(windows) { "USERNAME" } else { "USER" };
 
 /// The invoking user per [`USER_VAR`], an empty value read as unset.
-pub(crate) fn invoking_user() -> Option<String> {
+fn invoking_user() -> Option<String> {
     std::env::var(USER_VAR).ok().filter(|u| !u.is_empty())
 }
 
@@ -104,7 +104,7 @@ pub struct SshRequest {
 /// A row's `key` as a path list: empty names nothing, and a leading `~/`
 /// is the invoking user's home, the one spelling `ssh` accepts that the
 /// filesystem does not.
-pub(crate) fn key_path(row_key: &str) -> Vec<std::path::PathBuf> {
+fn key_path(row_key: &str) -> Vec<std::path::PathBuf> {
     if row_key.is_empty() {
         return Vec::new();
     }
@@ -204,22 +204,34 @@ impl SshRequest {
     /// themselves travel typed (`ShellConfig::ssh`), because the spelling
     /// cannot carry a key file.
     pub fn spec(&self) -> String {
-        let mut spec = String::new();
-        if !self.unsaid.user {
-            spec.push_str(&self.user);
-            spec.push('@');
-        }
-        // A port after an address of colons needs the brackets to be a
-        // port at all; without one the address stands as it is written.
-        if self.host.contains(':') && !self.unsaid.port {
-            spec.push_str(&format!("[{}]", self.host));
+        spell(
+            (!self.unsaid.user).then_some(self.user.as_str()),
+            &self.host,
+            (!self.unsaid.port).then_some(self.port),
+        )
+    }
+
+    /// The request a `[[ssh.host]]` row dials, or `None` when the row
+    /// names no user and the environment has none to lend it.
+    pub fn from_row(row: &config::SshHost) -> Option<Self> {
+        let user = if row.user.is_empty() {
+            invoking_user()?
         } else {
-            spec.push_str(&self.host);
-        }
-        if !self.unsaid.port {
-            spec.push_str(&format!(":{}", self.port));
-        }
-        spec
+            row.user.clone()
+        };
+        Some(Self {
+            user,
+            host: row.host.clone(),
+            port: row.port,
+            keys: key_path(&row.key),
+            // An empty `user` is the row leaving the account to be filled,
+            // and an absent `port` reaches here as 22 (the config crate
+            // reads it as "ssh's own"): both are gaps, and a gap is
+            // `~/.ssh/config`'s to fill. A row that names either outranks
+            // the file for that field.
+            unsaid: Unsaid { user: row.user.is_empty(), port: row.port == 22 },
+            notice: None,
+        })
     }
 
     /// Take what `~/.ssh/config` has to say about this destination.
@@ -268,6 +280,35 @@ impl SshRequest {
     }
 }
 
+/// `[user@]host[:port]`, the one writer of the grammar [`SshRequest::parse`]
+/// reads. A port after an address of colons needs the brackets to be a
+/// port at all; without one the address stands as it is written.
+fn spell(user: Option<&str>, host: &str, port: Option<u16>) -> String {
+    let mut spec = String::new();
+    if let Some(user) = user {
+        spec.push_str(user);
+        spec.push('@');
+    }
+    match port {
+        Some(port) if host.contains(':') => spec.push_str(&format!("[{host}]:{port}")),
+        Some(port) => spec.push_str(&format!("{host}:{port}")),
+        None => spec.push_str(host),
+    }
+    spec
+}
+
+/// The name `ssh.default` gives a `[[ssh.host]]` row: its destination
+/// spelled as `--ssh` spells one, carrying the user and the port only where
+/// the row says them. Two rows answer to one name only when they share
+/// host, user and port, which is the same server dialled the same way.
+pub fn row_spec(row: &config::SshHost) -> String {
+    spell(
+        (!row.user.is_empty()).then_some(row.user.as_str()),
+        &row.host,
+        (row.port != 22).then_some(row.port),
+    )
+}
+
 /// The `[ssh]` table's default connection, or `None` for localhost. A
 /// default naming no row, or a bare row with no invoking user in the
 /// environment, is logged and treated as `None`: never an error, and
@@ -276,39 +317,21 @@ pub fn default_request(cfg: &config::Config) -> Option<SshRequest> {
     if cfg.ssh.default.is_empty() {
         return None;
     }
-    let Some(row) = cfg.ssh.hosts.iter().find(|h| h.host == cfg.ssh.default) else {
+    let Some(row) = cfg.ssh.hosts.iter().find(|row| row_spec(row) == cfg.ssh.default) else {
         log::warn!(
             "[ssh] default {:?} matches no [[ssh.host]] row; starting local",
             cfg.ssh.default
         );
         return None;
     };
-    let user = if row.user.is_empty() {
-        match invoking_user() {
-            Some(user) => user,
-            None => {
-                log::warn!(
-                    "[[ssh.host]] {:?} names no user and {USER_VAR} is unset; starting local",
-                    row.host
-                );
-                return None;
-            }
-        }
-    } else {
-        row.user.clone()
-    };
-    Some(SshRequest {
-        user,
-        host: row.host.clone(),
-        port: row.port,
-        keys: key_path(&row.key),
-        // An empty `user` is the row leaving the account to be filled, and
-        // an absent `port` reaches here as 22 (the config crate reads it
-        // as "ssh's own"): both are gaps, and a gap is `~/.ssh/config`'s to
-        // fill. A row that names either outranks the file for that field.
-        unsaid: Unsaid { user: row.user.is_empty(), port: row.port == 22 },
-        notice: None,
-    })
+    let request = SshRequest::from_row(row);
+    if request.is_none() {
+        log::warn!(
+            "[[ssh.host]] {:?} names no user and {USER_VAR} is unset; starting local",
+            row.host
+        );
+    }
+    request
 }
 
 /// The machine-wide trust file, where this platform's OpenSSH keeps it:
@@ -713,7 +736,7 @@ mod tests {
             port: 2222,
             key: String::new(),
         });
-        cfg.ssh.default = "vault".into();
+        cfg.ssh.default = "overseer@vault:2222".into();
         assert_eq!(
             default_request(&cfg),
             Some(SshRequest {
@@ -728,10 +751,12 @@ mod tests {
 
         cfg.ssh.default = "gone".into();
         assert_eq!(default_request(&cfg), None, "a stale default costs a log line, not a window");
+        cfg.ssh.default = "vault".into();
+        assert_eq!(default_request(&cfg), None, "the host alone names a row that says no user");
 
         // A bare row takes the invoking user's name, and says so: a name
         // filled in here is a gap the config file may fill instead.
-        cfg.ssh.default = "vault".into();
+        cfg.ssh.default = "vault:2222".into();
         cfg.ssh.hosts[0].user = String::new();
         std::env::set_var(USER_VAR, "resident");
         let req = default_request(&cfg).unwrap();
@@ -741,11 +766,45 @@ mod tests {
 
         // And a row that names neither leaves both to be filled.
         cfg.ssh.hosts[0].port = 22;
+        cfg.ssh.default = "vault".into();
         assert_eq!(
             default_request(&cfg).unwrap().unsaid,
             Unsaid { user: true, port: true },
             "an absent port reaches the row as 22, which is this program filling it"
         );
+    }
+
+    /// Rows on one host differ by the user and the port they dial with, and
+    /// the default's name carries both wherever the row says them, so each
+    /// row answers to its own name and the order of the rows decides
+    /// nothing.
+    #[test]
+    fn the_default_names_one_of_several_rows_on_a_host() {
+        let row = |user: &str, port: u16, key: &str| config::SshHost {
+            host: "srv".into(),
+            user: user.into(),
+            port,
+            key: key.into(),
+        };
+        let mut cfg = config::Config::default();
+        cfg.ssh.hosts = vec![row("alice", 22, "/k/alice"), row("root", 2222, "/k/root"), row("", 22, "")];
+        let names: Vec<String> = cfg.ssh.hosts.iter().map(row_spec).collect();
+        assert_eq!(names, ["alice@srv", "root@srv:2222", "srv"]);
+
+        cfg.ssh.default = "root@srv:2222".into();
+        let req = default_request(&cfg).unwrap();
+        assert_eq!((req.user.as_str(), req.port), ("root", 2222));
+        assert_eq!(req.keys, vec![std::path::PathBuf::from("/k/root")]);
+
+        std::env::set_var(USER_VAR, "resident");
+        cfg.ssh.default = "srv".into();
+        assert_eq!(default_request(&cfg).unwrap().keys, Vec::<std::path::PathBuf>::new());
+
+        // An address of colons is bracketed only where a port follows it,
+        // the spelling `--ssh` reads back.
+        let six = config::SshHost { host: "2001:db8::1".into(), user: String::new(), port: 2222, key: String::new() };
+        assert_eq!(row_spec(&six), "[2001:db8::1]:2222");
+        assert_eq!(SshRequest::parse(&row_spec(&six)).unwrap().host, "2001:db8::1");
     }
 
     /// The row's key is part of the destination, and the carry from the
@@ -760,7 +819,7 @@ mod tests {
             port: 22,
             key: "~/.ssh/id_foo".into(),
         });
-        cfg.ssh.default = "vault".into();
+        cfg.ssh.default = "overseer@vault".into();
         let home = std::env::home_dir().unwrap();
         assert_eq!(
             default_request(&cfg).unwrap().keys,

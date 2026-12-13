@@ -30,8 +30,8 @@ namespace eval ::rcsettings::model {
         effective effective_raw base base_raw pinned screen_name \
         set_value reset switch_screen changed_count screen_state \
         restore_screen_state shell set_shell default_config_path \
-        ssh_default ssh_hosts set_ssh_default add_ssh_host remove_ssh_host \
-        set_ssh_host \
+        ssh_default ssh_hosts row_spec set_ssh_default add_ssh_host \
+        remove_ssh_host set_ssh_host \
         load_schema shipped has_default table_keys screen_names has_screen \
         kit enum enum_names fonts face_size system_fonts system_fonts_text
 
@@ -556,8 +556,8 @@ namespace eval ::rcsettings::model {
     # Same discipline as the flat tables: read through the file with the
     # schema behind it, write by re-reading and editing the one row's
     # bytes. What differs is that a row can be created and destroyed, and
-    # that the `default` key names a row by its `host` string rather than
-    # by position, so the two move together or the check detaches.
+    # that the `default` key names a row by its destination rather than by
+    # position, so the two move together or the check detaches.
 
     proc default_in {text} {
         set raw [raw_in $text ssh default]
@@ -567,7 +567,7 @@ namespace eval ::rcsettings::model {
         return [::tomledit::plain $raw]
     }
 
-    # The `host` of the row a new session starts on, empty for localhost.
+    # The name of the row a new session starts on, empty for localhost.
     proc ssh_default {} {
         variable Text
         return [default_in $Text]
@@ -602,6 +602,31 @@ namespace eval ::rcsettings::model {
     proc ssh_hosts {} {
         variable Text
         return [hosts_in $Text]
+    }
+
+    # The name `default` gives a resolved row: its destination as `--ssh`
+    # spells one, `user@` only where the row names a user and `:port` only
+    # where its port is not 22, an address of colons bracketed when a port
+    # follows it. The terminal names rows by the same rule (`row_spec` in
+    # crates/app/src/ssh.rs), so a check drawn here is the row it dials.
+    # A row with no host has no name.
+    proc row_spec {row} {
+        set host [dict get $row host]
+        if {$host eq ""} { return "" }
+        set spec ""
+        set user [dict get $row user]
+        if {$user ne ""} { append spec $user @ }
+        set port [dict get $row port]
+        if {[string is integer -strict $port] && $port != 22} {
+            if {[string first : $host] >= 0} {
+                append spec "\[$host\]:$port"
+            } else {
+                append spec $host:$port
+            }
+        } else {
+            append spec $host
+        }
+        return $spec
     }
 
     # Empty means localhost, and the minimal edit for it is to remove the
@@ -639,11 +664,11 @@ namespace eval ::rcsettings::model {
         set text [edit_base]
         set gone [lindex [hosts_in $text] $index]
         set text [::tomledit::del $text "$SshRows\[$index\]"]
-        set host [expr {$gone eq "" ? "" : [dict get $gone host]}]
-        if {$host ne "" && $host eq [default_in $text]} {
+        set name [expr {$gone eq "" ? "" : [row_spec $gone]}]
+        if {$name ne "" && $name eq [default_in $text]} {
             set survives 0
             foreach row [hosts_in $text] {
-                if {[dict get $row host] eq $host} { set survives 1 }
+                if {[row_spec $row] eq $name} { set survives 1 }
             }
             if {!$survives} { set text [write_ssh_default $text ""] }
         }
@@ -660,12 +685,12 @@ namespace eval ::rcsettings::model {
             || $index >= [llength $rows]} {
             error "no ssh host row at index $index"
         }
-        set was [dict get [lindex $rows $index] host]
+        set was [row_spec [lindex $rows $index]]
         set fallback [ssh_field_default $key]
         set type [::tomledit::type_of $fallback]
         set raw [::tomledit::format_value $type $value]
-        # `host` is the row's identity and the string `default` names, so
-        # it is written even when it holds the default's own empty value.
+        # `host` is the heart of the row's name, so it is written even when
+        # it holds the default's own empty value.
         # Every other field equal to the default is removed instead, which
         # is the minimal edit for it.
         if {$key ne "host" && [same_value $type $raw $fallback]} {
@@ -673,10 +698,12 @@ namespace eval ::rcsettings::model {
         } else {
             set text [::tomledit::put $text "$SshRows\[$index\].$key" $raw]
         }
-        # Renaming the checked row moves the check in the same act. A
-        # `default` left naming the old string would silently detach.
-        if {$key eq "host" && $was ne "" && $was eq [default_in $text]} {
-            set text [write_ssh_default $text $value]
+        # Editing the checked row's host, user or port renames it, and the
+        # check moves in the same act. A `default` left naming the old
+        # destination would silently detach.
+        if {$was ne "" && $was eq [default_in $text]} {
+            set now [row_spec [lindex [hosts_in $text] $index]]
+            if {$now ne $was} { set text [write_ssh_default $text $now] }
         }
         return [commit $text]
     }

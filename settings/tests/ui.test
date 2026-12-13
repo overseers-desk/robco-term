@@ -272,16 +272,25 @@ test ssh-layout-2.1 {a port box writes what the schema types as an integer} -con
     set wrong
 } -result {}
 
-test ssh-layout-2.2 {the checked row is worked out from the host strings} -constraints {
+test ssh-layout-2.2 {the checked row is worked out from the rows' names} -constraints {
     tk realBinary
 } -body {
-    # Positions are not what `default` names, so two rows sharing a host
-    # check the first and a name no row answers to checks localhost.
-    set rows {{host a} {host b} {host b}}
+    # Positions are not what `default` names. Rows on one host answer to
+    # different names when they dial it as different users or ports, two
+    # rows dialling it the same way check the first, and a name no row
+    # answers to checks localhost.
+    set rows {
+        {host srv user alice port 22 key {}}
+        {host srv user {} port 2222 key {}}
+        {host srv user {} port 22 key {}}
+        {host srv user {} port 22 key /k}
+    }
     list [::rcsettings::ui::ssh_page::checked $rows ""] \
-        [::rcsettings::ui::ssh_page::checked $rows b] \
+        [::rcsettings::ui::ssh_page::checked $rows srv] \
+        [::rcsettings::ui::ssh_page::checked $rows srv:2222] \
+        [::rcsettings::ui::ssh_page::checked $rows alice@srv] \
         [::rcsettings::ui::ssh_page::checked $rows gone]
-} -result {-1 1 -1}
+} -result {-1 2 1 0 -1}
 
 test colour-1.1 {a colour is narrowed to the file's three bytes} -constraints {
     tk realBinary

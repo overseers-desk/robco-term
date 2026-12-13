@@ -281,10 +281,12 @@ impl Default for ChassisSettings {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct SshSettings {
-    /// The `host` of the `[[ssh.host]]` row new sessions start on. Empty
-    /// means localhost, a local shell, which is the shipped default and
-    /// today's behaviour unchanged. A value matching no row is logged at
-    /// launch and behaves as empty, so a stale name cannot cost a window.
+    /// The `[[ssh.host]]` row new sessions start on, named by its
+    /// destination as `--ssh` spells one: `user@` where the row names a
+    /// user, `:port` where its port is not 22 (`vault`, `root@vault`,
+    /// `root@vault:2222`). Empty means localhost, a local shell, which is
+    /// the shipped default. A value naming no row is logged at launch and
+    /// behaves as empty, so a stale name cannot cost a window.
     pub default: String,
     /// The pre-configured servers, as `[[ssh.host]]` tables.
     #[serde(rename = "host")]

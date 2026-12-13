@@ -266,12 +266,12 @@ spawning).
 
 | Key | Default | What it does |
 |---|---|---|
-| `default` | `""` | The `host` of the `[[ssh.host]]` row new sessions start on. Empty means localhost, today's behaviour unchanged; a value matching no row is logged at launch and behaves as empty. Written by hand, or by the picker's checkbox (`docs/ssh.md`), which is the only thing in the program that sets it. A typed destination ticked there appends its `[[ssh.host]]` row and moves this key in the same edit, so a default and the row it names cannot arrive apart. |
+| `default` | `""` | The `[[ssh.host]]` row new sessions start on, named by its destination as `--ssh` spells one: `user@` where the row names a user, `:port` where its port is not 22, so `vault`, `root@vault` and `root@vault:2222` name three different rows. Empty means localhost; a value naming no row is logged at launch and behaves as empty. Written by hand, by the settings window's radios, or by the picker's checkbox (`docs/ssh.md`). |
 | `host` | `[]` | The server rows, written as `[[ssh.host]]` tables. Each carries `host` (the destination), `user` (empty leaves the account to `~/.ssh/config`, then to the invoking user's name), `port` (22 unless said otherwise, and 22 is a gap the config file may fill), and `key` (a key file path, tried ahead of the agent, `~/` meaning home). What a row leaves unsaid is what `~/.ssh/config` is allowed to fill, and what it says outranks that file: `docs/ssh.md` carries the whole precedence. |
 
 ```toml
 [ssh]
-default = "vault.example.com"
+default = "overseer@vault.example.com"
 
 [[ssh.host]]
 host = "vault.example.com"

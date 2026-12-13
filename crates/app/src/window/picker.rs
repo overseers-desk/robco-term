@@ -140,12 +140,7 @@ impl TerminalSurface {
                     self.picker = Some(picker);
                     return true;
                 };
-                let user = if row.user.is_empty() {
-                    crate::ssh::invoking_user()
-                } else {
-                    Some(row.user.clone())
-                };
-                let Some(user) = user else {
+                let Some(req) = SshRequest::from_row(row) else {
                     log::warn!(
                         "[[ssh.host]] {:?} names no user and {} is unset",
                         row.host,
@@ -158,21 +153,8 @@ impl TerminalSurface {
                 if make_default {
                     // The row is already in the file; the default is the
                     // only thing that has to move.
-                    self.set_default_connection(&row.host);
+                    self.set_default_connection(&crate::ssh::row_spec(row));
                 }
-                let req = SshRequest {
-                    user,
-                    host: row.host.clone(),
-                    port: row.port,
-                    keys: crate::ssh::key_path(&row.key),
-                    // What the row left blank is what `~/.ssh/config` is
-                    // allowed to fill, the reading `crate::ssh` states.
-                    unsaid: crate::ssh::Unsaid {
-                        user: row.user.is_empty(),
-                        port: row.port == 22,
-                    },
-                    notice: None,
-                };
                 self.connect_ssh(&req);
                 self.retire_picker(slot);
                 true
@@ -191,23 +173,23 @@ impl TerminalSurface {
         }
     }
 
-    /// Make a destination the file already names the default connection, an
-    /// empty `host` being localhost's own spelling for it.
+    /// Make a row the file already holds the default connection, by the name
+    /// [`crate::ssh::row_spec`] gives it; the empty name is localhost's.
     ///
     /// The picker's checkbox is the only thing that calls this, and the only
     /// thing in the program that sets `ssh.default`: one surface, so there is
     /// one answer to where sessions start and one place it was given.
-    fn set_default_connection(&mut self, host: &str) {
+    fn set_default_connection(&mut self, spec: &str) {
         let Some(settings) = self.settings.as_ref() else {
             // No handle: `--default-settings`, or a headless surface that
             // never attached one. The connection is dialled and nothing is
             // persisted, which is what "never touch the user's real config"
             // means. The seam drag's shape, for the seam drag's reason.
-            log::debug!("the picker chose {host:?} as the default with no config to write");
+            log::debug!("the picker chose {spec:?} as the default with no config to write");
             return;
         };
-        if let Err(e) = settings.write_key("ssh.default", Scalar::String(host.to_string())) {
-            log::error!("could not write ssh.default = {host:?}: {e}");
+        if let Err(e) = settings.write_key("ssh.default", Scalar::String(spec.to_string())) {
+            log::error!("could not write ssh.default = {spec:?}: {e}");
             self.notice.raise("could not save the default", Instant::now());
         }
     }

@@ -36,13 +36,14 @@ nothing there touches a channel already open. Its first group is the server
 list, a list rather than a form, `[[ssh.host]]` being a table per server.
 The checked radio is where a new channel starts: localhost at the top, then
 one row per server with its host, user, port and key beside it, `+` to add
-a row and `✕` to take one away. Checking a row writes its host into
-`ssh.default`; renaming the checked row rewrites `ssh.default` in the same
-edit, because that key names a row by its host string and would otherwise
-be left pointing at a name nothing answers to. A field left at its default
-(an empty user, port 22) is not written out, the same diff-against-defaults
-rule the other tabs follow, while the host is written whatever it holds,
-being what the row is identified by. Grapheme clustering sits below it,
+a row and `✕` to take one away. Checking a row writes its name into
+`ssh.default`: its destination as `--ssh` spells it, `user@` and `:port`
+only where the row says them (`docs/config.md`). Editing the checked row's
+host, user or port rewrites `ssh.default` in the same edit, which would
+otherwise be left pointing at a name nothing answers to. A field left at
+its default (an empty user, port 22) is not written out, the same
+diff-against-defaults rule the other tabs follow, while the host is written
+whatever it holds, a row having no name without one. Grapheme clustering sits below it,
 under the same heading for the same reason.
 
 The **Critters** tab is where the appliance's own company is settled:

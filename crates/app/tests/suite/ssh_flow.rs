@@ -727,7 +727,7 @@ fn a_new_channel_on_a_local_bank_follows_the_configured_default() {
         port: far.port,
         key: String::new(),
     });
-    cfg.ssh.default = "127.0.0.1".into();
+    cfg.ssh.default = format!("overseer@127.0.0.1:{}", far.port);
     s.set_config(cfg);
 
     s.new_channel();

@@ -220,7 +220,7 @@ keys = [
     fn the_ssh_table_fills_absent_row_keys_from_the_row_default() {
         let text = r#"
 [ssh]
-default = "vault"
+default = "overseer@vault"
 
 [[ssh.host]]
 host = "vault"
@@ -232,7 +232,7 @@ port = 2222
 key = "/home/overseer/.ssh/id_gw"
 "#;
         let cfg: Config = toml::from_str(text).unwrap();
-        assert_eq!(cfg.ssh.default, "vault");
+        assert_eq!(cfg.ssh.default, "overseer@vault");
         assert_eq!(cfg.ssh.hosts.len(), 2);
         assert_eq!(cfg.ssh.hosts[0].port, 22, "an absent port is ssh's own");
         assert_eq!(cfg.ssh.hosts[1].user, "", "an absent user is the invoker's");

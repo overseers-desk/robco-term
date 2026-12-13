@@ -228,9 +228,6 @@ pub fn write_keys(path: &Path, entries: &[(String, Scalar)]) -> Result<(), Confi
     })
 }
 
-/// Name a destination as the default connection: the `[[ssh.host]]` row it
-/// needs and the `ssh.default` that points at it, in one atomic edit.
-///
 /// The document half of [`write_key`], split out so the round trip is testable
 /// without a file.
 fn set_dotted(doc: &mut DocumentMut, key: &str, value: toml_edit::Value) {

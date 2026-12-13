@@ -79,7 +79,7 @@ generated_at = "2026-08-01"
 set ::sshfixture {# Servers.
 
 [ssh]
-default = "vault"
+default = "overseer@vault"
 odd_key = "kept"
 
 # the vault, behind the door
