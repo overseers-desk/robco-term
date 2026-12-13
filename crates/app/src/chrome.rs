@@ -115,8 +115,8 @@ use term::GlyphAtlas;
 
 use chassis::params::{ChassisMetalParams, CHASSIS_RECORD_FLOATS, PIECE_RECORD_FLOATS};
 
-/// Which body draws an instance. The fragment stage switches on it, and the
-/// values are the ones the WGSL glue below declares.
+/// Which body draws an instance. The fragment stage switches on it, by the
+/// same names, which [`kinds_wgsl`] declares to it from these.
 const KIND_CHASSIS: u32 = 0;
 const KIND_PLATE: u32 = 1;
 const KIND_LED: u32 = 2;
@@ -132,6 +132,28 @@ const KIND_TEXT: u32 = 9;
 /// glyph read is a body of its own.
 const KIND_GLYPH: u32 = 10;
 
+/// The `KIND_*` constants as WGSL declarations of the same names and values.
+fn kinds_wgsl() -> String {
+    macro_rules! declare {
+        ($($name:ident),*) => {
+            [$(format!("const {}: u32 = {}u;\n", stringify!($name), $name)),*].concat()
+        };
+    }
+    declare!(
+        KIND_CHASSIS,
+        KIND_PLATE,
+        KIND_LED,
+        KIND_TAPE,
+        KIND_RRECT,
+        KIND_RRECT_LINEAR,
+        KIND_RRECT_RADIAL,
+        KIND_ARC,
+        KIND_POLY,
+        KIND_TEXT,
+        KIND_GLYPH
+    )
+}
+
 /// One texel of transparent gutter between two rasters in the atlas, so a
 /// piece sampling at exactly the far edge of its own rectangle reads nothing
 /// rather than its neighbour's first lamp.
@@ -142,6 +164,20 @@ const GUTTER: u32 = 1;
 const VECTOR_RECORD_FLOATS: usize = 44;
 const STOP_RECORD_FLOATS: usize = 8;
 const POINT_RECORD_FLOATS: usize = 2;
+
+/// The parameter buffers, in their binding order from binding 1: the
+/// casting's, then the plate's, the lamp grid's, the tape's, the drawn
+/// shapes', and the two runs those index into. Each is its label, the floats
+/// in one of its records, and how many records it opens with room for.
+const RECORDS: [(&str, usize, usize); 7] = [
+    ("castings", CHASSIS_RECORD_FLOATS, 1),
+    ("plates", PIECE_RECORD_FLOATS, 4),
+    ("lamp grids", PIECE_RECORD_FLOATS, 24),
+    ("tapes", PIECE_RECORD_FLOATS, 24),
+    ("shapes", VECTOR_RECORD_FLOATS, 256),
+    ("gradient stops", STOP_RECORD_FLOATS, 128),
+    ("polygon points", POINT_RECORD_FLOATS, 64),
+];
 
 /// One rectangle to draw.
 #[repr(C)]
@@ -213,7 +249,8 @@ struct StopRecord {
 }
 
 /// The glue around the shader bodies `chassis::shaders` compiles in: the
-/// bindings, the vertex stage, and the switch on `kind`.
+/// bindings, the vertex stage, and the switch on `kind`, whose constants
+/// [`kinds_wgsl`] declares ahead of it.
 ///
 /// The bodies declare no bindings of their own, which is what lets the same
 /// text serve this pass and the single-quad measurement rig.
@@ -309,40 +346,40 @@ fn vs(
 
 @fragment
 fn fs(input: VsOut) -> @location(0) vec4<f32> {
-    if (input.kind == 0u) {
+    if (input.kind == KIND_CHASSIS) {
         return chassis_metal(input.uv, castings[input.index]);
     }
-    if (input.kind == 1u) {
+    if (input.kind == KIND_PLATE) {
         return plate_metal(input.uv, plates[input.index]);
     }
-    if (input.kind == 2u) {
+    if (input.kind == KIND_LED) {
         return led_matrix(input.uv, leds[input.index]);
     }
-    if (input.kind == 3u) {
+    if (input.kind == KIND_TAPE) {
         return tape_label(input.uv, tapes[input.index]);
     }
     // The drawn half reads the fragment's own position rather than its `uv`:
     // a shape's arithmetic is in the piece's pixels, and the instance is only
     // the box that carries it.
-    if (input.kind == 4u) {
+    if (input.kind == KIND_RRECT) {
         return vector_rect(input.pos.xy, vectors[input.index], 0u);
     }
-    if (input.kind == 5u) {
+    if (input.kind == KIND_RRECT_LINEAR) {
         return vector_rect(input.pos.xy, vectors[input.index], 1u);
     }
-    if (input.kind == 6u) {
+    if (input.kind == KIND_RRECT_RADIAL) {
         return vector_rect(input.pos.xy, vectors[input.index], 2u);
     }
-    if (input.kind == 7u) {
+    if (input.kind == KIND_ARC) {
         return vector_arc(input.pos.xy, vectors[input.index]);
     }
-    if (input.kind == 8u) {
+    if (input.kind == KIND_POLY) {
         return vector_polygon(input.pos.xy, vectors[input.index]);
     }
-    if (input.kind == 9u) {
+    if (input.kind == KIND_TEXT) {
         return vector_text(input.pos.xy, vectors[input.index]);
     }
-    if (input.kind == 10u) {
+    if (input.kind == KIND_GLYPH) {
         return chrome_glyph(input.pos.xy, vectors[input.index]);
     }
     return vec4<f32>(0.0, 0.0, 0.0, 0.0);
@@ -405,16 +442,9 @@ pub struct Chrome {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     uniforms: wgpu::Buffer,
-    /// One parameter buffer per kind, each grown to what a frame asked for:
-    /// the casting's, then the plate's, the lamp grid's, the tape's, the
-    /// drawn shapes', and the two runs those index into.
-    castings: wgpu::Buffer,
-    plates: wgpu::Buffer,
-    leds: wgpu::Buffer,
-    tapes: wgpu::Buffer,
-    vectors: wgpu::Buffer,
-    stops: wgpu::Buffer,
-    points: wgpu::Buffer,
+    /// The parameter buffers, as [`RECORDS`] lists them, each grown to what
+    /// a frame asked for.
+    records: [wgpu::Buffer; 7],
     /// How many records each buffer has room for.
     room: [usize; 7],
     instances: wgpu::Buffer,
@@ -440,7 +470,8 @@ pub struct Chrome {
 impl Chrome {
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
         let source = format!(
-            "{}{}{}{}{}{}{CHROME_WGSL}",
+            "{}{}{}{}{}{}{}{CHROME_WGSL}",
+            kinds_wgsl(),
             chassis::shaders::COMMON_WGSL,
             chassis::shaders::CHASSIS_METAL_WGSL,
             chassis::shaders::PLATE_METAL_WGSL,
@@ -555,20 +586,14 @@ impl Chrome {
         });
 
         let capacity = 256;
-        let room = [1usize, 4, 24, 24, 256, 128, 64];
+        let room = RECORDS.map(|(_, _, room)| room);
         let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("chassis chrome uniforms"),
             size: std::mem::size_of::<Uniforms>() as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let castings = make_records(device, "castings", room[0] * CHASSIS_RECORD_FLOATS);
-        let plates = make_records(device, "plates", room[1] * PIECE_RECORD_FLOATS);
-        let leds = make_records(device, "lamp grids", room[2] * PIECE_RECORD_FLOATS);
-        let tapes = make_records(device, "tapes", room[3] * PIECE_RECORD_FLOATS);
-        let vectors = make_records(device, "shapes", room[4] * VECTOR_RECORD_FLOATS);
-        let stops = make_records(device, "gradient stops", room[5] * STOP_RECORD_FLOATS);
-        let points = make_records(device, "polygon points", room[6] * POINT_RECORD_FLOATS);
+        let records = RECORDS.map(|(label, floats, room)| make_records(device, label, room * floats));
         let instances = make_instances(device, capacity);
         let atlas_size = (1, 1);
         let atlas = make_atlas(device, atlas_size);
@@ -587,7 +612,7 @@ impl Chrome {
             device,
             &layout,
             &uniforms,
-            &[&castings, &plates, &leds, &tapes, &vectors, &stops, &points],
+            &records,
             &atlas,
             &sampler,
             None,
@@ -596,13 +621,7 @@ impl Chrome {
             pipeline,
             layout,
             uniforms,
-            castings,
-            plates,
-            leds,
-            tapes,
-            vectors,
-            stops,
-            points,
+            records,
             room,
             instances,
             capacity,
@@ -843,13 +862,20 @@ impl Chrome {
             );
         }
 
-        let mut rebind = self.fit(device, 0, draw.castings.len(), CHASSIS_RECORD_FLOATS);
-        rebind |= self.fit(device, 1, draw.plates.len(), PIECE_RECORD_FLOATS);
-        rebind |= self.fit(device, 2, draw.leds.len(), PIECE_RECORD_FLOATS);
-        rebind |= self.fit(device, 3, draw.tapes.len(), PIECE_RECORD_FLOATS);
-        rebind |= self.fit(device, 4, draw.vectors.len(), VECTOR_RECORD_FLOATS);
-        rebind |= self.fit(device, 5, draw.stops.len(), STOP_RECORD_FLOATS);
-        rebind |= self.fit(device, 6, draw.points.len(), POINT_RECORD_FLOATS);
+        // The records, in the buffers' order.
+        let records: [&[u8]; 7] = [
+            bytemuck::cast_slice(&draw.castings),
+            bytemuck::cast_slice(&draw.plates),
+            bytemuck::cast_slice(&draw.leds),
+            bytemuck::cast_slice(&draw.tapes),
+            bytemuck::cast_slice(&draw.vectors),
+            bytemuck::cast_slice(&draw.stops),
+            bytemuck::cast_slice(&draw.points),
+        ];
+        let mut rebind = false;
+        for (i, bytes) in records.iter().enumerate() {
+            rebind |= self.fit(device, i, bytes.len());
+        }
         if draw.instances.len() > self.capacity {
             self.capacity = draw.instances.len().next_power_of_two();
             self.instances = make_instances(device, self.capacity);
@@ -858,13 +884,11 @@ impl Chrome {
             self.rebind(device);
         }
 
-        write_records(queue, &self.castings, &draw.castings);
-        write_records(queue, &self.plates, &draw.plates);
-        write_records(queue, &self.leds, &draw.leds);
-        write_records(queue, &self.tapes, &draw.tapes);
-        write_slice(queue, &self.vectors, &draw.vectors);
-        write_slice(queue, &self.stops, &draw.stops);
-        write_slice(queue, &self.points, &draw.points);
+        for (buffer, bytes) in self.records.iter().zip(records) {
+            if !bytes.is_empty() {
+                queue.write_buffer(buffer, 0, bytes);
+            }
+        }
         let instances = std::mem::take(&mut draw.instances);
         if instances.is_empty() {
             draw.instances = instances;
@@ -909,15 +933,7 @@ impl Chrome {
                 device,
                 &self.layout,
                 &self.uniforms,
-                &[
-                    &self.castings,
-                    &self.plates,
-                    &self.leds,
-                    &self.tapes,
-                    &self.vectors,
-                    &self.stops,
-                    &self.points,
-                ],
+                &self.records,
                 &self.atlas,
                 &self.sampler,
                 Some(&b.atlas.view),
@@ -959,24 +975,16 @@ impl Chrome {
         self.chassis = Some(draw);
     }
 
-    /// Grow one kind's parameter buffer to hold `wanted` records; `true` when
+    /// Grow parameter buffer `i` to hold `bytes` of its records; `true` when
     /// it was replaced and the bind group has to be rebuilt.
-    fn fit(&mut self, device: &wgpu::Device, kind: usize, wanted: usize, floats: usize) -> bool {
-        if wanted <= self.room[kind] {
+    fn fit(&mut self, device: &wgpu::Device, i: usize, bytes: usize) -> bool {
+        let (label, floats, _) = RECORDS[i];
+        let wanted = bytes / (floats * 4);
+        if wanted <= self.room[i] {
             return false;
         }
-        self.room[kind] = wanted.next_power_of_two();
-        let size = self.room[kind] * floats;
-        let (buffer, label) = match kind {
-            0 => (&mut self.castings, "castings"),
-            1 => (&mut self.plates, "plates"),
-            2 => (&mut self.leds, "lamp grids"),
-            3 => (&mut self.tapes, "tapes"),
-            4 => (&mut self.vectors, "shapes"),
-            5 => (&mut self.stops, "gradient stops"),
-            _ => (&mut self.points, "polygon points"),
-        };
-        *buffer = make_records(device, label, size);
+        self.room[i] = wanted.next_power_of_two();
+        self.records[i] = make_records(device, label, self.room[i] * floats);
         true
     }
 
@@ -1049,15 +1057,7 @@ impl Chrome {
             device,
             &self.layout,
             &self.uniforms,
-            &[
-                &self.castings,
-                &self.plates,
-                &self.leds,
-                &self.tapes,
-                &self.vectors,
-                &self.stops,
-                &self.points,
-            ],
+            &self.records,
             &self.atlas,
             &self.sampler,
             None,
@@ -1548,20 +1548,6 @@ fn op_rect(x0: f64, y0: f64, x1: f64, y1: f64, dest: (i32, i32, u32, u32)) -> Op
     ])
 }
 
-fn write_records<const N: usize>(queue: &wgpu::Queue, buffer: &wgpu::Buffer, records: &[[f32; N]]) {
-    if records.is_empty() {
-        return;
-    }
-    queue.write_buffer(buffer, 0, bytemuck::cast_slice(records));
-}
-
-fn write_slice<T: Pod>(queue: &wgpu::Queue, buffer: &wgpu::Buffer, records: &[T]) {
-    if records.is_empty() {
-        return;
-    }
-    queue.write_buffer(buffer, 0, bytemuck::cast_slice(records));
-}
-
 fn upload(queue: &wgpu::Queue, atlas: &wgpu::Texture, raster: &Raster, at: (u32, u32)) {
     let (w, h) = (raster.width.max(1), raster.height.max(1));
     if raster.rgba.len() < (w * h * 4) as usize {
@@ -1649,7 +1635,7 @@ fn make_bind(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
     uniforms: &wgpu::Buffer,
-    records: &[&wgpu::Buffer; 7],
+    records: &[wgpu::Buffer; 7],
     atlas: &wgpu::Texture,
     sampler: &wgpu::Sampler,
     glyphs: Option<&wgpu::TextureView>,
