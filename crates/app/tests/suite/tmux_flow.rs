@@ -327,8 +327,11 @@ fn phase_1_a_fresh_attach_populates_a_channel_for_every_window_from_slot_one() {
     server.send_raw(&windows[0], b"\x1b[31mRED-PROMPT\x1b[0m $ \r\n");
     let link: &[u8] = b"\x1b]8;;http://x.y\x1b\\LINK\x1b]8;;\x1b\\\r\n";
     server.send_raw(&windows[0], link);
+    // The pane's tty echoes each line as it is typed, every ESC in it shown
+    // as a plain `^[`, and only cat's copy after it holds the escapes: the
+    // second LINK on the pane is that copy.
     let deadline = Instant::now() + Duration::from_secs(10);
-    while !server.captured(&windows[0]).contains("LINK") {
+    while server.captured(&windows[0]).matches("LINK").count() < 2 {
         assert!(
             Instant::now() < deadline,
             "the pane never took the coloured text"
