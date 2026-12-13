@@ -37,6 +37,7 @@ use winit::window::CursorIcon;
 
 use crate::input::{encode_winit_key, KeyAction, Modifiers};
 use crate::settings;
+use crate::shell::ShellEvent;
 use crate::{clipboard, mouse};
 
 use super::keys::modifiers_from;
@@ -429,7 +430,9 @@ impl TerminalSurface {
             PointerAction::PastePrimary { bracketed } => {
                 self.paste_from(clipboard::Target::Primary, bracketed)
             }
-            PointerAction::OpenSettings => self.settings_app.open(),
+            PointerAction::OpenSettings => {
+                self.ask_shell(ShellEvent::OpenSettings);
+            }
             PointerAction::Ignore => {}
         }
     }

@@ -685,9 +685,6 @@ pub struct TerminalSurface {
     /// by [`Self::draw_frame`]; see [`crate::overlay::Notice`] for why it is the
     /// rebuild's own and not a port.
     notice: crate::overlay::Notice,
-    /// The companion settings window this surface starts, and whatever it
-    /// knows about the one it started last ([`settings::SettingsApp`]).
-    settings_app: settings::SettingsApp,
     /// The shed counters as of the last [`Self::pump`]: the local children's
     /// input queues, and the gateways' command queues. A count that has moved is
     /// exactly "something the user typed was thrown away since we last looked",
@@ -1062,7 +1059,6 @@ impl TerminalSurface {
             size_badge: (String::new(), 0.0),
             notice: crate::overlay::Notice::default(),
             sheds_seen: (0, 0, 0),
-            settings_app: settings::SettingsApp::default(),
         }
     }
 
@@ -2394,10 +2390,6 @@ impl Surface for TerminalSurface {
 
     fn ime(&mut self, event: &Ime) {
         self.ime_input(event);
-    }
-
-    fn open_settings(&mut self) {
-        self.settings_app.open();
     }
 
     // The five pointer events, each one line: what they mean is

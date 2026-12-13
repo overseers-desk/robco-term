@@ -353,13 +353,14 @@ impl TerminalSurface {
         true
     }
 
-    /// A window key is the shell's to act on; the surface only asks.
-    fn ask_shell(&self, event: ShellEvent) -> bool {
+    /// A window key, or the settings window, is the shell's to act on; the
+    /// surface only asks.
+    pub(super) fn ask_shell(&self, event: ShellEvent) -> bool {
         let Some(proxy) = self.shell_events.as_ref() else {
             return false;
         };
         if proxy.send_event(event).is_err() {
-            log::debug!("the shell is gone; a window key has nowhere to go");
+            log::debug!("the shell is gone; a request to it has nowhere to go");
         }
         true
     }

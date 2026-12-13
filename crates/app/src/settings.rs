@@ -566,7 +566,9 @@ pub fn settings_command() -> (std::path::PathBuf, Vec<&'static str>) {
 /// single-instance, since a child that has not exited means the window is
 /// already open, and holding it is what lets the next press reap it: a
 /// `Child` dropped without a wait leaves a zombie until the terminal itself
-/// exits, and the terminal is a process that can stay up for weeks.
+/// exits, and the terminal is a process that can stay up for weeks. The
+/// shell holds the process's one, so both hold whichever window is pressed
+/// and whichever closes.
 #[derive(Default)]
 pub struct SettingsApp {
     child: Option<std::process::Child>,

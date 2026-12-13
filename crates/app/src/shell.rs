@@ -110,14 +110,6 @@ pub trait Surface {
     fn mouse_wheel(&mut self, _delta: MouseScrollDelta, _modifiers: ModifiersState) {}
     /// The window gained or lost keyboard focus.
     fn focus_changed(&mut self, _focused: bool) {}
-    /// Open the settings window.
-    ///
-    /// The right-click's own door, reached from outside the glass: the macOS
-    /// menu bar carries a Settings item, and the shell routes it to the
-    /// focused window's surface because the bookkeeping that keeps a second
-    /// settings window from opening lives there and nowhere else. A surface
-    /// with no settings window takes the default and does nothing.
-    fn open_settings(&mut self) {}
     /// Called once per turn of the loop, before it goes back to waiting.
     ///
     /// The PTY is not a winit event source: nothing wakes the loop when
@@ -228,17 +220,15 @@ pub enum ShellEvent {
         /// fitted to a window cannot set the floor that window is held to.
         minimum: u32,
     },
-    /// The application menu's Settings item was chosen ([`crate::menu`]).
+    /// Open the settings window: a right-click on a surface's glass, or the
+    /// application menu's Settings item ([`crate::menu`]).
     ///
-    /// The right-click's own door, reached from outside the glass. It
-    /// arrives at the shell rather than at a surface because a menu bar
-    /// belongs to the application and not to any one window: which window it
-    /// means is the shell's answer, the shell being the only thing that
-    /// knows which one has focus.
+    /// The shell answers it because the settings window is one per process,
+    /// not one per window ([`crate::settings::SettingsApp`]): a second request
+    /// while one is up is declined, from whichever window it came.
     OpenSettings,
     /// A surface's `close_window` chord. The window is the shell's to
-    /// remove, and which window is the shell's answer, as for
-    /// [`ShellEvent::OpenSettings`].
+    /// remove, and which window is the shell's answer ([`menu_target`]).
     CloseWindow,
     /// The config file changed. A window applies settings only when it draws,
     /// and an unfocused one draws nothing on its own.
@@ -405,6 +395,9 @@ pub struct Shell {
     /// The menu's way back to this loop, taken in [`Shell::run`] where the
     /// loop is in hand and handed on at `resumed`.
     menu_proxy: Option<EventLoopProxy<ShellEvent>>,
+    /// The settings window, which is the process's and outlives the window
+    /// that asked for it ([`ShellEvent::OpenSettings`]).
+    settings: crate::settings::SettingsApp,
 }
 
 impl Shell {
@@ -417,6 +410,7 @@ impl Shell {
             started: false,
             focused: None,
             menu_proxy: None,
+            settings: crate::settings::SettingsApp::default(),
         }
     }
 
@@ -636,14 +630,7 @@ impl ApplicationHandler<ShellEvent> for Shell {
                 self.open_window(event_loop, request.fullscreen, ssh.as_ref());
             }
             ShellEvent::SetBankWidth { width, minimum } => self.set_bank_width(width, minimum),
-            ShellEvent::OpenSettings => {
-                let open: Vec<WindowId> = self.windows.keys().copied().collect();
-                if let Some(id) = menu_target(self.focused, &open) {
-                    if let Some(state) = self.windows.get_mut(&id) {
-                        state.surface.open_settings();
-                    }
-                }
-            }
+            ShellEvent::OpenSettings => self.settings.open(),
             ShellEvent::CloseWindow => {
                 let open: Vec<WindowId> = self.windows.keys().copied().collect();
                 if let Some(id) = menu_target(self.focused, &open) {

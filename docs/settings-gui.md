@@ -118,9 +118,9 @@ goes there too. A launch that shows nothing has left a reason behind.
 
 The two are separate processes with the config file between them; there is
 no other channel. The terminal spawns the app on right-click, or on the
-macOS menu's Settings item, which names the focused window and reaches the
-same spawn (a sibling binary first, then `$PATH`); a second is declined
-while one runs.
+macOS menu's Settings item, which reaches the same spawn (a sibling binary
+first, then `$PATH`); a second is declined while one runs, whichever window
+asks.
 The app asks the terminal for the schema when it opens: `robco-term
 --dump-settings` prints the defaults, the built-in screens and the chassis
 kits with every field resolved, the enum value lists and the bundled font catalogue, with
