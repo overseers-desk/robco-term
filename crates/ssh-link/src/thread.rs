@@ -88,9 +88,7 @@ pub(crate) fn spawn(
                 Err(e) => {
                     // No runtime, no wire pump: the blocking sender is safe
                     // here because nothing async exists yet.
-                    let _ = wire.events.blocking_send(WireEvent::Notice(format!(
-                        "runtime failed to start: {e}"
-                    )));
+                    asker.say(format!("runtime failed to start: {e}"));
                     let _ = wire.events.blocking_send(WireEvent::Eof(WireEnd::Refused));
                     return;
                 }
@@ -187,7 +185,7 @@ async fn run(
 ) {
     let verdicts = Arc::new(Verdicts { refusal: Mutex::new(None) });
 
-    notice(&wire, format!("connecting to {}:{}", target.host, target.port)).await;
+    asker.say(format!("connecting to {}:{}", target.host, target.port));
 
     let config = client_config(policy.key_order(&target.host, target.port));
 
@@ -213,19 +211,19 @@ async fn run(
                 Some(refusal) => refusal,
                 None => format!("connection failed: {e}"),
             };
-            notice(&wire, text).await;
+            asker.say(text);
             let _ = wire.events.send(WireEvent::Eof(WireEnd::Refused)).await;
             return;
         }
     };
 
-    match authenticate(&mut handle, &target, &wire, &asker).await {
+    match authenticate(&mut handle, &target, &asker).await {
         Authenticated::Yes => {}
         Authenticated::Cancelled => {
             // The user withdrew a question rather than failing one. Saying
             // so is what distinguishes the row they meant to close from the
             // row that could not get in.
-            notice(&wire, "the question was cancelled").await;
+            asker.say("the question was cancelled");
             let _ = wire.events.send(WireEvent::Eof(WireEnd::Refused)).await;
             return;
         }
@@ -241,9 +239,9 @@ async fn run(
     // parallelism. The supervisor ends when the loop side drops the Link,
     // and the disconnect then ends every channel task through its Eof.
     let hanging_up = Arc::new(AtomicBool::new(false));
-    raise(&handle, &target.term, target.size, wire, &hanging_up).await;
+    raise(&handle, &target.term, target.size, wire, &hanging_up, Some(&asker)).await;
     while let Some(LinkCmd::Open { wire, size }) = link_cmd.recv().await {
-        raise(&handle, &target.term, size, wire, &hanging_up).await;
+        raise(&handle, &target.term, size, wire, &hanging_up, None).await;
     }
     hanging_up.store(true, Ordering::Relaxed);
     let _ = handle
@@ -252,22 +250,28 @@ async fn run(
 }
 
 /// Open a session channel with a pty and shell on it, and put its pump on
-/// a task. A refusal at any step lands on the wire and ends with `Eof`, so
-/// the row asking hears why.
+/// a task. A refusal at any step is said and ends the channel with `Eof`, so
+/// the row asking hears why: on the `desk` for the connection's first
+/// channel, where everything before it was said, and on its own wire for a
+/// later one, whose row the desk does not speak on.
 async fn raise(
     handle: &client::Handle<Handler>,
     term: &str,
     size: (u16, u16, u16, u16),
     wire: ChannelWire,
     hanging_up: &Arc<AtomicBool>,
+    desk: Option<&Asker>,
 ) {
+    let refuse = |text: String| async {
+        match desk {
+            Some(desk) => desk.say(text),
+            None => notice(&wire, text).await,
+        }
+        let _ = wire.events.send(WireEvent::Eof(WireEnd::Refused)).await;
+    };
     let channel = match handle.channel_open_session().await {
         Ok(c) => c,
-        Err(e) => {
-            notice(&wire, format!("channel refused: {e}")).await;
-            let _ = wire.events.send(WireEvent::Eof(WireEnd::Refused)).await;
-            return;
-        }
+        Err(e) => return refuse(format!("channel refused: {e}")).await,
     };
     let (cols, rows, pix_w, pix_h) = size;
     let pty = channel
@@ -286,9 +290,7 @@ async fn raise(
         Err(e) => Err(e),
     };
     if let Err(e) = shell {
-        notice(&wire, format!("shell refused: {e}")).await;
-        let _ = wire.events.send(WireEvent::Eof(WireEnd::Refused)).await;
-        return;
+        return refuse(format!("shell refused: {e}")).await;
     }
     tokio::spawn(drive(channel, wire, hanging_up.clone()));
 }
@@ -365,8 +367,8 @@ async fn drive(channel: russh::Channel<client::Msg>, mut wire: ChannelWire, hang
 /// Publickey auth, in intent order: the keys the configuration names, in
 /// the order it names them, then whatever agent is running, then (only
 /// when no key was named at all) the default key files `ssh` itself would
-/// try. Each stage's failure puts its reason on the wire, and the summary
-/// that closes a lost cause names what the server offers.
+/// try. Each stage's failure says its reason, and the summary that closes
+/// a lost cause names what the server offers.
 ///
 /// A cancellation anywhere in the sequence ends it where it stands. The
 /// method after the one the user just declined would ask them something
@@ -375,7 +377,6 @@ async fn drive(channel: russh::Channel<client::Msg>, mut wire: ChannelWire, hang
 async fn authenticate(
     handle: &mut client::Handle<Handler>,
     target: &SshTarget,
-    wire: &ChannelWire,
     ask: &Asker,
 ) -> Authenticated {
     // Not an auth attempt that could succeed: it is the probe whose reply
@@ -388,24 +389,24 @@ async fn authenticate(
         Ok(AuthResult::Success) => return Authenticated::Yes,
         Ok(AuthResult::Failure { remaining_methods, .. }) => remaining_methods,
         Err(e) => {
-            notice(wire, format!("authentication failed: {e}")).await;
+            ask.say(format!("authentication failed: {e}"));
             return Authenticated::No;
         }
     };
     if offered.contains(&MethodKind::PublicKey) {
         for path in &target.key_files {
-            match try_key_file(handle, target, wire, ask, &mut offered, path).await {
+            match try_key_file(handle, target, ask, &mut offered, path).await {
                 Authenticated::No => {}
                 end => return end,
             }
         }
-        match agent_auth(handle, target, wire, &mut offered).await {
+        match agent_auth(handle, target, ask, &mut offered).await {
             Authenticated::No => {}
             end => return end,
         }
         if target.key_files.is_empty() {
             for path in default_key_files() {
-                match try_key_file(handle, target, wire, ask, &mut offered, &path).await {
+                match try_key_file(handle, target, ask, &mut offered, &path).await {
                     Authenticated::No => {}
                     end => return end,
                 }
@@ -417,18 +418,18 @@ async fn authenticate(
     // composes the questions in the first and gets only a password in the
     // second, so the first is the one that can carry a second factor.
     if offered.contains(&MethodKind::KeyboardInteractive) {
-        match challenge(handle, target, wire, ask, &mut offered).await {
+        match challenge(handle, target, ask, &mut offered).await {
             Authenticated::No => {}
             end => return end,
         }
     }
     if offered.contains(&MethodKind::Password) {
-        match password(handle, target, wire, ask, &mut offered).await {
+        match password(handle, target, ask, &mut offered).await {
             Authenticated::No => {}
             end => return end,
         }
     }
-    notice(wire, format!("authentication failed; the server offers {offered:?}")).await;
+    ask.say(format!("authentication failed; the server offers {offered:?}"));
     Authenticated::No
 }
 
@@ -444,7 +445,6 @@ async fn authenticate(
 async fn challenge(
     handle: &mut client::Handle<Handler>,
     target: &SshTarget,
-    wire: &ChannelWire,
     ask: &Asker,
     offered: &mut MethodSet,
 ) -> Authenticated {
@@ -455,32 +455,27 @@ async fn challenge(
     {
         Ok(step) => step,
         Err(e) => {
-            notice(wire, format!("the server's challenge failed: {e}")).await;
+            ask.say(format!("the server's challenge failed: {e}"));
             return Authenticated::No;
         }
     };
     loop {
         match step {
             Step::Success => {
-                notice(
-                    wire,
-                    format!("authenticated as {} (keyboard-interactive)", target.user),
-                )
-                .await;
+                ask.say(format!("authenticated as {} (keyboard-interactive)", target.user));
                 return Authenticated::Yes;
             }
             Step::Failure { remaining_methods, .. } => {
                 *offered = remaining_methods;
-                notice(wire, "the server did not accept the challenge").await;
+                ask.say("the server did not accept the challenge");
                 return Authenticated::No;
             }
             Step::InfoRequest { name, instructions, prompts } => {
-                // The server's framing, when it sent any, goes on the wire
-                // before the questions it frames: the ordering the desk
-                // depends on, applied to somebody else's words.
+                // The server's framing, when it sent any, is said before the
+                // questions it frames, so it stands above them on the glass.
                 for line in [name.trim(), instructions.trim()] {
                     if !line.is_empty() {
-                        notice(wire, line).await;
+                        ask.say(line);
                     }
                 }
                 let mut answers = Vec::with_capacity(prompts.len());
@@ -503,7 +498,7 @@ async fn challenge(
                 step = match handle.authenticate_keyboard_interactive_respond(answers).await {
                     Ok(next) => next,
                     Err(e) => {
-                        notice(wire, format!("the server's challenge failed: {e}")).await;
+                        ask.say(format!("the server's challenge failed: {e}"));
                         return Authenticated::No;
                     }
                 };
@@ -518,16 +513,15 @@ async fn challenge(
 async fn password(
     handle: &mut client::Handle<Handler>,
     target: &SshTarget,
-    wire: &ChannelWire,
     ask: &Asker,
     offered: &mut MethodSet,
 ) -> Authenticated {
     let question = format!("{}@{}'s password: ", target.user, target.host);
     for attempt in 0..PASSPHRASE_TRIES {
         if attempt > 0 {
-            // `ssh`'s own words, on the wire before the question they are
-            // about, so the user reads why they are being asked again.
-            notice(wire, "permission denied, please try again").await;
+            // `ssh`'s own words, said before the question they are about,
+            // so the user reads why they are being asked again.
+            ask.say("permission denied, please try again");
         }
         let asking = ask.clone();
         let prompt = question.clone();
@@ -540,12 +534,12 @@ async fn password(
         };
         match handle.authenticate_password(target.user.clone(), secret).await {
             Ok(AuthResult::Success) => {
-                notice(wire, format!("authenticated as {} (password)", target.user)).await;
+                ask.say(format!("authenticated as {} (password)", target.user));
                 return Authenticated::Yes;
             }
             Ok(AuthResult::Failure { remaining_methods, .. }) => *offered = remaining_methods,
             Err(e) => {
-                notice(wire, format!("password authentication failed: {e}")).await;
+                ask.say(format!("password authentication failed: {e}"));
                 return Authenticated::No;
             }
         }
@@ -609,7 +603,6 @@ fn ppk_encrypted(path: &std::path::Path) -> Option<bool> {
 async fn try_key_file(
     handle: &mut client::Handle<Handler>,
     target: &SshTarget,
-    wire: &ChannelWire,
     ask: &Asker,
     offered: &mut MethodSet,
     path: &std::path::Path,
@@ -631,16 +624,16 @@ async fn try_key_file(
         let unlocked = !matches!(e, KeysError::KeyIsEncrypted)
             && !(ppk_wants_passphrase && passphrase.is_none());
         if unlocked && passphrase.is_none() {
-            notice(wire, format!("could not read {}: {e}", path.display())).await;
+            ask.say(format!("could not read {}: {e}", path.display()));
             return Authenticated::No;
         }
         if unlocked {
-            // The wire before the desk: this is the line that explains the
-            // question about to be asked, so it goes out first.
-            notice(wire, format!("that passphrase did not open {}", path.display())).await;
+            // This is the line that explains the question about to be
+            // asked, so it is said first.
+            ask.say(format!("that passphrase did not open {}", path.display()));
         }
         if asked >= PASSPHRASE_TRIES {
-            notice(wire, format!("{} stays locked", path.display())).await;
+            ask.say(format!("{} stays locked", path.display()));
             return Authenticated::No;
         }
         asked += 1;
@@ -671,24 +664,16 @@ async fn try_key_file(
         .await
     {
         Ok(AuthResult::Success) => {
-            notice(
-                wire,
-                format!("authenticated as {} ({})", target.user, path.display()),
-            )
-            .await;
+            ask.say(format!("authenticated as {} ({})", target.user, path.display()));
             Authenticated::Yes
         }
         Ok(AuthResult::Failure { remaining_methods, .. }) => {
             *offered = remaining_methods;
-            notice(wire, format!("the server did not accept {}", path.display())).await;
+            ask.say(format!("the server did not accept {}", path.display()));
             Authenticated::No
         }
         Err(e) => {
-            notice(
-                wire,
-                format!("authentication with {} failed: {e}", path.display()),
-            )
-            .await;
+            ask.say(format!("authentication with {} failed: {e}", path.display()));
             Authenticated::No
         }
     }
@@ -702,17 +687,17 @@ async fn try_key_file(
 async fn agent_auth(
     handle: &mut client::Handle<Handler>,
     target: &SshTarget,
-    wire: &ChannelWire,
+    ask: &Asker,
     offered: &mut MethodSet,
 ) -> Authenticated {
     let agent = match AgentClient::connect_env().await {
         Ok(agent) => agent,
         Err(_) => {
-            notice(wire, "no agent is reachable (SSH_AUTH_SOCK is unset or dead)").await;
+            ask.say("no agent is reachable (SSH_AUTH_SOCK is unset or dead)");
             return Authenticated::No;
         }
     };
-    sign_with(handle, target, wire, offered, agent).await
+    sign_with(handle, target, ask, offered, agent).await
 }
 
 /// This platform's agents: the OpenSSH Authentication Agent service on its
@@ -722,21 +707,19 @@ async fn agent_auth(
 async fn agent_auth(
     handle: &mut client::Handle<Handler>,
     target: &SshTarget,
-    wire: &ChannelWire,
+    ask: &Asker,
     offered: &mut MethodSet,
 ) -> Authenticated {
     const OPENSSH_AGENT_PIPE: &str = r"\\.\pipe\openssh-ssh-agent";
     if let Ok(agent) = AgentClient::connect_named_pipe(OPENSSH_AGENT_PIPE).await {
-        return sign_with(handle, target, wire, offered, agent).await;
+        return sign_with(handle, target, ask, offered, agent).await;
     }
     match AgentClient::connect_pageant().await {
-        Ok(agent) => sign_with(handle, target, wire, offered, agent).await,
+        Ok(agent) => sign_with(handle, target, ask, offered, agent).await,
         Err(_) => {
-            notice(
-                wire,
+            ask.say(
                 "no agent answered: neither the OpenSSH Authentication Agent service nor Pageant is running",
-            )
-            .await;
+            );
             Authenticated::No
         }
     }
@@ -746,7 +729,7 @@ async fn agent_auth(
 async fn sign_with<S>(
     handle: &mut client::Handle<Handler>,
     target: &SshTarget,
-    wire: &ChannelWire,
+    ask: &Asker,
     offered: &mut MethodSet,
     mut agent: AgentClient<S>,
 ) -> Authenticated
@@ -756,12 +739,12 @@ where
     let identities = match agent.request_identities().await {
         Ok(ids) => ids,
         Err(e) => {
-            notice(wire, format!("the agent refused to list identities: {e}")).await;
+            ask.say(format!("the agent refused to list identities: {e}"));
             return Authenticated::No;
         }
     };
     if identities.is_empty() {
-        notice(wire, "the agent holds no identities").await;
+        ask.say("the agent holds no identities");
         return Authenticated::No;
     }
 
@@ -784,7 +767,7 @@ where
             .await
         {
             Ok(AuthResult::Success) => {
-                notice(wire, format!("authenticated as {} ({comment})", target.user)).await;
+                ask.say(format!("authenticated as {} ({comment})", target.user));
                 return Authenticated::Yes;
             }
             Ok(AuthResult::Failure { remaining_methods, .. }) => {
@@ -792,13 +775,13 @@ where
                 continue;
             }
             Err(e) => {
-                notice(wire, format!("agent signing failed: {e}")).await;
+                ask.say(format!("agent signing failed: {e}"));
                 return Authenticated::No;
             }
         }
     }
 
-    notice(wire, "no identity in the agent was accepted").await;
+    ask.say("no identity in the agent was accepted");
     Authenticated::No
 }
 

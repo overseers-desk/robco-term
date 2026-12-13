@@ -438,7 +438,14 @@ fn a_password_typed_on_the_glass_reaches_the_wire_and_never_the_glass() {
     // too, and both secrets have to be absent from it at the end.
     pump_until(&mut s, "the password question", |s| glass_contains(s, "password"));
     type_line(&mut s, "sarsaparilla");
-    pump_until(&mut s, "the retry line", |s| glass_contains(s, "permission denied"));
+    pump_until(&mut s, "the question asked again", |s| {
+        glass_unwrapped(s).matches("password:").count() == 2
+    });
+    // The retry line was said before the question it explains, and stands
+    // above it.
+    let glass = glass_unwrapped(&s);
+    let retry = glass.find("permission denied").expect("the retry line");
+    assert!(retry < glass.rfind("password:").unwrap(), "{glass:?}");
     type_line(&mut s, "tumblers");
     pump_until(&mut s, "the remote shell's greeting", |s| glass_contains(s, "ready"));
 
@@ -672,10 +679,14 @@ fn a_directive_this_build_cannot_honour_is_refused_out_loud_and_the_dial_goes_as
         &req,
         Box::new(KnownHosts::over(vec![known_hosts(&[&far.host_key_line])])),
     );
-    pump_until(&mut s, "the refusal on the glass", |s| glass_contains(s, "ProxyJump"));
+    pump_until(&mut s, "the refusal and the dial on the glass", |s| {
+        glass_contains(s, "ProxyJump") && glass_contains(s, "connecting to")
+    });
     let notice = glass_unwrapped(&s);
     assert!(notice.contains("cannot honour"), "{notice:?}");
     assert!(notice.contains("as spelled"), "{notice:?}");
+    // The refusal was decided before the dial, and it is said first.
+    assert!(notice.find("ProxyJump") < notice.find("connecting to"), "{notice:?}");
     // And having refused the counsel, it connects: the destination as
     // spelled is a real server, and 10.255.255.1 is not.
     pump_until(&mut s, "the remote shell's greeting", |s| glass_contains(s, "ready"));

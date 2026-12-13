@@ -542,12 +542,12 @@ impl KnownHosts {
 /// a line of its own, and in scrollback like everything else that ever
 /// happened on the channel.
 ///
-/// It lives as a function because the same look now arrives by two
-/// carriers. A `WireEvent::Notice` comes up the channel's own wire; an
-/// `Ask::Say` comes across the question desk, from a policy that was
-/// speaking from a stack with no wire in reach. The user should not be
-/// able to tell which road a line took, so there is one place that decides
-/// how a line looks and two places that call it.
+/// It lives as a function because the same look arrives by two carriers.
+/// An `Ask::Say` comes across the question desk, which carries everything
+/// said before a shell starts; a `WireEvent::Notice` comes up a channel's
+/// own wire, after. The user should not be able to tell which road a line
+/// took, so there is one place that decides how a line looks and two
+/// places that call it.
 pub(crate) fn notice_bytes(text: &str) -> Vec<u8> {
     format!("\r\n\x1b[2m[ssh: {text}]\x1b[0m\r\n").into_bytes()
 }

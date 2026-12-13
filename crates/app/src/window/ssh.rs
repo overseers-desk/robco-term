@@ -100,9 +100,8 @@ impl TerminalSurface {
         // before there is a desk to receive it.
         let (asker, desk) = ssh_link::ask::desk();
         // A counsel refused is the first thing said about this connection,
-        // and it goes by the desk rather than the wire because it was
-        // decided before there was a wire. The glass cannot tell the two
-        // carriers apart, which is the point of `notice_bytes`.
+        // and it goes by the desk, as everything said before the shell
+        // starts does, so it is said first.
         if let Some(notice) = &req.notice {
             asker.say(notice.clone());
         }

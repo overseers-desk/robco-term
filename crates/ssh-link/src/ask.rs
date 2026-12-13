@@ -22,14 +22,14 @@
 //!
 //! # The ordering law
 //!
-//! A question and the notice explaining it travel by two different
-//! carriers -- the notice on the channel's wire, the question on this desk
-//! -- so their order has to be arranged rather than assumed. It is
-//! arranged at both ends. The transport puts its `Notice` on the wire
-//! *before* it asks; the surface drains the wire's events *before* it
-//! drains the desk. So a question can never overtake the line that
-//! explains it, and the user is never asked to answer something they have
-//! not been told about yet.
+//! Everything a connection says before its shell starts -- progress, a
+//! refusal, the line explaining a question, the question itself -- comes
+//! by this desk, so it reaches the glass in the order it was said and a
+//! question never overtakes the line that explains it. A channel's wire
+//! carries what comes after: the shell's bytes, a connection lost under
+//! it, and its end. The surface drains the desk *before* the wires, so the
+//! last line said before a shell stands above the shell's first byte, which
+//! follows it by the round trips that start the shell.
 
 use std::sync::mpsc::{channel, Receiver, Sender};
 
@@ -97,9 +97,8 @@ impl std::fmt::Debug for Question {
 /// What arrives at the desk: something to say, or something to ask.
 #[derive(Debug)]
 pub enum Ask {
-    /// Text for the glass that wants no answer. The connection's own
-    /// `Notice` is the usual carrier for this; `Say` is for the words a
-    /// policy speaks, which happen on a stack that has no wire in reach.
+    /// Text for the glass that wants no answer: everything a connection
+    /// says before its shell starts, a policy's words among them.
     Say(String),
     /// A question, blocking its asker until it is answered or cancelled.
     Question(Question),

@@ -13,9 +13,11 @@ use tokio::sync::mpsc;
 
 /// What one channel's remote side did, delivered in wire order.
 ///
-/// `Notice` carries connection progress and failure text for the user's
-/// glass; a failure notice precedes the `Eof` the supervisor sends after it,
-/// so an epitaph always lands before the row dies.
+/// `Notice` carries what the transport says on this channel's own glass: a
+/// connection lost under its shell, or a later channel's refusal. What is
+/// said before the connection's first shell starts goes by the desk
+/// ([`crate::ask`]). A notice precedes the `Eof` the supervisor sends after
+/// it, so an epitaph always lands before the row dies.
 #[derive(Debug)]
 pub enum WireEvent {
     /// Payload bytes from the remote pty.
@@ -23,7 +25,8 @@ pub enum WireEvent {
     /// The remote command's exit status. Carried, not printed: a local
     /// shell's status is not printed either.
     ExitStatus(u32),
-    /// Connection progress and failure text, one line, no trailing newline.
+    /// Transport text for this channel's glass, one line, no trailing
+    /// newline.
     Notice(String),
     /// The channel is over, and why.
     Eof(WireEnd),

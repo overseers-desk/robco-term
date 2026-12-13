@@ -128,15 +128,16 @@ async fn a_connection_lives_and_dies_on_the_glass() {
     std::env::remove_var("SSH_AUTH_SOCK");
     let saw = Arc::new(Mutex::new(None));
     let policy = Scripted::watching(Ok(()), saw.clone());
-    let (_link, mut handle) =
-        Link::connect(target(port), Box::new(policy), Asker::closed()).unwrap();
-    let log = tokio::task::spawn_blocking(move || {
+    let (asker, hand) = listener();
+    let (_link, mut handle) = Link::connect(target(port), Box::new(policy), asker).unwrap();
+    tokio::task::spawn_blocking(move || {
         wait_for(&mut handle, |e| matches!(e, WireEvent::Eof(WireEnd::Refused)))
     })
     .await
     .unwrap();
-    assert!(text_of(&log).contains("no agent is reachable"), "{log:?}");
-    assert!(text_of(&log).contains("the server offers"), "{log:?}");
+    let heard = hand.finish();
+    assert!(heard.said.contains("no agent is reachable"), "{heard:?}");
+    assert!(heard.said.contains("the server offers"), "{heard:?}");
 
     // A named key file authenticates with no agent in the world.
     let key_path = dir.path().join("vault_key");
@@ -148,19 +149,20 @@ async fn a_connection_lives_and_dies_on_the_glass() {
     let policy = Scripted::verdict(Ok(()));
     let mut with_key = target(port);
     with_key.key_files = vec![key_path.clone()];
-    let (_key_link, mut handle) =
-        Link::connect(with_key, Box::new(policy), Asker::closed()).unwrap();
-    let log = tokio::task::spawn_blocking(move || {
+    let (asker, hand) = listener();
+    let (_key_link, mut handle) = Link::connect(with_key, Box::new(policy), asker).unwrap();
+    tokio::task::spawn_blocking(move || {
         wait_for(&mut handle, |e| {
             matches!(e, WireEvent::Data(d) if d.windows(5).any(|w| w == b"ready"))
         })
     })
     .await
     .unwrap();
-    assert!(text_of(&log).contains("authenticated as overseer"), "{log:?}");
+    let heard = hand.finish();
+    assert!(heard.said.contains("authenticated as overseer"), "{heard:?}");
 
-    // An encrypted key is asked about. With nobody at the desk there is
-    // nobody to ask, so it is a cancellation and the row says so.
+    // An encrypted key is asked about. Nobody at the desk answers, so it
+    // is a cancellation and the row says so.
     let sealed = identity.encrypt(&mut rand::rng(), "tumblers").unwrap();
     let sealed_path = dir.path().join("sealed_key");
     std::fs::write(
@@ -171,22 +173,23 @@ async fn a_connection_lives_and_dies_on_the_glass() {
     let policy = Scripted::verdict(Ok(()));
     let mut with_sealed = target(port);
     with_sealed.key_files = vec![sealed_path];
-    let (_sealed_link, mut handle) =
-        Link::connect(with_sealed, Box::new(policy), Asker::closed()).unwrap();
-    let log = tokio::task::spawn_blocking(move || {
+    let (asker, hand) = listener();
+    let (_sealed_link, mut handle) = Link::connect(with_sealed, Box::new(policy), asker).unwrap();
+    tokio::task::spawn_blocking(move || {
         wait_for(&mut handle, |e| matches!(e, WireEvent::Eof(WireEnd::Refused)))
     })
     .await
     .unwrap();
-    assert!(text_of(&log).contains("the question was cancelled"), "{log:?}");
+    let heard = hand.finish();
+    assert!(heard.said.contains("the question was cancelled"), "{heard:?}");
 
     // Agent up: connect, shell, echo, resize, remote exit, the whole life.
     let sock = serve_agent(dir.path(), &identity).await;
     std::env::set_var("SSH_AUTH_SOCK", &sock);
     let saw = Arc::new(Mutex::new(None));
     let policy = Scripted::watching(Ok(()), saw.clone());
-    let (link, mut handle) =
-        Link::connect(target(port), Box::new(policy), Asker::closed()).unwrap();
+    let (asker, hand) = listener();
+    let (link, mut handle) = Link::connect(target(port), Box::new(policy), asker).unwrap();
     let seen_far = seen.clone();
     let log = tokio::task::spawn_blocking(move || {
         let mut log = wait_for(&mut handle, |e| {
@@ -229,7 +232,7 @@ async fn a_connection_lives_and_dies_on_the_glass() {
         log.iter().any(|e| matches!(e, WireEvent::ExitStatus(7))),
         "exit status lost: {log:?}"
     );
-    assert!(text_of(&log).contains("authenticated as overseer"));
+    assert!(hand.finish().said.contains("authenticated as overseer"));
     assert_eq!(*saw.lock().unwrap(), Some(Algorithm::Ed25519));
 
     // With the agent gone again and no key named, a key sitting in the
@@ -242,56 +245,100 @@ async fn a_connection_lives_and_dies_on_the_glass() {
     )
     .unwrap();
     let policy = Scripted::verdict(Ok(()));
-    let (_default_link, mut handle) =
-        Link::connect(target(port), Box::new(policy), Asker::closed()).unwrap();
-    let log = tokio::task::spawn_blocking(move || {
+    let (asker, hand) = listener();
+    let (_default_link, mut handle) = Link::connect(target(port), Box::new(policy), asker).unwrap();
+    tokio::task::spawn_blocking(move || {
         wait_for(&mut handle, |e| {
             matches!(e, WireEvent::Data(d) if d.windows(5).any(|w| w == b"ready"))
         })
     })
     .await
     .unwrap();
-    assert!(text_of(&log).contains("id_ed25519"), "{log:?}");
+    let heard = hand.finish();
+    assert!(heard.said.contains("id_ed25519"), "{heard:?}");
+}
+
+/// What a desk heard: the questions asked there, and every line said
+/// there, which is everything a connection says before its shell starts.
+#[derive(Debug, Default, Clone)]
+struct Heard {
+    asked: Vec<String>,
+    said: String,
 }
 
 /// Somebody at the desk, answering from a script: one entry per question,
-/// `None` for the answer nobody gives. Answers the transcript -- every
-/// prompt asked and every line said, in order.
+/// `None` for the answer nobody gives, and a question past the script's end
+/// goes unanswered too. It listens until [`Hand::finish`], hearing every
+/// line said there.
 ///
 /// It runs on a thread of its own because that is where a surface would
 /// be: the asking side blocks, so the answering side cannot be the same
 /// thread.
-fn deskhand(
-    mut desk: ssh_link::AskDesk,
-    answers: Vec<Option<&'static str>>,
-) -> std::thread::JoinHandle<Vec<String>> {
-    std::thread::spawn(move || {
-        let mut transcript = Vec::new();
-        for answer in answers {
-            let deadline = std::time::Instant::now() + Duration::from_secs(20);
-            loop {
-                match desk.take() {
-                    Some(ssh_link::Ask::Question(question)) => {
-                        transcript.push(question.prompt().to_string());
-                        match answer {
-                            Some(text) => question.answer(text.to_string()),
-                            None => question.cancel(),
-                        }
-                        break;
-                    }
-                    Some(ssh_link::Ask::Say(text)) => transcript.push(text),
-                    None => {
-                        assert!(
-                            std::time::Instant::now() < deadline,
-                            "nothing was asked; heard: {transcript:?}"
-                        );
-                        std::thread::sleep(Duration::from_millis(5));
+struct Hand {
+    stop: Arc<std::sync::atomic::AtomicBool>,
+    heard: Arc<Mutex<Heard>>,
+    thread: std::thread::JoinHandle<()>,
+}
+
+impl Hand {
+    /// Stop listening, once the test has seen on the wire what it waited
+    /// for, and answer what was heard. Everything said before that wire
+    /// event was already on the desk, so the last look takes it in.
+    fn finish(self) -> Heard {
+        self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.thread.join().unwrap();
+        let heard = self.heard.lock().unwrap().clone();
+        heard
+    }
+
+    /// Block until a line containing `needle` has been said.
+    fn wait_said(&self, needle: &str) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while !self.heard.lock().unwrap().said.contains(needle) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "{needle:?} was never said; heard: {:?}",
+                self.heard.lock().unwrap()
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
+fn deskhand(mut desk: ssh_link::AskDesk, answers: Vec<Option<&'static str>>) -> Hand {
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let heard = Arc::new(Mutex::new(Heard::default()));
+    let (stopping, hearing) = (stop.clone(), heard.clone());
+    let thread = std::thread::spawn(move || {
+        let mut answers = answers.into_iter();
+        loop {
+            let last_look = stopping.load(std::sync::atomic::Ordering::SeqCst);
+            match desk.take() {
+                Some(ssh_link::Ask::Question(question)) => {
+                    hearing.lock().unwrap().asked.push(question.prompt().to_string());
+                    match answers.next().flatten() {
+                        Some(text) => question.answer(text.to_string()),
+                        None => question.cancel(),
                     }
                 }
+                Some(ssh_link::Ask::Say(text)) => {
+                    let said = &mut hearing.lock().unwrap().said;
+                    said.push_str(&text);
+                    said.push('\n');
+                }
+                None if last_look => return,
+                None => std::thread::sleep(Duration::from_millis(5)),
             }
         }
-        transcript
-    })
+    });
+    Hand { stop, heard, thread }
+}
+
+/// A desk with somebody at it who answers nothing, there to hear what the
+/// connection says.
+fn listener() -> (Asker, Hand) {
+    let (asker, desk) = ssh_link::ask::desk();
+    (asker, deskhand(desk, Vec::new()))
 }
 
 /// An encrypted key file and the two ways the question about it can end.
@@ -318,19 +365,19 @@ async fn an_encrypted_key_opens_on_a_passphrase_and_a_cancel_ends_the_attempt() 
     sealed_target.key_files = vec![path.clone()];
     let (_link, mut handle) =
         Link::connect(sealed_target, Box::new(Scripted::verdict(Ok(()))), asker).unwrap();
-    let log = tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         wait_for(&mut handle, |e| {
             matches!(e, WireEvent::Data(d) if d.windows(5).any(|w| w == b"ready"))
         })
     })
     .await
     .unwrap();
-    let prompts = hand.join().unwrap();
-    assert_eq!(prompts.len(), 2, "{prompts:?}");
-    assert!(prompts[0].contains("passphrase for"), "{prompts:?}");
-    assert!(prompts[0].contains("sealed_key"), "{prompts:?}");
-    assert!(text_of(&log).contains("that passphrase did not open"), "{log:?}");
-    assert!(text_of(&log).contains("authenticated as overseer"), "{log:?}");
+    let heard = hand.finish();
+    assert_eq!(heard.asked.len(), 2, "{heard:?}");
+    assert!(heard.asked[0].contains("passphrase for"), "{heard:?}");
+    assert!(heard.asked[0].contains("sealed_key"), "{heard:?}");
+    assert!(heard.said.contains("that passphrase did not open"), "{heard:?}");
+    assert!(heard.said.contains("authenticated as overseer"), "{heard:?}");
 
     // Withdrawn: the attempt ends where it stands. No agent is tried, no
     // default key is tried, and no shell ever exists.
@@ -345,9 +392,9 @@ async fn an_encrypted_key_opens_on_a_passphrase_and_a_cancel_ends_the_attempt() 
     })
     .await
     .unwrap();
-    hand.join().unwrap();
-    assert!(text_of(&log).contains("the question was cancelled"), "{log:?}");
-    assert!(!text_of(&log).contains("agent"), "the sequence went on: {log:?}");
+    let heard = hand.finish();
+    assert!(heard.said.contains("the question was cancelled"), "{heard:?}");
+    assert!(!heard.said.contains("agent"), "the sequence went on: {heard:?}");
     assert!(
         !log.iter().any(|e| matches!(e, WireEvent::Data(_))),
         "a cancelled question opened a shell: {log:?}"
@@ -372,21 +419,21 @@ async fn a_password_is_asked_for_retried_and_finally_given_up_on() {
     let hand = deskhand(desk, vec![Some("wrong"), Some("tumblers")]);
     let (_link, mut handle) =
         Link::connect(target(port), Box::new(Scripted::verdict(Ok(()))), asker).unwrap();
-    let log = tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         wait_for(&mut handle, |e| {
             matches!(e, WireEvent::Data(d) if d.windows(5).any(|w| w == b"ready"))
         })
     })
     .await
     .unwrap();
-    let prompts = hand.join().unwrap();
-    assert_eq!(prompts.len(), 2, "{prompts:?}");
-    assert!(prompts[0].contains("overseer@127.0.0.1's password"), "{prompts:?}");
-    assert!(text_of(&log).contains("permission denied, please try again"), "{log:?}");
-    assert!(text_of(&log).contains("authenticated as overseer (password)"), "{log:?}");
+    let heard = hand.finish();
+    assert_eq!(heard.asked.len(), 2, "{heard:?}");
+    assert!(heard.asked[0].contains("overseer@127.0.0.1's password"), "{heard:?}");
+    assert!(heard.said.contains("permission denied, please try again"), "{heard:?}");
+    assert!(heard.said.contains("authenticated as overseer (password)"), "{heard:?}");
     // A key-only method was never reached for: the server offers password
     // alone, so nothing here went looking for an agent.
-    assert!(!text_of(&log).contains("agent"), "{log:?}");
+    assert!(!heard.said.contains("agent"), "{heard:?}");
 
     // Three wrong ones and the row closes with the summary naming what the
     // server would have taken.
@@ -394,15 +441,15 @@ async fn a_password_is_asked_for_retried_and_finally_given_up_on() {
     let hand = deskhand(desk, vec![Some("no"), Some("nope"), Some("never")]);
     let (_link, mut handle) =
         Link::connect(target(port), Box::new(Scripted::verdict(Ok(()))), asker).unwrap();
-    let log = tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         wait_for(&mut handle, |e| matches!(e, WireEvent::Eof(WireEnd::Refused)))
     })
     .await
     .unwrap();
-    let prompts = hand.join().unwrap();
-    assert_eq!(prompts.len(), 3, "three tries, no more: {prompts:?}");
-    assert!(text_of(&log).contains("authentication failed; the server offers"), "{log:?}");
-    assert!(text_of(&log).contains("Password"), "{log:?}");
+    let heard = hand.finish();
+    assert_eq!(heard.asked.len(), 3, "three tries, no more: {heard:?}");
+    assert!(heard.said.contains("authentication failed; the server offers"), "{heard:?}");
+    assert!(heard.said.contains("Password"), "{heard:?}");
 }
 
 /// The server composes the questions and this asks them in its order,
@@ -421,25 +468,25 @@ async fn a_servers_challenge_is_asked_in_its_own_order() {
     let hand = deskhand(desk, vec![Some("A-2472"), Some("tumblers")]);
     let (_link, mut handle) =
         Link::connect(target(port), Box::new(Scripted::verdict(Ok(()))), asker).unwrap();
-    let log = tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         wait_for(&mut handle, |e| {
             matches!(e, WireEvent::Data(d) if d.windows(5).any(|w| w == b"ready"))
         })
     })
     .await
     .unwrap();
-    let prompts = hand.join().unwrap();
+    let heard = hand.finish();
     assert_eq!(
-        prompts,
+        heard.asked,
         vec!["Employee number: ".to_string(), "Passphrase: ".to_string()],
         "the server's prompts, in the server's order"
     );
-    // Its framing went on the wire ahead of them.
-    assert!(text_of(&log).contains("Vault-Tec Overseer Terminal"), "{log:?}");
-    assert!(text_of(&log).contains("Two questions before the door opens."), "{log:?}");
+    // Its framing was said ahead of them.
+    assert!(heard.said.contains("Vault-Tec Overseer Terminal"), "{heard:?}");
+    assert!(heard.said.contains("Two questions before the door opens."), "{heard:?}");
     assert!(
-        text_of(&log).contains("authenticated as overseer (keyboard-interactive)"),
-        "{log:?}"
+        heard.said.contains("authenticated as overseer (keyboard-interactive)"),
+        "{heard:?}"
     );
 }
 
@@ -491,16 +538,17 @@ async fn a_refused_host_key_speaks_the_policy_and_ends_the_row() {
     let (port, _seen) = serve_echo(vec![ed25519()], identity.public_key().clone()).await;
 
     let policy = Scripted::verdict(Err("the vault door stays shut: unknown host key".into()));
-    let (_link, mut handle) =
-        Link::connect(target(port), Box::new(policy), Asker::closed()).unwrap();
-    let log = tokio::task::spawn_blocking(move || {
+    let (asker, hand) = listener();
+    let (_link, mut handle) = Link::connect(target(port), Box::new(policy), asker).unwrap();
+    tokio::task::spawn_blocking(move || {
         wait_for(&mut handle, |e| matches!(e, WireEvent::Eof(WireEnd::Refused)))
     })
     .await
     .unwrap();
     // The policy's words, not the library's, and no auth was attempted
     // (nothing here read SSH_AUTH_SOCK: refusal precedes auth).
-    assert!(text_of(&log).contains("the vault door stays shut"), "{log:?}");
+    let heard = hand.finish();
+    assert!(heard.said.contains("the vault door stays shut"), "{heard:?}");
 }
 
 /// The question channel end to end through the transport: a policy asks
@@ -519,7 +567,7 @@ async fn a_policys_question_reaches_the_desk_and_the_answer_is_the_verdict() {
         policy.consult = Some("accept this key? ".into());
         let (_link, mut handle) = Link::connect(target(port), Box::new(policy), asker).unwrap();
 
-        let log = tokio::task::spawn_blocking(move || {
+        let said = tokio::task::spawn_blocking(move || {
             // The desk is polled the way the surface polls it, on the same
             // loop that drains the wire.
             let deadline = std::time::Instant::now() + Duration::from_secs(10);
@@ -539,17 +587,26 @@ async fn a_policys_question_reaches_the_desk_and_the_answer_is_the_verdict() {
             wait_for(&mut handle, |e| {
                 matches!(e, WireEvent::Eof(_))
                     || matches!(e, WireEvent::Data(d) if d.windows(5).any(|w| w == b"ready"))
-            })
+            });
+            // What was said after the answer was said before that last
+            // wire event, so it is on the desk now.
+            std::iter::from_fn(|| desk.take())
+                .filter_map(|ask| match ask {
+                    ssh_link::Ask::Say(text) => Some(text),
+                    ssh_link::Ask::Question(_) => None,
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
         })
         .await
         .unwrap();
 
         if refused {
-            assert!(text_of(&log).contains(r#"the desk said Some("no")"#), "{log:?}");
+            assert!(said.contains(r#"the desk said Some("no")"#), "{said:?}");
         } else {
             // Past trust and into auth: the handshake carried on, which is
             // the whole proof that the verdict came back where it was asked.
-            assert!(!text_of(&log).contains("the desk said"), "{log:?}");
+            assert!(!said.contains("the desk said"), "{said:?}");
         }
     }
 }
@@ -617,24 +674,19 @@ async fn a_ppk_key_authenticates_like_any_other() {
         let (port, _seen) = serve_echo(vec![ed25519()], identity.public_key().clone()).await;
         let mut with_key = target(port);
         with_key.key_files = vec![fixture(name)];
+        let (asker, hand) = listener();
         let (_link, mut handle) =
-            Link::connect(with_key, Box::new(Scripted::verdict(Ok(()))), Asker::closed())
-                .unwrap();
-        let log = tokio::task::spawn_blocking(move || {
+            Link::connect(with_key, Box::new(Scripted::verdict(Ok(()))), asker).unwrap();
+        tokio::task::spawn_blocking(move || {
             wait_for(&mut handle, |e| {
                 matches!(e, WireEvent::Data(d) if d.windows(5).any(|w| w == b"ready"))
             })
         })
         .await
         .unwrap();
-        assert!(
-            text_of(&log).contains("authenticated as overseer"),
-            "{name}: {log:?}"
-        );
-        assert!(
-            !text_of(&log).contains("passphrase"),
-            "{name} asked for a passphrase: {log:?}"
-        );
+        let heard = hand.finish();
+        assert!(heard.said.contains("authenticated as overseer"), "{name}: {heard:?}");
+        assert!(heard.asked.is_empty(), "{name} asked for a passphrase: {heard:?}");
     }
 }
 
@@ -652,19 +704,19 @@ async fn an_encrypted_ppk_opens_on_its_passphrase() {
     sealed_target.key_files = vec![fixture("ed25519_sealed.ppk")];
     let (_link, mut handle) =
         Link::connect(sealed_target, Box::new(Scripted::verdict(Ok(()))), asker).unwrap();
-    let log = tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         wait_for(&mut handle, |e| {
             matches!(e, WireEvent::Data(d) if d.windows(5).any(|w| w == b"ready"))
         })
     })
     .await
     .unwrap();
-    let prompts = hand.join().unwrap();
-    assert_eq!(prompts.len(), 2, "{prompts:?}");
-    assert!(prompts[0].contains("passphrase for"), "{prompts:?}");
-    assert!(prompts[0].contains("ed25519_sealed.ppk"), "{prompts:?}");
-    assert!(text_of(&log).contains("that passphrase did not open"), "{log:?}");
-    assert!(text_of(&log).contains("authenticated as overseer"), "{log:?}");
+    let heard = hand.finish();
+    assert_eq!(heard.asked.len(), 2, "{heard:?}");
+    assert!(heard.asked[0].contains("passphrase for"), "{heard:?}");
+    assert!(heard.asked[0].contains("ed25519_sealed.ppk"), "{heard:?}");
+    assert!(heard.said.contains("that passphrase did not open"), "{heard:?}");
+    assert!(heard.said.contains("authenticated as overseer"), "{heard:?}");
 
     // Three misses: the file is reported locked rather than asked about a
     // fourth time. The sequence then moves on; the lock line is the claim
@@ -673,17 +725,16 @@ async fn an_encrypted_ppk_opens_on_its_passphrase() {
     let hand = deskhand(desk, vec![Some("no"), Some("nope"), Some("never")]);
     let mut sealed_target = target(port);
     sealed_target.key_files = vec![fixture("ed25519_sealed.ppk")];
-    let (_link, mut handle) =
+    let (_link, _handle) =
         Link::connect(sealed_target, Box::new(Scripted::verdict(Ok(()))), asker).unwrap();
-    let log = tokio::task::spawn_blocking(move || {
-        wait_for(&mut handle, |e| {
-            matches!(e, WireEvent::Notice(t) if t.contains("stays locked"))
-        })
+    let hand = tokio::task::spawn_blocking(move || {
+        hand.wait_said("stays locked");
+        hand
     })
     .await
     .unwrap();
-    hand.join().unwrap();
-    assert!(text_of(&log).contains("ed25519_sealed.ppk stays locked"), "{log:?}");
+    let heard = hand.finish();
+    assert!(heard.said.contains("ed25519_sealed.ppk stays locked"), "{heard:?}");
 }
 
 /// A ppk header on an unreadable body is an unreadable file, not a
@@ -702,15 +753,17 @@ async fn a_broken_unencrypted_ppk_is_named_unreadable_with_no_question() {
     .unwrap();
     let mut with_key = target(port);
     with_key.key_files = vec![path];
-    let (_link, mut handle) =
-        Link::connect(with_key, Box::new(Scripted::verdict(Ok(()))), Asker::closed()).unwrap();
-    let log = tokio::task::spawn_blocking(move || {
-        wait_for(&mut handle, |e| {
-            matches!(e, WireEvent::Notice(t) if t.contains("could not read"))
-        })
+    let (asker, hand) = listener();
+    let (_link, _handle) =
+        Link::connect(with_key, Box::new(Scripted::verdict(Ok(()))), asker).unwrap();
+    let hand = tokio::task::spawn_blocking(move || {
+        hand.wait_said("could not read");
+        hand
     })
     .await
     .unwrap();
-    assert!(!text_of(&log).contains("passphrase"), "{log:?}");
-    assert!(!text_of(&log).contains("cancelled"), "{log:?}");
+    let heard = hand.finish();
+    assert!(heard.asked.is_empty(), "{heard:?}");
+    assert!(!heard.said.contains("passphrase"), "{heard:?}");
+    assert!(!heard.said.contains("cancelled"), "{heard:?}");
 }

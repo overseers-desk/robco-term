@@ -1080,6 +1080,10 @@ impl TerminalSurface {
     /// Answers how many bytes the *visible* channel produced, since that is
     /// the one a redraw would show.
     pub fn pump(&mut self) -> usize {
+        // What the connections said and asked before their shells started,
+        // first: a channel's wire carries only what came after, so the line
+        // said last before a shell lands above the shell's first byte.
+        self.pump_asks();
         let current = self.channels.on_air();
         let mut visible_bytes = 0;
         let mut died: Vec<(BankId, u32)> = Vec::new();
@@ -1116,9 +1120,6 @@ impl TerminalSurface {
         // A dead row may have been an SSH bank's last: the model swept the
         // bank, and what the bank ran on follows it here.
         self.sweep_bank_runtimes();
-        // Then, and only then, what the connections are asking: the wire
-        // events above carry the lines that explain the questions below.
-        self.pump_asks();
         for why in self.opener.reap() {
             self.notice.raise(why, Instant::now());
             self.output_pending = true;

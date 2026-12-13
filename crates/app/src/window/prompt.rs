@@ -36,15 +36,14 @@ pub(super) struct Pending {
 }
 
 impl TerminalSurface {
-    /// Drain what the connections are asking, after their wires have been
-    /// drained and their dead banks swept.
+    /// Drain what the connections said and asked before their shells
+    /// started, ahead of every channel's wire.
     ///
-    /// After, and that ordering is the law `ssh_link::ask` states from the
-    /// other end: a notice and the question it explains travel by two
-    /// carriers, so the transport puts the notice on the wire before it
-    /// asks and the surface reads the wire before it reads the desk. Read
-    /// the other way round, a fingerprint would arrive under the question
-    /// about it.
+    /// Ahead, and that ordering is the law `ssh_link::ask` states from the
+    /// other end: everything said before a shell starts comes by the desk,
+    /// in the order said, and the shell's first byte comes up the wire
+    /// after the last of it. Read the other way round, a shell's greeting
+    /// would land above the line saying who it authenticated as.
     ///
     /// A question lands on the bank that asked, whether or not that bank is
     /// on the air. Stealing the air would be the connection interrupting
