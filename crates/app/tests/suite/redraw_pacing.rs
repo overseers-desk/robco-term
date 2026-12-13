@@ -73,3 +73,61 @@ fn a_flood_of_output_buys_one_frame_per_cadence_not_one_per_tick() {
          the {EFFECTS_BASE_FRAME:?} cadence"
     );
 }
+
+/// A synchronized update the child begins and never ends holds its output off
+/// the grid until the update's deadline, and the pump that ends it there
+/// answers that the visible channel changed, though it read nothing new: the
+/// glass would otherwise keep the screen from before the update until
+/// something else redrew it.
+#[test]
+fn an_update_left_to_time_out_is_answered_as_change() {
+    // A child that hands back exactly what it is sent, so the test decides
+    // which read carries the update's start and which its output: bytes in
+    // the read that begins an update are not held by it.
+    let config = SessionConfig {
+        program: Some("/bin/sh".to_string()),
+        args: vec![
+            "-c".to_string(),
+            "stty raw -echo; printf READY; exec cat".to_string(),
+        ],
+        working_directory: None,
+        env: vec![("TERM".to_string(), "xterm-256color".to_string())],
+        scrollback: 100,
+        grapheme_clustering: false,
+        rate: None,
+    };
+    let well = Well::new(720, 490, 1.0, CellSize::new(9.0, 18.0));
+    let mut surface = TerminalSurface::headless(&config, well);
+    let shown = |s: &TerminalSurface, text: &str| s.viewport_text().join("\n").contains(text);
+    let pump_until = |surface: &mut TerminalSurface, bytes: usize, what: &str| {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut read = 0;
+        while read < bytes {
+            assert!(Instant::now() < deadline, "{what} never came back");
+            read += surface.pump();
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    };
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !shown(&surface, "READY") {
+        assert!(Instant::now() < deadline, "the child never came up");
+        surface.pump();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let begin = b"\x1b[?2026h";
+    surface.write(begin);
+    pump_until(&mut surface, begin.len(), "the update's start");
+    surface.write(b"HELD");
+    pump_until(&mut surface, 4, "the update's output");
+    assert!(!shown(&surface, "HELD"), "the update's output reached the grid before it ended");
+
+    // Past the update's deadline, with the child writing nothing more.
+    std::thread::sleep(Duration::from_millis(300));
+    let answered = surface.pump();
+    assert!(shown(&surface, "HELD"), "the expired update never reached the grid");
+    assert!(
+        answered > 0,
+        "the pump that put the held update on the grid answered no change"
+    );
+}

@@ -140,10 +140,10 @@ impl<T: DcsTap> ChannelSession<T> {
     pub fn pump(&mut self) -> Pumped {
         match self {
             ChannelSession::Pty(s) => s.pump(),
-            ChannelSession::TmuxPane(s) => {
-                expire_sync(&mut s.processor, &mut s.term);
-                Pumped::default()
-            }
+            ChannelSession::TmuxPane(s) => Pumped {
+                released: expire_sync(&mut s.processor, &mut s.term),
+                ..Pumped::default()
+            },
             ChannelSession::Ssh(s) => s.pump(),
         }
     }

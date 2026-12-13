@@ -44,11 +44,16 @@ pub type Term = Crosswords<ReplyListener>;
 /// receiving bytes never reaches that call. Every session that owns its
 /// parser calls this on every pump, the price of owning the loop that feeds
 /// it: nothing else calls `sync_timeout()` for us.
-pub(crate) fn expire_sync(processor: &mut Processor, term: &mut Term) {
-    if let Some(deadline) = processor.sync_timeout().sync_timeout() {
-        if deadline <= Instant::now() {
+///
+/// Answers how many held bytes that put on the grid, for [`Pumped::released`].
+pub(crate) fn expire_sync(processor: &mut Processor, term: &mut Term) -> usize {
+    match processor.sync_timeout().sync_timeout() {
+        Some(deadline) if deadline <= Instant::now() => {
+            let held = processor.sync_bytes_count();
             processor.stop_sync(term);
+            held
         }
+        _ => 0,
     }
 }
 
@@ -199,6 +204,10 @@ impl Default for SessionConfig {
 pub struct Pumped {
     /// Bytes read from the child this call.
     pub bytes: usize,
+    /// Bytes a synchronized update was holding back, put on the grid this call
+    /// because the update outlived its deadline. They were counted in `bytes`
+    /// by the call that read them, and change the screen only now.
+    pub released: usize,
     /// The child's end closed: the session is over.
     pub eof: bool,
 }
@@ -391,7 +400,7 @@ impl<T: DcsTap> Session<T> {
         // makes later in this same pump.
         self.drop_input_in_control_mode();
 
-        expire_sync(&mut self.processor, &mut self.term);
+        out.released = expire_sync(&mut self.processor, &mut self.term);
         out
     }
 

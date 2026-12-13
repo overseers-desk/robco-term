@@ -180,7 +180,7 @@ impl<T: DcsTap> SshChannel<T> {
         if !replies.is_empty() {
             self.write(&replies);
         }
-        expire_sync(&mut self.processor, &mut self.term);
+        out.released = expire_sync(&mut self.processor, &mut self.term);
         out
     }
 
