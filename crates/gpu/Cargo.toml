@@ -19,8 +19,8 @@ path = "src/lib.rs"
 harness = []
 
 [dependencies]
-# Exactly 30.0.0: librashader 0.12 links this version, and a wgpu::Device from
-# any other is a different, incompatible type at the FilterChain boundary.
+# One wgpu 30.x: librashader 0.12 needs ^30.0.0, and a wgpu::Device from
+# another version is a different type at the FilterChain boundary.
 # Nothing here uses librashader, but everything here hands its device to it.
-wgpu = "=30.0.0"
+wgpu = "=30.0.2"
 pollster = "0.4"

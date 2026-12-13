@@ -31,14 +31,14 @@ robco-core = { path = "../core" }
 robco-chassis = { path = "../chassis" }
 # The wgpu runtime is the only backend this crate needs; default features off
 # keeps d3d11/d3d12/vulkan/metal runtimes out of the graph.
-librashader = { version = "=0.12.0", default-features = false, features = [
+librashader = { version = "=0.12.1", default-features = false, features = [
     "runtime-wgpu",
     "presets",
     "preprocess",
 ] }
-# Exactly 30.0.0: librashader 0.12 links this version, and a wgpu::Device from
-# any other is a different, incompatible type at the FilterChain boundary.
-wgpu = "=30.0.0"
+# One wgpu 30.x: librashader 0.12 needs ^30.0.0, and a wgpu::Device from
+# another version is a different type at the FilterChain boundary.
+wgpu = "=30.0.2"
 # The feature set every device this chain runs on is created with, and the
 # offscreen target the grid arrives in. Nothing here creates a device; this is
 # where the answer lives for whoever does.

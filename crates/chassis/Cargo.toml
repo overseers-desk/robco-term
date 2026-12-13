@@ -34,4 +34,4 @@ robco-shader-oracle = { path = "../shader-oracle" }
 # two tests that mounted a `.slangp` through the chain's rig live in
 # `robco-crt-render`'s suite, which is where the chain that mounts them is.
 robco-gpu = { path = "../gpu", features = ["harness"] }
-wgpu = "=30.0.0"
+wgpu = "=30.0.2"

@@ -77,9 +77,9 @@ robco-critters = { path = "../critters" }
 # created with, and the chain the window draws its grid through on the way to
 # the swapchain.
 robco-crt-render = { path = "../crt-render" }
-# wgpu is pinned to exactly 30.0.0 by librashader 0.12 (Wave 0, S1). Do not
-# float this: a minor bump breaks the shader chain, not just this crate.
-wgpu = "=30.0.0"
+# librashader 0.12 needs wgpu ^30.0.0; keep one 30.x in the tree, as a
+# Device from another version is a different type at its FilterChain.
+wgpu = "=30.0.2"
 # Default features stay on: the event loop needs a platform backend.
 winit = "0.30"
 libc = "0.2"

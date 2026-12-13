@@ -2,8 +2,8 @@
 name = "robco-core"
 version.workspace = true
 edition = "2021"
-# rio-vt publishes no `rust-version`; the Rio workspace it is cut from pins
-# 1.96.1, so that is the floor the whole rebuild holds itself to.
+# rio-vt publishes no `rust-version`, so this crate states the floor the whole
+# rebuild holds itself to; it was the Rio workspace's pin before 0.5.32.
 rust-version = "1.96.1"
 description = "RobCo Terminal core: the rio-vt session and its PTY read loop, the grid seam and what reads it (selection, search, hotspots), the bundled font catalogue, and the thresholded pixel-font glyph renderer."
 license = "MIT"
@@ -21,9 +21,9 @@ path = "src/bin/esctest_harness.rs"
 
 [dependencies]
 # Exact pins, per the Wave 0 lessons: rio-vt's version tracks the Rio
-# application rather than the core, and wgpu is nailed to 30.0.0 by librashader.
+# application rather than the core, and one wgpu 30.x serves librashader (^30.0.0).
 rio-vt = { version = "=0.5.32", default-features = false, features = ["pty"] }
-wgpu = "=30.0.0"
+wgpu = "=30.0.2"
 # The offscreen device, the colour target the grid is drawn into and the
 # readback the pixel tests measure. Its lib is `gpu`, and `Gpu`, `Image` and
 # `Target` are re-exported from this crate's root because the renderer's
