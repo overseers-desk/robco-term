@@ -17,7 +17,7 @@ serde = { version = "1", features = ["derive"] }
 # reproduce `JSON.stringify`'s key order, which is not sorted.
 serde_json = { version = "1", features = ["preserve_order"] }
 toml_edit = { version = "0.25", features = ["serde"] }
-notify = "8"
+notify = "9"
 log = "0.4"
 
 [dev-dependencies]
