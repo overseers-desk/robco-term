@@ -1884,7 +1884,12 @@ impl TerminalSurface {
         // cursor, before the grid is drawn, so it runs through the CRT chain
         // with the rest of the tube rather than floating flat over it
         // (`term::render::GridRenderer::set_preedit`).
-        glass.renderer.set_preedit(&gpu.queue, &self.ime.preedit);
+        glass.renderer.set_preedit(
+            &gpu.device,
+            &gpu.queue,
+            &mut glass.font,
+            &self.ime.preedit,
+        );
 
         // The critter, off the same instant as the chain's clock above, and
         // painted into the cells for the reason the pre-edit just was: in the

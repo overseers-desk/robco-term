@@ -616,9 +616,22 @@ impl GridRenderer {
     /// cell path has no width table either), and clipped at the last column.
     /// Empty text takes the composition off the screen, which is what a commit
     /// and an abandoned composition both send.
-    pub fn set_preedit(&mut self, queue: &wgpu::Queue, text: &str) {
+    ///
+    /// The composition's characters are admitted to the atlas first, as a
+    /// row's are, because what an input method composes is mostly what the
+    /// atlas does not open with.
+    pub fn set_preedit(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        font: &mut FontContext,
+        text: &str,
+    ) {
         if self.preedit == text {
             return;
+        }
+        for c in text.chars() {
+            self.admit_glyph(device, queue, font, c);
         }
         self.preedit.clear();
         self.preedit.push_str(text);

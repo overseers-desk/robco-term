@@ -13,11 +13,13 @@
 //! - and it **leaves nothing behind** when the composition ends, which is the
 //!   commit and the abandon both.
 //!
-//! ASCII on purpose. A real composition is CJK, and the bundled phosphor faces
-//! have no CJK glyphs -- typing Japanese draws plates with nothing in them,
-//! exactly as typing it into the grid does -- so the glyph half of the claim is
-//! measured on characters this appliance can actually strike. The romaji stage
-//! of a Japanese composition is this, literally: `nihon` before the conversion.
+//! Mostly ASCII: the romaji stage of a Japanese composition is that,
+//! literally, `nihon` before the conversion. What an input method composes is
+//! otherwise mostly outside the printable ASCII the atlas opens with, and one
+//! test measures a composition the atlas has to take in first. It is accented
+//! Latin the face itself carries rather than kana, which take the same path
+//! into the atlas but are drawn from whatever fonts the machine has, so
+//! whether they strike is a fact about the machine.
 
 use gpu::harness::GpuLock;
 use term::atlas::Rasterization;
@@ -75,7 +77,7 @@ fn cursor_at(col: usize, row: usize) -> CursorState {
     }
 }
 
-fn fixture(gpu: &Gpu) -> GridRenderer {
+fn fixture(gpu: &Gpu) -> (GridRenderer, FontContext) {
     let scheme = Scheme::monochrome(WHITE, TRANSPARENT);
     let spec = terminess();
     let resolved = sizing::resolve(spec, &SizingRequest::default());
@@ -99,7 +101,7 @@ fn fixture(gpu: &Gpu) -> GridRenderer {
     );
     let grid = CellGrid::from_lines(LINES, COLS, LINES.len(), &scheme);
     renderer.set_grid(&gpu.queue, &grid, Some(cursor_at(CURSOR_COL, CURSOR_ROW)));
-    renderer
+    (renderer, font)
 }
 
 fn render(gpu: &Gpu, renderer: &GridRenderer) -> Image {
@@ -130,6 +132,26 @@ fn lit_in(image: &Image, rect: (u32, u32, u32, u32)) -> usize {
     lit
 }
 
+/// Each of the `n` cells from the cursor rightwards is a lit plate with a dark
+/// character struck into it: most of the cell is on, and some of it is not (the
+/// glyph). A plate with no glyph would be wholly lit, and a glyph with no plate
+/// barely lit at all.
+fn struck(image: &Image, renderer: &GridRenderer, n: usize) {
+    for i in 0..n {
+        let rect = cell_rect(renderer, CURSOR_COL + i, CURSOR_ROW);
+        let area = (rect.2 * rect.3) as usize;
+        let lit = lit_in(image, rect);
+        assert!(
+            lit > area / 2,
+            "cell {i} of the composition is {lit}/{area} lit: no plate under it"
+        );
+        assert!(
+            lit < area,
+            "cell {i} of the composition is wholly lit: the character was not struck into it"
+        );
+    }
+}
+
 /// Every pixel outside `rects` is the same in both images.
 fn identical_outside(a: &Image, b: &Image, rects: &[(u32, u32, u32, u32)]) {
     for y in 0..a.height {
@@ -152,12 +174,12 @@ fn identical_outside(a: &Image, b: &Image, rects: &[(u32, u32, u32, u32)]) {
 #[test]
 fn the_composition_is_drawn_at_the_cursor_and_leaves_when_it_does() {
     let Some((gpu, _lock)) = gpu() else { return };
-    let mut renderer = fixture(&gpu);
+    let (mut renderer, mut font) = fixture(&gpu);
 
     let before = render(&gpu, &renderer);
     let composing = "nihon";
 
-    renderer.set_preedit(&gpu.queue, composing);
+    renderer.set_preedit(&gpu.device, &gpu.queue, &mut font, composing);
     assert_eq!(renderer.preedit(), composing);
     let during = render(&gpu, &renderer);
 
@@ -165,22 +187,7 @@ fn the_composition_is_drawn_at_the_cursor_and_leaves_when_it_does() {
     let cells: Vec<_> = (0..composing.chars().count())
         .map(|i| cell_rect(&renderer, CURSOR_COL + i, CURSOR_ROW))
         .collect();
-
-    // Each one is a lit plate with a dark character struck into it: most of the
-    // cell is on, and some of it is not (the glyph). A plate with no glyph would
-    // be wholly lit, and a glyph with no plate barely lit at all.
-    for (i, rect) in cells.iter().enumerate() {
-        let area = (rect.2 * rect.3) as usize;
-        let lit = lit_in(&during, *rect);
-        assert!(
-            lit > area / 2,
-            "cell {i} of the composition is {lit}/{area} lit: no plate under it"
-        );
-        assert!(
-            lit < area,
-            "cell {i} of the composition is wholly lit: the character was not struck into it"
-        );
-    }
+    struck(&during, &renderer, cells.len());
 
     // The first cell had the block cursor on it before, so it was already lit;
     // the ones after it were empty prompt cells and are lit only now.
@@ -197,9 +204,26 @@ fn the_composition_is_drawn_at_the_cursor_and_leaves_when_it_does() {
 
     // A commit (or an abandon) ends the composition, and the frame comes back
     // exactly as it was -- bit for bit, including the cursor it was standing on.
-    renderer.set_preedit(&gpu.queue, "");
+    renderer.set_preedit(&gpu.device, &gpu.queue, &mut font, "");
     let after = render(&gpu, &renderer);
     identical_outside(&before, &after, &[]);
+}
+
+/// A composition of characters the atlas does not open with is struck into its
+/// plates on the frame it arrives, as the same characters written to the grid
+/// are.
+#[test]
+fn a_composition_outside_the_opening_atlas_is_struck_into_its_plates() {
+    let Some((gpu, _lock)) = gpu() else { return };
+    let (mut renderer, mut font) = fixture(&gpu);
+    let composing = "\u{e9}\u{e0}\u{fc}\u{f1}\u{e7}";
+    for c in composing.chars() {
+        assert!(renderer.atlas().slot(c).is_none(), "{c:?} is in the opening atlas");
+    }
+
+    renderer.set_preedit(&gpu.device, &gpu.queue, &mut font, composing);
+    let during = render(&gpu, &renderer);
+    struck(&during, &renderer, composing.chars().count());
 }
 
 /// The composition stands at the cursor, so when the cursor moves it moves --
@@ -207,8 +231,8 @@ fn the_composition_is_drawn_at_the_cursor_and_leaves_when_it_does() {
 #[test]
 fn the_composition_follows_the_cursor() {
     let Some((gpu, _lock)) = gpu() else { return };
-    let mut renderer = fixture(&gpu);
-    renderer.set_preedit(&gpu.queue, "ab");
+    let (mut renderer, mut font) = fixture(&gpu);
+    renderer.set_preedit(&gpu.device, &gpu.queue, &mut font, "ab");
 
     let at_prompt = render(&gpu, &renderer);
     renderer.set_cursor(&gpu.queue, Some(cursor_at(CURSOR_COL + 6, CURSOR_ROW)));
@@ -231,13 +255,13 @@ fn the_composition_follows_the_cursor() {
 #[test]
 fn a_composition_past_the_last_column_is_clipped() {
     let Some((gpu, _lock)) = gpu() else { return };
-    let mut renderer = fixture(&gpu);
+    let (mut renderer, mut font) = fixture(&gpu);
     let last = COLS - 2;
     renderer.set_cursor(&gpu.queue, Some(cursor_at(last, CURSOR_ROW)));
     let before = render(&gpu, &renderer);
 
     // Twice the screen's width of composition, starting two cells from the end.
-    renderer.set_preedit(&gpu.queue, &"x".repeat(COLS * 2));
+    renderer.set_preedit(&gpu.device, &gpu.queue, &mut font, &"x".repeat(COLS * 2));
     let during = render(&gpu, &renderer);
 
     let clipped: Vec<_> = (last..COLS)

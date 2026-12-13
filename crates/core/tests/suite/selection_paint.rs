@@ -570,7 +570,7 @@ fn a_composition_over_a_selection_is_drawn_as_its_inverse() {
         Some(&run),
         None,
     );
-    renderer.set_preedit(&gpu.queue, "xy");
+    renderer.set_preedit(&gpu.device, &gpu.queue, &mut font, "xy");
     let image = renderer.render_to_image(&gpu, wgpu::Color::BLACK);
 
     for col in [2, 3] {
