@@ -237,11 +237,11 @@ pub enum ShellEvent {
     ///
     /// Deliberately not AppKit's `terminate:`, which ends the process with
     /// `exit()` and returns to nothing: `instance::Primary` would leave its
-    /// socket and lock file behind on every Command-Q. Through the loop's own
-    /// exit, Command-Q is the same shutdown as the last window closing. The
-    /// Dock's Quit and a system log-out still take `terminate:` and still
-    /// leave those two files, which the next launch clears as the corpses
-    /// they are (`crate::instance`).
+    /// socket behind on every Command-Q. Through the loop's own exit,
+    /// Command-Q is the same shutdown as the last window closing. The Dock's
+    /// Quit and a system log-out still take `terminate:` and still leave the
+    /// socket, which the next launch clears as the corpse it is
+    /// (`crate::instance`).
     Quit,
 }
 

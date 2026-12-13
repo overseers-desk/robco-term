@@ -22,6 +22,9 @@
 //! live one until you try to connect, whereas an `flock` is released by
 //! the kernel when the holder dies, whatever killed it. So: take the lock
 //! or you are not primary; if you are not primary, connect and hand over.
+//! The lock file is never removed: a lock held on a file unlinked from its
+//! path is a lock nobody else can see, and the next launch would create
+//! another file and take that one too.
 //!
 //! ## Wire format
 //!
@@ -122,7 +125,6 @@ pub enum Role {
 pub struct Primary {
     listener: Option<UnixListener>,
     socket_path: PathBuf,
-    lock_path: PathBuf,
     _lock: std::fs::File,
 }
 
@@ -210,7 +212,6 @@ pub fn acquire(identity: &str, message: NewWindow) -> Role {
     Role::Primary(Primary {
         listener: Some(listener),
         socket_path,
-        lock_path,
         _lock: lock,
     })
 }
@@ -338,9 +339,8 @@ impl Drop for Primary {
         // Order matters: unlink the socket while still holding the lock,
         // so a starting instance either sees the lock held (and connects
         // to a socket that is still there) or sees it free (and unlinks
-        // whatever is left anyway).
+        // whatever is left anyway). The lock file stays (see the module doc).
         let _ = std::fs::remove_file(&self.socket_path);
-        let _ = std::fs::remove_file(&self.lock_path);
         // `_lock`'s File drop closes the fd, releasing the flock.
     }
 }
@@ -448,15 +448,25 @@ mod unix_tests {
         drop(scratch);
     }
 
-    /// Dropping the primary must leave nothing behind for the next run.
+    /// Dropping the primary takes its socket and leaves the lock file. A
+    /// launch that opened the file while the primary was exiting then locks
+    /// the file the path still names, so the launch after it finds the lock
+    /// held rather than making a second file and becoming a second primary.
     #[test]
     fn drop_cleans_up() {
         let _scratch = Scratch::new("cleanup");
         let (socket_path, lock_path) = paths("test-cleanup");
         let role = acquire("test-cleanup", NewWindow::default());
         assert!(socket_path.exists());
+        let opened = std::fs::File::open(&lock_path).unwrap();
         drop(role);
         assert!(!socket_path.exists());
-        assert!(!lock_path.exists());
+
+        let locked = unsafe { libc::flock(opened.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+        assert_eq!(locked, 0, "the launch that opened the file should take the lock");
+        assert!(
+            !matches!(acquire("test-cleanup", NewWindow::default()), Role::Primary(_)),
+            "a launch beside the lock's holder became a second primary"
+        );
     }
 }
