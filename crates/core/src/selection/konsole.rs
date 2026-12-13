@@ -22,7 +22,11 @@
 //! the text it covered. So the model also carries the eviction count its
 //! coordinates were taken against ([`Konsole::rebase`], fed from rio-vt's
 //! `Grid::lines_evicted`), and every entry point brings the stored
-//! coordinates into the numbering the grid holds now.
+//! coordinates into the numbering the grid holds now. The gestures and the
+//! state they move answer in whatever numbering was last rebased to, so
+//! they are [`super`]'s alone: [`super::SelectionModel`] rebases before every
+//! one of them, and outside the selection module there is no way to call a
+//! gesture without it.
 //!
 //! This whole file is one arm of [`super::SelectionModel`] and is written to
 //! be deletable; [`super`]'s module documentation lists what goes with it.
@@ -150,48 +154,12 @@ impl Selection {
         }
     }
 
-    /// `Screen::isSelected`, the per-cell query a renderer asks once per cell.
-    pub fn is_selected(&self, x: usize, y: usize) -> bool {
-        if !self.is_valid() {
-            return false;
-        }
-        let cols = self.columns as i64;
-        let column_in_selection = if self.block_mode {
-            let x = x as i64;
-            x >= self.top_left % cols && x <= self.bottom_right % cols
-        } else {
-            true
-        };
-        let pos = self.loc(x, y);
-        pos >= self.top_left && pos <= self.bottom_right && column_in_selection
-    }
-
-    /// `(column, line)` of the first selected cell, absolutely.
-    pub fn start(&self) -> Option<(usize, usize)> {
-        (self.top_left >= 0).then(|| {
-            (
-                (self.top_left as usize) % self.columns,
-                (self.top_left as usize) / self.columns,
-            )
-        })
-    }
-
-    /// `(column, line)` of the last selected cell, absolutely.
-    pub fn end(&self) -> Option<(usize, usize)> {
-        (self.bottom_right >= 0).then(|| {
-            (
-                (self.bottom_right as usize) % self.columns,
-                (self.bottom_right as usize) / self.columns,
-            )
-        })
-    }
-
     /// The round trip back out of the grid.
     ///
     /// `preserve_line_breaks` mirrors whether Ctrl was held down: when it
     /// was, the selection comes back as one run with no newlines, for
     /// pasting a wrapped command back into a shell.
-    pub fn selected_text(
+    pub(super) fn selected_text(
         &self,
         grid: &impl GridView,
         preserve_line_breaks: bool,
@@ -259,13 +227,13 @@ enum Mode {
 /// move so the selection follows a pointer that crosses back over its anchor.
 #[derive(Clone, Debug)]
 pub struct Konsole {
-    pub selection: Selection,
+    pub(super) selection: Selection,
     pub word_characters: String,
     pub triple_click_mode: TripleClickMode,
     /// Set from the modifiers on press.
-    pub preserve_line_breaks: bool,
+    pub(super) preserve_line_breaks: bool,
     /// Ctrl+Alt: a rectangular selection.
-    pub column_selection_mode: bool,
+    pub(super) column_selection_mode: bool,
     anchor: (usize, usize),
     head: (usize, usize),
     mode: Mode,
@@ -318,9 +286,10 @@ impl Konsole {
         self.selection.shift_up(lines);
     }
 
-    /// [`Selection::start`] in the numbering `evicted` describes, without
-    /// touching the stored state: the read side of [`Self::rebase`], for the
-    /// renderer asking where the mark sits this frame.
+    /// `(column, line)` of the first selected cell in the numbering
+    /// `evicted` describes, without touching the stored state: the read side
+    /// of [`Self::rebase`], for the renderer asking where the mark sits this
+    /// frame.
     pub fn start_at(&self, evicted: u64) -> Option<(usize, usize)> {
         let lines = evicted.saturating_sub(self.evicted_base);
         let index = self.selection.shifted(self.selection.top_left, lines);
@@ -332,7 +301,8 @@ impl Konsole {
         })
     }
 
-    /// [`Selection::end`] in the numbering `evicted` describes.
+    /// `(column, line)` of the last selected cell in the numbering `evicted`
+    /// describes.
     pub fn end_at(&self, evicted: u64) -> Option<(usize, usize)> {
         let lines = evicted.saturating_sub(self.evicted_base);
         let index = self.selection.shifted(self.selection.bottom_right, lines);
@@ -370,7 +340,7 @@ impl Konsole {
     /// Left button down at an absolute cell. Clears any selection and sets
     /// the anchor; the selection stays empty until the pointer moves, which is
     /// why a bare click does not select the cell under it.
-    pub fn press(&mut self, x: usize, y: usize) {
+    pub(super) fn press(&mut self, x: usize, y: usize) {
         self.mode = Mode::Character;
         self.selection.clear();
         self.anchor = (x, y);
@@ -381,7 +351,7 @@ impl Konsole {
     /// Left button up. Returns the selected text if the drag actually
     /// selected something, which is the point at which a caller would copy
     /// it to the primary selection.
-    pub fn release(&mut self, grid: &impl GridView) -> Option<String> {
+    pub(super) fn release(&mut self, grid: &impl GridView) -> Option<String> {
         let text = if self.act_sel > 1 {
             self.selection
                 .selected_text(grid, self.preserve_line_breaks)
@@ -404,7 +374,7 @@ impl Konsole {
     /// The `offset` of -1 when dragging leftwards is what makes a leftward
     /// drag include the character under the pointer rather than stopping
     /// short of it.
-    pub fn drag_to(&mut self, grid: &impl GridView, win: Window, x: usize, y: usize) {
+    pub(super) fn drag_to(&mut self, grid: &impl GridView, win: Window, x: usize, y: usize) {
         // The pointer is clamped into the text rectangle before anything
         // else; scrolling the view when it goes past the edge is the
         // caller's job, this only clamps.
@@ -515,7 +485,7 @@ impl Konsole {
     /// A double click selects the word under the
     /// pointer and stay in word mode, so a drag afterwards extends by whole
     /// words.
-    pub fn double_click(
+    pub(super) fn double_click(
         &mut self,
         grid: &impl GridView,
         win: Window,
@@ -547,7 +517,7 @@ impl Konsole {
 
     /// A triple click selects the whole logical
     /// line, following wrapping in both directions.
-    pub fn triple_click(
+    pub(super) fn triple_click(
         &mut self,
         grid: &impl GridView,
         win: Window,
@@ -639,4 +609,336 @@ impl Konsole {
 /// Reading order: is `a` before `b` on the grid?
 fn before(a: (usize, usize), b: (usize, usize)) -> bool {
     a.1 < b.1 || (a.1 == b.1 && a.0 < b.0)
+}
+
+/// The model's own arithmetic, over scripted grids: the select-copy round
+/// trip and the gestures that produce a selection. What is proved here is
+/// Konsole's: a click points at a cell, a rightward drag stops before the
+/// cell under the pointer and a leftward one includes it, and the word
+/// characters are Konsole's.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::grid::ScriptedGrid;
+    use crate::pointer::{preserve_line_breaks, Modifiers};
+    use crate::selection::MarkedRange;
+
+    /// The cells the renderer paints for `c`, built as
+    /// `SelectionModel::range` builds them.
+    fn painted(c: &Konsole) -> MarkedRange {
+        MarkedRange {
+            start: c.start_at(0).expect("nothing is selected"),
+            end: c.end_at(0).expect("nothing is selected"),
+            block: c.selection.block_mode(),
+        }
+    }
+
+    const COLS: usize = 40;
+
+    fn win(grid: &ScriptedGrid) -> Window {
+        Window {
+            top_line: 0,
+            lines: grid.total_lines(),
+            columns: grid.columns(),
+        }
+    }
+
+    #[test]
+    fn drag_right_then_copy_returns_what_was_dragged_over() {
+        let g = ScriptedGrid::new(COLS, &["hello world", "second line"]);
+        let mut c = Konsole::new(COLS);
+
+        // Press on 'h', drag to the space after "hello". A rightward drag stops
+        // before the cell under the pointer, so this is exactly "hello".
+        c.press(0, 0);
+        c.drag_to(&g, win(&g), 5, 0);
+        assert_eq!(c.release(&g).as_deref(), Some("hello"));
+    }
+
+    #[test]
+    fn drag_left_then_copy_returns_the_same_span() {
+        let g = ScriptedGrid::new(COLS, &["hello world"]);
+        let mut c = Konsole::new(COLS);
+
+        // Press just past "hello" and drag back to its start. Leftward, the cell
+        // under the pointer is included and the anchor's is not, so the same five
+        // characters come back.
+        c.press(5, 0);
+        c.drag_to(&g, win(&g), 0, 0);
+        assert_eq!(c.release(&g).as_deref(), Some("hello"));
+    }
+
+    #[test]
+    fn a_drag_that_crosses_back_over_its_anchor_follows_the_pointer() {
+        let g = ScriptedGrid::new(COLS, &["abcdefghij"]);
+        let mut c = Konsole::new(COLS);
+
+        c.press(5, 0);
+        c.drag_to(&g, win(&g), 8, 0);
+        assert_eq!(
+            c.selection.selected_text(&g, true).as_deref(),
+            Some("fgh"),
+            "rightward first"
+        );
+        c.drag_to(&g, win(&g), 2, 0);
+        assert_eq!(
+            c.selection.selected_text(&g, true).as_deref(),
+            Some("cde"),
+            "and the selection re-anchors when the pointer crosses back"
+        );
+    }
+
+    #[test]
+    fn a_multi_line_selection_round_trips_with_its_line_breaks() {
+        let g = ScriptedGrid::new(COLS, &["first", "second", "third"]);
+        let mut c = Konsole::new(COLS);
+
+        c.press(0, 0);
+        c.drag_to(&g, win(&g), 5, 2);
+        assert_eq!(c.release(&g).as_deref(), Some("first\nsecond\nthird"));
+    }
+
+    /// The modifiers a drag is held with to copy a wrapped run unbroken:
+    /// Command on macOS, where Control is the secondary click, and Control
+    /// everywhere else.
+    fn join_lines() -> Modifiers {
+        if cfg!(target_os = "macos") {
+            Modifiers {
+                meta: true,
+                ..Modifiers::NONE
+            }
+        } else {
+            Modifiers {
+                control: true,
+                ..Modifiers::NONE
+            }
+        }
+    }
+
+    #[test]
+    fn the_join_lines_chord_makes_a_wrapped_command_paste_as_one() {
+        let g = ScriptedGrid::new(COLS, &["make -j8 ", "--target release"]).wrap(&[0]);
+        let mut c = Konsole::new(COLS);
+        c.preserve_line_breaks = preserve_line_breaks(join_lines());
+
+        c.press(0, 0);
+        c.drag_to(&g, win(&g), 16, 1);
+        assert_eq!(c.release(&g).as_deref(), Some("make -j8 --target release"));
+    }
+
+    #[test]
+    fn a_wrapped_line_takes_no_line_break_even_with_breaks_preserved() {
+        // LINE_WRAPPED means the line did not end, so no newline is produced
+        // whatever the copy mode: the text was always one line.
+        let g = ScriptedGrid::new(COLS, &["make -j8 ", "--target release"]).wrap(&[0]);
+        let mut c = Konsole::new(COLS);
+        c.press(0, 0);
+        c.drag_to(&g, win(&g), 16, 1);
+        assert_eq!(c.release(&g).as_deref(), Some("make -j8 --target release"));
+    }
+
+    #[test]
+    fn double_click_selects_the_word_under_the_pointer() {
+        let g = ScriptedGrid::new(COLS, &["cargo test --package term"]);
+        let mut c = Konsole::new(COLS);
+        let w = win(&g);
+
+        assert_eq!(c.double_click(&g, w, 8, 0).as_deref(), Some("test"));
+        assert_eq!(c.double_click(&g, w, 2, 0).as_deref(), Some("cargo"));
+        // `-` and `.` are word characters, so a flag or a path is one word.
+        assert_eq!(c.double_click(&g, w, 15, 0).as_deref(), Some("--package"));
+    }
+
+    #[test]
+    fn double_click_keeps_a_path_and_a_url_whole() {
+        let g = ScriptedGrid::new(COLS, &["see /usr/local/bin/foo for it"]);
+        let mut c = Konsole::new(COLS);
+        assert_eq!(
+            c.double_click(&g, win(&g), 8, 0).as_deref(),
+            Some("/usr/local/bin/foo")
+        );
+    }
+
+    #[test]
+    fn double_click_drops_a_trailing_at_sign() {
+        // The reason double-clicking a username in `user@host` does not hand
+        // you the separator.
+        let g = ScriptedGrid::new(COLS, &["user@ host"]);
+        let mut c = Konsole::new(COLS);
+        assert_eq!(c.double_click(&g, win(&g), 1, 0).as_deref(), Some("user"));
+    }
+
+    #[test]
+    fn double_click_then_drag_extends_by_whole_words() {
+        let g = ScriptedGrid::new(COLS, &["alpha beta gamma"]);
+        let mut c = Konsole::new(COLS);
+        let w = win(&g);
+
+        assert_eq!(c.double_click(&g, w, 7, 0).as_deref(), Some("beta"));
+        c.drag_to(&g, w, 13, 0);
+        assert_eq!(
+            c.selection.selected_text(&g, true).as_deref(),
+            Some("beta gamma"),
+            "the extension snaps to the far end of the word under the pointer"
+        );
+    }
+
+    #[test]
+    fn double_click_crosses_a_wrap_but_not_a_line_end() {
+        // A line that wrapped is full width by definition: it wrapped because it
+        // ran out of columns, so the word continues at column 0 of the next.
+        let g = ScriptedGrid::new(8, &["longword", "s here", "other"]).wrap(&[0]);
+        let mut c = Konsole::new(8);
+        let w = Window {
+            top_line: 0,
+            lines: 3,
+            columns: 8,
+        };
+        assert_eq!(c.double_click(&g, w, 2, 0).as_deref(), Some("longwords"));
+
+        // Line 1 did not wrap, so the word stops at its end.
+        let g2 = ScriptedGrid::new(8, &["abc", "def"]);
+        let mut c2 = Konsole::new(8);
+        assert_eq!(c2.double_click(&g2, w, 1, 0).as_deref(), Some("abc"));
+    }
+
+    #[test]
+    fn triple_click_takes_the_whole_logical_line() {
+        let g = ScriptedGrid::new(20, &["one two three ", "four five", "next"]).wrap(&[0]);
+        let mut c = Konsole::new(20);
+        let w = Window {
+            top_line: 0,
+            lines: 3,
+            columns: 20,
+        };
+        assert_eq!(
+            c.triple_click(&g, w, 4, 1).as_deref(),
+            Some("one two three four five\n"),
+            "clicking the second half selects both halves of the wrapped line"
+        );
+    }
+
+    #[test]
+    fn triple_click_forwards_from_cursor_starts_at_the_word() {
+        let g = ScriptedGrid::new(20, &["alpha beta gamma"]);
+        let mut c = Konsole::new(20);
+        c.triple_click_mode = TripleClickMode::SelectForwardsFromCursor;
+        let w = win(&g);
+        assert_eq!(c.triple_click(&g, w, 7, 0).as_deref(), Some("beta gamma\n"));
+    }
+
+    #[test]
+    fn selection_spans_the_scrollback_boundary_without_a_seam() {
+        // Lines 0 and 1 are history, 2 and 3 are the screen. The linear index runs
+        // straight through, so a selection across the boundary is one range.
+        let g = ScriptedGrid::with_history(COLS, 2, &["old one", "old two", "new one", "new two"]);
+        let mut c = Konsole::new(COLS);
+        let w = win(&g);
+
+        c.press(4, 1);
+        c.drag_to(&g, w, 3, 2);
+        assert_eq!(c.release(&g).as_deref(), Some("two\nnew"));
+    }
+
+    #[test]
+    fn block_selection_takes_a_rectangle() {
+        let g = ScriptedGrid::new(COLS, &["aaaXXXbbb", "cccYYYddd", "eeeZZZfff"]);
+        let mut c = Konsole::new(COLS);
+        c.selection.set_start(3, 0, true);
+        c.selection.set_end(5, 2);
+        assert_eq!(
+            c.selection.selected_text(&g, true).as_deref(),
+            Some("XXX\nYYY\nZZZ"),
+            "columns 3..5 of three lines, not the text between the two corners"
+        );
+        let marked = painted(&c);
+        assert!(marked.contains(4, 1));
+        assert!(!marked.contains(7, 1), "outside the column band");
+    }
+
+    #[test]
+    fn is_selected_agrees_with_the_copied_text() {
+        let g = ScriptedGrid::new(COLS, &["hello world", "second line"]);
+        let mut c = Konsole::new(COLS);
+        c.press(6, 0);
+        c.drag_to(&g, win(&g), 6, 1);
+
+        // Every cell the renderer would highlight, read back off the grid,
+        // must be the text the clipboard gets.
+        let marked = painted(&c);
+        let mut text = String::new();
+        for line in 0..g.total_lines() {
+            let mut any = false;
+            for col in 0..g.line_len(line) {
+                if marked.contains(col, line) {
+                    text.push(g.cell(line, col));
+                    any = true;
+                }
+            }
+            if any && line + 1 < g.total_lines() && marked.contains(0, line + 1) {
+                text.push('\n');
+            }
+        }
+        assert_eq!(Some(text), c.release(&g));
+    }
+
+    #[test]
+    fn char_class_groups_words_and_separates_punctuation() {
+        let wc = DEFAULT_WORD_CHARACTERS;
+        assert_eq!(char_class('a', wc), 'a');
+        assert_eq!(char_class('7', wc), 'a');
+        assert_eq!(
+            char_class('_', wc),
+            'a',
+            "an underscore is a word character"
+        );
+        assert_eq!(char_class('/', wc), 'a', "so is a path separator");
+        assert_eq!(char_class(' ', wc), ' ');
+        assert_eq!(char_class('\t', wc), ' ', "all whitespace is one class");
+        assert_eq!(char_class('!', wc), '!', "punctuation is its own class");
+        assert_ne!(char_class('!', wc), char_class('?', wc));
+    }
+
+    /// An eviction between the drag and the release: the ring dropped lines off
+    /// the top, every absolute index re-names content that many lines later,
+    /// and [`Konsole::rebase`] is what keeps the gesture on the text it
+    /// covered. The two grids stand for the same buffer before and after two
+    /// evictions; the release runs against the after, as it does live.
+    #[test]
+    fn rebase_keeps_the_gesture_on_its_text_across_an_eviction() {
+        let before = ScriptedGrid::new(COLS, &["old-1", "old-2", "hello world", "tail"]);
+        let after = ScriptedGrid::new(COLS, &["hello world", "tail", "new-1", "new-2"]);
+        let mut c = Konsole::new(COLS);
+
+        c.press(0, 2);
+        c.drag_to(&before, win(&before), 5, 2);
+
+        // Two lines fall off the ring while the button is still down.
+        c.rebase(2);
+
+        // The read side follows without another gesture: the mark is painted
+        // where the text now sits, not two rows below it.
+        assert_eq!(c.start_at(2), Some((0, 0)));
+        assert_eq!(c.end_at(2), Some((4, 0)));
+        assert_eq!(c.release(&after).as_deref(), Some("hello"));
+    }
+
+    /// The same drift read without a rebase call: `start_at`/`end_at` take the
+    /// eviction count themselves, so a renderer frame between gesture events
+    /// paints the mark in the numbering the grid holds at that frame.
+    #[test]
+    fn the_read_side_shifts_by_the_evictions_it_is_told_of() {
+        let g = ScriptedGrid::new(COLS, &["old-1", "old-2", "hello world"]);
+        let mut c = Konsole::new(COLS);
+
+        c.press(0, 2);
+        c.drag_to(&g, win(&g), 5, 2);
+
+        assert_eq!(c.start_at(0), Some((0, 2)));
+        assert_eq!(c.end_at(0), Some((4, 2)));
+        assert_eq!(c.start_at(1), Some((0, 1)));
+        // Past the top of the ring, the mark pins to the oldest line that
+        // still exists rather than going negative.
+        assert_eq!(c.start_at(5), Some((0, 0)));
+    }
 }

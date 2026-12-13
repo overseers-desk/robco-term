@@ -16,8 +16,9 @@ use term::grid::GridView;
 use term::hotspots::UrlFilterChain;
 use rio_vt::crosswords::pos::Line;
 use term::rio_grid::{absolute_line, rio_line, RioGrid};
-use term::selection::konsole::Konsole;
-use term::selection::Window;
+use rio_vt::crosswords::pos::Side;
+use term::pointer::Modifiers;
+use term::selection::{Gesture, Kind, SelectionModel, Window};
 
 #[derive(Clone, Copy)]
 struct Size {
@@ -83,20 +84,33 @@ fn untouched_cells_never_reach_a_text_path_as_nul() {
 
 #[test]
 fn a_selection_over_a_live_grid_copies_what_is_on_it() {
-    let term = term_with(b"hello world\r\nsecond line\r\n", 40, 6);
-    let g = RioGrid::new(&term);
-    let mut c = Konsole::new(g.columns());
-    let w = Window {
-        top_line: 0,
-        lines: g.total_lines(),
-        columns: g.columns(),
+    let mut term = term_with(b"hello world\r\nsecond line\r\n", 40, 6);
+    let (lines, columns) = {
+        let g = RioGrid::new(&term);
+        (g.total_lines(), g.columns())
     };
+    let win = Window {
+        top_line: 0,
+        lines,
+        columns,
+    };
+    let mut model = SelectionModel::new(Kind::Konsole, columns);
+    fn gesture(term: &mut Crosswords<VoidListener>, win: Window) -> Gesture<'_, VoidListener> {
+        Gesture {
+            term,
+            win,
+            side: Side::Left,
+        }
+    }
 
-    c.press(0, 0);
-    c.drag_to(&g, w, 5, 0);
-    assert_eq!(c.release(&g).as_deref(), Some("hello"));
+    model.press(gesture(&mut term, win), (0, 0), Modifiers::NONE);
+    model.drag_to(gesture(&mut term, win), (5, 0));
+    assert_eq!(model.release(gesture(&mut term, win)).as_deref(), Some("hello"));
 
-    assert_eq!(c.double_click(&g, w, 8, 0).as_deref(), Some("world"));
+    assert_eq!(
+        model.double_click(gesture(&mut term, win), (8, 0)).as_deref(),
+        Some("world")
+    );
 }
 
 #[test]
