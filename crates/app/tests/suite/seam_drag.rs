@@ -235,6 +235,43 @@ fn a_fold_gives_the_well_the_whole_window_and_an_unfold_the_bank_back() {
 }
 
 #[test]
+fn a_fold_mid_drag_ends_the_drag_where_the_hand_left_it() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("config.toml");
+    let seed = "[general]\nled_characters = 12\n";
+    fs::write(&path, seed).expect("seed the config");
+    let settings = Arc::new(SettingsHandle::spawn(path.clone(), |_, _, _| {}).expect("watcher"));
+
+    let mut surface = surface();
+    surface.set_settings(Arc::clone(&settings));
+    surface.set_chassis(chassis(&settings.current()));
+
+    // Out to x = 400, which lands 34 characters (see the first test), then
+    // the fold chord with the button still down. The motions after it are
+    // over a bank nobody can see and land nothing.
+    surface.mouse_pressed(MouseButton::Left, at(f64::from(STOCK_BANK)), none());
+    surface.cursor_moved(at(300.0), none());
+    surface.cursor_moved(at(400.0), none());
+    assert_eq!(surface.chassis().unwrap().bank_width(), 403);
+    assert!(surface.toggle_bank_fold());
+    surface.cursor_moved(at(600.0), none());
+    surface.cursor_moved(at(900.0), none());
+    surface.mouse_released(MouseButton::Left, at(900.0), none());
+
+    // The release writes what the drag had landed before the fold.
+    wait_until(
+        || fs::read_to_string(&path).unwrap() != seed,
+        "the drag to reach the config file",
+    );
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "[general]\nled_characters = 34\n"
+    );
+    assert!(surface.toggle_bank_fold());
+    assert_eq!(surface.chassis().unwrap().bank_width(), 403);
+}
+
+#[test]
 fn a_fold_with_no_chassis_declines() {
     let mut surface = surface();
     assert!(!surface.toggle_bank_fold());

@@ -341,6 +341,12 @@ impl Chassis {
     /// `crt.right()` is the window's own right edge whatever the bank is
     /// doing, since the two rectangles are cut from it and meet at the seam.
     fn remeasure(&mut self) {
+        // A bank that no longer stands has no seam to hold, so a drag under
+        // way as it folds or hides ends here: the hand's later motions are
+        // the grid's, and write no count for a bank nobody can see.
+        if !self.bank_stands() {
+            self.seam.pointer_released();
+        }
         let window_width = self.layout.crt.right();
         self.geometry = Self::measure(
             &self.cfg,
@@ -645,6 +651,34 @@ mod tests {
         assert!(c.is_shown());
         assert_eq!(c.layout().crt.width, 840.0);
         assert_eq!(c.min_inner_size(), (474, 240));
+    }
+
+    #[test]
+    fn a_drag_ends_when_the_bank_folds_or_hides() {
+        // Folded mid-drag: the count the hand landed stands, and the motions
+        // after the fold move nothing, nor claim the pointer, even once the
+        // bank is back.
+        let mut c = stock();
+        assert!(c.pointer_pressed(184.0));
+        assert_eq!(c.cursor_moved(300.0).map(|u| u.led_characters), Some(27));
+        c.set_folded(true);
+        assert_eq!(c.cursor_moved(500.0), None);
+        assert_eq!(c.cursor(), SeamCursor::Unclaimed);
+        assert_eq!(c.configured_characters(), 27);
+        c.set_folded(false);
+        assert_eq!(c.cursor_moved(500.0), None);
+        assert_eq!(c.configured_characters(), 27);
+
+        // Hidden by a reload mid-drag: the same.
+        let mut c = stock();
+        assert!(c.pointer_pressed(184.0));
+        let mut hidden = Config::default();
+        hidden.chassis.shown = false;
+        c.apply_settings(&hidden, Display::Led(LedMetrics::default()));
+        assert_eq!(c.cursor_moved(300.0), None);
+        assert_eq!(c.cursor(), SeamCursor::Unclaimed);
+        c.apply_settings(&Config::default(), Display::Led(LedMetrics::default()));
+        assert_eq!(c.cursor_moved(300.0), None);
     }
 
     #[test]

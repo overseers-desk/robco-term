@@ -249,8 +249,8 @@ impl SeamDrag {
         (chars != ctx.led_characters).then_some(chars)
     }
 
-    /// The button came up, or the window lost focus with it still down. Either
-    /// way the seam is no longer held.
+    /// The button came up, the window lost focus with it still down, or the
+    /// bank stopped standing under it. Either way the seam is no longer held.
     pub fn pointer_released(&mut self) {
         self.held = false;
     }
