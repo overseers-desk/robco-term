@@ -3,7 +3,8 @@
 //! The whole adapter is the coordinate shift and the NUL normalisation. rio-vt
 //! numbers lines with 0 at the top of the screen and negatives walking up into
 //! scrollback; everything above [`crate::grid`] numbers them from the oldest
-//! line in history. One addition converts between them.
+//! line in history. One addition converts between them, [`rio_line`] one way
+//! and [`absolute_line`] the other, and every crossing goes through the pair.
 //!
 //! `line_len` is where the packed-`Square` trap is paid off: an untouched cell
 //! reads `'\0'`, so the written length of a line is one past its last non-NUL
@@ -26,11 +27,23 @@ impl<'a, U: EventListener> RioGrid<'a, U> {
     pub fn new(term: &'a Crosswords<U>) -> Self {
         Self { term }
     }
+}
 
-    /// The rio-vt `Line` for an absolute line index.
-    fn line(&self, line: usize) -> Line {
-        Line(line as i32 - self.history_lines() as i32)
-    }
+/// The rio-vt `Line` absolute line `line` names: its row counted from the
+/// top of the screen, history running negative.
+///
+/// With [`absolute_line`] this is the one conversion between the two
+/// numberings, and the pair keeps one rule at the edges: above the oldest
+/// line the ring holds there is nothing, so a rio-vt line up there is
+/// absolute line 0; past the screen's last line both count on, and a caller
+/// about to index the grid checks first that the line is there.
+pub fn rio_line<U: EventListener>(term: &Crosswords<U>, line: usize) -> Line {
+    Line(line as i32 - term.history_size() as i32)
+}
+
+/// The absolute line rio-vt's `line` is, under [`rio_line`]'s rule.
+pub fn absolute_line<U: EventListener>(term: &Crosswords<U>, line: Line) -> usize {
+    (line.0 + term.history_size() as i32).max(0) as usize
 }
 
 impl<U: EventListener> GridView for RioGrid<'_, U> {
@@ -50,7 +63,7 @@ impl<U: EventListener> GridView for RioGrid<'_, U> {
         if column >= self.columns() || line >= self.total_lines() {
             return ' ';
         }
-        let c = self.term.grid[self.line(line)][Column(column)].c();
+        let c = self.term.grid[rio_line(self.term, line)][Column(column)].c();
         if c == '\0' {
             ' '
         } else {
@@ -62,7 +75,7 @@ impl<U: EventListener> GridView for RioGrid<'_, U> {
         if line >= self.total_lines() {
             return 0;
         }
-        let row = &self.term.grid[self.line(line)];
+        let row = &self.term.grid[rio_line(self.term, line)];
         let columns = self.columns();
         for column in (0..columns).rev() {
             if row[Column(column)].c() != '\0' {
@@ -83,7 +96,7 @@ impl<U: EventListener> GridView for RioGrid<'_, U> {
         if columns == 0 {
             return false;
         }
-        self.term.grid[self.line(line)][Column(columns - 1)].wrapline()
+        self.term.grid[rio_line(self.term, line)][Column(columns - 1)].wrapline()
     }
 }
 
@@ -114,7 +127,7 @@ pub fn cell_char(c: char) -> char {
 /// say.
 pub fn row_text<U: EventListener>(term: &Crosswords<U>, line: i32) -> String {
     let grid = RioGrid::new(term);
-    let absolute = (line + term.history_size() as i32).max(0) as usize;
+    let absolute = absolute_line(term, Line(line));
     let mut s = String::with_capacity(grid.columns());
     for column in 0..grid.columns() {
         s.push(grid.cell(absolute, column));
@@ -128,7 +141,7 @@ pub fn row_text<U: EventListener>(term: &Crosswords<U>, line: i32) -> String {
 /// trailing blanks `row_text` drops.
 pub fn row_cells<U: EventListener>(term: &Crosswords<U>, line: i32) -> Vec<char> {
     let grid = RioGrid::new(term);
-    let absolute = (line + term.history_size() as i32).max(0) as usize;
+    let absolute = absolute_line(term, Line(line));
     (0..grid.columns())
         .map(|column| grid.cell(absolute, column))
         .collect()

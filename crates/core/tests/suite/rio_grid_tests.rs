@@ -14,7 +14,8 @@ use rio_vt::performer::handler::Processor;
 
 use term::grid::GridView;
 use term::hotspots::UrlFilterChain;
-use term::rio_grid::RioGrid;
+use rio_vt::crosswords::pos::Line;
+use term::rio_grid::{absolute_line, rio_line, RioGrid};
 use term::selection::konsole::Konsole;
 use term::selection::Window;
 
@@ -48,6 +49,22 @@ fn term_with(bytes: &[u8], cols: usize, rows: usize) -> Crosswords<VoidListener>
     let mut processor = Processor::default();
     processor.advance(&mut term, bytes);
     term
+}
+
+/// The one conversion between absolute lines and rio-vt's, each the other's
+/// inverse, and the rule at the top edge: above the oldest line the ring
+/// holds is that line.
+#[test]
+fn absolute_and_rio_lines_convert_each_through_the_other() {
+    let term = term_with(b"1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n", 10, 3);
+    let history = term.history_size();
+    assert!(history > 0, "the screen scrolled nothing into history");
+    assert_eq!(rio_line(&term, 0), Line(-(history as i32)), "absolute 0 is the oldest");
+    assert_eq!(rio_line(&term, history), Line(0), "the screen's top row");
+    for line in 0..history + 3 {
+        assert_eq!(absolute_line(&term, rio_line(&term, line)), line);
+    }
+    assert_eq!(absolute_line(&term, Line(-(history as i32) - 5)), 0);
 }
 
 #[test]

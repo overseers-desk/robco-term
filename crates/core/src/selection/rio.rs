@@ -17,12 +17,13 @@
 //! [`super::SelectionModel`] speaks absolute lines in and out; the two
 //! conversions at the edges are the only coordinate work here.
 
-use rio_vt::crosswords::pos::{Column, Line, Pos};
+use rio_vt::crosswords::pos::{Column, Pos};
 use rio_vt::crosswords::Crosswords;
 use rio_vt::event::EventListener;
 use rio_vt::selection::{Selection, SelectionType};
 
 use super::{Gesture, MarkedRange};
+use crate::rio_grid::{absolute_line, rio_line};
 
 #[derive(Clone, Debug)]
 pub struct Rio {
@@ -117,11 +118,9 @@ impl Rio {
             return None;
         }
         let range = term.selection.clone()?.to_range(term)?;
-        let history = term.history_size() as i32;
-        let line = |row: Line| (row.0 + history).max(0) as usize;
         Some(MarkedRange {
-            start: (range.start.col.0, line(range.start.row)),
-            end: (range.end.col.0, line(range.end.row)),
+            start: (range.start.col.0, absolute_line(term, range.start.row)),
+            end: (range.end.col.0, absolute_line(term, range.end.row)),
             block: range.is_block,
         })
     }
@@ -161,7 +160,6 @@ impl Rio {
     /// the top of the screen, history running negative.
     fn pos<U: EventListener>(&self, term: &Crosswords<U>, cell: (usize, usize)) -> Pos {
         let column = cell.0.min(self.columns.saturating_sub(1));
-        let row = cell.1 as i32 - term.history_size() as i32;
-        Pos::new(Line(row), Column(column))
+        Pos::new(rio_line(term, cell.1), Column(column))
     }
 }

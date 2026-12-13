@@ -14,13 +14,13 @@
 //! here remembers an earlier answer or has to notice that the screen moved
 //! under it.
 
-use rio_vt::crosswords::pos::{Column, Line};
+use rio_vt::crosswords::pos::Column;
 use rio_vt::crosswords::Crosswords;
 use rio_vt::event::EventListener;
 
 use crate::grid::GridView;
 use crate::hotspots::UrlFilterChain;
-use crate::rio_grid::RioGrid;
+use crate::rio_grid::{rio_line, RioGrid};
 use crate::selection::{MarkedRange, Window};
 
 /// The link under `cell`, given as `(column, absolute line)` the way the
@@ -42,11 +42,6 @@ pub fn link_at<L: EventListener>(
     }
     declared(term, &grid, cell)
         .or_else(|| matched(chain, &grid, win.top_line, win.lines, cell))
-}
-
-/// rio-vt numbers lines from the top of the live screen, history negative.
-fn rio_line<L: EventListener>(term: &Crosswords<L>, line: usize) -> Line {
-    Line(line as i32 - term.history_size() as i32)
 }
 
 /// The hyperlink id rio-vt keeps on a cell, by `(column, absolute line)`.

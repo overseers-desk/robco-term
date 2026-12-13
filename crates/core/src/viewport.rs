@@ -39,7 +39,7 @@
 //! [`window`](ScrollPosition::window), which counts that row while it shows.
 
 use crate::grid::GridView;
-use crate::rio_grid::RioGrid;
+use crate::rio_grid::{self, RioGrid};
 use crate::selection;
 use rio_vt::crosswords::grid::{Dimensions, Scroll};
 use rio_vt::crosswords::pos::Line;
@@ -184,7 +184,7 @@ impl ScrollPosition {
     /// The absolute line ([`crate::grid`]'s, 0 at the oldest in scrollback)
     /// viewport row `row` shows.
     pub fn absolute_line<L: EventListener>(&self, term: &Crosswords<L>, row: usize) -> usize {
-        (term.history_size() as i64 + i64::from(self.top())).max(0) as usize + row
+        rio_grid::absolute_line(term, Line(self.top())) + row
     }
 
     /// The row a mouse report names to the program for absolute line
@@ -303,7 +303,7 @@ impl ScrollPosition {
     pub fn reveal<L: EventListener>(&mut self, term: &mut Crosswords<L>, line: usize) {
         let history = term.history_size() as i64;
         let glass = self.glass_rows(term) as i64;
-        let line = line as i64 - history;
+        let line = i64::from(rio_grid::rio_line(term, line).0);
         // The glass shows screen lines `top` to `top + glass - 1`, so the
         // tops that show this one run from "on the bottom row" to "on the
         // top row", and the view is already right at any of them.

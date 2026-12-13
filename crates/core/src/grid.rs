@@ -12,7 +12,8 @@
 //! of the screen — a single linear index over history and screen together,
 //! matching how Konsole numbers lines. It is also rio-vt's, shifted: rio-vt's
 //! `Line` is signed with 0 at the top of the screen, so
-//! `absolute = line + history_lines()`.
+//! `absolute = line + history_lines()`, which [`crate::rio_grid::rio_line`]
+//! and [`crate::rio_grid::absolute_line`] are the one place to write.
 
 use unicode_width::UnicodeWidthChar;
 

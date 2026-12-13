@@ -31,11 +31,12 @@
 //! does, so the step and the mark each read the grid's eviction count and
 //! answer in the numbering it holds then ([`Find::follow`]).
 
-use term::rio_vt::crosswords::pos::{Boundary, Column, Direction, Line, Pos, Side};
+use term::rio_vt::crosswords::pos::{Boundary, Column, Direction, Pos, Side};
 use term::rio_vt::crosswords::search::{Match, RegexSearch};
 use term::rio_vt::crosswords::Crosswords;
 use term::rio_vt::event::EventListener;
 
+use term::rio_grid::{absolute_line, rio_line};
 use term::MarkedRange;
 
 use crate::channels::BankId;
@@ -180,7 +181,7 @@ impl Find {
         let from = match self.mark {
             Some(mark) => {
                 let cell = if forward { mark.end } else { mark.start };
-                let pos = pos_of(cell, term.history_size());
+                let pos = pos_of(term, cell);
                 // Past the hit the eye is on, or the same one comes back.
                 if forward {
                     pos.add(term, Boundary::Grid, 1)
@@ -188,7 +189,7 @@ impl Find {
                     pos.sub(term, Boundary::Grid, 1)
                 }
             }
-            None => pos_of(self.caret, term.history_size()),
+            None => pos_of(term, self.caret),
         };
         let direction = if forward {
             Direction::Right
@@ -222,17 +223,16 @@ impl Find {
 /// speaks.
 pub fn caret<U: EventListener>(term: &Crosswords<U>) -> (usize, usize) {
     let pos = term.grid.cursor.pos;
-    (pos.col.0, absolute(pos.row, term.history_size()))
+    (pos.col.0, absolute_line(term, pos.row))
 }
 
 /// A hit as the renderer is told it: absolute lines, and never a block,
 /// because a run of text found in the scrollback wraps the way the text it
 /// was found in wraps.
 fn marked<U: EventListener>(term: &Crosswords<U>, hit: &Match) -> MarkedRange {
-    let history = term.history_size();
     MarkedRange {
-        start: (hit.start().col.0, absolute(hit.start().row, history)),
-        end: (hit.end().col.0, absolute(hit.end().row, history)),
+        start: (hit.start().col.0, absolute_line(term, hit.start().row)),
+        end: (hit.end().col.0, absolute_line(term, hit.end().row)),
         block: false,
     }
 }
@@ -247,10 +247,6 @@ fn rebased(mark: Option<MarkedRange>, lines: usize) -> Option<MarkedRange> {
     })
 }
 
-fn absolute(row: Line, history: usize) -> usize {
-    (row.0 + history as i32).max(0) as usize
-}
-
-fn pos_of(cell: (usize, usize), history: usize) -> Pos {
-    Pos::new(Line(cell.1 as i32 - history as i32), Column(cell.0))
+fn pos_of<U: EventListener>(term: &Crosswords<U>, cell: (usize, usize)) -> Pos {
+    Pos::new(rio_line(term, cell.1), Column(cell.0))
 }
