@@ -1071,10 +1071,11 @@ impl TerminalSurface {
     /// running while only one of them is shown, so a shell that prints while
     /// another channel is up has printed by the time you turn the knob back.
     /// Answers how many bytes the *visible* channel produced, since that is
-    /// the one a redraw would show, counting one more when this pump ends at
-    /// its deadline a synchronized update that held them off the glass
-    /// ([`term::Pumped::released`]): the window wakes for that deadline, and
-    /// with nothing new read the expiry is the whole of what changed.
+    /// the one a redraw would show, counting one more when this pump ends, at
+    /// its deadline, a synchronized update that held the visible channel's
+    /// output off the glass ([`term::Pumped::released`]): the window wakes for
+    /// that deadline, and with nothing new read the expiry is the whole of
+    /// what changed.
     pub fn pump(&mut self) -> usize {
         // What the connections said and asked before their shells started,
         // first: a channel's wire carries only what came after. The line said

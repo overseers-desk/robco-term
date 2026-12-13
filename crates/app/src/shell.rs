@@ -305,7 +305,8 @@ pub struct ShellConfig {
     /// Builds whatever goes inside a window. Called once per window, so
     /// each window gets its own surface and session.
     pub surface_factory: SurfaceFactory,
-    /// The process's one clipboard, made a no-op in `Shell::drop`, display still open.
+    /// The process's one clipboard, made a no-op in `Shell::drop` while the
+    /// display is still open.
     pub clipboard: Rc<RefCell<Clipboard>>,
 }
 

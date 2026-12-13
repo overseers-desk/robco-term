@@ -103,8 +103,9 @@ impl Store {
     }
 }
 
-/// The platform selection behind `target`. PRIMARY has one where the manifest
-/// builds rio-vt with X11 and Wayland; macOS and Windows have one pasteboard,
+/// The platform selection behind `target`. PRIMARY has one where
+/// `crates/app/Cargo.toml` builds rio-vt with X11 and Wayland (the same cfg
+/// as below); macOS and Windows have one pasteboard,
 /// and writing a selection to it is the behaviour this pair exists to avoid,
 /// so there the selection stays in the store's own slot.
 fn platform_type(target: Target) -> Option<ClipboardType> {
