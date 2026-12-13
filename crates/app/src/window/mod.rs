@@ -1136,7 +1136,7 @@ impl TerminalSurface {
         // the settings have moved off. The grid is re-divided here as well,
         // because once the margin is taken the redraw's own check finds
         // nothing changed. A surface that attached no handle has nothing to
-        // follow here; its inset moves only when something relayouts it.
+        // follow here; its base config's inset is taken at its next relayout.
         if let Some(handle) = self.settings.as_ref() {
             let cfg = handle.current();
             if self.ensure_margin(&cfg) {

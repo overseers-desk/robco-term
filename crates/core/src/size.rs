@@ -144,9 +144,8 @@ pub struct Well {
     /// Cell box in logical pixels.
     pub cell: CellSize,
     /// The grid's inset from each edge of the well, in logical pixels as
-    /// `app::settings::distortion_margin` gives it, scaled where it is taken
-    /// off the well ([`Well::inset`]) as `cell` is where it is divided by.
-    /// Zero, where a bare [`Well::new`] leaves it, insets nothing.
+    /// `app::settings::distortion_margin` gives it, like `cell`; the scale
+    /// factor is applied where the grid is divided. Zero, where a bare [`Well::new`] leaves it, insets nothing.
     pub margin: f64,
 }
 

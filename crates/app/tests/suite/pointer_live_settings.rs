@@ -196,7 +196,7 @@ fn a_config_edit_changes_the_pointer_mapping_without_restart() {
 /// `DistortionParams` measures the pointer in physical pixels: its
 /// `width`/`height` are the well's physical pixels, and the grid it
 /// measures against is sized from `Well::margin`, which the well scales by
-/// its `scale_factor` where it insets the grid. A margin left logical
+/// its `scale_factor` where it insets the grid. A margin left unscaled
 /// anywhere along that path would measure the pointer against half the
 /// inset the glass was drawn with, and the cell the click reported would
 /// drift from the cell under the cursor, by more the further right you

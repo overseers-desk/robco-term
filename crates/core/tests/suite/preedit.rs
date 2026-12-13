@@ -15,7 +15,7 @@
 //!
 //! Mostly ASCII: the romaji stage of a Japanese composition is that,
 //! literally, `nihon` before the conversion. What an input method composes is
-//! otherwise mostly outside the printable ASCII the atlas opens with, and one
+//! otherwise mostly outside the printable ASCII the atlas starts with, and one
 //! test measures a composition the atlas has to take in first. It is accented
 //! Latin the face itself carries rather than kana, which take the same path
 //! into the atlas but are drawn from whatever fonts the machine has, so
@@ -209,7 +209,7 @@ fn the_composition_is_drawn_at_the_cursor_and_leaves_when_it_does() {
     identical_outside(&before, &after, &[]);
 }
 
-/// A composition of characters the atlas does not open with is struck into its
+/// A composition of characters outside the atlas's starting ASCII is struck into its
 /// plates on the frame it arrives, as the same characters written to the grid
 /// are.
 #[test]
@@ -218,7 +218,7 @@ fn a_composition_outside_the_opening_atlas_is_struck_into_its_plates() {
     let (mut renderer, mut font) = fixture(&gpu);
     let composing = "\u{e9}\u{e0}\u{fc}\u{f1}\u{e7}";
     for c in composing.chars() {
-        assert!(renderer.atlas().slot(c).is_none(), "{c:?} is in the opening atlas");
+        assert!(renderer.atlas().slot(c).is_none(), "{c:?} is in the atlas before anything admitted it");
     }
 
     renderer.set_preedit(&gpu.device, &gpu.queue, &mut font, composing);

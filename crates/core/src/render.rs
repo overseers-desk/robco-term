@@ -612,8 +612,8 @@ impl GridRenderer {
     /// and an abandoned composition both send.
     ///
     /// The composition's characters are admitted to the atlas first, as a
-    /// row's are, because what an input method composes is mostly what the
-    /// atlas does not open with.
+    /// row's are, because what an input method composes is mostly outside the
+    /// printable ASCII the atlas starts with.
     pub fn set_preedit(
         &mut self,
         device: &wgpu::Device,
