@@ -74,11 +74,6 @@ pub enum Manager {
         /// on a bank the terminal raised for a session it found, whose wire
         /// the surface holds.
         carrier: Option<(BankId, u32)>,
-        /// The slot of a window this bank asked tmux for, still on its way:
-        /// asking for a channel puts you in it, so the next window to arrive
-        /// lands there and takes the air while the ones tmux volunteers do
-        /// not.
-        new_window_pending: Option<u32>,
     },
     /// One SSH connection this program owns. Channels are the connection's
     /// own multiplexed channels and fill from slot 1.
@@ -537,8 +532,9 @@ impl<S> Channels<S> {
     /// What `Ctrl+Shift+T` asks for. A new channel goes to `view`,
     /// the bank the user is looking at: on home the slot `next_slot` names,
     /// with a shell in it, on an attachment another window of that session,
-    /// which is the gateway's to give. Returns the bank whose gateway must be asked, or
-    /// `None` when the shell was opened here.
+    /// which is the gateway's to give. Returns the bank whose gateway must be
+    /// asked and the slot the window is to land on, or `None` when the shell
+    /// was opened here.
     ///
     /// The view is the pager's (`crate::bank::BankPager::view`) and is passed
     /// in rather than held: it is derived from this model plus how many rows
@@ -548,9 +544,9 @@ impl<S> Channels<S> {
         &mut self,
         view: BankId,
         session: impl FnOnce() -> Option<S>,
-    ) -> Option<BankId> {
-        if self.ask_for_window(view, self.next_slot(view)) {
-            return Some(view);
+    ) -> Option<(BankId, u32)> {
+        if self.manager_of(view).is_some_and(Manager::is_tmux) {
+            return Some((view, self.next_slot(view)));
         }
         let slot = self.next_slot(0);
         if slot > 0 {
@@ -559,52 +555,38 @@ impl<S> Channels<S> {
         None
     }
 
-    /// Ask the bank the air is on for another window, by name
-    /// rather than by where the pager stands.
-    pub fn new_tmux_window(&mut self) -> Option<BankId> {
+    /// Another window for the bank the air is on, by name rather than by
+    /// where the pager stands: the bank and the slot to ask its gateway for,
+    /// or `None` where the air is on a bank with no gateway.
+    pub fn new_tmux_window(&self) -> Option<(BankId, u32)> {
         let bank = self.current_bank;
-        self.ask_for_window(bank, self.next_slot(bank)).then_some(bank)
-    }
-
-    /// The bank owes itself a window from its gateway, to land on `slot`.
-    /// False where this program manages the bank, there being no gateway to
-    /// ask.
-    pub fn ask_for_window(&mut self, bank: BankId, slot: u32) -> bool {
-        let Some(Manager::Tmux {
-            new_window_pending, ..
-        }) = self.manager_mut(bank)
-        else {
-            return false;
-        };
-        *new_window_pending = Some(slot);
-        true
+        self.manager_of(bank)
+            .is_some_and(Manager::is_tmux)
+            .then(|| (bank, self.next_slot(bank)))
     }
 
     /// A tmux window becomes an ordinary channel of its bank. A window this
-    /// set asked for lands on the slot it was asked for, unless one has
-    /// filled it since, and takes the air outright. Windows the attach lists
-    /// and windows tmux volunteers take the air from no one: each lands on
-    /// `remembered`, the slot tmux holds for it, while that is free, and
-    /// otherwise on the lowest free slot. A bank left standing on a dark slot
-    /// meanwhile, its slot 1 a gap, is the surface's to settle
+    /// set asked for, `asked` naming the slot it was asked for, lands there
+    /// unless one has filled it since, and takes the air outright. Windows
+    /// the attach lists and windows tmux volunteers take the air from no one:
+    /// each lands on `remembered`, the slot tmux holds for it, while that is
+    /// free, and otherwise on the lowest free slot. A bank left standing on a
+    /// dark slot meanwhile, its slot 1 a gap, is the surface's to settle
     /// ([`Channels::settle_on_open_row`]).
+    #[allow(clippy::too_many_arguments)]
     pub fn open_tmux_window(
         &mut self,
         bank: BankId,
         window: &WindowId,
         pane: &PaneId,
         name: &str,
+        asked: Option<u32>,
         remembered: Option<u32>,
         session: impl FnOnce() -> Option<S>,
     ) -> bool {
-        let Some(Manager::Tmux {
-            new_window_pending, ..
-        }) = self.manager_mut(bank)
-        else {
+        if !self.manager_of(bank).is_some_and(Manager::is_tmux) {
             return false;
-        };
-        // Whatever arrives next answers the request, and nothing after it does.
-        let asked = new_window_pending.take();
+        }
         let free = |slot: u32| (1..=CHANNEL_CAP).contains(&slot) && self.row_of(bank, slot).is_none();
         let channel = match (asked, remembered) {
             (Some(slot), _) if free(slot) => slot,
@@ -633,18 +615,12 @@ impl<S> Channels<S> {
         true
     }
 
-    /// A bank on the air at no signal, with windows on it and none asked
-    /// for, takes its first open row: an attach whose slot 1 is a gap shows
-    /// a window rather than the gap.
+    /// A bank on the air at no signal, with windows on it, takes its first
+    /// open row: an attach whose slot 1 is a gap shows a window rather than
+    /// the gap. The surface does not ask while a window it asked for is on
+    /// its way, that window being the one to take the air.
     pub fn settle_on_open_row(&mut self, bank: BankId) {
-        let pending = matches!(
-            self.manager_of(bank),
-            Some(Manager::Tmux {
-                new_window_pending: Some(_),
-                ..
-            })
-        );
-        if pending || self.current_bank != bank || self.row_of(bank, self.current_channel()).is_some() {
+        if self.current_bank != bank || self.row_of(bank, self.current_channel()).is_some() {
             return;
         }
         if self.rows.iter().any(|r| r.bank == bank) {
@@ -951,7 +927,6 @@ impl<S> Channels<S> {
             manager: Manager::Tmux {
                 host: host.to_string(),
                 carrier,
-                new_window_pending: None,
             },
             channel: 1,
         });
@@ -1070,7 +1045,14 @@ mod tests {
     fn window(set: &mut Channels<u32>, bank: BankId, id: u32, name: &str, mark: u32) -> bool {
         let window = WindowId::parse(&format!("@{id}")).unwrap();
         let pane = PaneId::parse(&format!("%{id}")).unwrap();
-        set.open_tmux_window(bank, &window, &pane, name, None, || Some(mark))
+        set.open_tmux_window(bank, &window, &pane, name, None, None, || Some(mark))
+    }
+
+    /// A window tmux made for this set's request for `slot`.
+    fn asked(set: &mut Channels<u32>, bank: BankId, id: u32, name: &str, slot: u32) -> bool {
+        let window = WindowId::parse(&format!("@{id}")).unwrap();
+        let pane = PaneId::parse(&format!("%{id}")).unwrap();
+        set.open_tmux_window(bank, &window, &pane, name, Some(slot), None, || Some(id))
     }
 
     #[test]
@@ -1296,14 +1278,18 @@ mod tests {
         assert!(window(&mut set, bank, 4, "volunteered", 4));
         assert_eq!(set.slot_title(bank, 1).as_deref(), Some("volunteered"));
         assert_eq!(set.current_channel(), 2);
-        // ...but one this set asked for takes it outright.
-        assert_eq!(set.new_tmux_window(), Some(bank));
-        assert!(window(&mut set, bank, 3, "asked", 3));
+        // ...but one this set asked for takes it outright, on the slot
+        // `Ctrl+Shift+T` names.
+        assert_eq!(set.new_tmux_window(), Some((bank, 3)));
+        assert!(asked(&mut set, bank, 3, "asked", 3));
         assert_eq!(set.current_channel(), 3);
         // A window asked for a dark slot lands on that slot.
-        assert!(set.ask_for_window(bank, 7));
-        assert!(window(&mut set, bank, 5, "pressed", 5));
+        assert!(asked(&mut set, bank, 5, "pressed", 7));
         assert_eq!(set.on_air(), (bank, 7));
+        assert_eq!(set.slot_title(bank, 7).as_deref(), Some("pressed"));
+        // One asked for a slot filled since lands on the lowest free one.
+        assert!(asked(&mut set, bank, 6, "late", 7));
+        assert_eq!(set.on_air(), (bank, 4));
         assert_eq!(set.slot_title(bank, 7).as_deref(), Some("pressed"));
     }
 
@@ -1317,7 +1303,7 @@ mod tests {
         let land = |set: &mut Channels<u32>, id: u32, slot: Option<u32>| {
             let window = WindowId::parse(&format!("@{id}")).unwrap();
             let pane = PaneId::parse(&format!("%{id}")).unwrap();
-            set.open_tmux_window(bank, &window, &pane, "w", slot, || Some(id))
+            set.open_tmux_window(bank, &window, &pane, "w", None, slot, || Some(id))
         };
         assert!(land(&mut set, 1, Some(2)));
         assert!(land(&mut set, 2, Some(4)));
@@ -1326,26 +1312,22 @@ mod tests {
         assert_eq!(set.channel_of_window(bank, &WindowId::parse("@3").unwrap()), 1);
         assert!(land(&mut set, 4, Some(0)));
         assert_eq!(set.channel_of_window(bank, &WindowId::parse("@4").unwrap()), 3);
-        assert!(set.ask_for_window(bank, 9));
-        assert!(land(&mut set, 5, Some(6)));
+        let window = WindowId::parse("@5").unwrap();
+        let pane = PaneId::parse("%5").unwrap();
+        assert!(set.open_tmux_window(bank, &window, &pane, "w", Some(9), Some(6), || Some(5)));
         assert_eq!(set.on_air(), (bank, 9));
     }
 
     /// An attach whose slot 1 is a gap comes up on its first window rather
-    /// than at no signal; a slot asked for and still on its way is left be.
+    /// than at no signal.
     #[test]
     fn an_attach_standing_on_a_gap_settles_on_its_first_window() {
         let mut set = channels();
         let bank = set.attach(0, 1, "prime").unwrap();
         let window = WindowId::parse("@1").unwrap();
         let pane = PaneId::parse("%1").unwrap();
-        set.open_tmux_window(bank, &window, &pane, "w", Some(3), || Some(1));
+        set.open_tmux_window(bank, &window, &pane, "w", None, Some(3), || Some(1));
         assert_eq!(set.on_air(), (bank, 1));
-        set.settle_on_open_row(bank);
-        assert_eq!(set.on_air(), (bank, 3));
-
-        assert!(set.ask_for_window(bank, 5));
-        set.select_bank(bank);
         set.settle_on_open_row(bank);
         assert_eq!(set.on_air(), (bank, 3));
     }
@@ -1529,15 +1511,11 @@ mod tests {
         // the new channel is a PTY shell, not a tmux window, beside the carrier.
         assert_eq!(set.new_channel(0, || Some(7)), None);
         assert_eq!(set.slot_title(0, 2).as_deref(), Some(""));
-        // Viewing the attachment, the same key asks its gateway instead.
-        assert_eq!(set.new_channel(bank, || Some(8)), Some(bank));
-        assert!(matches!(
-            set.manager_of(bank),
-            Some(Manager::Tmux {
-                new_window_pending: Some(_),
-                ..
-            })
-        ));
+        // Viewing the attachment, the same key asks its gateway instead, for
+        // the slot `next_slot` names there, and opens nothing itself.
+        let slot = set.next_slot(bank);
+        assert_eq!(set.new_channel(bank, || Some(8)), Some((bank, slot)));
+        assert_eq!(set.slot_title(bank, slot), None);
     }
 
     #[test]

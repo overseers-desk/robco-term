@@ -313,18 +313,25 @@ impl TerminalSurface {
                     name,
                     columns,
                     rows,
+                    asked,
                     channel,
                 } => {
                     let size = self.pane_size(columns, rows);
                     let scrollback = self.session_config.scrollback;
                     let clustering = self.grapheme_clustering();
-                    let opened =
-                        self.channels
-                            .open_tmux_window(bank, &window, &pane, &name, channel, || {
-                                Some(ChannelSession::TmuxPane(TmuxPane::new(
-                                    size, scrollback, clustering,
-                                )))
-                            });
+                    let opened = self.channels.open_tmux_window(
+                        bank,
+                        &window,
+                        &pane,
+                        &name,
+                        asked,
+                        channel,
+                        || {
+                            Some(ChannelSession::TmuxPane(TmuxPane::new(
+                                size, scrollback, clustering,
+                            )))
+                        },
+                    );
                     if opened {
                         landed = true;
                         // The pane tmux shows there now, which a later event
@@ -415,7 +422,9 @@ impl TerminalSurface {
             }
         }
 
-        if landed {
+        // A window still on its way for this bank's request is the one to
+        // take the air.
+        if landed && !gateway.awaits_window() {
             self.channels.settle_on_open_row(bank);
         }
 

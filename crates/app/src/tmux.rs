@@ -119,6 +119,8 @@ enum Intent {
     Cursor(PaneId),
     /// One window's panes, after a `%layout-change`.
     LayoutPanes(WindowId),
+    /// The id of a window this client asked for, to land on this slot.
+    NewWindow(u32),
 }
 
 /// The per-pane bootstrap gate. Until the
@@ -151,15 +153,17 @@ pub enum GatewayEvent {
     },
     /// A window needs a channel: `channels::Channels::open_tmux_window`,
     /// then [`Gateway::attach_window`] if the slot was granted. The channel's
-    /// screen is the size tmux gave the pane, not the glass's. `channel` is
-    /// the slot tmux holds for the window ([`tmux_cc::command::CHANNEL_OPTION`]),
-    /// where one is set.
+    /// screen is the size tmux gave the pane, not the glass's. `asked` is the
+    /// slot of the [`Gateway::new_window`] tmux made this window for, where
+    /// it was one, and `channel` the slot tmux holds for the window
+    /// ([`tmux_cc::command::CHANNEL_OPTION`]), where one is set.
     WindowAdded {
         window: WindowId,
         pane: PaneId,
         name: String,
         columns: u16,
         rows: u16,
+        asked: Option<u32>,
         channel: Option<u32>,
     },
     /// The size tmux now gives the pane this window shows:
@@ -238,6 +242,9 @@ pub struct Gateway<W: Write> {
     /// The slot tmux holds for each window: [`Gateway::remember_channels`]'
     /// diff base.
     channels: HashMap<WindowId, u32>,
+    /// Windows tmux made for this client's [`Gateway::new_window`] and has
+    /// not listed yet, to the slot each was asked for.
+    asked: HashMap<WindowId, u32>,
     /// Attached panes by pane id: whose gate their `%output` runs.
     panes: HashMap<PaneId, PaneGate>,
 
@@ -291,6 +298,7 @@ impl<W: Write> Gateway<W> {
             windows: HashMap::new(),
             names: HashMap::new(),
             channels: HashMap::new(),
+            asked: HashMap::new(),
             panes: HashMap::new(),
             host: String::new(),
             error_block: None,
@@ -408,9 +416,18 @@ impl<W: Write> Gateway<W> {
 
     // ---- the surface's asks ------------------------------------------
 
-    /// Ask tmux for another window; it arrives later as `%window-add`.
-    pub fn new_window(&mut self) {
-        self.command(&Command::NewWindow, Intent::Ignore);
+    /// Ask tmux for another window, to land on `slot`; it arrives later as
+    /// `%window-add`, and the listing that follows announces it with the
+    /// slot.
+    pub fn new_window(&mut self, slot: u32) {
+        self.command(&Command::NewWindow, Intent::NewWindow(slot));
+    }
+
+    /// A window this client asked for is still on its way: asked and not
+    /// answered, or made and not listed yet.
+    pub fn awaits_window(&self) -> bool {
+        !self.asked.is_empty()
+            || self.intents.values().any(|intent| matches!(intent, Intent::NewWindow(_)))
     }
 
     /// Ask tmux to kill a window; the channel goes when the close
@@ -743,12 +760,14 @@ impl<W: Write> Gateway<W> {
                         self.channels.insert(window.clone(), channel);
                     }
                     self.window_size(window.clone());
+                    let asked = self.asked.remove(&window);
                     added.push(GatewayEvent::WindowAdded {
                         window,
                         pane,
                         name,
                         columns,
                         rows,
+                        asked,
                         channel,
                     });
                 }
@@ -814,6 +833,14 @@ impl<W: Write> Gateway<W> {
                     cursor.extend_from_slice(format!("\x1b[{}G", u32::from(at.x) + 1).as_bytes());
                 }
                 self.finish_pane_bootstrap(&pane, &cursor, out);
+            }
+            Intent::NewWindow(slot) => {
+                // Answered before the `%window-add` it causes can be listed:
+                // the listing is asked for behind this command.
+                let made = read_lines(&block, tmux_cc::parse_new_window);
+                if let Some(window) = made.into_iter().next() {
+                    self.asked.insert(window, slot);
+                }
             }
             Intent::LayoutPanes(window) => {
                 // The window's panes as they stand: which one is active, and
@@ -1026,6 +1053,7 @@ impl<W: Write> Gateway<W> {
                 }
                 self.names.remove(&window);
                 self.channels.remove(&window);
+                self.asked.remove(&window);
                 out.push(GatewayEvent::WindowClosed { window });
             }
             other => log::debug!("tmux: unhandled notification {other:?}"),
@@ -1050,6 +1078,7 @@ impl<W: Write> Gateway<W> {
         self.intents.clear();
         self.windows.clear();
         self.names.clear();
+        self.asked.clear();
         self.panes.clear();
         self.resize_due = None;
         out.push(GatewayEvent::Detached {
@@ -1337,6 +1366,7 @@ mod tests {
                     name: "bash".into(),
                     columns: 80,
                     rows: 24,
+                    asked: None,
                     channel: None,
                 },
                 GatewayEvent::WindowAdded {
@@ -1345,6 +1375,7 @@ mod tests {
                     name: "logs".into(),
                     columns: 80,
                     rows: 24,
+                    asked: None,
                     channel: None,
                 },
             ]
@@ -1428,9 +1459,46 @@ mod tests {
                 name: "fresh".into(),
                 columns: 80,
                 rows: 24,
+                asked: None,
                 channel: None,
             }]
         );
+    }
+
+    /// A window another client opens while this client's request is on its
+    /// way is volunteered: only the window whose id answered the request is
+    /// announced with the slot it was asked for.
+    #[test]
+    fn only_the_window_made_for_a_request_carries_its_slot() {
+        let (mut gateway, wire) = gateway();
+        attach(&mut gateway);
+        wire.clear();
+        gateway.new_window(5);
+        assert_eq!(wire.lines(), vec![r##"new-window -P -F "#{window_id}""##]);
+        assert!(gateway.awaits_window());
+        // Another client's @1 is announced before tmux reads the request
+        // (command 4); the listing it asks for (command 5) goes behind it.
+        gateway.advance(b"%window-add @1\r\n");
+        gateway.advance(reply(4, "@2").as_bytes());
+        gateway.advance(b"%window-add @2\r\n");
+        let listing = "@0 %0 1 80 24  bash\n@1 %1 1 80 24  theirs\n@2 %2 1 80 24  ours";
+        let landed: Vec<_> = gateway
+            .advance(reply(5, listing).as_bytes())
+            .into_iter()
+            .filter_map(|e| match e {
+                GatewayEvent::WindowAdded { window, asked, .. } => Some((window.to_string(), asked)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(landed, vec![("@1".into(), None), ("@2".into(), Some(5))]);
+        assert!(!gateway.awaits_window());
+
+        // A request tmux refuses leaves nothing awaited.
+        gateway.new_window(6);
+        let err = "%begin 1 107 1\r\nno space for new window\r\n%error 1 107 1\r\n";
+        gateway.advance(reply(6, "").as_bytes());
+        gateway.advance(err.as_bytes());
+        assert!(!gateway.awaits_window());
     }
 
     #[test]

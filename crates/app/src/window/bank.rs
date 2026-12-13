@@ -60,8 +60,8 @@ impl TerminalSurface {
         let asked = self
             .channels
             .new_channel(view, || super::spawn_or_note(&config, size, &mut refused));
-        if let Some(bank) = asked {
-            self.send_window_request(bank);
+        if let Some((bank, slot)) = asked {
+            self.send_window_request(bank, slot);
         }
         if refused {
             self.notice.raise(super::NO_SHELL, Instant::now());
@@ -75,21 +75,19 @@ impl TerminalSurface {
     pub(super) fn open_managed_slot(&mut self, bank: BankId, slot: u32) -> bool {
         match self.channels.manager_of(bank) {
             Some(Manager::Ssh { .. }) => self.open_ssh_channel(bank, slot),
-            Some(Manager::Tmux { .. }) => {
-                self.channels.ask_for_window(bank, slot);
-                self.send_window_request(bank);
-            }
+            Some(Manager::Tmux { .. }) => self.send_window_request(bank, slot),
             Some(Manager::Home) | None => return false,
         }
         self.channel_changed();
         true
     }
 
-    /// The model has set the bank's `new_window_pending` slot; the window
-    /// tmux answers with lands there and takes the air (`open_tmux_window`).
-    fn send_window_request(&mut self, bank: BankId) {
+    /// Ask a tmux bank's gateway for a window for `slot`: the window tmux
+    /// makes for the request lands there and takes the air
+    /// (`open_tmux_window`).
+    fn send_window_request(&mut self, bank: BankId, slot: u32) {
         match self.gateway_mut(bank) {
-            Some(gateway) => gateway.new_window(),
+            Some(gateway) => gateway.new_window(slot),
             None => {
                 log::warn!("bank {bank} asked for a window with no gateway standing");
                 self.notice.raise("no tmux client standing here", Instant::now());

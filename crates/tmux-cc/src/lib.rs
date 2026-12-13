@@ -70,8 +70,8 @@ pub mod ids;
 
 pub use codec::{Codec, CommandId, Sent};
 pub use command::{
-    parse_cursor, parse_layout_pane, parse_pane, parse_server, parse_session, parse_window,
-    Command, Cursor, LaidOutPane, ListedPane, ReplyError,
+    parse_cursor, parse_layout_pane, parse_new_window, parse_pane, parse_server, parse_session,
+    parse_window, Command, Cursor, LaidOutPane, ListedPane, ReplyError,
 };
 pub use event::{Block, Event, Notification};
 pub use ids::{PaneId, SessionId, WindowId};

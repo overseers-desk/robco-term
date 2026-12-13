@@ -51,7 +51,18 @@ fn a_new_window_asked_for_through_the_codec_arrives_and_parses() {
     );
     gateway.settle(300);
 
-    let notes = notifications(gateway.replay());
+    let events = gateway.replay();
+    // The reply names the window the notification then announces.
+    let made: Vec<WindowId> = events
+        .iter()
+        .filter_map(|e| match e {
+            Event::Reply { block, .. } => block.text().first().cloned(),
+            _ => None,
+        })
+        .map(|line| tmux_cc::parse_new_window(&line).unwrap_or_else(|e| panic!("{e}")))
+        .collect();
+    assert_eq!(made, vec![WindowId::parse("@1").unwrap()]);
+    let notes = notifications(events);
     let added: Vec<String> = notes
         .iter()
         .filter_map(|n| match n {

@@ -99,7 +99,9 @@ pub enum Command {
     /// [`Command::send_keys`], which chunks.
     SendKeys { pane: PaneId, bytes: Vec<u8> },
 
-    /// Another window in this session. The window itself arrives later, as
+    /// Another window in this session. The reply is its id, which is how
+    /// this client tells the window it asked for from one another client or
+    /// a hook made meanwhile; the window itself arrives later, as
     /// `%window-add`.
     NewWindow,
 
@@ -174,7 +176,7 @@ impl Command {
             Command::SendKeys { pane, bytes } => {
                 format!("send-keys -H -t {}{}", pane, hex_arguments(bytes))
             }
-            Command::NewWindow => "new-window".to_string(),
+            Command::NewWindow => format!("new-window -P -F {}", quote_format(NEW_WINDOW_FORMAT)),
             Command::KillWindow(window) => format!("kill-window -t {window}"),
             Command::NextPane(window) => format!("select-pane -t {window}.+"),
             Command::DetachClient => "detach-client".to_string(),
@@ -368,6 +370,14 @@ pub fn parse_layout_pane(line: &str) -> Result<LaidOutPane, ReplyError> {
     })
 }
 
+/// [`Command::NewWindow`]: the new window's id.
+const NEW_WINDOW_FORMAT: &str = "#{window_id}";
+
+/// Read [`Command::NewWindow`]'s line.
+pub fn parse_new_window(line: &str) -> Result<WindowId, ReplyError> {
+    reading(NEW_WINDOW_FORMAT, line, |line| WindowId::parse(line.trim()))
+}
+
 /// [`Command::CursorPosition`]: the cursor's column and row, and the pane's
 /// height.
 const CURSOR_FORMAT: &str = "#{cursor_x} #{cursor_y} #{pane_height}";
@@ -449,7 +459,7 @@ mod tests {
 
     #[test]
     fn the_short_commands() {
-        assert_eq!(Command::NewWindow.to_wire(), "new-window");
+        assert_eq!(Command::NewWindow.to_wire(), r##"new-window -P -F "#{window_id}""##);
         assert_eq!(Command::DetachClient.to_wire(), "detach-client");
         assert_eq!(
             Command::KillWindow(WindowId::parse("@7").unwrap()).to_wire(),
@@ -614,5 +624,7 @@ mod tests {
             }
         );
         assert!(parse_cursor("").is_err());
+        assert_eq!(parse_new_window("@5").unwrap(), WindowId::parse("@5").unwrap());
+        assert!(parse_new_window("%5").is_err());
     }
 }
