@@ -33,6 +33,10 @@ pub struct ConfigWatcher<T> {
     path: PathBuf,
     state: Arc<Mutex<T>>,
     loader: Loader<T>,
+    /// Run by the watch and by [`Self::force_reload`] alike, so whichever of
+    /// the two reaches a change first reports it; held across the reload, so
+    /// the two never interleave.
+    on_reload: Arc<Mutex<dyn FnMut(&T) + Send>>,
     // Never read directly; keeping the watcher alive is what keeps the
     // background watch running. Dropping it stops delivery.
     _watcher: RecommendedWatcher,
@@ -86,7 +90,7 @@ where
         let path = path.as_ref().to_path_buf();
         // Shared rather than moved: the watcher thread reloads on a file
         // event and `force_reload` reloads on the caller's thread (SIGUSR1),
-        // so both need to reach the same loader.
+        // so both need to reach the same loader and the same callback.
         let loader: Loader<T> = Arc::new(loader);
         let dir = path
             .parent()
@@ -98,7 +102,8 @@ where
         let watch_path = path.clone();
         let watch_state = Arc::clone(&state);
         let watch_loader = Arc::clone(&loader);
-        let on_reload = Arc::new(Mutex::new(on_reload));
+        let on_reload: Arc<Mutex<dyn FnMut(&T) + Send>> = Arc::new(Mutex::new(on_reload));
+        let watch_on_reload = Arc::clone(&on_reload);
         let mut watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
             let event = match res {
                 Ok(event) => event,
@@ -113,7 +118,7 @@ where
             if !event_touches(&event, &watch_path) {
                 return;
             }
-            let mut on_reload = on_reload.lock().expect("on_reload callback poisoned");
+            let mut on_reload = watch_on_reload.lock().expect("on_reload callback poisoned");
             reload_into(&watch_path, &watch_state, &*watch_loader, &mut *on_reload);
         })?;
 
@@ -123,6 +128,7 @@ where
             path,
             state,
             loader,
+            on_reload,
             _watcher: watcher,
         })
     }
@@ -146,7 +152,8 @@ where
         read(&self.state.lock().expect("config state poisoned"))
     }
 
-    /// Force an immediate reload, bypassing the filesystem watch.
+    /// Force an immediate reload, bypassing the filesystem watch. A changed
+    /// value runs `on_reload` as a file event would.
     ///
     /// Wire this to whatever "reload now" trigger the platform offers, per
     /// the config contract's SIGUSR1 (Unix) requirement: install a signal
@@ -155,8 +162,8 @@ where
     /// decision that belongs with the binary's startup code, not with a
     /// library that may be linked more than once.
     pub fn force_reload(&self) {
-        let mut noop = |_: &T| {};
-        reload_into(&self.path, &self.state, &*self.loader, &mut noop);
+        let mut on_reload = self.on_reload.lock().expect("on_reload callback poisoned");
+        reload_into(&self.path, &self.state, &*self.loader, &mut *on_reload);
     }
 }
 
@@ -408,19 +415,32 @@ mod tests {
         assert_eq!(watcher.current().bloom, 0.7);
     }
 
+    /// A forced reload reports the change it finds, whether or not the
+    /// watch's own event for the same write has arrived yet: the one that
+    /// gets there second parses an equal value and fires nothing, so a
+    /// forced reload that kept quiet would leave the change unreported.
     #[test]
     fn force_reload_bypasses_the_watch() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.toml");
         fs::write(&path, "bloom = 0.2\n").unwrap();
 
+        let (tx, rx) = mpsc::channel();
         let initial = toml::load::<Settings>(&path).unwrap();
-        let watcher = ConfigWatcher::spawn(&path, initial).expect("watcher should start");
+        let watcher = ConfigWatcher::spawn_with(&path, initial, move |value: &Settings| {
+            let _ = tx.send(value.clone());
+        })
+        .expect("watcher should start");
 
         // Overwrite in place (not via the watch's event path under test);
         // force_reload must still pick it up on demand.
         fs::write(&path, "bloom = 0.6\n").unwrap();
         watcher.force_reload();
         assert_eq!(watcher.current().bloom, 0.6);
+        assert_eq!(
+            rx.try_recv().map(|value| value.bloom),
+            Ok(0.6),
+            "the change was not reported by the time force_reload returned"
+        );
     }
 }
