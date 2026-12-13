@@ -101,7 +101,7 @@ impl TmuxPane {
 
     /// When the pending synchronized update expires, if one is pending.
     pub fn sync_deadline(&self) -> Option<Instant> {
-        self.processor.sync_timeout().sync_timeout()
+        self.term.sync_update_deadline()
     }
 
     pub fn term(&self) -> &Term {
@@ -141,7 +141,7 @@ impl<T: DcsTap> ChannelSession<T> {
         match self {
             ChannelSession::Pty(s) => s.pump(),
             ChannelSession::TmuxPane(s) => Pumped {
-                released: expire_sync(&mut s.processor, &mut s.term),
+                released: expire_sync(&mut s.term),
                 ..Pumped::default()
             },
             ChannelSession::Ssh(s) => s.pump(),
@@ -329,11 +329,11 @@ mod tests {
             ChannelSession::TmuxPane(TmuxPane::new(size(), 100, false));
         slot.feed(b"\x1b[?2026h");
         slot.feed(b"held");
-        assert!(!live_text(slot.term())[0].contains("held"), "the update holds");
+        assert!(slot.term().synchronized_output(), "the update holds");
         let deadline = slot.sync_deadline().expect("a deadline while it holds");
         std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
-        slot.pump();
-        assert!(live_text(slot.term())[0].starts_with("held"));
+        assert!(slot.pump().released);
+        assert!(!slot.term().synchronized_output());
         assert_eq!(slot.sync_deadline(), None);
     }
 

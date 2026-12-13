@@ -22,7 +22,7 @@ path = "src/bin/esctest_harness.rs"
 [dependencies]
 # Exact pins, per the Wave 0 lessons: rio-vt's version tracks the Rio
 # application rather than the core, and wgpu is nailed to 30.0.0 by librashader.
-rio-vt = { version = "=0.5.24", default-features = false, features = ["pty"] }
+rio-vt = { version = "=0.5.32", default-features = false, features = ["pty"] }
 wgpu = "=30.0.0"
 # The offscreen device, the colour target the grid is drawn into and the
 # readback the pixel tests measure. Its lib is `gpu`, and `Gpu`, `Image` and

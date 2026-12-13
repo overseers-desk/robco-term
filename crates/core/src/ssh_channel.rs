@@ -180,7 +180,7 @@ impl<T: DcsTap> SshChannel<T> {
         if !replies.is_empty() {
             self.write(&replies);
         }
-        out.released = expire_sync(&mut self.processor, &mut self.term);
+        out.released = expire_sync(&mut self.term);
         out
     }
 
@@ -228,7 +228,7 @@ impl<T: DcsTap> SshChannel<T> {
 
     /// When the pending synchronized update expires, if one is pending.
     pub fn sync_deadline(&self) -> Option<Instant> {
-        self.processor.sync_timeout().sync_timeout()
+        self.term.sync_update_deadline()
     }
 
     /// Whole writes the wire refused. Real here, unlike a pane's zero:

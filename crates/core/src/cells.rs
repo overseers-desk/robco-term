@@ -226,7 +226,7 @@ pub mod vt {
         let columns = term.grid.columns().min(out.len());
         for col in 0..columns {
             let square = term.grid[line][Column(col)];
-            let style = term.grid.style_set.get(square.style_id());
+            let style = term.grid.style_of(&square);
             out[col] = cell_from_square(square, style, scheme);
         }
         for cell in out.iter_mut().skip(columns) {

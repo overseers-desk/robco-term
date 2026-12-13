@@ -30,10 +30,10 @@ version = "0.4.0"
 # origin mode, reverse wrap, cursor-stops-at-margin) are core grid semantics,
 # so they are fixed in the core rather than compensated around it. The fixes
 # live on the fork's `robco` branch, one commit per failing test family,
-# based at the commit the 0.5.24 release was cut from and pinned by rev; the
+# based at the commit the 0.5.32 release was cut from and pinned by rev; the
 # branch is both what this workspace builds and the series offered upstream.
 [patch.crates-io]
-rio-vt = { git = "https://github.com/overseers-desk/rio", rev = "b6b5a8e97996af7268a8aa7a07856243133d351c" }
+rio-vt = { git = "https://github.com/overseers-desk/rio", rev = "453db154b01976cc555fba79c8cc219edfcff77f" }
 
 # The crash logger writes module+offset frames; turning those into file:line
 # takes line tables in the shipped binary, so the release profile carries them.

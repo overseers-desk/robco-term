@@ -1115,6 +1115,14 @@ pub mod vt {
         ) -> SyncStats {
             let mut stats = SyncStats::default();
 
+            // A synchronized update (mode 2026) holds the picture this screen
+            // last put on the glass. Its bytes are on the grid already, and
+            // the damage they leave waits there for the frame after it ends.
+            let screen = self.drawn.map(|(screen, _)| screen);
+            if term.synchronized_output() && screen == Some(scroll.screen()) {
+                return stats;
+            }
+
             let changed = scroll.changed_rows(term, self.drawn);
             self.drawn = Some((scroll.screen(), scroll.top()));
             let (cols, rows) = (term.grid.columns(), scroll.glass_rows(term));

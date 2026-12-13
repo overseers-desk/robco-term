@@ -690,8 +690,8 @@ checksum = "3d52eff69cd5e647efe296129160853a42795992097e8af39800e1060caeea9b"
 
 [[package]]
 name = "corcovado"
-version = "0.5.24"
-source = "git+https://github.com/overseers-desk/rio?rev=b6b5a8e97996af7268a8aa7a07856243133d351c#b6b5a8e97996af7268a8aa7a07856243133d351c"
+version = "0.5.32"
+source = "git+https://github.com/overseers-desk/rio?rev=453db154b01976cc555fba79c8cc219edfcff77f#453db154b01976cc555fba79c8cc219edfcff77f"
 dependencies = [
  "libc",
  "miow 0.5.0",
@@ -3601,8 +3601,8 @@ dependencies = [
 
 [[package]]
 name = "rio-grapheme-width"
-version = "0.5.24"
-source = "git+https://github.com/overseers-desk/rio?rev=b6b5a8e97996af7268a8aa7a07856243133d351c#b6b5a8e97996af7268a8aa7a07856243133d351c"
+version = "0.5.32"
+source = "git+https://github.com/overseers-desk/rio?rev=453db154b01976cc555fba79c8cc219edfcff77f#453db154b01976cc555fba79c8cc219edfcff77f"
 dependencies = [
  "phf",
  "ucd-trie",
@@ -3610,8 +3610,8 @@ dependencies = [
 
 [[package]]
 name = "rio-graphics"
-version = "0.5.24"
-source = "git+https://github.com/overseers-desk/rio?rev=b6b5a8e97996af7268a8aa7a07856243133d351c#b6b5a8e97996af7268a8aa7a07856243133d351c"
+version = "0.5.32"
+source = "git+https://github.com/overseers-desk/rio?rev=453db154b01976cc555fba79c8cc219edfcff77f#453db154b01976cc555fba79c8cc219edfcff77f"
 dependencies = [
  "rustc-hash 2.1.3",
  "tracing",
@@ -3620,13 +3620,13 @@ dependencies = [
 
 [[package]]
 name = "rio-unicode"
-version = "0.5.24"
-source = "git+https://github.com/overseers-desk/rio?rev=b6b5a8e97996af7268a8aa7a07856243133d351c#b6b5a8e97996af7268a8aa7a07856243133d351c"
+version = "0.5.32"
+source = "git+https://github.com/overseers-desk/rio?rev=453db154b01976cc555fba79c8cc219edfcff77f#453db154b01976cc555fba79c8cc219edfcff77f"
 
 [[package]]
 name = "rio-vt"
-version = "0.5.24"
-source = "git+https://github.com/overseers-desk/rio?rev=b6b5a8e97996af7268a8aa7a07856243133d351c#b6b5a8e97996af7268a8aa7a07856243133d351c"
+version = "0.5.32"
+source = "git+https://github.com/overseers-desk/rio?rev=453db154b01976cc555fba79c8cc219edfcff77f#453db154b01976cc555fba79c8cc219edfcff77f"
 dependencies = [
  "base64",
  "bitflags 2.13.2",
@@ -4559,8 +4559,8 @@ dependencies = [
 
 [[package]]
 name = "teletypewriter"
-version = "0.5.24"
-source = "git+https://github.com/overseers-desk/rio?rev=b6b5a8e97996af7268a8aa7a07856243133d351c#b6b5a8e97996af7268a8aa7a07856243133d351c"
+version = "0.5.32"
+source = "git+https://github.com/overseers-desk/rio?rev=453db154b01976cc555fba79c8cc219edfcff77f#453db154b01976cc555fba79c8cc219edfcff77f"
 dependencies = [
  "corcovado",
  "dirs",

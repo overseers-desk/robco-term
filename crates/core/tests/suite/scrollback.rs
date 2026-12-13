@@ -12,6 +12,7 @@
 //!   actually narrowing the work rather than redrawing the screen every frame;
 //! * a terminal swapped underneath the renderer rebuilds the screen, which
 //!   no damage either side of the swap reports;
+//! * a synchronized update keeps the cells from before it until it ends;
 //! * a position between two lines (a wheel glide, a touchpad's pixels) is
 //!   held as rio-vt's whole lines plus a shift, and drawn as the grid moved
 //!   up by the shift with the next line filling the gap at the bottom.
@@ -292,6 +293,33 @@ fn a_terminal_swapped_underneath_rebuilds_the_screen() {
     let stats = show(&mut renderer, &mut font, &mut second);
     assert!(stats.full, "the swap skipped the rebuild");
     assert_eq!(renderer.grid().row_text(0).trim_end(), "SECOND");
+}
+
+/// A synchronized update's bytes reach the grid as they arrive, and the
+/// renderer keeps the cells from before it until it ends.
+#[test]
+fn a_synchronized_update_holds_the_cells_until_it_ends() {
+    let Some((gpu, _lock)) = gpu() else { return };
+    let scheme = Scheme::monochrome([1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0, 0.0]);
+    let (mut renderer, mut font) = renderer(&gpu, &scheme);
+    let mut scroll = ScrollPosition::default();
+    let mut term = Crosswords::new(
+        Size,
+        CursorShape::Block,
+        VoidListener {},
+        WindowId::from(0u64),
+        0,
+        SCROLLBACK,
+    );
+    let mut processor = Processor::default();
+    let mut frame = |bytes: &[u8]| {
+        processor.advance(&mut term, bytes);
+        renderer.sync(&gpu.device, &gpu.queue, &mut font, &mut term, &mut scroll, None, None);
+        renderer.grid().row_text(0).trim_end().to_string()
+    };
+    assert_eq!(frame(b"before"), "before");
+    assert_eq!(frame(b"\x1b[?2026h\rduring"), "before", "the update showed before it ended");
+    assert_eq!(frame(b"\x1b[?2026l"), "during");
 }
 
 #[test]

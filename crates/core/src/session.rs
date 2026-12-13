@@ -35,26 +35,22 @@ use crate::size::TermSize;
 /// The VT state machine and grid in one type, as rio-vt models it.
 pub type Term = Crosswords<ReplyListener>;
 
-/// Flush a synchronized update whose deadline has passed.
+/// End a synchronized update whose deadline has passed.
 ///
 /// A `BSU` (`ESC P = 1 s`) tells the terminal to hold rendering until
 /// `ESU`. If the application dies mid-update the screen would freeze
-/// forever, so the sequence carries a timeout. `Processor` only
-/// enforces it lazily, on the next `advance`; an embedder that stops
-/// receiving bytes never reaches that call. Every session that owns its
-/// parser calls this on every pump, the price of owning the loop that feeds
-/// it: nothing else calls `sync_timeout()` for us.
+/// forever, so the sequence carries a timeout. rio-vt only enforces it
+/// from `Machine`, the read loop this crate does not use. Every session
+/// that owns its parser calls this on every pump, the price of owning the
+/// loop that feeds it: nothing else ends the update for us.
 ///
-/// Answers how many held bytes that put on the grid, for [`Pumped::released`].
-pub(crate) fn expire_sync(processor: &mut Processor, term: &mut Term) -> usize {
-    match processor.sync_timeout().sync_timeout() {
-        Some(deadline) if deadline <= Instant::now() => {
-            let held = processor.sync_bytes_count();
-            processor.stop_sync(term);
-            held
-        }
-        _ => 0,
+/// Answers whether it ended one, for [`Pumped::released`].
+pub(crate) fn expire_sync(term: &mut Term) -> bool {
+    let expired = term.sync_update_expired(Instant::now());
+    if expired {
+        term.end_sync_update();
     }
+    expired
 }
 
 /// A fresh grid of `size`, the one place a channel's grid is built.
@@ -204,10 +200,10 @@ impl Default for SessionConfig {
 pub struct Pumped {
     /// Bytes read from the child this call.
     pub bytes: usize,
-    /// Bytes a synchronized update was holding back, put on the grid this call
-    /// because the update outlived its deadline. They were counted in `bytes`
-    /// by the call that read them, and change the screen only now.
-    pub released: usize,
+    /// A synchronized update outlived its deadline and ended this call. The
+    /// bytes it held off the glass were counted in `bytes` by the call that
+    /// read them, and change the screen only now.
+    pub released: bool,
     /// The child's end closed: the session is over.
     pub eof: bool,
 }
@@ -400,7 +396,7 @@ impl<T: DcsTap> Session<T> {
         // makes later in this same pump.
         self.drop_input_in_control_mode();
 
-        out.released = expire_sync(&mut self.processor, &mut self.term);
+        out.released = expire_sync(&mut self.term);
         out
     }
 
@@ -536,7 +532,7 @@ impl<T: DcsTap> Session<T> {
     /// traffic it would otherwise sleep past the timeout and leave the
     /// screen held.
     pub fn sync_deadline(&self) -> Option<Instant> {
-        self.processor.sync_timeout().sync_timeout()
+        self.term.sync_update_deadline()
     }
 
     /// Send bytes to the child (keystrokes, paste, responses).
@@ -815,7 +811,7 @@ mod tests {
         listener.send_event(RioEvent::PtyWrite(0, "\x1b[?62c".to_string()), id);
         // Not a reply the far end is waiting on: a title is the host's to
         // draw, and this listener is not the host.
-        listener.send_event(RioEvent::Title("robco".to_string()), id);
+        listener.send_event(RioEvent::Title(0, "robco".to_string()), id);
         listener.send_event(RioEvent::PtyWrite(0, "\x1b[1;1R".to_string()), id);
 
         assert_eq!(*replies.lock().unwrap(), b"\x1b[?62c\x1b[1;1R".to_vec());

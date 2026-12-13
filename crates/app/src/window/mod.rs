@@ -1071,8 +1071,8 @@ impl TerminalSurface {
     /// running while only one of them is shown, so a shell that prints while
     /// another channel is up has printed by the time you turn the knob back.
     /// Answers how many bytes the *visible* channel produced, since that is
-    /// the one a redraw would show, counting the bytes a synchronized update
-    /// it had held puts on its grid when this pump ends it at its deadline
+    /// the one a redraw would show, counting one more when this pump ends at
+    /// its deadline a synchronized update that held them off the glass
     /// ([`term::Pumped::released`]): the window wakes for that deadline, and
     /// with nothing new read the expiry is the whole of what changed.
     pub fn pump(&mut self) -> usize {
@@ -1090,7 +1090,7 @@ impl TerminalSurface {
             let pumped = row.session.pump();
             let pair = (row.bank(), row.channel());
             if pair == current {
-                visible_bytes = pumped.bytes + pumped.released;
+                visible_bytes = pumped.bytes + usize::from(pumped.released);
             }
             if pumped.eof {
                 died.push(pair);

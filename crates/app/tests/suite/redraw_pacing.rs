@@ -75,15 +75,14 @@ fn a_flood_of_output_buys_one_frame_per_cadence_not_one_per_tick() {
 }
 
 /// A synchronized update the child begins and never ends holds its output off
-/// the grid until the update's deadline, and the pump that ends it there
+/// the glass until the update's deadline, and the pump that ends it there
 /// answers that the visible channel changed, though it read nothing new: the
 /// glass would otherwise keep the screen from before the update until
 /// something else redrew it.
 #[test]
 fn an_update_left_to_time_out_is_answered_as_change() {
     // A child that hands back exactly what it is sent, so the test decides
-    // which read carries the update's start and which its output: bytes in
-    // the read that begins an update are not held by it.
+    // which read carries the update's start and which its output.
     let config = SessionConfig {
         program: Some("/bin/sh".to_string()),
         args: vec![
@@ -120,14 +119,13 @@ fn an_update_left_to_time_out_is_answered_as_change() {
     pump_until(&mut surface, begin.len(), "the update's start");
     surface.write(b"HELD");
     pump_until(&mut surface, 4, "the update's output");
-    assert!(!shown(&surface, "HELD"), "the update's output reached the grid before it ended");
+    assert!(shown(&surface, "HELD"), "the update's output never reached the grid");
 
     // Past the update's deadline, with the child writing nothing more.
-    std::thread::sleep(Duration::from_millis(300));
+    std::thread::sleep(term::rio_vt::crosswords::SYNC_UPDATE_TIMEOUT);
     let answered = surface.pump();
-    assert!(shown(&surface, "HELD"), "the expired update never reached the grid");
     assert!(
         answered > 0,
-        "the pump that put the held update on the grid answered no change"
+        "the pump that ended the held update answered no change"
     );
 }

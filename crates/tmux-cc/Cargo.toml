@@ -25,4 +25,4 @@ path = "src/lib.rs"
 # gateway session uses (`term::Session`), reached directly rather than through
 # `robco-core` so that the codec's test tree does not pull in a grid, an atlas
 # and a GPU device to talk to a subprocess.
-rio-vt = { version = "=0.5.24", default-features = false, features = ["pty"] }
+rio-vt = { version = "=0.5.32", default-features = false, features = ["pty"] }
