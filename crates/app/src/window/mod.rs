@@ -1135,8 +1135,8 @@ impl TerminalSurface {
         // redraws and would otherwise count its columns against a margin
         // the settings have moved off. The grid is re-divided here as well,
         // because once the margin is taken the redraw's own check finds
-        // nothing changed. A surface that attached no handle keeps the
-        // neutral inset, which is the geometry it was built with.
+        // nothing changed. A surface that attached no handle has nothing to
+        // follow here; its inset moves only when something relayouts it.
         if let Some(handle) = self.settings.as_ref() {
             let cfg = handle.current();
             if self.ensure_margin(&cfg) {
@@ -1735,11 +1735,8 @@ impl TerminalSurface {
     }
 
     /// Recompute the well's grid inset from the live settings, and say
-    /// whether it moved.
-    ///
-    /// This is the only place that reads `distortion_margin`: the pointer
-    /// path picks the result up from [`Well::margin`] instead, by way of
-    /// [`Well::term_size`].
+    /// whether it moved. The pointer path picks the result up from
+    /// [`Well::margin`], by way of [`Well::term_size`].
     fn ensure_margin(&mut self, cfg: &Config) -> bool {
         let margin = settings::distortion_margin(cfg);
         if (margin - self.well.margin).abs() > f64::EPSILON {
