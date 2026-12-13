@@ -529,8 +529,8 @@ fn a_client_learns_its_server_and_its_sessions() {
         .text()
         .iter()
         .map(|line| {
-            let (id, name) = line.split_once(' ').expect("session id and name");
-            (id.to_string(), name.to_string())
+            let (id, name) = tmux_cc::parse_session(line).unwrap_or_else(|e| panic!("{e}"));
+            (id.to_string(), name)
         })
         .collect();
     assert_eq!(

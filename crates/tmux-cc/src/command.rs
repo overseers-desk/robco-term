@@ -32,9 +32,19 @@
 //! leaves `#` alone, which is the whole point of quoting a format. Free user
 //! text needs no quoting at all: the one command that carries it, `send-keys`,
 //! carries it as hex ([`escape::hex_arguments`](crate::escape::hex_arguments)).
+//!
+//! # Replies
+//!
+//! A command that asks tmux a question names its answer's shape in a format
+//! string, and the parser that reads one line of that answer sits beside the
+//! format, at the bottom of this file: a field added to a format is a field
+//! the parser beside it must read. A line that does not read as its format is
+//! a [`ReplyError`] the host can say out loud, never a line quietly skipped.
+
+use std::fmt;
 
 use crate::escape::hex_arguments;
-use crate::ids::{PaneId, WindowId};
+use crate::ids::{PaneId, SessionId, WindowId};
 
 /// One command per chunk keeps a large paste from building one huge line.
 pub const SEND_KEYS_CHUNK: usize = 256;
@@ -140,29 +150,16 @@ impl Command {
     /// The command as tmux reads it, without its terminating newline.
     pub fn to_wire(&self) -> String {
         match self {
-            Command::Server => format!(
-                "display-message -p {}",
-                quote_format("#{socket_path} #{pid} #{session_id} #{host_short}")
-            ),
-            Command::ListSessions => format!(
-                "list-sessions -F {}",
-                quote_format("#{session_id} #{session_name}")
-            ),
-            Command::ListPanes => format!(
-                "list-panes -s -F {}",
-                quote_format(&format!(
-                    "#{{window_id}} #{{pane_id}} #{{pane_active}} #{{pane_width}} #{{pane_height}} \
-                     #{{{CHANNEL_OPTION}}} #{{window_name}}"
-                ))
-            ),
-            Command::ListWindows => format!(
-                "list-windows -F {}",
-                quote_format("#{window_id} #{window_name}")
-            ),
+            Command::Server => format!("display-message -p {}", quote_format(SERVER_FORMAT)),
+            Command::ListSessions => {
+                format!("list-sessions -F {}", quote_format(SESSION_FORMAT))
+            }
+            Command::ListPanes => format!("list-panes -s -F {}", quote_format(PANE_FORMAT)),
+            Command::ListWindows => format!("list-windows -F {}", quote_format(WINDOW_FORMAT)),
             Command::ListWindowPanes(window) => format!(
                 "list-panes -t {} -F {}",
                 window,
-                quote_format("#{pane_id} #{pane_active} #{pane_width} #{pane_height}")
+                quote_format(LAYOUT_FORMAT)
             ),
             Command::CapturePane { pane, history } => {
                 // `-S -N` counts backwards from the top of the screen, so the
@@ -172,7 +169,7 @@ impl Command {
             Command::CursorPosition(pane) => format!(
                 "display-message -p -t {} {}",
                 pane,
-                quote_format("#{cursor_x} #{cursor_y} #{pane_height}")
+                quote_format(CURSOR_FORMAT)
             ),
             Command::SendKeys { pane, bytes } => {
                 format!("send-keys -H -t {}{}", pane, hex_arguments(bytes))
@@ -215,6 +212,187 @@ pub fn quote_format(format: &str) -> String {
     }
     out.push('"');
     out
+}
+
+// ---- the replies, each read beside the format that asks for it ----------
+
+/// A reply line that does not read as the format that asked for it: a field
+/// missing, or one that does not parse.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReplyError {
+    /// The format the line was asked in.
+    pub format: &'static str,
+    pub line: String,
+}
+
+impl fmt::Display for ReplyError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:?} does not read as {:?}", self.line, self.format)
+    }
+}
+
+impl std::error::Error for ReplyError {}
+
+/// Read `line` with `read`, which answers `None` where the line is not
+/// `format`'s.
+fn reading<T>(
+    format: &'static str,
+    line: &str,
+    read: impl FnOnce(&str) -> Option<T>,
+) -> Result<T, ReplyError> {
+    read(line).ok_or_else(|| ReplyError {
+        format,
+        line: line.to_string(),
+    })
+}
+
+/// `0` or `1`, as tmux writes a flag.
+fn flag(field: &str) -> Option<bool> {
+    match field {
+        "0" => Some(false),
+        "1" => Some(true),
+        _ => None,
+    }
+}
+
+/// [`Command::Server`]: socket path, pid, the attached session's id, host name.
+const SERVER_FORMAT: &str = "#{socket_path} #{pid} #{session_id} #{host_short}";
+
+/// Read [`Command::Server`]'s line. Split from the right, because only the
+/// socket can hold a space.
+pub fn parse_server(line: &str) -> Result<(String, u32, SessionId, String), ReplyError> {
+    reading(SERVER_FORMAT, line, |line| {
+        let mut fields = line.trim().rsplitn(4, char::is_whitespace);
+        let host = fields.next()?.to_string();
+        let session = SessionId::parse(fields.next()?)?;
+        let pid = fields.next()?.parse().ok()?;
+        let socket = fields.next()?.to_string();
+        (!socket.is_empty() && !host.is_empty()).then_some((socket, pid, session, host))
+    })
+}
+
+/// [`Command::ListSessions`]: a session's id and its name.
+const SESSION_FORMAT: &str = "#{session_id} #{session_name}";
+
+/// Read one line of [`Command::ListSessions`]'s reply. The name is the
+/// remainder and may hold spaces.
+pub fn parse_session(line: &str) -> Result<(SessionId, String), ReplyError> {
+    reading(SESSION_FORMAT, line, |line| {
+        let (id, name) = line.split_once(' ')?;
+        Some((SessionId::parse(id)?, name.to_string()))
+    })
+}
+
+/// [`Command::ListPanes`]: a pane, its window, whether it is the window's
+/// active pane, its size, and the window's slot and name.
+const PANE_FORMAT: &str = "#{window_id} #{pane_id} #{pane_active} #{pane_width} #{pane_height} \
+                           #{@robco-term-channel} #{window_name}";
+
+/// One line of [`Command::ListPanes`]'s reply.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListedPane {
+    pub window: WindowId,
+    pub pane: PaneId,
+    /// The pane the window shows.
+    pub active: bool,
+    pub columns: u16,
+    pub rows: u16,
+    /// The window's [`CHANNEL_OPTION`]: `None` where tmux holds none, or
+    /// holds something that is not a number.
+    pub channel: Option<u32>,
+    /// Format output, raw on the wire: only a notification's names are
+    /// `vis(3)`-escaped.
+    pub name: String,
+}
+
+/// Read one line of [`Command::ListPanes`]'s reply. The fields are split at
+/// single spaces, because an unset channel is an empty field between two of
+/// them, and the name is the remainder and may hold spaces.
+pub fn parse_pane(line: &str) -> Result<ListedPane, ReplyError> {
+    reading(PANE_FORMAT, line, |line| {
+        let fields: Vec<&str> = line.splitn(7, ' ').collect();
+        let [window, pane, active, columns, rows, channel, name] = fields[..] else {
+            return None;
+        };
+        Some(ListedPane {
+            window: WindowId::parse(window)?,
+            pane: PaneId::parse(pane)?,
+            active: flag(active)?,
+            columns: columns.parse().ok()?,
+            rows: rows.parse().ok()?,
+            channel: channel.parse().ok(),
+            name: name.to_string(),
+        })
+    })
+}
+
+/// [`Command::ListWindows`]: a window's id and its name.
+const WINDOW_FORMAT: &str = "#{window_id} #{window_name}";
+
+/// Read one line of [`Command::ListWindows`]'s reply. The name is the
+/// remainder and may hold spaces.
+pub fn parse_window(line: &str) -> Result<(WindowId, String), ReplyError> {
+    reading(WINDOW_FORMAT, line, |line| {
+        let (id, name) = line.split_once(' ')?;
+        Some((WindowId::parse(id)?, name.to_string()))
+    })
+}
+
+/// [`Command::ListWindowPanes`]: a pane of the window, whether it is the
+/// active one, and its size.
+const LAYOUT_FORMAT: &str = "#{pane_id} #{pane_active} #{pane_width} #{pane_height}";
+
+/// One line of [`Command::ListWindowPanes`]'s reply.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LaidOutPane {
+    pub pane: PaneId,
+    /// The pane the window shows.
+    pub active: bool,
+    pub columns: u16,
+    pub rows: u16,
+}
+
+/// Read one line of [`Command::ListWindowPanes`]'s reply.
+pub fn parse_layout_pane(line: &str) -> Result<LaidOutPane, ReplyError> {
+    reading(LAYOUT_FORMAT, line, |line| {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        let [pane, active, columns, rows] = fields[..] else {
+            return None;
+        };
+        Some(LaidOutPane {
+            pane: PaneId::parse(pane)?,
+            active: flag(active)?,
+            columns: columns.parse().ok()?,
+            rows: rows.parse().ok()?,
+        })
+    })
+}
+
+/// [`Command::CursorPosition`]: the cursor's column and row, and the pane's
+/// height.
+const CURSOR_FORMAT: &str = "#{cursor_x} #{cursor_y} #{pane_height}";
+
+/// [`Command::CursorPosition`]'s answer, zero-based.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cursor {
+    pub x: u16,
+    pub y: u16,
+    pub height: u16,
+}
+
+/// Read [`Command::CursorPosition`]'s line.
+pub fn parse_cursor(line: &str) -> Result<Cursor, ReplyError> {
+    reading(CURSOR_FORMAT, line, |line| {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        let [x, y, height] = fields[..] else {
+            return None;
+        };
+        Some(Cursor {
+            x: x.parse().ok()?,
+            y: y.parse().ok()?,
+            height: height.parse().ok()?,
+        })
+    })
 }
 
 #[cfg(test)]
@@ -343,5 +521,98 @@ mod tests {
         assert_eq!(quote_format(r#"a"b"#), r#""a\"b""#);
         assert_eq!(quote_format(r"a\b"), r#""a\\b""#);
         assert_eq!(quote_format("a${V}b"), r#""a\${V}b""#);
+    }
+
+    #[test]
+    fn the_server_line_gives_up_its_four_fields() {
+        let (socket, pid, session, host) =
+            parse_server("/tmp/tmux-1000/default 4242 $0 workshop").unwrap();
+        assert_eq!(socket, "/tmp/tmux-1000/default");
+        assert_eq!(pid, 4242);
+        assert_eq!(session.as_str(), "$0");
+        assert_eq!(host, "workshop");
+    }
+
+    #[test]
+    fn a_socket_path_may_hold_a_space() {
+        let (socket, _, session, host) =
+            parse_server("/tmp/my sockets/default 7 $12 host\n").unwrap();
+        assert_eq!(socket, "/tmp/my sockets/default");
+        assert_eq!(session.number(), 12);
+        assert_eq!(host, "host");
+    }
+
+    #[test]
+    fn a_line_that_is_not_four_fields_is_not_a_server() {
+        assert!(parse_server("/tmp/s 4242 $0").is_err());
+        assert!(parse_server("/tmp/s notapid $0 host").is_err());
+        assert!(parse_server("/tmp/s 4242 @0 host").is_err());
+        assert!(parse_server("").is_err());
+    }
+
+    #[test]
+    fn a_pane_line_reads_every_field_its_format_asks_for() {
+        assert_eq!(
+            parse_pane("@1 %2 1 80 24 3 two words").unwrap(),
+            ListedPane {
+                window: WindowId::parse("@1").unwrap(),
+                pane: pane("%2"),
+                active: true,
+                columns: 80,
+                rows: 24,
+                channel: Some(3),
+                name: "two words".into(),
+            }
+        );
+        // An unset channel is an empty field, and a name may be empty too.
+        let unset = parse_pane("@1 %2 0 80 24  ").unwrap();
+        assert_eq!((unset.active, unset.channel, unset.name.as_str()), (false, None, ""));
+        // The slot is the format's own option.
+        assert!(PANE_FORMAT.contains(&format!("#{{{CHANNEL_OPTION}}}")));
+    }
+
+    /// The line a format six fields long would answer: one field short,
+    /// and an error that names the format and the line, not a skip.
+    #[test]
+    fn a_line_short_of_its_format_is_an_error_that_says_so() {
+        let error = parse_pane("@1 %2 1 80 24 bash").unwrap_err();
+        assert_eq!(error.format, PANE_FORMAT);
+        let said = error.to_string();
+        assert!(said.contains("@1 %2 1 80 24 bash") && said.contains("#{pane_active}"), "{said}");
+        assert!(parse_pane("@1 %2 yes 80 24  bash").is_err(), "a flag is 0 or 1");
+    }
+
+    #[test]
+    fn the_session_window_layout_and_cursor_lines() {
+        assert_eq!(
+            parse_session("$3 two three").unwrap(),
+            (SessionId::parse("$3").unwrap(), "two three".to_string())
+        );
+        assert!(parse_session("$3").is_err());
+        assert_eq!(
+            parse_window("@0 vim").unwrap(),
+            (WindowId::parse("@0").unwrap(), "vim".to_string())
+        );
+        assert!(parse_window("%0 vim").is_err());
+        assert_eq!(
+            parse_layout_pane("%2 1 100 15").unwrap(),
+            LaidOutPane {
+                pane: pane("%2"),
+                active: true,
+                columns: 100,
+                rows: 15,
+            }
+        );
+        assert!(parse_layout_pane("%2 1 100").is_err());
+        assert!(parse_layout_pane("%2 1 100 15 extra").is_err());
+        assert_eq!(
+            parse_cursor("3 1 24").unwrap(),
+            Cursor {
+                x: 3,
+                y: 1,
+                height: 24
+            }
+        );
+        assert!(parse_cursor("").is_err());
     }
 }

@@ -141,9 +141,13 @@ fn the_bootstrap_replies_are_the_shapes_the_reference_reads() {
     let mut gateway = server.attach("one");
     gateway.settle(600);
 
+    let (window, pane) = (WindowId::parse("@0").unwrap(), PaneId::parse("%0").unwrap());
     gateway.send(&Command::Server);
     gateway.send(&Command::ListPanes);
     gateway.send(&Command::ListWindows);
+    gateway.send(&Command::ListSessions);
+    gateway.send(&Command::ListWindowPanes(window.clone()));
+    gateway.send(&Command::CursorPosition(pane.clone()));
     gateway.settle(1000);
 
     let blocks: Vec<_> = gateway
@@ -154,41 +158,48 @@ fn the_bootstrap_replies_are_the_shapes_the_reference_reads() {
             _ => None,
         })
         .collect();
-    assert_eq!(blocks.len(), 3);
+    assert_eq!(blocks.len(), 6);
+    // Every line of every reply reads as the format that asked for it.
+    fn read<T>(block: &tmux_cc::Block, parse: fn(&str) -> Result<T, tmux_cc::ReplyError>) -> Vec<T> {
+        let lines = block.text();
+        assert!(!lines.is_empty(), "an empty reply");
+        lines.iter().map(|line| parse(line).unwrap_or_else(|e| panic!("{e}"))).collect()
+    }
 
     // The identity line: one line, four fields, and the socket is this
     // server's own.
-    let identity = blocks[0].text();
+    let identity = read(&blocks[0], tmux_cc::parse_server);
     assert_eq!(identity.len(), 1);
-    let (socket, pid, session, host) =
-        tmux_cc::parse_server(&identity[0]).expect("the server line");
-    assert_eq!(socket, server.socket().display().to_string());
-    assert!(pid > 0);
+    let (socket, pid, session, host) = &identity[0];
+    assert_eq!(*socket, server.socket().display().to_string());
+    assert!(*pid > 0);
     assert_eq!(session.as_str(), "$0");
     assert!(!host.is_empty());
 
-    // list-panes: "<window> <pane> <active> <width> <height> <name>", one
-    // line per pane.
-    let panes = blocks[1].text();
+    // One line per pane, each its window's only and so active one, at a
+    // size, in a window that holds no slot yet.
+    let panes = read(&blocks[1], tmux_cc::parse_pane);
     assert_eq!(panes.len(), 2);
-    for line in &panes {
-        let fields: Vec<&str> = line.splitn(6, ' ').collect();
-        assert_eq!(fields.len(), 6, "{line:?}");
-        assert!(WindowId::parse(fields[0]).is_some(), "{line:?}");
-        assert!(PaneId::parse(fields[1]).is_some(), "{line:?}");
-        assert_eq!(fields[2], "1", "only active panes here: {line:?}");
-        assert!(fields[3].parse::<u16>().is_ok_and(|w| w > 0), "{line:?}");
-        assert!(fields[4].parse::<u16>().is_ok_and(|h| h > 0), "{line:?}");
+    for listed in &panes {
+        assert!(listed.active, "{listed:?}");
+        assert!(listed.columns > 0 && listed.rows > 0, "{listed:?}");
+        assert_eq!(listed.channel, None, "{listed:?}");
     }
 
-    // list-windows: "<window> <name>".
-    let windows = blocks[2].text();
+    let windows = read(&blocks[2], tmux_cc::parse_window);
     assert_eq!(windows.len(), 2);
-    for line in &windows {
-        let (id, name) = line.split_once(' ').expect("window id and name");
-        assert!(WindowId::parse(id).is_some(), "{line:?}");
-        assert!(!name.is_empty());
-    }
+    assert!(windows.iter().all(|(_, name)| !name.is_empty()));
+
+    let sessions = read(&blocks[3], tmux_cc::parse_session);
+    assert_eq!(sessions, vec![(session.clone(), "one".to_string())]);
+
+    let laid = read(&blocks[4], tmux_cc::parse_layout_pane);
+    assert_eq!(laid.len(), 1);
+    assert!(laid[0].pane == pane && laid[0].active, "{laid:?}");
+
+    let cursor = read(&blocks[5], tmux_cc::parse_cursor);
+    assert_eq!(cursor.len(), 1);
+    assert!(cursor[0].y < cursor[0].height, "{cursor:?}");
 }
 
 #[test]

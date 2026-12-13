@@ -33,7 +33,8 @@
 //! * **Pairing**: a reply block comes back as [`Event::Reply`] carrying the
 //!   [`CommandId`] of the command it answers. The host keeps its own map from
 //!   id to intent. The codec has no idea that `list-panes` lists panes; it
-//!   hands over the body's lines as bytes.
+//!   hands over the body's lines as bytes, and the host reads them with the
+//!   parser that sits beside the command's format ([`command`]'s replies).
 //! * **Not here**: the DCS envelope (the gateway's VT parser strips it --
 //!   `term::dcs`), the PTY, the session and window model, the pane-to-channel
 //!   routing, the bootstrap sequence, the resize debounce, the capture-and-
@@ -68,6 +69,9 @@ pub mod event;
 pub mod ids;
 
 pub use codec::{Codec, CommandId, Sent};
-pub use command::Command;
+pub use command::{
+    parse_cursor, parse_layout_pane, parse_pane, parse_server, parse_session, parse_window,
+    Command, Cursor, LaidOutPane, ListedPane, ReplyError,
+};
 pub use event::{Block, Event, Notification};
-pub use ids::{parse_server, PaneId, SessionId, WindowId};
+pub use ids::{PaneId, SessionId, WindowId};

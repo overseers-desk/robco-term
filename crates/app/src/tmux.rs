@@ -696,7 +696,7 @@ impl<W: Write> Gateway<W> {
             Intent::Ignore => {}
             Intent::Host => {
                 if let Some((socket, pid, session, host)) =
-                    block.text().first().and_then(|l| tmux_cc::parse_server(l))
+                    read_lines(&block, tmux_cc::parse_server).into_iter().next()
                 {
                     self.socket = socket;
                     self.server_pid = pid;
@@ -706,20 +706,12 @@ impl<W: Write> Gateway<W> {
                 }
             }
             Intent::ListSessions => {
-                // "<session id> <session name>"; the name is the remainder and
-                // may hold spaces. Which of them this client is on is the
-                // `Server` reply's, which lands first or not at all.
+                // Which of them this client is on is the `Server` reply's,
+                // which lands first or not at all.
                 let Some(attached) = self.session.clone() else {
                     return;
                 };
-                let sessions = block
-                    .text()
-                    .iter()
-                    .filter_map(|line| {
-                        let (id, name) = line.split_once(' ')?;
-                        Some((SessionId::parse(id)?, name.to_string()))
-                    })
-                    .collect();
+                let sessions = read_lines(&block, tmux_cc::parse_session);
                 out.push(GatewayEvent::SessionsSeen {
                     attached,
                     socket: self.socket.clone(),
@@ -728,31 +720,23 @@ impl<W: Write> Gateway<W> {
                 });
             }
             Intent::ListPanes => {
-                // "<window id> <pane id> <pane active> <width> <height>
-                // <channel> <window name>"; the channel is empty where tmux
-                // holds none, and the name is the remainder and may hold
-                // spaces (cpp:376-394). Names in a listing are format output,
-                // raw on the wire -- only notification names are
-                // vis(3)-escaped.
+                // Every pane of the session, a line each (cpp:376-394).
                 let mut added = Vec::new();
-                for line in block.text() {
-                    let fields: Vec<&str> = line.splitn(7, ' ').collect();
-                    if fields.len() < 7 || fields[2] != "1" {
-                        continue; // only a window's active pane is shown
-                    }
-                    let (Some(window), Some(pane), Ok(columns), Ok(rows)) = (
-                        WindowId::parse(fields[0]),
-                        PaneId::parse(fields[1]),
-                        fields[3].parse(),
-                        fields[4].parse(),
-                    ) else {
+                for listed in read_lines(&block, tmux_cc::parse_pane) {
+                    // Only a window's active pane is shown, and on a
+                    // %window-add re-listing only the new window is news.
+                    if !listed.active || self.windows.contains_key(&listed.window) {
                         continue;
-                    };
-                    if self.windows.contains_key(&window) {
-                        continue; // a %window-add re-listing: only the new window is news
                     }
-                    let channel = fields[5].parse().ok();
-                    let name = fields[6].to_string();
+                    let tmux_cc::ListedPane {
+                        window,
+                        pane,
+                        columns,
+                        rows,
+                        channel,
+                        name,
+                        ..
+                    } = listed;
                     self.windows.insert(window.clone(), pane.clone());
                     self.names.insert(window.clone(), name.clone());
                     if let Some(channel) = channel {
@@ -784,24 +768,15 @@ impl<W: Write> Gateway<W> {
                 }
             }
             Intent::WindowNames => {
-                for line in block.text() {
-                    let Some((id, name)) = line.split_once(' ') else {
-                        continue;
-                    };
-                    let Some(window) = WindowId::parse(id) else {
-                        continue;
-                    };
+                for (window, name) in read_lines(&block, tmux_cc::parse_window) {
                     if !self.windows.contains_key(&window) {
                         continue;
                     }
-                    if self.names.get(&window).map(String::as_str) == Some(name) {
+                    if self.names.get(&window) == Some(&name) {
                         continue;
                     }
-                    self.names.insert(window.clone(), name.to_string());
-                    out.push(GatewayEvent::WindowRenamed {
-                        window,
-                        name: name.to_string(),
-                    });
+                    self.names.insert(window.clone(), name.clone());
+                    out.push(GatewayEvent::WindowRenamed { window, name });
                 }
             }
             Intent::Capture(pane) => {
@@ -826,29 +801,17 @@ impl<W: Write> Gateway<W> {
                 });
             }
             Intent::Cursor(pane) => {
-                // "<cursor_x> <cursor_y> <pane_height>". capture-pane always
-                // ends on the pane's bottom row, so the cursor is walked up
-                // from wherever that row landed instead of addressed
-                // absolutely: a split window hands over a pane shorter than
-                // the glass (cpp:433-458).
-                let body = block.text();
-                let fields: Vec<&str> = body
-                    .first()
-                    .map(|line| line.split_whitespace().collect())
-                    .unwrap_or_default();
+                // capture-pane always ends on the pane's bottom row, so the
+                // cursor is walked up from wherever that row landed instead
+                // of addressed absolutely: a split window hands over a pane
+                // shorter than the glass (cpp:433-458).
                 let mut cursor = Vec::new();
-                if fields.len() >= 3 {
-                    if let (Ok(x), Ok(y), Ok(height)) = (
-                        fields[0].parse::<i64>(),
-                        fields[1].parse::<i64>(),
-                        fields[2].parse::<i64>(),
-                    ) {
-                        let up = height - 1 - y;
-                        if up > 0 {
-                            cursor.extend_from_slice(format!("\x1b[{up}A").as_bytes());
-                        }
-                        cursor.extend_from_slice(format!("\x1b[{}G", x + 1).as_bytes());
+                if let Some(at) = read_lines(&block, tmux_cc::parse_cursor).first() {
+                    let up = i64::from(at.height) - 1 - i64::from(at.y);
+                    if up > 0 {
+                        cursor.extend_from_slice(format!("\x1b[{up}A").as_bytes());
                     }
+                    cursor.extend_from_slice(format!("\x1b[{}G", u32::from(at.x) + 1).as_bytes());
                 }
                 self.finish_pane_bootstrap(&pane, &cursor, out);
             }
@@ -858,27 +821,16 @@ impl<W: Write> Gateway<W> {
                 // tmux lays a window out again on every resize, so this
                 // re-query is where the channel learns the size tmux settled
                 // on. The size goes first: a switch's capture is drawn at it.
-                let mut active = None;
-                for line in block.text() {
-                    let fields: Vec<&str> = line.split_whitespace().collect();
-                    if fields.len() < 4 || fields[1] != "1" {
-                        continue;
-                    }
-                    if let (Some(pane), Ok(columns), Ok(rows)) = (
-                        PaneId::parse(fields[0]),
-                        fields[2].parse(),
-                        fields[3].parse(),
-                    ) {
-                        active = Some((pane, columns, rows));
-                    }
-                }
-                if let Some((pane, columns, rows)) = active {
+                let active = read_lines(&block, tmux_cc::parse_layout_pane)
+                    .into_iter()
+                    .find(|laid| laid.active);
+                if let Some(laid) = active {
                     out.push(GatewayEvent::PaneResized {
                         window: window.clone(),
-                        columns,
-                        rows,
+                        columns: laid.columns,
+                        rows: laid.rows,
                     });
-                    self.switch_active_pane(&window, pane, out);
+                    self.switch_active_pane(&window, laid.pane, out);
                 }
             }
         }
@@ -1105,6 +1057,24 @@ impl<W: Write> Gateway<W> {
             reason,
         });
     }
+}
+
+/// A reply's lines as `parse` reads them. A line that does not read as the
+/// format that asked for it is logged and left out: whatever it would have
+/// told these books, it did not.
+fn read_lines<T>(
+    block: &tmux_cc::Block,
+    parse: fn(&str) -> Result<T, tmux_cc::ReplyError>,
+) -> Vec<T> {
+    block
+        .text()
+        .iter()
+        .filter_map(|line| {
+            parse(line)
+                .map_err(|e| log::warn!("tmux: a reply line was left unread: {e}"))
+                .ok()
+        })
+        .collect()
 }
 
 #[cfg(test)]
