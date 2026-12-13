@@ -384,10 +384,10 @@ fn the_shipped_profile_colour_matches_the_recorded_endpoints() {
     }
 }
 
-/// `contrast` and `saturationColor` are settings the rebuild used to drop on
-/// the floor: the colours were pushed as raw hex, so both sliders moved
-/// nothing at all. A regression here is silent -- the picture still draws --
-/// so the test is that moving each one moves a uniform.
+/// `contrast` and `saturationColor` reach the shader only if the colours are
+/// worked through them: a rebuild that pushes the colours as raw hex leaves
+/// both sliders moving nothing at all, and the picture still draws, so the
+/// failure is silent. The test is that moving each one moves a uniform.
 #[test]
 fn contrast_and_saturation_reach_the_shader() {
     let mut cfg = Config::default();

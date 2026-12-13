@@ -558,12 +558,12 @@ fn the_chassis_bezel_takes_the_frame_slot_and_rebuilds_to_get_there() {
 /// The shell's casting reaches the glass, not just the parameter list.
 ///
 /// With a chassis shown -- the shipped default -- the frame slot carries
-/// `frame_metal.slang`, which names 36 uniforms. The chain used to push only
-/// the five it shares by name with `terminal_frame` and leave the other
-/// 31 at their `#pragma parameter` defaults: a mid-grey plate with a pale ridge
-/// standing where the annunciator's aged gunmetal (`#26211c`, ridge `#6e5c48`)
-/// should be. Nothing failed, and nothing said so; the bezel simply came out
-/// the wrong colour.
+/// `frame_metal.slang`, which names 36 uniforms. A chain that pushes only the
+/// five it shares by name with `terminal_frame` leaves the other 31 at their
+/// `#pragma parameter` defaults: a mid-grey plate with a pale ridge standing
+/// where the annunciator's aged gunmetal (`#26211c`, ridge `#6e5c48`) should
+/// be. Nothing fails and nothing says so; the bezel simply comes out the
+/// wrong colour.
 ///
 /// So this is a readback rather than a parameter assertion (`contracts.rs`
 /// makes that one). It renders the shipped bezel twice, once with the casting's
