@@ -37,7 +37,7 @@
 //!
 //! A command that asks tmux a question names its answer's shape in a format
 //! string, and the parser that reads one line of that answer sits beside the
-//! format, at the bottom of this file: a field added to a format is a field
+//! format, below the commands' wire forms: a field added to a format is a field
 //! the parser beside it must read. A line that does not read as its format is
 //! a [`ReplyError`] the host can say out loud, never a line quietly skipped.
 
@@ -581,8 +581,8 @@ mod tests {
         assert!(PANE_FORMAT.contains(&format!("#{{{CHANNEL_OPTION}}}")));
     }
 
-    /// The line a format six fields long would answer: one field short,
-    /// and an error that names the format and the line, not a skip.
+    /// A line one field short of the format is an error that names the
+    /// format and the line, not a skip.
     #[test]
     fn a_line_short_of_its_format_is_an_error_that_says_so() {
         let error = parse_pane("@1 %2 1 80 24 bash").unwrap_err();

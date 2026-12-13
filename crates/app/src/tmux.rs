@@ -1104,8 +1104,7 @@ impl<W: Write> Gateway<W> {
 }
 
 /// A reply's lines as `parse` reads them. A line that does not read as the
-/// format that asked for it is logged and left out: whatever it would have
-/// told these books, it did not.
+/// format that asked for it is logged and left out.
 fn read_lines<T>(
     block: &tmux_cc::Block,
     parse: fn(&str) -> Result<T, tmux_cc::ReplyError>,

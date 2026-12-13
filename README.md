@@ -52,9 +52,10 @@ row naming it, switched with the same chords as any other. The channel you
 typed in stays on your bank, dark while the attachment lasts, and comes back
 live when `Alt`+`Shift`+`D` detaches. On Linux, every other session on a
 local server gets a bank too; elsewhere, and over ssh, you get each session
-you attach, one per channel you type the attach into. There is no status bar to read, because the
-bank is doing that job. Nothing is lost if the terminal dies mid-session: run `tmux -CC`
-again and every session comes back with its windows and their titles.
+you attach, one per channel you type the attach into. There is no status bar
+to read, because the bank is doing that job. Nothing is lost if the terminal
+dies mid-session: run `tmux -CC` again and every session comes back with its
+windows and their titles.
 
 **Built-in SSH, from the command line.** `robco-term --ssh user@host` opens
 the first channel on an SSH connection the terminal itself owns, PuTTY's

@@ -617,8 +617,7 @@ impl<S> Channels<S> {
 
     /// A bank on the air at no signal, with windows on it, takes its first
     /// open row: an attach whose slot 1 is a gap shows a window rather than
-    /// the gap. The surface does not ask while a window it asked for is on
-    /// its way, that window being the one to take the air.
+    /// the gap.
     pub fn settle_on_open_row(&mut self, bank: BankId) {
         if self.current_bank != bank || self.row_of(bank, self.current_channel()).is_some() {
             return;
