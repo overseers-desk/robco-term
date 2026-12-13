@@ -13,10 +13,10 @@
 //! rasterization fade, the noise tile scale), and each expression sits here
 //! at the uniform it feeds.
 
-use config::{Config, Rasterization, ScreenSettings};
+use config::{Config, Rasterization};
 use term::distortion;
 
-use crate::color::{self, lint, smoothstep, Rgba};
+use crate::color::{lint, smoothstep};
 use crate::degauss::DegaussState;
 use crate::pacing::FrameTime;
 
@@ -177,8 +177,11 @@ impl Params {
         let burn_in = s.burn_in as f32;
 
         // Not the stored hex: the two profile colours are mixed into each
-        // other before either reaches a shader. See [`screen_colors`].
-        let (font_color, background_color) = screen_colors(s);
+        // other before either reaches a shader, as they are before the
+        // bank's lamps are struck. `chassis::furniture::font_color` carries
+        // the derivation.
+        let font_color = chassis::furniture::font_color(cfg);
+        let background_color = chassis::furniture::background_color(cfg);
 
         // The opacity setting maps to a 0.3x..1.0 range at a 0.7 floor
         // (`windowOpacity * 0.3 + 0.7`) and multiplies every pass's
@@ -206,16 +209,10 @@ impl Params {
         // declares a scaled `ambientLight * 0.2` but leaves it out of that
         // shader's uniform buffer, so it stays dead there: there is nothing
         // to wire up, not a divergence to fix.
-        let frame_color = color::frame_base_color(
-            // The chassis-or-screen split, through the same /256 parse
-            // every colour setting here goes through.
-            color::str_to_color(cfg.raw_frame_color()),
-            // The frame takes the *mixed* colours -- the same pair the
-            // terminal passes take -- not the profile's stored hex.
-            font_color,
-            background_color,
-            s.ambient_light as f32,
-        );
+        //
+        // The moulding's tint is the chassis's plastic: the chassis-or-screen
+        // frame colour lit by the *mixed* pair the terminal passes take.
+        let frame_color = chassis::furniture::plastic(cfg);
         // In pixels, chassis-or-screen governed exactly as the frame size is.
         let screen_radius = cfg.screen_radius_px() as f32;
 
@@ -400,44 +397,3 @@ fn raster_mode(r: Rasterization) -> f32 {
     }
 }
 
-/// The two colours every shader in the chain is given, from the two the
-/// profile stores:
-///
-/// ```text
-/// saturated  = mix(fontColor, white,      saturationColor * 0.5)
-/// font       = mix(backgroundColor, saturated, 0.7 + contrast * 0.3)
-/// background = mix(saturated, backgroundColor, 0.7 + contrast * 0.3)
-/// ```
-///
-/// `fontColor`/`backgroundColor` on the right are the stored strings
-/// (`screen.font_color`, `screen.background_color` here); `font`/`background`
-/// on the left are what every pass in the chain is actually given, and what
-/// tints the moulding. Pushing the stored hex instead is not a rounding
-/// error: it leaves `contrast` and `saturationColor` moving nothing at all,
-/// and it sends the font colour a fifth too bright at the shipped contrast
-/// of 0.8.
-///
-/// Two notes on the arithmetic:
-///
-/// * The divisor is 256, not 255. That is the parser every one of the three
-///   lines above goes through ([`color::str_to_color`] ports it and says
-///   so). It is *not* a genuine /255 conversion; the shells' bezel and
-///   casting colours are that kind of parse and belong on a /255 path.
-///   Nothing in this module takes one, so there is one parser here.
-/// * This stays in float throughout the two mixes, rather than round
-///   -tripping the intermediate `saturated` colour through an 8-bit-per
-///   -channel hex string between them, which would quantise it. The shipped
-///   calibration figures were computed against the float path.
-fn screen_colors(s: &ScreenSettings) -> (Rgba, Rgba) {
-    let saturated = color::mix(
-        color::str_to_color(&s.font_color),
-        color::str_to_color("#FFFFFF"),
-        s.saturation_color as f32 * 0.5,
-    );
-    let background = color::str_to_color(&s.background_color);
-    let t = 0.7 + s.contrast as f32 * 0.3;
-    (
-        color::mix(background, saturated, t),
-        color::mix(saturated, background, t),
-    )
-}

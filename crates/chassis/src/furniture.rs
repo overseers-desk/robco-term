@@ -159,16 +159,32 @@ impl Piece {
     }
 }
 
-/// The derived font colour, which is what the LED strip's lamps are struck
-/// from, not the stored hex.
+/// The derived font colour, which is what every pass of the glass chain is
+/// given and what the LED strip's lamps are struck from, not the stored hex.
+/// With [`background_color`] it is the pair the profile's two stored colours
+/// become:
 ///
-/// `crt::params`'s `screen_colors` is the same derivation for the glass, and
-/// its doc carries the reasoning in full (the /256 parser, the `saturation`
-/// mix, the `0.7 + contrast * 0.3` weight, and why pushing the stored string
-/// instead leaves contrast moving nothing). This is that arithmetic's chrome
-/// half, duplicated here for the same reason [`crate::color`] carries its
-/// own copy of two colour-mixing functions the glass chain also needs: the
-/// chassis does not import the glass chain.
+/// ```text
+/// saturated  = mix(fontColor, white,      saturationColor * 0.5)
+/// font       = mix(backgroundColor, saturated, 0.7 + contrast * 0.3)
+/// background = mix(saturated, backgroundColor, 0.7 + contrast * 0.3)
+/// ```
+///
+/// `fontColor`/`backgroundColor` on the right are the stored strings
+/// (`screen.font_color`, `screen.background_color`). Using those instead is
+/// not a rounding error: it leaves `contrast` and `saturationColor` moving
+/// nothing at all, and it sends the font colour a fifth too bright at the
+/// shipped contrast of 0.8.
+///
+/// The divisor is 256, not 255: [`color::str_to_color`] is the parser every
+/// colour setting goes through, where the shells' casting colours are hex
+/// literals read at /255. The arithmetic stays in float through both mixes
+/// rather than round-tripping `saturated` through an 8-bit hex string, which
+/// would quantise it; the shipped calibration figures were computed against
+/// the float path.
+///
+/// `crt::params` calls this for the glass: the chain depends on the chassis,
+/// and the chassis on no part of the chain.
 pub fn font_color(cfg: &Config) -> Rgba {
     let saturated = color::mix(
         color::str_to_color(&cfg.screen.font_color),
@@ -536,7 +552,7 @@ pub fn bank_pieces(
 /// Three derived colours go in, not the profile's stored hex: the frame
 /// colour through the shared hex parser, and the *mixed* font and background
 /// colours that [`font_color`] and [`background_color`] compute.
-/// `crt::params` builds the same value for the frame pass.
+/// `crt::params` tints the screen's own moulding with it.
 pub fn plastic(cfg: &Config) -> Rgba {
     color::frame_base_color(
         color::str_to_color(cfg.raw_frame_color()),
@@ -1076,9 +1092,8 @@ mod tests {
 
     #[test]
     fn the_lamps_are_struck_from_the_derived_font_colour_not_the_stored_hex() {
-        // `crt::params::screen_colors`' chrome half. At the shipped contrast
-        // of 0.8 the stored "#ff8100" is a fifth too bright, which is the
-        // whole reason this derivation exists.
+        // At the shipped contrast of 0.8 the stored "#ff8100" is a fifth
+        // too bright, which is the whole reason this derivation exists.
         let cfg = Config::default();
         let stored = color::str_to_color(&cfg.screen.font_color);
         let derived = font_color(&cfg);
