@@ -13,8 +13,10 @@
 //! `degauss`, the flinch a switch triggers; `selection`, which a switch
 //! clears; `find`, which comes down with the switch and ahead of a store;
 //! `picker` and the question on `banks`, whose slots a store may not move;
-//! and `chassis`, which the pager keys ask about because a page nobody can
-//! see is not worth turning.
+//! `strip_held`, `strip_target` and `strip_hover`, the bank window held or
+//! rested on, which a switch, a store or a page turn lets go; and `chassis`,
+//! which the pager keys ask about because a page nobody can see is not
+//! worth turning.
 
 use std::time::Instant;
 
@@ -200,7 +202,10 @@ impl TerminalSurface {
             return;
         }
         self.close_find();
-        self.channels.move_current_to(bank, channel);
+        if self.channels.move_current_to(bank, channel) {
+            // The window under a still pointer now shows another title.
+            self.strip_hover = None;
+        }
     }
 
     /// Whether this window has a bank at all. The two pager shortcuts are
@@ -348,6 +353,12 @@ impl TerminalSurface {
             // that grid too.
             self.link_press = None;
             self.set_hover(None);
+            // A held strip carries whatever is on the air, and digits
+            // waiting on the chord's release commit against it too: once the
+            // air has moved, a drop or a store would land a channel the user
+            // never picked. The chord's own commit has emptied it already.
+            self.drop_strip();
+            self.chord.cancel();
             // This must run only when the air moves and at no other time:
             // `channel_changed` is also called from the pump, every 8ms, and
             // `ensure_visible` recomputes `page_index` from the channel on the
@@ -365,10 +376,14 @@ impl TerminalSurface {
     }
 
     /// The half of the above that a pager step also needs: a stretch of
-    /// numerals that moved abandons the digits typed against the old ones.
+    /// numerals that moved abandons the digits typed against the old ones,
+    /// and the strip held or hovered, a window of the page that left. The
+    /// next motion finds the hovered one again.
     pub(super) fn settle_bank(&mut self) {
         if self.pager.refresh(&self.channels) {
             self.chord.cancel();
+            self.drop_strip();
+            self.strip_hover = None;
         }
     }
 

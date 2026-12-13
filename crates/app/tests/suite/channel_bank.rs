@@ -641,6 +641,87 @@ fn a_window_dropped_on_another_swaps_and_one_dropped_elsewhere_does_not() {
     assert_eq!(wait_for_prompt(&mut surface), first, "the displaced session");
 }
 
+/// End the shell on the air, an EOF at its read loop, and pump until its slot
+/// has gone dark.
+fn end_shell(surface: &mut TerminalSurface) {
+    let slot = surface.channels().current_channel();
+    surface.write(b"\x04");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while surface.channels().slot_title(0, slot).is_some() {
+        assert!(Instant::now() < deadline, "the shell on slot {slot} did not end");
+        surface.pump();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// A held window carries the channel on the air, so one whose shell ends
+/// mid-drag drops nothing: the channel the air falls to was never picked up.
+#[test]
+fn a_drag_whose_channel_ends_under_it_drops_nothing() {
+    let mut surface = surface();
+    wait_for_prompt(&mut surface);
+    character(&mut surface, "t", CTRL_SHIFT);
+    wait_for_prompt(&mut surface);
+    let (two, five) = (strip_key(&surface, 1), strip_key(&surface, 4));
+    press(&mut surface, two);
+    drag(&mut surface, five);
+    assert!(surface.bank_strips().rows[4].ghost, "the drop is shown");
+
+    end_shell(&mut surface);
+    assert_eq!(surface.channels().current_channel(), 1);
+    assert!(surface.bank_strips().rows.iter().all(|row| !row.ghost), "a drop is still shown");
+    release(&mut surface, five);
+    assert_eq!(
+        surface.channels().current_channel(),
+        1,
+        "the drop stored the channel the air fell to"
+    );
+    assert_eq!(surface.channels().slot_title(0, 5), None);
+}
+
+/// Digits waiting on the store chord's release name a slot for the channel on
+/// the air. One that ends before the release takes them with it: the release
+/// stores nothing, rather than storing the channel the air fell to.
+#[test]
+fn a_store_chord_waiting_on_a_channel_that_ends_stores_nothing() {
+    let mut surface = surface();
+    wait_for_prompt(&mut surface);
+    character(&mut surface, "t", CTRL_SHIFT);
+    character(&mut surface, "t", CTRL_SHIFT);
+    named(&mut surface, NamedKey::PageUp, CTRL);
+    assert_eq!(surface.channels().current_channel(), 2);
+
+    // Keys 10 and 11 are on the page, so "1" waits for the release.
+    character(&mut surface, "1", CHORD | ModifiersState::SHIFT);
+    end_shell(&mut surface);
+    assert_eq!(surface.channels().current_channel(), 3, "the air fell to the neighbour");
+    release_chord(&mut surface);
+    assert_eq!(
+        surface.channels().current_channel(),
+        3,
+        "the chord stored the channel the air fell to"
+    );
+}
+
+/// The pointer resting on a window rolls the title it arrived on. A store
+/// under a still pointer puts another title there, which stands unrolled
+/// until the pointer moves again.
+#[test]
+fn a_store_under_a_resting_pointer_leaves_the_titles_unrolled() {
+    let mut surface = surface();
+    wait_for_prompt(&mut surface);
+    character(&mut surface, "t", CTRL_SHIFT);
+    wait_for_prompt(&mut surface);
+    let one = strip_key(&surface, 0);
+    drag(&mut surface, one);
+    std::thread::sleep(chassis::displays::led::MARQUEE_STEP * 2);
+    assert!(surface.bank_strips().rows[0].marquee > 0, "the title under the pointer rolls");
+
+    named(&mut surface, NamedKey::ArrowLeft, CTRL_SHIFT);
+    assert_eq!(surface.channels().current_channel(), 1, "the store landed");
+    assert!(surface.bank_strips().rows.iter().all(|row| row.marquee == 0));
+}
+
 /// Stepping the pager over another of the current bank's own screenfuls views
 /// a page without stealing the air, and the numerals restart at 1 on the new
 /// page. Crossing into *another* bank's stretch is a band switch and does move

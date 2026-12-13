@@ -68,9 +68,11 @@ impl TerminalSurface {
             self.press_band();
             return true;
         }
-        // A dark slot's press starts a session and carries nothing.
-        self.strip_held = row.open;
+        // A dark slot's press starts a session and carries nothing. The
+        // hold is taken after the press, whose own move of the air would
+        // otherwise drop it.
         self.press_strip(row.channel);
+        self.strip_held = row.open;
         true
     }
 
@@ -141,6 +143,12 @@ impl TerminalSurface {
             }
         }
         true
+    }
+
+    /// The held window is let go of with no drop.
+    pub(super) fn drop_strip(&mut self) {
+        self.strip_held = false;
+        self.strip_target = None;
     }
 
     /// The held window comes up: over a target the channel is stored there,

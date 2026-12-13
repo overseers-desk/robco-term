@@ -621,8 +621,7 @@ impl TerminalSurface {
             self.dragging = false;
             self.seam_released();
             // A bank strip held down as focus goes drops nowhere.
-            self.strip_held = false;
-            self.strip_target = None;
+            self.drop_strip();
             // And the press that was a secondary click is over with it: a
             // flag left standing would turn the next window's first ordinary
             // press into a right release.
