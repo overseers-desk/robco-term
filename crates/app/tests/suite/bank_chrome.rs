@@ -314,7 +314,10 @@ fn the_castings_field_is_the_wells_logical_size_on_a_hidpi_display() {
 fn the_furniture_lands_on_the_casting_and_still_leaves_the_glass_untouched() {
     let cfg = Config::default();
     let chassis = Chassis::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H));
-    let rows = chassis.rows_visible();
+    let rows = chassis
+        .geometry()
+        .rows_visible(WINDOW_H as i32, chassis.pager_height())
+        .unwrap();
     assert!(rows > 1, "a 768px bank shows more than one row, not {rows}");
     let view = titled(rows as usize, "channel-1");
     let pieces = chassis.furniture(&view);

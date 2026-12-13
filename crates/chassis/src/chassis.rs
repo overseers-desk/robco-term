@@ -82,7 +82,7 @@
 //! carrying the same value is a no-op rather than a jump.
 
 use crate::bank::BankGeometry;
-use crate::frame::{self, ChassisStyle, FrameStyle, Param};
+use crate::frame::{self, ChassisStyle};
 use crate::layout::WindowLayout;
 use crate::metrics::{DisplayMetrics, LedMetrics, ShellMetrics, TapeMetrics};
 use crate::seam::{SeamContext, SeamCursor, SeamDrag};
@@ -175,7 +175,6 @@ pub struct Chassis {
     cfg: Config,
     display: Display,
     shell: ShellMetrics,
-    frame_style: FrameStyle,
     chassis_style: ChassisStyle,
     geometry: BankGeometry,
     layout: WindowLayout,
@@ -217,7 +216,6 @@ impl Chassis {
             cfg: cfg.clone(),
             display,
             shell,
-            frame_style: crate::frame_style(cfg),
             chassis_style: crate::chassis_style(cfg),
             geometry,
             layout,
@@ -309,7 +307,6 @@ impl Chassis {
         self.cfg = cfg.clone();
         self.display = display;
         self.shell = crate::shell_metrics(cfg);
-        self.frame_style = crate::frame_style(cfg);
         self.chassis_style = crate::chassis_style(cfg);
         self.remeasure();
         self.bank_width()
@@ -451,39 +448,17 @@ impl Chassis {
         self.bank_stands()
     }
 
-    /// The uniforms for the bezel over the screen well.
-    pub fn frame_params(&self) -> Vec<Param> {
-        frame::frame_params(&self.frame_style, &self.shell)
-    }
-
     /// The parameter block for the casting under the bank column.
     pub fn chassis_params(&self) -> crate::params::ChassisMetalParams {
         frame::chassis_params(&self.chassis_style, &self.shell, &self.layout)
-    }
-
-    /// How many rows this bank shows, the shell's own pager taken off its
-    /// foot first.
-    ///
-    /// Zero for a bank that is not shown, and zero for the pre-load beat the
-    /// arithmetic refuses (`BankGeometry::rows_visible`), so a caller can
-    /// always iterate the answer.
-    pub fn rows_visible(&self) -> i32 {
-        if !self.is_shown() {
-            return 0;
-        }
-        self.geometry
-            .rows_visible(self.layout.bank.height as i32, self.pager_height())
-            .unwrap_or(0)
     }
 
     /// What the shell's pager takes off the bank's foot before the rows
     /// divide what is left.
     ///
     /// Public because the row-count settle lives in the app (it owns the
-    /// channel model the count feeds), and it measures against the window's own
-    /// height rather than the layout's; it still has to subtract the same
-    /// footprint this chassis's own [`Chassis::rows_visible`] does, and one
-    /// answer is the point.
+    /// channel model the count feeds), which hands this and the window's own
+    /// height to [`BankGeometry::rows_visible`].
     pub fn pager_height(&self) -> i32 {
         let content_width = self.geometry.content_width(self.bank_width() as i32);
         self.shell.pager_height(content_width)
@@ -627,7 +602,6 @@ mod tests {
         // tube's 320.
         assert_eq!(c.min_bank_width(), 154);
         assert_eq!(c.min_inner_size(), (474, 240));
-        assert_eq!(c.frame_params().len(), 31);
         assert_eq!(c.chassis_params().field_scale, [184.0 / 840.0, 1.0]);
     }
 

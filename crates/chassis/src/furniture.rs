@@ -268,8 +268,8 @@ pub fn tape_params(size: (f64, f64), glyph_rect: (f32, f32, f32, f32)) -> TapeMe
 /// The strip's own raster is `term::fonts::led::led_text_image`'s (the
 /// proven glyph-raster path), laid into a `grid_w` x `grid_h` field of unlit
 /// lamps at an offset: in by `left_pad_cells` (in *cells*, hence the
-/// multiply by the cell width -- a bank strip's own window passes
-/// [`led::LED_SIDE_PAD_CELLS`] as its left pad; a fixture with no side pad
+/// multiply by the cell width -- a bank strip's own window passes its kit's
+/// `side_pad_cells` as its left pad; a fixture with no side pad
 /// of its own, the slide rule's page counter, passes zero) and down by
 /// `top_pad_cells`. Empty text is a field of unlit lamps, which is exactly
 /// what a dark slot shows.
@@ -593,12 +593,14 @@ fn led_piece(
     let lamp_cell_width = kit.lamp_cell_width.max(1) as u32;
     let lamp_cell_height = kit.lamp_cell_height.max(1) as u32;
     let pad_cells_y = geometry.pad_cells_y.max(0) as u32;
+    // The kit's own side pad, which the strip's width was measured with.
+    let side_pad_cells = kit.side_pad_cells.max(0) as u32;
     let grid = led::grid_size(
         lamp_cell_width,
         lamp_cell_height,
         characters,
-        led::LED_SIDE_PAD_CELLS,
-        led::LED_SIDE_PAD_CELLS,
+        side_pad_cells,
+        side_pad_cells,
         pad_cells_y,
     );
 
@@ -620,7 +622,7 @@ fn led_piece(
         shown,
         lamp_cell_width,
         grid,
-        led::LED_SIDE_PAD_CELLS,
+        side_pad_cells,
         pad_cells_y / 2,
     );
 
@@ -733,7 +735,7 @@ mod tests {
     fn a_press_lands_in_the_window_it_was_drawn_in() {
         let cfg = Config::default();
         let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
-        let rows = chassis.rows_visible() as usize;
+        let rows = chassis.geometry().rows_visible(768, chassis.pager_height()).unwrap() as usize;
         let page = BankStrips::cold_start(rows);
         let g = chassis.geometry();
         let shell = crate::shell_metrics(&cfg);
@@ -829,7 +831,7 @@ mod tests {
     fn the_shipped_appliance_puts_a_plate_and_a_strip_per_row_on_the_casting() {
         let cfg = Config::default();
         let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
-        let rows = chassis.rows_visible();
+        let rows = chassis.geometry().rows_visible(768, chassis.pager_height()).unwrap();
         // With the annunciator's pager labelled over its keys in a lane this
         // narrow, 73px: floor((768 - 61 - 8 - 73) / 45) = floor(626/45) = 13.
         assert_eq!(rows, 13);
@@ -985,7 +987,8 @@ mod tests {
         let mut cfg = Config::default();
         cfg.chassis.shell = config::Shell::SlideRule;
         let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
-        let mut strips = BankStrips::cold_start(chassis.rows_visible() as usize);
+        let rows = chassis.geometry().rows_visible(768, chassis.pager_height()).unwrap();
+        let mut strips = BankStrips::cold_start(rows as usize);
         strips.page_count = 3;
         strips.page_index = 0; // "01"
         let pieces = chassis.furniture(&strips);

@@ -149,7 +149,8 @@ fn a_rows_furniture_strikes_its_numeral_and_moulds_its_window() {
 
     let cfg = Config::default();
     let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
-    let pieces = chassis.furniture(&BankStrips::cold_start(chassis.rows_visible() as usize));
+    let rows = chassis.geometry().rows_visible(768, chassis.pager_height()).unwrap();
+    let pieces = chassis.furniture(&BankStrips::cold_start(rows as usize));
     // The third row: numeral "03", so its jitter is its own.
     let row = &pieces[5 + 2 * 2];
     let (width, height) = piece_size(row, 1.0);
@@ -218,7 +219,8 @@ fn the_pager_puts_its_two_keys_between_the_lower_screws() {
 
     let cfg = Config::default();
     let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
-    let mut strips = BankStrips::cold_start(chassis.rows_visible() as usize);
+    let rows = chassis.geometry().rows_visible(768, chassis.pager_height()).unwrap() as usize;
+    let mut strips = BankStrips::cold_start(rows);
     // A single-page bank draws its rocker at 0.55, so the measured case
     // is a bank with somewhere to go.
     strips.page_count = 3;
@@ -253,7 +255,7 @@ fn the_pager_puts_its_two_keys_between_the_lower_screws() {
 
     // A bank with one page dims the whole rocker to 0.55 rather than
     // hiding it, so the same ridge is there and darker.
-    let mut one = BankStrips::cold_start(chassis.rows_visible() as usize);
+    let mut one = BankStrips::cold_start(rows);
     one.page_count = 1;
     let dim_pieces = chassis.furniture(&one);
     let dim_piece = dim_pieces.last().unwrap();
@@ -428,7 +430,10 @@ fn every_shell_and_kit_paints_a_bank_that_rasterises() {
                 cfg.chassis.channel_display = display;
                 cfg.chassis.channel_indicator = indicator;
                 let chassis = Chassis::from_config(&cfg, 1448.0, 1086.0);
-                let rows = chassis.rows_visible() as usize;
+                let rows = chassis
+                    .geometry()
+                    .rows_visible(1086, chassis.pager_height())
+                    .unwrap() as usize;
                 let mut strips = BankStrips::cold_start(rows);
                 strips.indicator = chassis::ChannelIndicator::from_setting(match indicator {
                     ChannelIndicator::Pointer => "pointer",
