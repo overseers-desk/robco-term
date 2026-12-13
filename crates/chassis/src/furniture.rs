@@ -311,23 +311,23 @@ pub fn led_grid(
 /// Where one row's display window stands, in the bank column's own
 /// coordinates.
 ///
-/// The rows stack at the content ground, `row` pitches down (a band's page
-/// starts its numbered rows at 1), and the strip stands past the numeral lane
-/// and its gap, vertically centred in the row.
+/// The strip stands in [`BankGeometry::row_rect`] (a band's page starts its
+/// numbered rows at 1), past the numeral lane and its gap, vertically
+/// centred.
 ///
 /// Shared by the drawing and the hit test on purpose: the window *is* the
 /// key -- pressing it reaches the channel, so the row carries no separate
 /// button -- so the rectangle a press is tested against has to be the
 /// rectangle that was drawn.
 pub fn strip_rect(geometry: &BankGeometry, shell: &ShellMetrics, row: usize) -> Rect {
-    let strip_x = (geometry.content_x + shell.numeral_width + shell.column_gap) as f64;
-    let strip_w = geometry.strip_width as f64;
+    let row = geometry.row_rect(row);
     let strip_h = geometry.strip_height as f64;
-    let pitch = geometry.row_height as f64 + geometry.row_spacing;
-    let strip_y = geometry.top_padding as f64
-        + row as f64 * pitch
-        + (geometry.row_height as f64 - strip_h) / 2.0;
-    Rect::new(strip_x, strip_y, strip_w, strip_h)
+    Rect::new(
+        row.x + (shell.numeral_width + shell.column_gap) as f64,
+        row.y + (row.height - strip_h) / 2.0,
+        geometry.strip_width as f64,
+        strip_h,
+    )
 }
 
 /// Which window of a page a press landed in: the band, or a numbered row
@@ -480,15 +480,14 @@ pub fn bank_pieces(
     let rows = strips.band_row().into_iter().chain(strips.rows.iter().cloned());
     for (pitch, row) in rows.enumerate() {
         let strip = strip_rect(geometry, shell, pitch);
-        // The row is the content lane by the shell's row height, and its
-        // furniture fills it. The window's rectangle inside that row is
-        // computed below from the shared `strip_rect`.
-        let row_rect = Rect::new(
-            geometry.content_x as f64,
-            strip.y - (geometry.row_height as f64 - strip.height) / 2.0,
-            (bank.0 - geometry.content_x as f64).max(0.0),
-            geometry.row_height as f64,
-        );
+        // The row's furniture fills it, to the column the window gave the
+        // bank, which is narrower than the bank only in a window too narrow
+        // for it.
+        let row_rect = geometry.row_rect(pitch);
+        let row_rect = Rect {
+            width: (bank.0 - row_rect.x).max(0.0),
+            ..row_rect
+        };
         let display_rect = Rect::new(
             strip.x - row_rect.x,
             (row_rect.height - strip.height) / 2.0,

@@ -15,6 +15,7 @@
 //! rather than from whatever the narrow window last drew. Everything else in
 //! the layout is measured from whatever width this settles on.
 
+use crate::layout::Rect;
 use crate::metrics::{DisplayMetrics, ShellMetrics};
 
 /// How the profile marks the channel that is on screen.
@@ -166,6 +167,25 @@ impl BankGeometry {
         width - self.content_x
     }
 
+    /// Where the row `row` pitches down the page stands, in the bank column's
+    /// own coordinates: the content lane to the bank's own right edge, one
+    /// row high, the shell's top padding and `row` pitches down. The window
+    /// inside a row, the selector beside it and how many rows fit are all
+    /// taken from this.
+    pub fn row_rect(&self, row: usize) -> Rect {
+        Rect::new(
+            f64::from(self.content_x),
+            f64::from(self.top_padding) + row as f64 * self.row_pitch(),
+            f64::from(self.content_width(self.implicit_width)),
+            f64::from(self.row_height),
+        )
+    }
+
+    /// From one row's top to the next's.
+    fn row_pitch(&self) -> f64 {
+        f64::from(self.row_height) + self.row_spacing
+    }
+
     /// How many rows a bank of this height shows, given the height the
     /// shell's pager takes at its foot.
     ///
@@ -181,10 +201,10 @@ impl BankGeometry {
         if self.row_height <= 0 {
             return None;
         }
-        let rows_height = (height - self.top_padding - self.bottom_padding - pager_height) as f64
-            - self.row_spacing;
-        let pitch = self.row_height as f64 + self.row_spacing;
-        Some(1.max(((rows_height + self.row_spacing) / pitch).floor() as i32))
+        // A row fits when the one after it would start no lower than the
+        // pager's top less the shell's foot: its own spacing stands below it.
+        let floor = f64::from(height - self.bottom_padding - pager_height);
+        Some(1.max(((floor - self.row_rect(0).y) / self.row_pitch()).floor() as i32))
     }
 
     /// The character count whose bank width sits nearest `w`, measured from
@@ -327,15 +347,27 @@ mod tests {
     #[test]
     fn rows_visible_measures_the_pitch_not_the_row() {
         let g = annunciator_led();
-        // rows_height = h - 61 - 8 - pager - spacing; the count is
-        // floor((rows_height + spacing) / (row_height + spacing)).
-        // At h = 768, pager 0: (768 - 61 - 8 - 2 + 2) / 45 = 699/45 = 15.5 -> 15.
+        // The count is floor((h - 8 - pager - 61) / (row_height + spacing)):
+        // at h = 768, pager 0, 699/45 = 15.5 -> 15.
         assert_eq!(g.rows_visible(768, 0), Some(15));
         // The pager's own height comes straight off the top of the count.
         assert_eq!(g.rows_visible(768, 104), Some(13));
         // The floor is one row, never zero, however little height is left.
         assert_eq!(g.rows_visible(0, 0), Some(1));
         assert_eq!(g.rows_visible(240, 200), Some(1));
+    }
+
+    #[test]
+    fn the_rows_stand_at_the_pitch_and_the_count_stops_above_the_pager() {
+        let g = annunciator_led();
+        // 61 px down, then 43 px rows 2 px apart, across the content lane.
+        assert_eq!(g.row_rect(0), Rect::new(3.0, 61.0, 181.0, 43.0));
+        assert_eq!(g.row_rect(2).y, 61.0 + 2.0 * 45.0);
+        // The rows counted are those whose successor starts no lower than
+        // the pager's top less the foot padding.
+        let floor = f64::from(768 - g.bottom_padding - 104);
+        let n = g.rows_visible(768, 104).unwrap() as usize;
+        assert!(g.row_rect(n).y <= floor && g.row_rect(n + 1).y > floor);
     }
 
     #[test]

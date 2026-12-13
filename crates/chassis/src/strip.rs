@@ -179,9 +179,8 @@ impl BankGeometry {
     pub fn pointer_y(&self, current_row: Option<i32>, first: usize, pager_centre_y: f64) -> f64 {
         match current_row.map(|row| row + first as i32) {
             Some(row) => {
-                f64::from(self.top_padding - self.bank_padding)
-                    + f64::from(row) * (f64::from(self.row_height) + self.row_spacing)
-                    + f64::from(self.row_height) / 2.0
+                let row = self.row_rect(row.max(0) as usize);
+                row.y + row.height / 2.0 - f64::from(self.bank_padding)
             }
             None => pager_centre_y - f64::from(self.bank_padding),
         }
