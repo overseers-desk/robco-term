@@ -80,6 +80,9 @@ an occupied one swaps the two. While the button is down, the windows the
 drop would change show its outcome, dimmer than any channel in the bank.
 Let go anywhere else and the bank stands as it was.
 
+No store, by key or by drag, moves the channel the destination picker or a
+connection's question stands on, or lands on that channel's slot.
+
 ## Windows
 
 | Key | What it does |

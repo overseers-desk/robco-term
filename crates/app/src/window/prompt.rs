@@ -157,6 +157,12 @@ impl TerminalSurface {
     /// What the clipboard consults before it decides where a paste goes.
     fn prompt_on_air(&self) -> bool {
         let (bank, channel) = self.channels.on_air();
+        self.question_on(bank, channel)
+    }
+
+    /// Whether a question stands on `channel` of `bank`: on slot 1 of the
+    /// bank that asked it, the only slot its keys are read on.
+    pub(super) fn question_on(&self, bank: BankId, channel: u32) -> bool {
         channel == 1
             && self
                 .banks
@@ -285,7 +291,9 @@ impl TerminalSurface {
     /// The closing bytes go to the channel named in [`crate::find::Find::on`]
     /// rather than the one on the air, because the two differ exactly when a
     /// switch is what closed the line. A row that has gone takes its query
-    /// row with it, so there is nothing to close.
+    /// row with it, so there is nothing to close. A store takes the line
+    /// down before it renumbers, since after it that pair can name another
+    /// session.
     pub(super) fn close_find(&mut self) {
         let Some(find) = self.find.take() else {
             return;

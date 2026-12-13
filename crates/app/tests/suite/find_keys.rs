@@ -240,3 +240,29 @@ fn the_hit_stays_on_its_text_as_the_full_ring_evicts() {
     let row = &surface.viewport_text()[after.start.1 - top];
     assert_eq!(&row[after.start.0..=after.end.0], "target", "the mark slid off its text");
 }
+
+/// A store gives the line's channel another number, and the line comes down
+/// before it does: the newline that closes the line lands on its own
+/// channel, not on the session the store leaves on the number it had.
+#[test]
+fn a_store_takes_the_line_down_on_its_own_channel() {
+    let mut surface = surface();
+    wait_for(&mut surface, "ping three");
+    character(&mut surface, "T", CTRL_SHIFT);
+    wait_for(&mut surface, "ping three");
+    let cursor = |surface: &TerminalSurface, channel: u32| {
+        let row = surface.channels().rows().iter().find(|r| r.channel == channel);
+        row.expect("an open slot").session.term().cursor().pos
+    };
+    let first = cursor(&surface, 1);
+
+    character(&mut surface, "F", CTRL_SHIFT);
+    named(&mut surface, NamedKey::ArrowLeft, CTRL_SHIFT);
+    assert_eq!(surface.channels().current_channel(), 1, "the store landed");
+    assert_eq!(surface.find_query(), None, "the line came down with the store");
+    assert_eq!(
+        cursor(&surface, 2),
+        first,
+        "the line's closing newline landed on the session it swapped with"
+    );
+}

@@ -240,6 +240,33 @@ fn ctrl_shift_w_closes_the_channel_on_the_air() {
     assert!(!surface.bank_strips().rows[1].open);
 }
 
+/// The picker's page knows its row by slot, so it goes with its row: a shell
+/// opened later on the slot the page held takes its own keys rather than
+/// answering them as the page would. While the page stands, no store moves
+/// it off that slot.
+#[test]
+fn a_shell_opened_where_the_pickers_page_stood_takes_its_own_keys() {
+    let mut surface = surface();
+    wait_for_prompt(&mut surface);
+    character(&mut surface, "t", CHORD | ModifiersState::SHIFT);
+    let page = surface.channels().current_channel();
+    named(&mut surface, NamedKey::ArrowLeft, CTRL_SHIFT);
+    assert_eq!(surface.channels().current_channel(), page, "a store moved the page");
+
+    character(&mut surface, "w", CTRL_SHIFT);
+    character(&mut surface, "t", CTRL_SHIFT);
+    assert_eq!(surface.channels().current_channel(), page, "the shell is on the page's slot");
+    let shell = wait_for_prompt(&mut surface);
+
+    // Escape is the page's way out; on a shell it is a key for the shell.
+    named(&mut surface, NamedKey::Escape, ModifiersState::empty());
+    assert!(
+        surface.channels().slot_title(0, page).is_some(),
+        "the shell was taken down as the page"
+    );
+    assert_eq!(wait_for_prompt(&mut surface), shell);
+}
+
 /// The chord's semantics:
 ///
 /// - The predicate decides. A digit no deeper key extends commits on the

@@ -133,7 +133,7 @@ impl TerminalSurface {
         let target = self
             .strip_under(position)
             .map(|row| row.channel)
-            .filter(|&channel| self.channels.can_store(bank, channel));
+            .filter(|&channel| self.can_store(bank, channel));
         if target != self.strip_target {
             self.strip_target = target;
             if let Some(window) = self.window.as_ref() {
@@ -152,7 +152,7 @@ impl TerminalSurface {
         }
         if let Some(target) = self.strip_target.take() {
             let bank = self.pager.view(&self.channels).bank;
-            self.channels.move_current_to(bank, target);
+            self.store(bank, target);
             self.channel_changed();
         }
         true

@@ -82,6 +82,12 @@ fn password_side() -> &'static PasswordSide {
     })
 }
 
+/// The chord modifier, forked per platform.
+#[cfg(target_os = "macos")]
+const CHORD: ModifiersState = ModifiersState::SUPER;
+#[cfg(not(target_os = "macos"))]
+const CHORD: ModifiersState = ModifiersState::ALT;
+
 fn shell() -> SessionConfig {
     SessionConfig {
         program: Some("/bin/sh".into()),
@@ -461,6 +467,32 @@ fn a_password_typed_on_the_glass_reaches_the_wire_and_never_the_glass() {
     // Not even a count of it: an asterisk row would be a length.
     assert!(!glass.contains("***"), "{glass:?}");
     assert!(glass.contains("authenticated as overseer (password)"), "{glass:?}");
+}
+
+/// A question is read on slot 1 of the bank that asked it, so no store
+/// moves that channel while one stands: the password typed next is the
+/// question's answer, not a line queued on the wire for the shell to come.
+#[test]
+fn no_store_moves_a_channel_a_question_stands_on() {
+    let far = password_side();
+    let mut s = surface();
+    s.connect_ssh_with(
+        &request(far.port),
+        Box::new(KnownHosts::over(vec![known_hosts(&[&far.host_key_line])])),
+    );
+    pump_until(&mut s, "the password question", |s| glass_contains(s, "password"));
+    let bank = s.channels().current_bank();
+
+    let ctrl_shift = ModifiersState::CONTROL | ModifiersState::SHIFT;
+    press(&mut s, Key::Named(NamedKey::ArrowRight), ctrl_shift);
+    assert_eq!(s.channels().on_air(), (bank, 1), "Ctrl+Shift+Right moved the channel");
+    press(&mut s, Key::Character("3".into()), CHORD | ModifiersState::SHIFT);
+    app::shell::Surface::modifiers_changed(&mut s, ModifiersState::empty());
+    assert_eq!(s.channels().on_air(), (bank, 1), "the store chord moved the channel");
+
+    type_line(&mut s, "tumblers");
+    pump_until(&mut s, "the remote shell's greeting", |s| glass_contains(s, "ready"));
+    assert!(glass_contains(&s, "authenticated as overseer (password)"));
 }
 
 /// The chord, as the keyboard hands it to the surface.

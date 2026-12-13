@@ -11,9 +11,10 @@
 //! numerals, and `chord_modifier`, whose release commits them; `on_air`, the
 //! pair the glass was last showing, so a switch's work runs on a switch;
 //! `degauss`, the flinch a switch triggers; `selection`, which a switch
-//! clears; `find`, which comes down with the switch; and `chassis`, which
-//! the pager keys ask about because a page nobody can see is not worth
-//! turning.
+//! clears; `find`, which comes down with the switch and ahead of a store;
+//! `picker` and the question on `banks`, whose slots a store may not move;
+//! and `chassis`, which the pager keys ask about because a page nobody can
+//! see is not worth turning.
 
 use std::time::Instant;
 
@@ -109,6 +110,9 @@ impl TerminalSurface {
                     gateway.kill_window(&window);
                 }
             }
+            // The picker's page went with its row; left standing, it would
+            // take the keys of the next channel opened on its slot.
+            Close::Removed if self.picker_on(bank, channel) => self.picker = None,
             Close::Removed | Close::Nothing => {}
         }
         self.channel_changed();
@@ -172,8 +176,31 @@ impl TerminalSurface {
         let Some(target) = channel.checked_add_signed(direction) else {
             return;
         };
-        self.channels.move_current_to(bank, target);
+        self.store(bank, target);
         self.channel_changed();
+    }
+
+    /// Whether a store would take the session on the air to `channel` of
+    /// `bank`: the model's answer, less a store from or onto a slot the
+    /// picker's page or a connection's question holds. Both know their row
+    /// by its slot alone, so a store that renumbered it would leave a
+    /// password typed at the question to fall through to the wire. A drag
+    /// asks this before the drop, to show only a store that will land.
+    pub(super) fn can_store(&self, bank: BankId, channel: u32) -> bool {
+        let from = self.channels.current_channel();
+        let held = |slot| self.picker_on(bank, slot) || self.question_on(bank, slot);
+        self.channels.can_store(bank, channel) && !held(from) && !held(channel)
+    }
+
+    /// The store the chord, the arrows and a drop all make. The find line
+    /// comes down first, while its pair still names the row it was raised
+    /// on.
+    pub(super) fn store(&mut self, bank: BankId, channel: u32) {
+        if !self.can_store(bank, channel) {
+            return;
+        }
+        self.close_find();
+        self.channels.move_current_to(bank, channel);
     }
 
     /// Whether this window has a bank at all. The two pager shortcuts are
@@ -257,9 +284,7 @@ impl TerminalSurface {
             Chord::Select(_) => {
                 self.channels.select_channel(view.bank, slot);
             }
-            Chord::Store(_) => {
-                self.channels.move_current_to(view.bank, slot);
-            }
+            Chord::Store(_) => self.store(view.bank, slot),
         }
         self.channel_changed();
     }

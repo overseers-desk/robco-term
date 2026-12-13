@@ -15,7 +15,7 @@ use std::time::Instant;
 use config::toml::Scalar;
 use term::{ChannelSession, TmuxPane};
 
-use crate::channels::Close;
+use crate::channels::{BankId, Close};
 use crate::ssh::SshRequest;
 
 use super::TerminalSurface;
@@ -38,12 +38,9 @@ impl TerminalSurface {
     /// while one stands: the chord again only brings it back on air.
     pub fn open_picker(&mut self) {
         if let Some(slot) = self.picker.as_ref().map(|picker| picker.slot) {
-            if self.channels.slot_title(0, slot).is_some() {
-                self.channels.select_channel(0, slot);
-                self.channel_changed();
-                return;
-            }
-            self.picker = None;
+            self.channels.select_channel(0, slot);
+            self.channel_changed();
+            return;
         }
         let size = self.well.term_size();
         let scrollback = self.session_config.scrollback;
@@ -107,11 +104,8 @@ impl TerminalSurface {
         let slot = picker.slot;
         if self.channels.on_air() != (0, slot) {
             // The page is standing but off the air: the keyboard is the
-            // visible channel's. A dead picker row (closed by hand) is
-            // forgotten here, the one place that would otherwise trust it.
-            if self.channels.slot_title(0, slot).is_some() {
-                self.picker = Some(picker);
-            }
+            // visible channel's.
+            self.picker = Some(picker);
             return false;
         }
         let verdict = picker.key(logical);
@@ -171,6 +165,13 @@ impl TerminalSurface {
                 true
             }
         }
+    }
+
+    /// Whether the picker's page stands on `channel` of `bank`. The page
+    /// knows its row by slot alone, so whatever closes or renumbers that
+    /// row asks this first.
+    pub(super) fn picker_on(&self, bank: BankId, channel: u32) -> bool {
+        bank == 0 && self.picker.as_ref().is_some_and(|picker| picker.slot == channel)
     }
 
     /// Give a standing picker the `[[ssh.host]]` rows `cfg` holds, and
