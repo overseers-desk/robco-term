@@ -21,6 +21,12 @@
 //! block is also read here as text, and every directive in it is held
 //! against the table below before any of the parse is believed.
 //!
+//! The text is read as OpenSSH reads it, where a keyword ends at
+//! whitespace or `=`. The parse splits a line at its first space and
+//! nowhere else, so `ProxyJump=bastion` or a tab after `HostName` is a
+//! line it skips; a block whose `Host` line, or one of the four lines
+//! taken from the parse, is written that way is refused like any other.
+//!
 //! # What is honoured
 //!
 //! `HostName`, `User`, `Port`, `IdentityFile`. Nothing else this build has
@@ -114,7 +120,18 @@ pub fn read(path: &Path, host: &str) -> Counsel {
     // Then the matched block, directive by directive, as text. This runs
     // before the parse is believed and not after, because what it is
     // looking for is exactly what the parse cannot report.
-    for (key, value) in directives_for(&text, host) {
+    let directives = match directives_for(&text, host) {
+        Ok(directives) => directives,
+        Err(key) => {
+            return Counsel::Refused(format!(
+                "{} writes {key} for {host} with `=` or a tab before its value, which \
+                 this build cannot read; none of the file's counsel is taken and the \
+                 connection goes to {host} as spelled",
+                path.display()
+            ))
+        }
+    };
+    for (key, value) in directives {
         if unhonourable(key, value) {
             return Counsel::Refused(format!(
                 "{} sets {key} for {host}, which this build cannot honour; none of the \
@@ -156,9 +173,9 @@ fn structural(text: &str) -> Option<&'static str> {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        match line.split_whitespace().next().map(str::to_lowercase).as_deref() {
-            Some("include") => return Some("Include"),
-            Some("match") => return Some("Match"),
+        match split(line).0.to_lowercase().as_str() {
+            "include" => return Some("Include"),
+            "match" => return Some("Match"),
             _ => {}
         }
     }
@@ -166,32 +183,56 @@ fn structural(text: &str) -> Option<&'static str> {
 }
 
 /// Every directive in the blocks whose `Host` patterns match, as written
-/// and in file order.
+/// and in file order, or the keyword of a line there that the parse reads
+/// otherwise.
 ///
-/// The line reading is `russh_config`'s own, deliberately: a line it skips
-/// (a tab between key and value, a key with no value) must be a line this
-/// skips too, or the two halves of this module would be reading different
-/// files.
-fn directives_for<'a>(text: &'a str, host: &str) -> Vec<(&'a str, &'a str)> {
+/// A `Host` line the parse skips leaves the lines under it in the block
+/// above, so it misreads both the block it opens and the one it closes.
+fn directives_for<'a>(text: &'a str, host: &str) -> Result<Vec<(&'a str, &'a str)>, &'a str> {
     let mut found = Vec::new();
     let mut applies = false;
     for line in text.lines().map(str::trim) {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let mut parts = line.splitn(2, ' ');
-        let (Some(key), Some(value)) = (parts.next(), parts.next()) else {
+        let (key, value, parsed_alike) = split(line);
+        if value.is_empty() {
             continue;
-        };
-        let value = value.trim_start();
+        }
         if key.eq_ignore_ascii_case("host") {
-            applies = patterns_match(value, host);
+            let opens = patterns_match(value, host);
+            if !parsed_alike && (applies || opens) {
+                return Err(key);
+            }
+            applies = opens;
         } else if applies {
+            if !parsed_alike && TAKEN.contains(&key.to_lowercase().as_str()) {
+                return Err(key);
+            }
             found.push((key, value));
         }
     }
-    found
+    Ok(found)
 }
+
+/// A line's keyword and value, split as OpenSSH splits them: the keyword
+/// ends at whitespace or `=`, and one `=` with whitespace either side may
+/// stand before the value. The flag says whether the parse, which splits
+/// at the first space, reads the same keyword and value.
+fn split(line: &str) -> (&str, &str, bool) {
+    let end = line.find(|c: char| c.is_whitespace() || c == '=').unwrap_or(line.len());
+    let (key, rest) = line.split_at(end);
+    let value = rest.trim_start();
+    let value = value.strip_prefix('=').unwrap_or(value).trim_start();
+    let gap = &rest[..rest.len() - value.len()];
+    (key, value, gap.starts_with(' ') && !gap.contains('='))
+}
+
+/// The directives whose values are taken from the parse, the four
+/// [`Says`] holds. Any other line is refused by name or passed over
+/// however it is spelled, so only these need the parse to read them as
+/// written.
+const TAKEN: &[&str] = &["hostname", "user", "port", "identityfile"];
 
 /// A `Host` line's patterns against a hostname, by the file's own rule: a
 /// negated pattern that matches throws the whole line out, and any other
@@ -388,6 +429,11 @@ mod tests {
             ("Host vault\n  ForwardAgent yes\n", "ForwardAgent", "vault"),
             // In a glob block that covers this host, not only in its own.
             ("Host *.vault\n  ProxyCommand nc %h %p\n", "ProxyCommand", "a.vault"),
+            // Spelled with `=` or a tab, as OpenSSH reads it.
+            ("Host vault\n  HostName 10.0.0.5\n  ProxyJump=gate\n", "ProxyJump", "vault"),
+            ("Host vault\n  HostName 10.0.0.5\n  ProxyJump = gate\n", "ProxyJump", "vault"),
+            ("Host vault\n  HostName 10.0.0.5\n  ProxyJump\tgate\n", "ProxyJump", "vault"),
+            ("Host vault\n  ForwardAgent=yes\n", "ForwardAgent", "vault"),
         ] {
             let counsel = read_text(text, host);
             let Counsel::Refused(notice) = counsel else {
@@ -438,6 +484,9 @@ mod tests {
         for (text, word) in [
             ("Include ~/.ssh/config.d/*\nHost vault\n  Port 2222\n", "Include"),
             ("Host vault\n  Port 2222\nMatch host gate\n  User someone\n", "Match"),
+            ("Include=~/.ssh/config.d/*\nHost vault\n  Port 2222\n", "Include"),
+            ("Include\t~/.ssh/config.d/*\nHost vault\n  Port 2222\n", "Include"),
+            ("Host vault\n  Port 2222\nMatch=host gate\n  User someone\n", "Match"),
         ] {
             let counsel = read_text(text, "vault");
             let Counsel::Refused(notice) = counsel else {
@@ -445,6 +494,40 @@ mod tests {
             };
             assert!(notice.contains(word), "{notice}");
         }
+    }
+
+    #[test]
+    fn a_line_the_parse_would_skip_refuses_where_its_reading_is_taken() {
+        // OpenSSH goes to 10.0.0.5 and the parse, which splits at a space
+        // only, would not: the block is refused rather than half read.
+        for (text, word) in [
+            ("Host vault\n  HostName=10.0.0.5\n  Port 2222\n", "HostName"),
+            ("Host vault\n  HostName\t10.0.0.5\n  Port 2222\n", "HostName"),
+            ("Host vault\n  Port 2222\n  User = overseer\n", "User"),
+            // A `Host` line the parse skips folds the block under it into
+            // the one above, misreading the block it opens and the one it
+            // closes alike.
+            ("Host=vault\n  HostName 10.0.0.5\n", "Host"),
+            ("Host vault\n  Port 2222\nHost\tgate\n  HostName 10.9.9.9\n", "Host"),
+        ] {
+            let counsel = read_text(text, "vault");
+            let Counsel::Refused(notice) = counsel else {
+                panic!("{text:?} was not refused: {counsel:?}")
+            };
+            assert!(notice.contains(word), "{notice}");
+            assert!(notice.contains("as spelled"), "{notice}");
+        }
+        // A line whose value is passed over anyway, or a block that is
+        // not this host's, costs nothing however it is spelled.
+        let counsel = read_text(
+            "Host gate\n  HostName=10.9.9.9\nHost vault\n  HostName 10.0.0.5\n  \
+             ServerAliveInterval=60\n",
+            "vault",
+        );
+        assert_eq!(
+            counsel,
+            Counsel::Says(Says { host_name: Some("10.0.0.5".into()), ..Says::default() })
+        );
     }
 
     #[test]
