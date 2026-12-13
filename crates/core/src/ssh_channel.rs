@@ -24,7 +24,7 @@ use std::time::Instant;
 use rio_vt::performer::handler::Processor;
 
 use crate::dcs::{DcsParser, DcsTap};
-use crate::session::{Pumped, Replies, ReplyListener, Term};
+use crate::session::{expire_sync, Pumped, Replies, ReplyListener, Term};
 use crate::size::TermSize;
 
 /// What the wire has for the grid.
@@ -180,11 +180,7 @@ impl<T: DcsTap> SshChannel<T> {
         if !replies.is_empty() {
             self.write(&replies);
         }
-        if let Some(deadline) = self.processor.sync_timeout().sync_timeout() {
-            if deadline <= Instant::now() {
-                self.processor.stop_sync(&mut self.term);
-            }
-        }
+        expire_sync(&mut self.processor, &mut self.term);
         out
     }
 

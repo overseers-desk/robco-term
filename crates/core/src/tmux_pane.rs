@@ -32,7 +32,7 @@ use std::time::Instant;
 use rio_vt::performer::handler::Processor;
 
 use crate::dcs::DcsTap;
-use crate::session::{Pumped, ReplyListener, Session, Term};
+use crate::session::{expire_sync, Pumped, ReplyListener, Session, Term};
 use crate::size::TermSize;
 use crate::ssh_channel::SshChannel;
 
@@ -99,6 +99,11 @@ impl TmuxPane {
         self.size
     }
 
+    /// When the pending synchronized update expires, if one is pending.
+    pub fn sync_deadline(&self) -> Option<Instant> {
+        self.processor.sync_timeout().sync_timeout()
+    }
+
     pub fn term(&self) -> &Term {
         &self.term
     }
@@ -128,12 +133,17 @@ pub enum ChannelSession<T: DcsTap> {
 
 impl<T: DcsTap> ChannelSession<T> {
     /// Drain the slot's own source. A tmux pane has none; its bytes arrive
-    /// through [`TmuxPane::feed`] on the gateway's pump, so its arm is idle.
-    /// An SSH channel's source is the connection thread's queue.
+    /// through [`TmuxPane::feed`] on the gateway's pump, so its arm reads
+    /// nothing and only ends a synchronized update past its deadline, as the
+    /// other two arms do after reading. An SSH channel's source is the
+    /// connection thread's queue.
     pub fn pump(&mut self) -> Pumped {
         match self {
             ChannelSession::Pty(s) => s.pump(),
-            ChannelSession::TmuxPane(_) => Pumped::default(),
+            ChannelSession::TmuxPane(s) => {
+                expire_sync(&mut s.processor, &mut s.term);
+                Pumped::default()
+            }
             ChannelSession::Ssh(s) => s.pump(),
         }
     }
@@ -212,13 +222,13 @@ impl<T: DcsTap> ChannelSession<T> {
         }
     }
 
-    /// When the pending synchronized update expires. A PTY session and an
-    /// SSH channel each hold one, because each owns its parser; a pane's
-    /// BSU/ESU pass through tmux, which runs its own timeout server-side.
+    /// When the pending synchronized update expires. Every arm owns its
+    /// parser and so its update: tmux passes a pane program's BSU and ESU
+    /// through `%output` untouched, to the pane's parser here.
     pub fn sync_deadline(&self) -> Option<Instant> {
         match self {
             ChannelSession::Pty(s) => s.sync_deadline(),
-            ChannelSession::TmuxPane(_) => None,
+            ChannelSession::TmuxPane(s) => s.sync_deadline(),
             ChannelSession::Ssh(s) => s.sync_deadline(),
         }
     }
@@ -307,6 +317,24 @@ mod tests {
         s.write(b"\r");
         assert_eq!(s.take_input(), b"ls\r");
         assert!(s.take_input().is_empty(), "a drain drains");
+    }
+
+    /// A pane program's synchronized update reaches this parser through
+    /// `%output`, and a program that never ends it must not hold the
+    /// screen: the update ends at its deadline on the pane's pump, as a PTY
+    /// session's does.
+    #[test]
+    fn a_synchronized_update_never_ended_expires_on_the_pump() {
+        let mut slot: ChannelSession<crate::tmux_cc::ControlModeTap> =
+            ChannelSession::TmuxPane(TmuxPane::new(size(), 100, false));
+        slot.feed(b"\x1b[?2026h");
+        slot.feed(b"held");
+        assert!(!viewport_text(slot.term())[0].contains("held"), "the update holds");
+        let deadline = slot.sync_deadline().expect("a deadline while it holds");
+        std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
+        slot.pump();
+        assert!(viewport_text(slot.term())[0].starts_with("held"));
+        assert_eq!(slot.sync_deadline(), None);
     }
 
     #[test]

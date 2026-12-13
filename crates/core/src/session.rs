@@ -35,6 +35,23 @@ use crate::size::TermSize;
 /// The VT state machine and grid in one type, as rio-vt models it.
 pub type Term = Crosswords<ReplyListener>;
 
+/// Flush a synchronized update whose deadline has passed.
+///
+/// A `BSU` (`ESC P = 1 s`) tells the terminal to hold rendering until
+/// `ESU`. If the application dies mid-update the screen would freeze
+/// forever, so the sequence carries a timeout. `Processor` only
+/// enforces it lazily, on the next `advance`; an embedder that stops
+/// receiving bytes never reaches that call. Every session that owns its
+/// parser calls this on every pump, the price of owning the loop that feeds
+/// it: nothing else calls `sync_timeout()` for us.
+pub(crate) fn expire_sync(processor: &mut Processor, term: &mut Term) {
+    if let Some(deadline) = processor.sync_timeout().sync_timeout() {
+        if deadline <= Instant::now() {
+            processor.stop_sync(term);
+        }
+    }
+}
+
 /// A fresh grid of `size`, the one place a channel's grid is built.
 ///
 /// Local, SSH and tmux channels face the same glass, so they take the same
@@ -374,7 +391,7 @@ impl<T: DcsTap> Session<T> {
         // makes later in this same pump.
         self.drop_input_in_control_mode();
 
-        self.expire_sync();
+        expire_sync(&mut self.processor, &mut self.term);
         out
     }
 
@@ -502,23 +519,6 @@ impl<T: DcsTap> Session<T> {
     #[cfg(windows)]
     fn child_gone(&mut self) -> bool {
         matches!(self.pty.next_child_event(), Some(ChildEvent::Exited(_)))
-    }
-
-    /// Flush a synchronized update whose deadline has passed.
-    ///
-    /// A `BSU` (`ESC P = 1 s`) tells the terminal to hold rendering until
-    /// `ESU`. If the application dies mid-update the screen would freeze
-    /// forever, so the sequence carries a timeout. `Processor` only
-    /// enforces it lazily, on the next `advance`; an embedder that stops
-    /// receiving bytes never reaches that call. Honouring it here, on
-    /// every pump, is the price of owning the read loop: nothing else calls
-    /// `sync_timeout()` for us.
-    fn expire_sync(&mut self) {
-        if let Some(deadline) = self.processor.sync_timeout().sync_timeout() {
-            if deadline <= Instant::now() {
-                self.processor.stop_sync(&mut self.term);
-            }
-        }
     }
 
     /// When the pending synchronized update expires, if one is pending.
