@@ -74,17 +74,22 @@ fn at(column: u32, row: u32) -> PhysicalPosition<f64> {
     )
 }
 
-fn wait_for_screen(surface: &mut TerminalSurface, text: &str) {
+/// Pump until the alphabet is on all four of its rows. The child writes them
+/// one `printf` at a time, and under load they reach the pty in separate
+/// reads, so the first row on the glass says nothing of the rest, and a
+/// probe presses on a later one.
+fn wait_for_alphabet(surface: &mut TerminalSurface) {
+    let rows = |s: &TerminalSurface| s.viewport_text().iter().filter(|l| l.contains(ALPHABET)).count();
     let deadline = Instant::now() + Duration::from_secs(10);
     while Instant::now() < deadline {
         surface.pump();
-        if surface.viewport_text().iter().any(|l| l.contains(text)) {
+        if rows(surface) == 4 {
             return;
         }
         std::thread::sleep(Duration::from_millis(5));
     }
     panic!(
-        "timed out waiting for {text:?}\n--- screen ---\n{}",
+        "timed out waiting for four rows of the alphabet\n--- screen ---\n{}",
         surface.viewport_text().join("\n")
     );
 }
@@ -149,7 +154,7 @@ fn a_config_edit_changes_the_pointer_mapping_without_restart() {
     );
     let mut surface = TerminalSurface::headless(&scripted(), well);
     surface.set_settings(Arc::clone(&handle));
-    wait_for_screen(&mut surface, ALPHABET);
+    wait_for_alphabet(&mut surface);
 
     // Baseline: clicking columns 10..15 selects "KLMNO" (letters K..O),
     // margin barely nudging anything.
@@ -234,7 +239,7 @@ fn a_click_lands_on_the_same_cell_at_dpr_1_and_dpr_2() {
         );
         let mut surface = TerminalSurface::headless(&scripted(), well);
         surface.set_settings(Arc::clone(&handle));
-        wait_for_screen(&mut surface, ALPHABET);
+        wait_for_alphabet(&mut surface);
 
         // A logical point becomes a physical one by the ratio, which is what
         // the platform hands `cursor_moved` on a HiDPI screen.
@@ -302,7 +307,7 @@ fn the_selection_model_key_reaches_the_next_drag() {
     );
     let mut surface = TerminalSurface::headless(&scripted(), well);
     surface.set_settings(Arc::clone(&handle));
-    wait_for_screen(&mut surface, ALPHABET);
+    wait_for_alphabet(&mut surface);
 
     // A press four pixels right of the middle of column 10, which is its
     // right half whatever the couple of pixels of margin do to the mapping.
