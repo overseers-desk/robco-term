@@ -1,3 +1,32 @@
+robco-term (0.4.1) unstable; urgency=medium
+
+  * PREV, NEXT and Alt+PgDown turn to an empty page past the last open
+    channel, so a bank tall enough to hold every channel on one page, as
+    a fullscreen one often is, still has a next page.
+  * Ctrl+Shift+1 to 4 tells the program on the channel on screen that its
+    screen is that many glassfuls tall, and the same digit again moves the
+    glass between the cursor, the bottom and the top of it.
+    Ctrl+Shift+Up and Down move the glass a line. The height belongs to
+    the channel and ends with it.
+  * Each channel keeps its own scroll position, so a channel coming back
+    to the glass is shown where it was left.
+  * Text copied here pastes into Chrome and Electron apps on GNOME
+    Wayland.
+  * A selection's highlight leaves once the text under it is rewritten,
+    and a link or a find hit stays with the text it was taken from.
+  * Alt+digit and Alt+Shift+digit chords work on AZERTY, Spanish and other
+    layouts where the number row makes a symbol.
+  * Terminal output can no longer delete a local file through a
+    kitty-graphics temp-file path (RUSTSEC-2026-0430).
+  * Over SSH, what is said before the shell starts appears in the order it
+    was said, and ~/.ssh/config lines written with = or a tab are read as
+    OpenSSH reads them.
+  * Default Amber is set in Cascadia Mono, and a flat screen's glass no
+    longer lies over the chassis's moulding.
+  * A large font loads in less memory.
+
+ -- Weiwu Zhang <a@colourful.land>  Wed, 16 Dec 2026 05:05:34 +1000
+
 robco-term (0.4.0) unstable; urgency=medium
 
   * The screen and the chassis are chosen separately again, so any screen
