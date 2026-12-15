@@ -729,9 +729,8 @@ fn a_store_under_a_resting_pointer_leaves_the_titles_unrolled() {
 /// (`tmux_flow`), and the rule itself in `app::channels`.
 #[test]
 fn alt_page_keys_step_within_a_bank_without_moving_the_air() {
-    // A three-key page, so a second page exists as soon as the next free slot
-    // is past the first three: paging only unrolls a page far enough to
-    // reach the slot a new channel would take.
+    // A three-key page filled by three channels, so the second page is the
+    // empty one past them.
     // 313 = the 240 the rows need plus the annunciator pager's 73.
     let mut surface = surface_of_height(313);
     assert_eq!(surface.bank_strips().rows.len(), 3);
@@ -807,6 +806,21 @@ fn a_press_on_the_pagers_keys_walks_the_pages() {
     press(&mut surface, prev);
     assert_eq!(surface.bank_strips().page_index, 0, "and clamps at page one");
     assert_eq!(surface.channels().current_channel(), before);
+}
+
+/// NEXT turns to the page past the last open channel however few channels the
+/// page on view holds: two on an eleven-key page still have a second page.
+#[test]
+fn next_turns_past_a_page_that_is_not_full() {
+    let mut surface = surface();
+    wait_for_prompt(&mut surface);
+    character(&mut surface, "t", CTRL_SHIFT);
+    assert_eq!(surface.bank_strips().page_count, 2);
+    let (_, next) = pager_keys(&surface);
+    press(&mut surface, next);
+    let strips = surface.bank_strips();
+    assert_eq!(strips.page_index, 1, "NEXT stood still on a page with dark keys");
+    assert_eq!(strips.rows[0].channel, ROWS_ON_PAGE + 1);
 }
 
 /// The window's title is the current channel's, and it follows the knob. A

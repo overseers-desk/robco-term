@@ -1141,8 +1141,8 @@ fn phase_17_paging_across_banks_brings_each_one_back_to_the_channel_it_was_left_
     let bank = attach(&mut surface, &server);
     assert_eq!(
         surface.bank_strips().page_count,
-        2,
-        "one page per bank, so a step is a crossing"
+        3,
+        "one page per bank, so a step is a crossing, and the empty page past the last"
     );
     assert_eq!(surface.channels().on_air(), (bank, 1), "the air crossed");
 

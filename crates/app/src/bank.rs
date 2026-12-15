@@ -283,8 +283,8 @@ mod tests {
         assert_eq!(second.rows[0].label, 1, "the keys are reused");
         assert_eq!(second.rows[0].channel, 6, "the slot behind them is not");
         assert_eq!(second.rows[0].numeral, "01");
-        // Twelve open slots and the next free one is 13, so three pages of five.
-        assert_eq!(second.page_count, 3);
+        // Twelve open slots fill three pages of five, and one page follows them.
+        assert_eq!(second.page_count, 4);
     }
 
     #[test]

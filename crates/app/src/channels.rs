@@ -420,22 +420,31 @@ impl<S> Channels<S> {
             .unwrap_or(0)
     }
 
-    /// The pager walks one flattened space over every bank: each
-    /// unrolls into as many pages as its slots need, every open slot reachable
-    /// and so is the slot a new channel will take. A bank
-    /// with an identity heads each page with its band, which costs a row.
+    /// The pager walks one flattened space over every bank: each unrolls
+    /// into as many pages as its slots need, every open slot reachable and so
+    /// is the slot a new channel will take. The last bank unrolls one page
+    /// past its last open slot, so the pager has a next page until the last
+    /// bank's last slot, however few channels the page on view holds; a bank
+    /// with another after it needs none, its next page being that bank's
+    /// first. A bank with an identity heads each page with its band, which
+    /// costs a row.
     pub fn view_pages(&self, rows_visible: i32) -> Vec<ViewPage> {
+        let last = self.banks.len().saturating_sub(1);
         self.banks
             .iter()
-            .map(|b| {
+            .enumerate()
+            .map(|(i, b)| {
                 let rows = (rows_visible - i32::from(self.bank_identity(b.id).is_some())).max(1);
+                let ceil = |slots: i32| (slots + rows - 1) / rows;
                 let span = self.highest_open(b.id).max(self.next_slot(b.id)).max(1) as i32;
-                ViewPage {
-                    bank: b.id,
-                    rows,
-                    // JS `Math.ceil(span / rows)` on two positive integers.
-                    count: (span + rows - 1) / rows,
-                }
+                let count = if i == last {
+                    // `next_slot` is never above `highest_open + 1`, so the
+                    // page past the last open slot still reaches it.
+                    (ceil(self.highest_open(b.id) as i32) + 1).min(ceil(CHANNEL_CAP as i32))
+                } else {
+                    ceil(span)
+                };
+                ViewPage { bank: b.id, rows, count }
             })
             .collect()
     }
@@ -1247,17 +1256,31 @@ mod tests {
     }
 
     #[test]
-    fn view_pages_unroll_every_bank_far_enough_to_reach_its_next_slot() {
+    fn view_pages_reach_each_banks_next_slot_and_one_page_past_the_last_bank() {
         let mut set = channels();
-        // One channel: one page, which still has to reach slot 2.
-        assert_eq!(set.view_pages(4), vec![ViewPage { bank: 0, rows: 4, count: 1 }]);
-        open(&mut set, 0, 4, 4);
-        // Slots 1 and 4 open with 4 on the air: the next channel takes 5,
-        // which a second page has to reach.
+        // One channel on a page of four: that page and an empty one after it.
         assert_eq!(set.view_pages(4), vec![ViewPage { bank: 0, rows: 4, count: 2 }]);
-        // From slot 1 the next is 2, and one page of four holds it all.
-        set.select_channel(0, 1);
-        assert_eq!(set.view_pages(4), vec![ViewPage { bank: 0, rows: 4, count: 1 }]);
+        // Slot 4 fills the first page; slot 5, where the next channel goes,
+        // opens the second.
+        open(&mut set, 0, 4, 4);
+        assert_eq!(set.view_pages(4), vec![ViewPage { bank: 0, rows: 4, count: 2 }]);
+        // A page of twenty holds both, and still has one after it.
+        assert_eq!(set.view_pages(20), vec![ViewPage { bank: 0, rows: 20, count: 2 }]);
+        // With a bank after it, the home bank ends at the page reaching its
+        // next slot: its next page is the attached bank's first, and the
+        // empty page moves to the end, after the attached bank's.
+        let attached = set.attach(0, 4, "prime").unwrap();
+        assert_eq!(
+            set.view_pages(20),
+            vec![
+                ViewPage { bank: 0, rows: 20, count: 1 },
+                ViewPage { bank: attached, rows: 19, count: 1 },
+            ]
+        );
+        set.collapse_bank(attached, None);
+        // The last page is the one holding slot 99: nothing past the cap.
+        open(&mut set, 0, 99, 99);
+        assert_eq!(set.view_pages(20), vec![ViewPage { bank: 0, rows: 20, count: 5 }]);
     }
 
     #[test]
