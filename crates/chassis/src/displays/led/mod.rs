@@ -168,7 +168,7 @@ mod tests {
 
     #[test]
     fn window_colors_amber_powered_bright() {
-        // An amber phosphor colour, the Amdek Video 310A Reborn screen's:
+        // An amber phosphor colour:
         // "#ff8100" -> Rgba(255/256, 129/256, 0, 1).
         let amber = crate::color::str_to_color("#ff8100");
         let c = window_colors(amber, true, true);

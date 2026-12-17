@@ -326,10 +326,9 @@ fn a_parameter_can_be_overridden_after_it_is_built() {
 /// These three numbers are the recorded golden values for the amber look.
 /// They come out of the screen's `font_color` `#ff8100`,
 /// `saturation_color` 0.2 and `contrast` 0.8 evaluated by hand from the
-/// defining formula -- the *preset's* saturation, not the 0.25 a bare
-/// default would carry before a screen profile overrides it.
+/// defining formula.
 #[test]
-fn the_shipped_profile_colour_matches_the_recorded_endpoints() {
+fn the_amber_screen_colour_matches_the_recorded_endpoints() {
     let cfg = Config {
         screen: config::presets::screen_preset("Amdek Video 310A Reborn").expect("a built-in screen"),
         ..Config::default()

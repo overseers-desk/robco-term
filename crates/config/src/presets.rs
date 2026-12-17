@@ -88,7 +88,8 @@ fn groups() -> &'static [ScreenGroup] {
 }
 
 /// One screen file, completed from the base. The files are this crate's
-/// own and the tests read every one, so a fault here is a build fault.
+/// own and its tests load every one, so a fault here fails the tests
+/// before it can reach a launch.
 fn screen(text: &str, base: &DocumentMut) -> ScreenSettings {
     let mut doc = parse(text);
     crate::toml::fill_missing(doc.as_table_mut(), base.as_table());

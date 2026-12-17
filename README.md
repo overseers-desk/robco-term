@@ -21,8 +21,8 @@ bank, and the tmux integration below are this project's own.
 menu: colour, curvature, bloom, burn-in persistence, static, flicker,
 horizontal sync wobble, jitter, and which scanline or pixel grid is laid over
 the type. Screens come built in, grouped: imagined looks such as `New Vegas`
-and `Chiba City`, plain ones such as `Plain Black` and `E-Ink`, real
-machines reborn on modern glass such as `IBM 3278 Reborn`, and emulations of
+and `Chiba City`, plain ones such as `Plain Black` and `E-Ink`, period
+looks rebuilt from modern parts such as `IBM 3278 Reborn`, and emulations of
 real machines from `Commodore 64` and `Apple ][` to `Sun SPARCstation`. Each
 one is a starting point you adjust rather than a fixed skin.
 

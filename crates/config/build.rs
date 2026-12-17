@@ -37,7 +37,8 @@ fn main() {
 }
 
 /// The numbered folders (or `.toml` files) directly under `dir`, in number
-/// order. A missing or repeated number stops the build.
+/// order. A name with no leading number, or a number used twice, stops the
+/// build.
 fn numbered(dir: &Path, folders: bool) -> Vec<PathBuf> {
     let mut entries: Vec<(u32, PathBuf)> = Vec::new();
     for entry in fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
