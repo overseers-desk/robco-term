@@ -67,13 +67,14 @@ pub fn screen_groups() -> Vec<ScreenGroup> {
             screens: vec![
                 ScreenSettings::default(),
                 ScreenSettings {
-                    name: "Monochrome Green".to_string(),
-                    font_color: "#0ccc68".to_string(),
+                    name: "RobCo Term".to_string(),
+                    font_color: "#21e779".to_string(),
                     chroma_color: 0.0,
                     saturation_color: 0.0,
                     screen_curvature: 0.3,
                     bloom: 0.5,
-                    font_name: "DEPARTURE_MONO_SCALED".to_string(),
+                    font_name: "EXCELSIOR_SCALED".to_string(),
+                    line_spacing: 0.0,
                     screen_radius: 0.2,
                     frame_color: "#d4d4d4".to_string(),
                     frame_shininess: 0.1,

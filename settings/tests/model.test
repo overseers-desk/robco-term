@@ -52,7 +52,7 @@ test schema-1.1 {defaults are raw TOML, screens in declaration order} -constrain
     list [::rcsettings::model::shipped screen bloom] \
         [lrange [::rcsettings::model::screen_names] 0 2] \
         [dict get [::rcsettings::model::kit switchboard] channel_display]
-} -result {0.6 {{P3 Amber} {Monochrome Green} {Neon Cyan}} {"tape"}}
+} -result {0.6 {{P3 Amber} {RobCo Term} {Neon Cyan}} {"tape"}}
 
 test schema-1.2 {fonts are catalogue key and display name} -constraints realBinary -body {
     lindex [::rcsettings::model::fonts] 6
