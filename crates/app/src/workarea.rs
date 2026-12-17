@@ -1,6 +1,6 @@
 //! How wide the desktop actually is, panels and docks taken off.
 //!
-//! One caller, one moment: [`crate::shell::Shell`] sizing the first window.
+//! One caller, one moment: [`crate::shell::Shell`] sizing a window it opens.
 //! A window is mapped at the size it was created with, so a floor discovered
 //! afterwards can only be applied as a resize the user watches happen. Once
 //! the window stands, nothing here is consulted again: the chassis fits its
@@ -39,10 +39,12 @@ use winit::event_loop::ActiveEventLoop;
 /// `_NET_WORKAREA` are both measured in.
 type Rect = (i64, i64, i64, i64);
 
-/// The usable desktop for a window about to be created, in physical pixels.
+/// The usable desktop for a window about to be created, in physical pixels,
+/// and the scale factor of the monitor it was measured on, which is what
+/// turns it into the logical pixels a window is created in.
 ///
 /// `None` when no monitor answers, which leaves the caller its own default.
-pub fn usable_size(event_loop: &ActiveEventLoop) -> Option<(u32, u32)> {
+pub fn usable_size(event_loop: &ActiveEventLoop) -> Option<((u32, u32), f64)> {
     let monitor = event_loop
         .primary_monitor()
         .or_else(|| event_loop.available_monitors().next())?;
@@ -57,7 +59,10 @@ pub fn usable_size(event_loop: &ActiveEventLoop) -> Option<(u32, u32)> {
 
     let usable = work_area().and_then(|area| intersection(area, screen));
     let (_, _, width, height) = usable.unwrap_or(screen);
-    Some((width.max(0) as u32, height.max(0) as u32))
+    Some((
+        (width.max(0) as u32, height.max(0) as u32),
+        monitor.scale_factor(),
+    ))
 }
 
 /// The rectangle common to both, or `None` when they do not overlap.

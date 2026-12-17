@@ -32,7 +32,7 @@ use std::time::Instant;
 
 use term::rio_vt::clipboard::Clipboard;
 use winit::application::ApplicationHandler;
-use winit::dpi::{PhysicalPosition, PhysicalSize, Size};
+use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize, Size};
 use winit::event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
@@ -287,11 +287,14 @@ pub struct ShellConfig {
     /// a hint that rose as the bank widened would grow a window the user had
     /// narrowed.
     pub bank_minimum: u32,
-    /// The screen well's floor in *logical* pixels, asked for as each window
-    /// opens -- `crate::window::well_minimum_for` at scale factor 1, where the
-    /// logical and physical numbers are the same one, under the settings as
-    /// they stand -- for the size the window opens at: the room the profile's
-    /// font needs for a `term::FLOOR_COLS` x `term::FLOOR_ROWS` grid. Zero
+    /// The screen well's floor in physical pixels at the scale factor it is
+    /// handed, asked for as each window opens --
+    /// `crate::window::well_minimum_for` under the settings as they stand, at
+    /// the factor of the monitor the window is opening on -- for the size the
+    /// window opens at: the room the profile's font needs for a
+    /// `term::FLOOR_COLS` x `term::FLOOR_ROWS` grid. It is the same number the
+    /// window's own [`Surface::well_minimum`] answers once it stands, which
+    /// is what makes the size it opens at one its hint will not grow. Zero
     /// leaves the default window size alone, which is what a shell whose
     /// windows are empty ([`ShellConfig::empty`]) wants.
     ///
@@ -301,7 +304,7 @@ pub struct ShellConfig {
     /// frame is a resize the user watches happen. The rule itself is each
     /// window's own minimum-size hint, which every surface measures against
     /// the font it is drawing with and re-applies as that font moves.
-    pub well_minimum: Box<dyn Fn() -> (u32, u32)>,
+    pub well_minimum: Box<dyn Fn(f64) -> (u32, u32)>,
     /// Builds whatever goes inside a window. Called once per window, so
     /// each window gets its own surface and session.
     pub surface_factory: SurfaceFactory,
@@ -319,7 +322,7 @@ impl ShellConfig {
             ssh: None,
             bank_width: 0,
             bank_minimum: 0,
-            well_minimum: Box::new(|| (0, 0)),
+            well_minimum: Box::new(|_| (0, 0)),
             surface_factory: Box::new(|_, _| Box::new(EmptySurface)),
             clipboard: Rc::new(RefCell::new(Clipboard::new_nop())),
         }
@@ -343,6 +346,10 @@ struct WindowState {
     /// read one back, and both halves of it move at runtime, so the last one
     /// set is kept to tell a hint that moved from a hint asked for again.
     hint: (u32, u32),
+    /// Set as the window leaves fullscreen and spent on the next `Resized`,
+    /// which carries the size the window manager restored: see
+    /// [`WindowState::lift_to_hint`].
+    leaving_fullscreen: bool,
 }
 
 impl WindowState {
@@ -369,7 +376,22 @@ impl WindowState {
             .set_min_inner_size(Some(Size::Physical(PhysicalSize::new(
                 min_width, min_height,
             ))));
-        let now = self.window.inner_size();
+        self.lift_to_hint(self.window.inner_size());
+    }
+
+    /// Asks for the window to be grown to its minimum-size hint, when `now`
+    /// is under it.
+    ///
+    /// Also the way out of fullscreen. A fullscreen window is the screen's
+    /// size whatever its hint says, so a hint that rose while it was
+    /// fullscreen -- the font grew, or the window was created fullscreen
+    /// before its floor was known -- asked for nothing; leaving fullscreen
+    /// then hands back the size the window had before, under the hint, and
+    /// a window manager enforces a minimum on the next drag, not on a
+    /// restore. The restored size is known only from the `Resized` that
+    /// follows, so the check waits for it.
+    fn lift_to_hint(&self, now: PhysicalSize<u32>) {
+        let (min_width, min_height) = self.hint;
         if now.width < min_width || now.height < min_height {
             let _ = self
                 .window
@@ -455,21 +477,29 @@ impl Shell {
         fullscreen: bool,
         ssh: Option<&crate::ssh::SshRequest>,
     ) {
-        // A fullscreen window's inner size is the compositor's to choose, so
-        // nothing is measured for one and no property is read.
-        let usable = (!fullscreen)
-            .then(|| workarea::usable_size(event_loop))
-            .flatten();
-        let well_minimum = (self.config.well_minimum)();
+        // Measured for a fullscreen window too: its inner size is the
+        // compositor's while it is fullscreen, but the size it is created at
+        // is the one leaving fullscreen restores, and that should be the size
+        // a window opened normally would have had.
+        let usable = workarea::usable_size(event_loop);
+        let scale_factor = usable.map_or(1.0, |(_, scale_factor)| scale_factor);
+        let well_minimum = logical_ceil((self.config.well_minimum)(scale_factor), scale_factor);
         let (width, height) = opening_size(
             (self.config.bank_width + well_minimum.0, well_minimum.1),
             (self.config.bank_minimum + well_minimum.0, well_minimum.1),
             usable,
         );
+        log::debug!(
+            "opening at {width}x{height} logical, scale factor {scale_factor}, usable {:?}",
+            usable.map(|(size, _)| size)
+        );
 
         let mut attributes = WindowAttributes::default()
             .with_title(self.config.identity.clone())
-            .with_inner_size(Size::Physical(PhysicalSize::new(width, height)));
+            .with_inner_size(Size::Logical(LogicalSize::new(
+                f64::from(width),
+                f64::from(height),
+            )));
 
         // The binary's own basename is the application's identity, so a
         // renamed copy is a separate application to the window manager
@@ -511,6 +541,7 @@ impl Shell {
             title,
             cursor: PhysicalPosition::new(0.0, 0.0),
             hint: (0, 0),
+            leaving_fullscreen: false,
         };
         // The hint is applied after creation rather than through the window's
         // attributes: half of it is the surface's font, which is resolved
@@ -569,30 +600,49 @@ fn menu_target<Id: Copy + PartialEq>(focused: Option<Id>, open: &[Id]) -> Option
 /// to hold the bank the profile asks for beside a terminal grid, then held
 /// down to the desktop it has to fit on, then raised again past nothing.
 ///
-/// `want` is that raised default, `floor` the window's own minimum, and
-/// `usable` the desktop with its panels taken off, or `None` where no monitor
-/// answered. The three are in physical pixels, the unit the default size is
-/// quoted in; the floor is logical and the two are the same number on the
-/// display the default was chosen for, with any other scale factor corrected
-/// by the hint the window carries.
+/// `want` is that raised default and `floor` the window's own minimum, both in
+/// logical pixels, the unit the default size is quoted in and the answer is
+/// given in. `usable` is the desktop with its panels taken off, in the
+/// physical pixels a monitor is measured in, beside that monitor's scale
+/// factor, or `None` where no monitor answered; it is brought to logical
+/// pixels rounding down, so a window held to it fits.
 ///
 /// The floor wins over the desktop, deliberately. On a screen too small to
 /// hold the least bank beside eighty columns by twenty-four, the window is
 /// wider than the desktop and the terminal is a terminal; the alternative is
 /// a window that fits the screen and cannot show a grid every curses program
 /// assumes it has.
-fn opening_size(want: (u32, u32), floor: (u32, u32), usable: Option<(u32, u32)>) -> (u32, u32) {
+fn opening_size(
+    want: (u32, u32),
+    floor: (u32, u32),
+    usable: Option<((u32, u32), f64)>,
+) -> (u32, u32) {
     let (want_w, want_h) = (
         geometry::DEFAULT_SIZE.0.max(want.0),
         geometry::DEFAULT_SIZE.1.max(want.1),
     );
     match usable {
-        Some((usable_w, usable_h)) => (
-            want_w.min(usable_w).max(floor.0),
-            want_h.min(usable_h).max(floor.1),
-        ),
+        Some(((usable_w, usable_h), scale_factor)) => {
+            let scale = scale_factor.max(f64::EPSILON);
+            let usable_w = (f64::from(usable_w) / scale).floor() as u32;
+            let usable_h = (f64::from(usable_h) / scale).floor() as u32;
+            (
+                want_w.min(usable_w).max(floor.0),
+                want_h.min(usable_h).max(floor.1),
+            )
+        }
         None => (want_w, want_h),
     }
+}
+
+/// A physical size in logical pixels, rounding up: a window half a physical
+/// pixel short of its floor is a window under it.
+fn logical_ceil(physical: (u32, u32), scale_factor: f64) -> (u32, u32) {
+    let scale = scale_factor.max(f64::EPSILON);
+    (
+        (f64::from(physical.0) / scale).ceil() as u32,
+        (f64::from(physical.1) / scale).ceil() as u32,
+    )
 }
 
 /// A window's size in character cells.
@@ -681,6 +731,12 @@ impl ApplicationHandler<ShellEvent> for Shell {
             }
             WindowEvent::Resized(size) => {
                 if let Some(state) = self.windows.get_mut(&window_id) {
+                    // Once, so a window manager that keeps a restored window
+                    // under its hint is asked once and not on every resize.
+                    if state.leaving_fullscreen && !state.fullscreen {
+                        state.leaving_fullscreen = false;
+                        state.lift_to_hint(size);
+                    }
                     state.surface.resized(size);
                     let cell = state.surface.cell_size();
                     state.overlay.resized(grid_size(size, cell));
@@ -735,6 +791,7 @@ impl ApplicationHandler<ShellEvent> for Shell {
                     PhysicalKey::Code(KeyCode::F11) => {
                         if let Some(state) = self.windows.get_mut(&window_id) {
                             state.fullscreen = !state.fullscreen;
+                            state.leaving_fullscreen = !state.fullscreen;
                             state.window.set_fullscreen(
                                 state.fullscreen.then(|| Fullscreen::Borderless(None)),
                             );
@@ -945,7 +1002,7 @@ mod tests {
     fn a_roomy_desktop_leaves_the_opening_size_alone() {
         // 1024x768 is the appliance's own default and this desktop has room
         // for it, so nothing here changes what the window opens at.
-        let opened = opening_size((567, 240), (519, 240), Some((1920, 1080)));
+        let opened = opening_size((567, 240), (519, 240), Some(((1920, 1080), 1.0)));
         assert_eq!(opened, geometry::DEFAULT_SIZE);
     }
 
@@ -954,13 +1011,13 @@ mod tests {
         // The shipped chassis with a font whose grid costs 1018 px: the
         // window opens at the bank plus that, rather than at 1024 and being
         // grown a frame later.
-        let opened = opening_size((1265, 730), (1217, 730), Some((1920, 1080)));
+        let opened = opening_size((1265, 730), (1217, 730), Some(((1920, 1080), 1.0)));
         assert_eq!(opened, (1265, 768));
     }
 
     #[test]
     fn a_desktop_narrower_than_the_appliance_holds_the_window_down_to_it() {
-        let opened = opening_size((1265, 730), (1217, 730), Some((1152, 864)));
+        let opened = opening_size((1265, 730), (1217, 730), Some(((1152, 864), 1.0)));
         assert_eq!(opened, (1217, 768));
     }
 
@@ -969,9 +1026,47 @@ mod tests {
         // A netbook screen against a profile whose least bank and eighty
         // columns want more than it has: the window is wider than the
         // desktop, which is the decision this function records.
-        let opened = opening_size((1265, 730), (1217, 730), Some((1024, 600)));
+        let opened = opening_size((1265, 730), (1217, 730), Some(((1024, 600), 1.0)));
         assert_eq!(opened, (1217, 730));
         assert!(opened.0 > 1024 && opened.1 > 600);
+    }
+
+    #[test]
+    fn a_scale_two_desktop_is_measured_in_the_units_the_window_opens_in() {
+        // The owner's 4K monitor at Xft.dpi 192: 3840x2160 device pixels are
+        // 1920x1080 logical, room for the profile's width, so the window
+        // opens at it and winit doubles it on the way to the screen.
+        let opened = opening_size((1265, 730), (1217, 730), Some(((3840, 2160), 2.0)));
+        assert_eq!(opened, (1265, 768));
+    }
+
+    #[test]
+    fn a_scale_two_desktop_narrower_than_the_appliance_holds_it_in_logical_pixels() {
+        // 2304x1728 device pixels at scale 2 hold 1152 logical columns: the
+        // window is held to that, not to 2304, which would be twice the
+        // screen once winit scaled it.
+        let opened = opening_size((1265, 730), (1217, 730), Some(((2304, 1728), 2.0)));
+        assert_eq!(opened, (1217, 768));
+        let opened = opening_size((1265, 1000), (1217, 900), Some(((2560, 1700), 2.0)));
+        assert_eq!(opened, (1265, 900));
+    }
+
+    #[test]
+    fn a_fractional_scale_rounds_the_desktop_down_so_the_window_fits() {
+        // 1366 / 1.5 = 910.67: a window of 911 logical pixels is 1367 device
+        // pixels, one more than the screen has.
+        let opened = opening_size((1265, 730), (800, 600), Some(((1366, 768), 1.5)));
+        assert_eq!(opened, (910, 600));
+    }
+
+    #[test]
+    fn a_physical_floor_becomes_logical_rounding_up() {
+        // The well's floor at scale 2 for the owner's profile, measured on the
+        // glass: 1716x996 device pixels are 858x498 logical, and an odd count
+        // rounds up so the window is not half a device pixel short.
+        assert_eq!(logical_ceil((1716, 996), 2.0), (858, 498));
+        assert_eq!(logical_ceil((1717, 997), 2.0), (859, 499));
+        assert_eq!(logical_ceil((1001, 601), 1.0), (1001, 601));
     }
 
     #[test]

@@ -453,11 +453,12 @@ fn main() -> ExitCode {
         .and_then(|spec| app::ssh::SshRequest::parse(spec).ok());
     shell_config.bank_width = bank_width;
     shell_config.bank_minimum = bank_minimum;
-    // At scale factor 1, which is the unit the default window size is quoted
-    // in; each window re-measures against its own factor once it has one.
+    // At the factor of the monitor the window is opening on, which the shell
+    // knows and this does not; each window re-measures against its own factor
+    // once it has one.
     shell_config.well_minimum = Box::new({
         let live_config = live_config.clone();
-        move || app::window::well_minimum_for(&live_config(), 1.0)
+        move |scale_factor| app::window::well_minimum_for(&live_config(), scale_factor)
     });
     // A second proxy, for the other direction: the single-instance listener's
     // hands new windows in, and each surface hands its bank width back out.

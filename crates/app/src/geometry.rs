@@ -28,5 +28,6 @@
 //! as the font or the screen well's margin is edited, so the shell
 //! re-applies the hint whenever it moves.
 
-/// The window's initial size.
+/// The window's initial size, in logical pixels: a window opened on a
+/// scale-2 monitor at this size is 2048x1536 device pixels.
 pub const DEFAULT_SIZE: (u32, u32) = (1024, 768);
