@@ -354,7 +354,7 @@ key = "/home/overseer/.ssh/id_gw"
     fn default_screen_is_default_amber() {
         // Startup loads this exact screen every first run, so it -- not just
         // the first list entry in the abstract -- is the schema default.
-        assert_eq!(ScreenSettings::default().name, "Default Amber");
+        assert_eq!(ScreenSettings::default().name, "P3 Amber");
         assert_eq!(
             ScreenSettings::default(),
             presets::screen_presets()[0].clone()
@@ -405,7 +405,7 @@ key = "/home/overseer/.ssh/id_gw"
     /// table is a hand-written home for facts whose authority is the schema
     /// and the built-in screens, so it drifts silently: a field added, a
     /// default changed, and the doc still says the old thing. This pins it.
-    /// `Config::default()` is the shipped appliance (Default Amber over
+    /// `Config::default()` is the shipped appliance (P3 Amber over
     /// Annunciator), so its serialized keys and values are the ground truth
     /// the three tables must match, key for key and default for default.
     /// Prose descriptions stay hand-written and unchecked; only the key and

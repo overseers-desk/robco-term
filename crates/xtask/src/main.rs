@@ -106,7 +106,7 @@ enum Command {
         /// Path to the terminal binary under test.
         binary: PathBuf,
         /// Profile name, passed as `--profile <name>`.
-        #[arg(long, default_value = "Default Amber")]
+        #[arg(long, default_value = "P3 Amber")]
         profile: String,
         #[arg(long, default_value_t = 1448)]
         width: u32,

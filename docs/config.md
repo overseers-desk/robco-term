@@ -104,7 +104,7 @@ Built-in screen names, in the groups the settings window offers them under:
 
 - **Plain**: `Plain Black`, `Plain White`, `E-Ink`.
 - **Reborn**: `IBM 3278 Reborn`.
-- **Imagination**: `Default Amber`, `Monochrome Green`, `Neon Cyan`,
+- **Imagination**: `P3 Amber`, `Monochrome Green`, `Neon Cyan`,
   `Ghost Terminal`, `Plasma`.
 - **Retro emulation**: `Commodore 64`, `Commodore PET`, `Apple ][`,
   `Atari 400`, `IBM VGA 8x16`, `Deep Blue`, `Sun SPARCstation`.
@@ -158,7 +158,7 @@ profile is user config, and that is what the flag is refusing to read.
 ## The keys
 
 Defaults below are the shipped ones: `[general]`'s own declarations,
-`[screen]`'s from the `Default Amber` screen, `[chassis]`'s from the
+`[screen]`'s from the `P3 Amber` screen, `[chassis]`'s from the
 Annunciator kit. Everything typed as a fraction runs `0.0` to `1.0` and is a
 slider by nature, and the interesting values are usually not the ends.
 
@@ -189,7 +189,7 @@ effects that age them.
 
 | Key | Default | What it does |
 |---|---|---|
-| `name` | `"Default Amber"` | Selects the built-in screen the table is measured against. See above: this is not a label. |
+| `name` | `"P3 Amber"` | Selects the built-in screen the table is measured against. See above: this is not a label. |
 | `background_color` | `"#000000"` | The unlit tube. |
 | `font_color` | `"#ff8100"` | The phosphor. |
 | `brightness` | `0.5` | Overall picture brightness. |
@@ -389,7 +389,7 @@ font_size = 28
 effects_frame_skip = 2
 
 [screen]
-name = "Default Amber"
+name = "P3 Amber"
 flickering = 0.0
 static_noise = 0.0
 burn_in = 0.15
@@ -401,5 +401,5 @@ shell = "slide-rule"
 Five keys moved, one screen and one shell named. Everything else comes from
 that screen and that shell's kit. That means every colour, every geometry,
 and every effect not listed. That is what "the file is a diff" buys you: this file
-still means the same thing after a release that retunes Default Amber, and it
+still means the same thing after a release that retunes P3 Amber, and it
 still means the same thing if you copy it to another machine.

@@ -22,7 +22,7 @@ menu: colour, curvature, bloom, burn-in persistence, static, flicker,
 horizontal sync wobble, jitter, and which scanline or pixel grid is laid over
 the type. Screens come built in, in four groups: plain ones (`Plain Black`,
 `Plain White`, `E-Ink`), `IBM 3278 Reborn`, imagined phosphors from
-`Default Amber` to `Plasma`, and emulations of real machines from
+`P3 Amber` to `Plasma`, and emulations of real machines from
 `Commodore 64` and `Apple ][` to `Sun SPARCstation`. Each one is a starting
 point you adjust rather than a fixed skin.
 

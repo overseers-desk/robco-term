@@ -52,7 +52,7 @@ test schema-1.1 {defaults are raw TOML, screens in declaration order} -constrain
     list [::rcsettings::model::shipped screen bloom] \
         [lrange [::rcsettings::model::screen_names] 0 2] \
         [dict get [::rcsettings::model::kit switchboard] channel_display]
-} -result {0.6 {{Default Amber} {Plain Black} {Plain White}} {"tape"}}
+} -result {0.6 {{P3 Amber} {Plain Black} {Plain White}} {"tape"}}
 
 test schema-1.2 {fonts are catalogue key and display name} -constraints realBinary -body {
     lindex [::rcsettings::model::fonts] 6
@@ -98,7 +98,7 @@ test effective-2.4 {a file naming no screen resolves against the shipped default
     list [::rcsettings::model::screen_name] \
         [::rcsettings::model::effective screen bloom] \
         [::rcsettings::model::effective chassis shell]
-} -result {{Default Amber} 0.6 annunciator}
+} -result {{P3 Amber} 0.6 annunciator}
 
 test set-3.1 {an edit changes one line and no other byte} -constraints realBinary -setup {
     set before [with_config $::fixture]
@@ -214,12 +214,12 @@ frame_color = \"#123456\"
 test switch-5.2 {naming the shipped default removes the name key} -constraints realBinary -setup {
     with_config $::fixture
 } -body {
-    ::rcsettings::model::switch_screen {Default Amber}
+    ::rcsettings::model::switch_screen {P3 Amber}
     list [::rcsettings::model::pinned screen name] \
         [::rcsettings::model::screen_name] \
         [::rcsettings::model::effective screen bloom] \
         [::tomledit::get [on_disk] screen.mystery_key]
-} -result {0 {Default Amber} 0.6 {"kept"}}
+} -result {0 {P3 Amber} 0.6 {"kept"}}
 
 test switch-5.3 {switching with no file writes the name alone} -constraints realBinary -setup {
     without_config

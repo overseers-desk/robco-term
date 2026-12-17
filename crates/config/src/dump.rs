@@ -234,7 +234,7 @@ mod tests {
         let kits = doc["chassis_kits"].as_array_of_tables().unwrap();
         assert_eq!(kits.len(), crate::presets::chassis_kits().len());
 
-        assert_eq!(doc["screen"]["name"].as_str(), Some("Default Amber"));
+        assert_eq!(doc["screen"]["name"].as_str(), Some("P3 Amber"));
         assert_eq!(
             doc["fonts"].as_array_of_tables().unwrap().iter().next().unwrap()["name"].as_str(),
             Some("TERMINESS_SCALED")

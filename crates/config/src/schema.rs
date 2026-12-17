@@ -229,12 +229,12 @@ impl Default for GeneralSettings {
 }
 
 impl Default for ScreenSettings {
-    /// "Default Amber", the first built-in screen and the one a file with no
+    /// "P3 Amber", the first built-in screen and the one a file with no
     /// `[screen] name` wears (and `--default-settings`). The other built-in
     /// screens state themselves as diffs against this.
     fn default() -> Self {
         ScreenSettings {
-            name: "Default Amber".to_string(),
+            name: "P3 Amber".to_string(),
             background_color: "#000000".to_string(),
             font_color: "#ff8100".to_string(),
             flickering: 0.1,

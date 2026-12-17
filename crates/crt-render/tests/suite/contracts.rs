@@ -323,7 +323,7 @@ fn a_parameter_can_be_overridden_after_it_is_built() {
 
 /// The shipped profile's own colours, end to end.
 ///
-/// The Default Amber screen is what the terminal starts wearing, so these
+/// The P3 Amber screen is what the terminal starts wearing, so these
 /// three numbers are the recorded golden values for this renderer's default
 /// look. They come out of the profile's `font_color` `#ff8100`,
 /// `saturation_color` 0.2 and `contrast` 0.8 evaluated by hand from the
@@ -332,7 +332,7 @@ fn a_parameter_can_be_overridden_after_it_is_built() {
 #[test]
 fn the_shipped_profile_colour_matches_the_recorded_endpoints() {
     let cfg = Config::default();
-    assert_eq!(cfg.screen.name, "Default Amber");
+    assert_eq!(cfg.screen.name, "P3 Amber");
     assert_eq!(cfg.screen.font_color, "#ff8100");
     assert_eq!(cfg.screen.saturation_color, 0.2);
     assert_eq!(cfg.screen.contrast, 0.8);

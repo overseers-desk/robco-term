@@ -122,7 +122,7 @@ fn a_known_profile_changes_the_launched_look() {
 
     let plain = launched_look(dir.path(), &["--default-settings"]);
     assert!(
-        plain.contains(r#"screen="Default Amber""#) && plain.contains(r##"font_color="#ff8100""##),
+        plain.contains(r#"screen="P3 Amber""#) && plain.contains(r##"font_color="#ff8100""##),
         "the unflagged launch should wear the shipped screen; got: {plain}"
     );
 
@@ -169,7 +169,7 @@ fn an_unknown_profile_is_refused() {
         "the refusal should name what it refused; got: {stderr}"
     );
     assert!(
-        stderr.contains("Default Amber"),
+        stderr.contains("P3 Amber"),
         "the refusal should list what it would have accepted; got: {stderr}"
     );
 }

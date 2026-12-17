@@ -715,7 +715,7 @@ mod tests {
         (a - b).abs() <= eps
     }
 
-    /// The frozen v1 default is Default Amber + Annunciator, chassis
+    /// The frozen v1 default is P3 Amber + Annunciator, chassis
     /// shown: `distortion_margin` therefore reads the *chassis*'s radius
     /// (0.2), not the screen's own (0.1), and `config.screen.margin` (0.0) either way, since
     /// margin has no chassis counterpart. Expected values hand-computed
@@ -736,7 +736,7 @@ mod tests {
 
     /// With the chassis off, the screen's own radius governs instead
     /// (the chassis-or-screen split of [`Config::raw_screen_radius`]).
-    /// Default Amber's own screen_radius is 0.1:
+    /// P3 Amber's own screen_radius is 0.1:
     /// `screenRadius = lint(4, 120, 0.1) = 15.6`. `margin` is unaffected by
     /// `chassis.shown` (it reads `config.screen.margin` and the
     /// chassis-or-screen `screen_radius` either way; only the radius half

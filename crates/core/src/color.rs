@@ -39,7 +39,7 @@ pub struct Scheme {
 
 impl Default for Scheme {
     fn default() -> Self {
-        // Amber, the "Default Amber" phosphor profile every RMSE comparison
+        // Amber, the "P3 Amber" phosphor profile every RMSE comparison
         // in this repo is taken at.
         Self::monochrome(rgb(255, 176, 0), [0.0, 0.0, 0.0, 1.0])
     }
