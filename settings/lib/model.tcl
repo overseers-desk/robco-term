@@ -33,7 +33,7 @@ namespace eval ::rcsettings::model {
         remove_ssh_host set_ssh_host \
         load_schema shipped has_default table_keys screen_names has_screen \
         screen_groups \
-        kit enum enum_names fonts face_size system_fonts system_fonts_text
+        kit enum enum_names fonts face_size twin system_fonts system_fonts_text
 
     # The whole model is one document: the GUI edits a single config
     # file, so there is nothing to instantiate.
@@ -203,6 +203,22 @@ namespace eval ::rcsettings::model {
         variable Fonts
         set f [lsearch -inline -index 0 -exact $Fonts $name]
         expr {$f eq "" ? {32 false {}} : [lrange $f 2 4]}
+    }
+
+    # The other drawing of the same face: a bundled face listed twice under
+    # one label, once as a pixel face and once as a scalable one, as
+    # Terminess is (TERMINESS_SCALED and TERMINESS, one file). Empty for
+    # every other face.
+    proc twin {name} {
+        variable Fonts
+        set f [lsearch -inline -index 0 -exact $Fonts $name]
+        if {$f eq ""} { return "" }
+        lassign $f - label - low
+        foreach g $Fonts {
+            lassign $g key l - gl
+            if {$key ne $name && $l eq $label && $gl ne $low} { return $key }
+        }
+        return ""
     }
 
     proc enum_names {} {

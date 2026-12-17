@@ -79,6 +79,13 @@ and for Terminess nine, beside a choice of ×1 or ×2: the screen's own
 `pixel_size` and `pixel_scale`, which come with the screen like the face
 does.
 
+Terminess is drawn twice in one file: as Terminus's hand-drawn bitmaps, and
+as an outline traced from them that scales to any size with grey edges
+(still using a bitmap where the size lands on one). The Font menu lists it
+once, and its Font size row shows both on two lines, **Bitmap** with the size
+list and ×1 or ×2, **Outline** with the number, the one not in use greyed.
+Choosing one sets `font_name` to `TERMINESS_SCALED` or `TERMINESS`.
+
 ## How it behaves
 
 Every change is applied the moment it is made. There is no Apply button

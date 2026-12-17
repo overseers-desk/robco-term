@@ -465,10 +465,45 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
                     -command [list ::rcsettings::ui::form::on_pixel_scale $id]
                 pack $scale.x$m -side left -padx {8 0}
             }
+            # A face drawn twice, as Terminess is, shows both arms at once,
+            # one line each, behind a choice of drawing that writes
+            # screen.font_name; the drawing not in use is greyed and keeps
+            # its values.
+            set twin $g.twin_$key
+            ttk::frame $twin
+            grid columnconfigure $twin 2 -weight 1
+            foreach {mode text} {bitmap Bitmap outline Outline} {
+                ttk::radiobutton $twin.$mode -text $text -value $mode \
+                    -variable ::rcsettings::ui::form::Value(drawing) \
+                    -command [list ::rcsettings::ui::form::on_drawing $id]
+            }
+            ttk::combobox $twin.px -state readonly -width 7 -exportselection 0
+            bind $twin.px <<ComboboxSelected>> \
+                [list ::rcsettings::ui::form::on_pixel_size $id %W]
+            ttk::frame $twin.scale
+            foreach m {1 2} {
+                ttk::radiobutton $twin.scale.x$m -text "×$m" -value $m \
+                    -variable ::rcsettings::ui::form::Value(screen.pixel_scale) \
+                    -command [list ::rcsettings::ui::form::on_pixel_scale $id]
+                pack $twin.scale.x$m -side left -padx {8 0}
+            }
+            ttk::spinbox $twin.n -from $from -to $to -increment 1 -width 6 \
+                -textvariable ::rcsettings::ui::form::Value($id) \
+                -command [list ::rcsettings::ui::form::on_spin $id]
+            bind $twin.n <Return>   [list ::rcsettings::ui::form::on_spin $id]
+            bind $twin.n <FocusOut> [list ::rcsettings::ui::form::on_spin $id]
+            ttk::label $twin.readout -anchor e
+            grid $twin.bitmap  -row 0 -column 0 -sticky w -padx {0 8}
+            grid $twin.px      -row 0 -column 1 -sticky w -pady 1
+            grid $twin.scale   -row 0 -column 3 -sticky e
+            grid $twin.outline -row 1 -column 0 -sticky w -padx {0 8}
+            grid $twin.n       -row 1 -column 1 -sticky w -pady 1
+            grid $twin.readout -row 1 -column 3 -sticky e
             dict set row from $from
             dict set row to $to
             dict set row painted ""
             dict set row scale $scale
+            dict set row twin $twin
         }
         bool {
             # arg is empty for a plain TOML boolean, whose two states this
@@ -572,12 +607,15 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
         }
         size {
             # The readout and the magnification share the control's cell
-            # from the far side, one of them showing at a time.
+            # from the far side, one of them showing at a time; a face drawn
+            # twice takes the whole of it with its two lines.
             grid $w -row $r -column 2 -sticky w -pady 1
             grid $readout -row $r -column 2 -columnspan 2 -sticky e \
                 -padx {8 4}
             grid [dict get $row scale] -row $r -column 2 -columnspan 2 \
                 -sticky e -padx {8 4}
+            grid [dict get $row twin] -row $r -column 2 -columnspan 2 \
+                -sticky ew -padx {0 4}
         }
         color {
             grid $w -row $r -column 2 -pady 1 -sticky w
@@ -600,10 +638,17 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
 # box offering them is ticked, for the installed system faces. The key is
 # what the file persists and the label what the terminal shows for it, which
 # are not the same string for the bundled faces (TERMINESS_SCALED prints as
-# "Terminess").
+# "Terminess"). A face drawn twice is one entry, its pixel drawing's key; the
+# Font size row chooses between the drawings.
 proc ::rcsettings::ui::form::font_groups {} {
     variable SystemFonts
-    set groups [list [lmap f [::rcsettings::model::fonts] { lrange $f 0 1 }]]
+    set bundled {}
+    foreach f [::rcsettings::model::fonts] {
+        lassign $f key label - low
+        if {$low ne "true" && [::rcsettings::model::twin $key] ne ""} { continue }
+        lappend bundled [list $key $label]
+    }
+    set groups [list $bundled]
     if {[::rcsettings::model::effective screen font_source] eq "system_fonts"
             && [llength $SystemFonts]} {
         lappend groups [lmap f $SystemFonts { lrange $f 0 1 }]
@@ -857,11 +902,12 @@ proc ::rcsettings::ui::form::pixel_face {} {
         [::rcsettings::model::effective screen font_name]] 1] eq "true"}
 }
 
-proc ::rcsettings::ui::form::on_pixel_size {id} {
+proc ::rcsettings::ui::form::on_pixel_size {id {box ""}} {
     variable Repainting
     variable Rows
     if {$Repainting} { return }
-    if {[scan [[dict get $Rows $id control].px get] %d n] != 1} { return }
+    if {$box eq ""} { set box [dict get $Rows $id control].px }
+    if {[scan [$box get] %d n] != 1} { return }
     write $id [list ::rcsettings::model::set_value screen pixel_size $n]
 }
 
@@ -871,6 +917,34 @@ proc ::rcsettings::ui::form::on_pixel_scale {id} {
     if {$Repainting} { return }
     write $id [list ::rcsettings::model::set_value screen pixel_scale \
         $Value(screen.pixel_scale)]
+}
+
+# The row's dot, label and reset arrow, on its first line when it has two.
+proc ::rcsettings::ui::form::top_line {row sticky pady} {
+    set label [string map {.ctl_ .lbl_} [dict get $row control]]
+    foreach w [list [dict get $row pin] $label [dict get $row reset]] {
+        grid configure $w -sticky [expr {$w eq [dict get $row reset]
+            ? [string map {w e} $sticky] : $sticky}] -pady $pady
+    }
+}
+
+# Bitmap or Outline chosen for a face drawn twice: the screen's font becomes
+# that drawing's catalogue key.
+proc ::rcsettings::ui::form::on_drawing {id} {
+    variable Repainting
+    variable Rows
+    variable Value
+    if {$Repainting} { return }
+    set font [::rcsettings::model::effective screen font_name]
+    set pixel [expr {[lindex [::rcsettings::model::face_size $font] 1] eq "true"}]
+    if {($Value(drawing) eq "bitmap") == $pixel} { return }
+    set other [::rcsettings::model::twin $font]
+    if {[dict exists $Rows screen.font_name]} {
+        set_value screen.font_name $other
+    } else {
+        write $id [list ::rcsettings::model::set_value screen font_name $other]
+    }
+    refresh_row $id
 }
 
 proc ::rcsettings::ui::form::on_toggle {id} {
@@ -901,6 +975,15 @@ proc ::rcsettings::ui::form::on_font {id} {
     variable Rows
     variable Value
     if {$Repainting} { return }
+    set table [row_table [dict get $Rows $id]]
+    set key [dict get $Rows $id key]
+    # The face's entry stands for both its drawings, so choosing it while its
+    # other drawing is in use keeps that drawing.
+    if {[::rcsettings::model::twin $Value($id)] eq
+            [::rcsettings::model::effective $table $key]} {
+        refresh_row $id
+        return
+    }
     set_value $id $Value($id)
     if {$id eq "screen.font_name" && [dict exists $Rows general.font_size]} {
         refresh_row general.font_size
@@ -976,12 +1059,44 @@ proc ::rcsettings::ui::form::refresh_row {id} {
                 [dict get $row readout] configure -text ""
             }
             size {
-                lassign [::rcsettings::model::face_size \
-                    [::rcsettings::model::effective screen font_name]] \
-                    design low sizes
+                set font [::rcsettings::model::effective screen font_name]
+                lassign [::rcsettings::model::face_size $font] design low sizes
                 set readout [dict get $row readout]
                 set scale [dict get $row scale]
-                if {$low eq "true"} {
+                set twin [dict get $row twin]
+                set other [::rcsettings::model::twin $font]
+                if {$other ne ""} {
+                    # Both drawings, the one not in use greyed. The pixel
+                    # drawing's sizes are listed whichever is in use.
+                    set pixel [expr {$low eq "true" ? $font : $other}]
+                    lassign [::rcsettings::model::face_size $pixel] pdesign - psizes
+                    set size [::rcsettings::model::effective screen pixel_size]
+                    if {$size ni $psizes} { set size $pdesign }
+                    $twin.px configure -values [lmap s $psizes { string cat $s " px" }]
+                    $twin.px set "$size px"
+                    set Value(screen.pixel_scale) \
+                        [::rcsettings::model::effective screen pixel_scale]
+                    set Value($id) $value
+                    dict set Rows $id painted $value
+                    $twin.readout configure -text "$value px"
+                    set Value(drawing) [expr {$low eq "true" ? "bitmap" : "outline"}]
+                    set on [expr {$low eq "true" ? "!disabled" : "disabled"}]
+                    set off [expr {$low eq "true" ? "disabled" : "!disabled"}]
+                    foreach c [list $twin.px $twin.scale.x1 $twin.scale.x2] { $c state $on }
+                    foreach c [list $twin.n $twin.readout] { $c state $off }
+                    grid remove $w
+                    grid remove $readout
+                    grid remove $scale
+                    grid $twin
+                    top_line $row nw {6 0}
+                    if {$low eq "true"} {
+                        set pinned [expr {[::rcsettings::model::pinned screen pixel_size]
+                            || [::rcsettings::model::pinned screen pixel_scale]}]
+                    }
+                } elseif {$low eq "true"} {
+                    grid remove $twin
+                    grid $w
+                    top_line $row w 0
                     # A size the face is not drawn at is its design size,
                     # which is what the terminal draws.
                     set size [::rcsettings::model::effective screen pixel_size]
@@ -997,6 +1112,9 @@ proc ::rcsettings::ui::form::refresh_row {id} {
                     set pinned [expr {[::rcsettings::model::pinned screen pixel_size]
                         || [::rcsettings::model::pinned screen pixel_scale]}]
                 } else {
+                    grid remove $twin
+                    grid $w
+                    top_line $row w 0
                     pack forget $w.px
                     pack $w.n -side left
                     set Value($id) $value
@@ -1030,6 +1148,16 @@ proc ::rcsettings::ui::form::refresh_row {id} {
                 # the face that will actually be drawn.
                 set i [lsearch -exact [dict get $row names] $value]
                 if {[dict get $row kind] eq "font"} {
+                    # The scalable drawing of a twin has no entry of its own;
+                    # its pixel drawing's entry is the face's.
+                    if {$i < 0} {
+                        set twin [::rcsettings::model::twin $value]
+                        set j [lsearch -exact [dict get $row names] $twin]
+                        if {$j >= 0} {
+                            set i $j
+                            set value $twin
+                        }
+                    }
                     set Value($id) $value
                     $w configure -text [expr {$i >= 0
                         ? [lindex [dict get $row labels] $i] : $value}]

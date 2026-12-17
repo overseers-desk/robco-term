@@ -535,7 +535,12 @@ test fetch-7.6 {unticked, the menu is the bundled faces; ticked, the installed o
     with_stub_system_fonts {{SysFace {A System Face} 32 false}} {
         ::rcsettings::ui::form::maybe_fetch_system_fonts screen
     }
-    set bundled [lmap f [::rcsettings::model::fonts] {lindex $f 1}]
+    # One entry per face: a face drawn twice is listed once.
+    set bundled [lmap f [::rcsettings::model::fonts] {
+        lassign $f key label - low
+        if {$low ne "true" && [::rcsettings::model::twin $key] ne ""} continue
+        set label
+    }]
     set ticked [menu_entries screen.font_name]
     set ::rcsettings::ui::form::Value(screen.font_source) bundled_fonts
     ::rcsettings::ui::form::on_toggle screen.font_source
@@ -583,6 +588,14 @@ proc pick_face {text} {
 proc size_row {} {
     set row [dict get $::rcsettings::ui::form::Rows general.font_size]
     set w [dict get $row control]
+    set t [dict get $row twin]
+    if {[winfo manager $t] ne ""} {
+        return [list twin $::rcsettings::ui::form::Value(drawing) \
+            [$t.px cget -values] [$t.px get] \
+            $::rcsettings::ui::form::Value(screen.pixel_scale) \
+            [$t.n get] [$t.readout cget -text] \
+            [expr {[$t.px instate disabled] ? "outline in use" : "bitmap in use"}]]
+    }
     if {[winfo manager $w.px] ne ""} {
         return [list [$w.px cget -values] [$w.px get] \
             $::rcsettings::ui::form::Value(screen.pixel_scale) \
@@ -598,24 +611,24 @@ test size-8.1 {a pixel face offers the sizes it is drawn at; a scalable one a nu
     sf_reset_state
     sf_build_pages .t81
     lmap f {Terminess {Fixedsys Excelsior} Hack} { pick_face $f }
-} -cleanup {destroy .t81} -result {{{{12 px} {14 px} {16 px} {18 px} {20 px} {22 px} {24 px} {28 px} {32 px}} {12 px} 2 grid {}} {{{16 px}} {16 px} 2 grid {}} {24 {24 px} {}}}
+} -cleanup {destroy .t81} -result {{twin bitmap {{12 px} {14 px} {16 px} {18 px} {20 px} {22 px} {24 px} {28 px} {32 px}} {12 px} 2 24 {24 px} {bitmap in use}} {{{16 px}} {16 px} 2 grid {}} {24 {24 px} {}}}
 
 test size-8.3 {a pixel face's size and magnification write the screen's two keys} -constraints {tk realBinary} -body {
     sf_init "\[screen\]\nfont_name = \"TERMINESS_SCALED\"\n"
     sf_reset_state
     sf_build_pages .t83
     set row [dict get $::rcsettings::ui::form::Rows general.font_size]
-    set box [dict get $row control].px
+    set box [dict get $row twin].px
     $box set "14 px"
-    ::rcsettings::ui::form::on_pixel_size general.font_size
-    [dict get $row scale].x1 invoke
+    ::rcsettings::ui::form::on_pixel_size general.font_size $box
+    [dict get $row twin].scale.x1 invoke
     set out [list [::rcsettings::model::effective screen pixel_size] \
         [::rcsettings::model::effective screen pixel_scale] \
         [::rcsettings::model::effective general font_size] [size_row]]
     ::rcsettings::ui::form::on_reset general.font_size
     lappend out [::rcsettings::model::pinned screen pixel_size] \
         [::rcsettings::model::pinned screen pixel_scale] [size_row]
-} -cleanup {destroy .t83} -result {14 1 24 {{{12 px} {14 px} {16 px} {18 px} {20 px} {22 px} {24 px} {28 px} {32 px}} {14 px} 1 grid {}} 0 0 {{{12 px} {14 px} {16 px} {18 px} {20 px} {22 px} {24 px} {28 px} {32 px}} {12 px} 2 grid {}}}
+} -cleanup {destroy .t83} -result {14 1 24 {twin bitmap {{12 px} {14 px} {16 px} {18 px} {20 px} {22 px} {24 px} {28 px} {32 px}} {14 px} 1 24 {24 px} {bitmap in use}} 0 0 {twin bitmap {{12 px} {14 px} {16 px} {18 px} {20 px} {22 px} {24 px} {28 px} {32 px}} {12 px} 2 24 {24 px} {bitmap in use}}}
 
 test colour-1.2 {a code typed beside the swatch is written as typed} -constraints {
     tk realBinary
@@ -633,6 +646,31 @@ test colour-1.2 {a code typed beside the swatch is written as typed} -constraint
     }
     join $out
 } -cleanup {destroy .tc12} -result {#45ff9a #45ff9a #21e779 #21e779 #21e779 #21e779 #21e779 #21e779}
+
+test twin-8.4 {a face drawn twice is one menu entry, and its drawing is chosen in the size row} -constraints {tk realBinary} -body {
+    sf_init "\[screen\]\nfont_name = \"TERMINESS_SCALED\"\n"
+    sf_reset_state
+    sf_build_pages .t84
+    set rows $::rcsettings::ui::form::Rows
+    set font [dict get $rows screen.font_name control]
+    set m [$font cget -menu]
+    set terminess 0
+    for {set i 0} {$i <= [$m index end]} {incr i} {
+        if {[$m type $i] eq "radiobutton" && [$m entrycget $i -label] eq "Terminess"} {
+            incr terminess
+        }
+    }
+    set twin [dict get $rows general.font_size twin]
+    $twin.outline invoke
+    set out [list $terminess [::rcsettings::model::effective screen font_name] \
+        [$font cget -text] [lindex [size_row] end]]
+    # Choosing the face from the menu keeps the drawing in use.
+    pick_face Terminess
+    lappend out [::rcsettings::model::effective screen font_name]
+    $twin.bitmap invoke
+    lappend out [::rcsettings::model::effective screen font_name] \
+        [lindex [size_row] end]
+} -cleanup {destroy .t84} -result {1 TERMINESS Terminess {outline in use} TERMINESS TERMINESS_SCALED {bitmap in use}}
 
 test size-8.2 {a note row is one spanning label with no reset} -constraints {tk realBinary} -body {
     sf_init "\[screen\]\n"
