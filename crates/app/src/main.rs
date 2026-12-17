@@ -453,9 +453,8 @@ fn main() -> ExitCode {
         .and_then(|spec| app::ssh::SshRequest::parse(spec).ok());
     shell_config.bank_width = bank_width;
     shell_config.bank_minimum = bank_minimum;
-    // At the factor of the monitor the window is opening on, which the shell
-    // knows and this does not; each window re-measures against its own factor
-    // once it has one.
+    // At the scale factor the shell measures the desktop at, which it hands in;
+    // each window re-measures against its own factor once it has one.
     shell_config.well_minimum = Box::new({
         let live_config = live_config.clone();
         move |scale_factor| app::window::well_minimum_for(&live_config(), scale_factor)

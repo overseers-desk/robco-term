@@ -290,7 +290,7 @@ pub struct ShellConfig {
     /// The screen well's floor in physical pixels at the scale factor it is
     /// handed, asked for as each window opens --
     /// `crate::window::well_minimum_for` under the settings as they stand, at
-    /// the factor of the monitor the window is opening on -- for the size the
+    /// the factor of the monitor [`workarea::usable_size`] measured -- for the size the
     /// window opens at: the room the profile's font needs for a
     /// `term::FLOOR_COLS` x `term::FLOOR_ROWS` grid. It is the same number the
     /// window's own [`Surface::well_minimum`] answers once it stands, which
@@ -480,7 +480,7 @@ impl Shell {
         // Measured for a fullscreen window too: its inner size is the
         // compositor's while it is fullscreen, but the size it is created at
         // is the one leaving fullscreen restores, and that should be the size
-        // a window opened normally would have had.
+        // a window opened without fullscreen would have had.
         let usable = workarea::usable_size(event_loop);
         let scale_factor = usable.map_or(1.0, |(_, scale_factor)| scale_factor);
         let well_minimum = logical_ceil((self.config.well_minimum)(scale_factor), scale_factor);
@@ -596,7 +596,7 @@ fn menu_target<Id: Copy + PartialEq>(focused: Option<Id>, open: &[Id]) -> Option
         .or_else(|| open.first().copied())
 }
 
-/// The size the first window is created at: the appliance's default, raised
+/// The size a window is created at: the appliance's default, raised
 /// to hold the bank the profile asks for beside a terminal grid, then held
 /// down to the desktop it has to fit on, then raised again past nothing.
 ///
@@ -1033,7 +1033,7 @@ mod tests {
 
     #[test]
     fn a_scale_two_desktop_is_measured_in_the_units_the_window_opens_in() {
-        // The owner's 4K monitor at Xft.dpi 192: 3840x2160 device pixels are
+        // A 4K monitor at Xft.dpi 192: 3840x2160 device pixels are
         // 1920x1080 logical, room for the profile's width, so the window
         // opens at it and winit doubles it on the way to the screen.
         let opened = opening_size((1265, 730), (1217, 730), Some(((3840, 2160), 2.0)));
@@ -1061,8 +1061,8 @@ mod tests {
 
     #[test]
     fn a_physical_floor_becomes_logical_rounding_up() {
-        // The well's floor at scale 2 for the owner's profile, measured on the
-        // glass: 1716x996 device pixels are 858x498 logical, and an odd count
+        // A well's floor at scale 2 (font_size 18, window_scaling 1.5):
+        // 1716x996 device pixels are 858x498 logical, and an odd count
         // rounds up so the window is not half a device pixel short.
         assert_eq!(logical_ceil((1716, 996), 2.0), (858, 498));
         assert_eq!(logical_ceil((1717, 997), 2.0), (859, 499));
