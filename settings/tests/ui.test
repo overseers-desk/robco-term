@@ -635,7 +635,7 @@ test picker-13.1 {the built-in screens are radio buttons under the dump's headin
     set offered [lmap b [winfo children $groups.g0] { $b cget -text }]
     list $headings $rows [lsort -unique $kinds] $offered \
         $::rcsettings::ui::form::Choice
-} -cleanup {destroy .t131} -result {{Plain Reborn Imagination {Retro emulation}} {0 0 1 1 2 2 3 3} TRadiobutton {{Plain Black} {Plain White} E-Ink} {Plain White}}
+} -cleanup {destroy .t131} -result {{Imagination Plain Reborn {Retro emulation}} {0 0 1 1 2 2 3 3} TRadiobutton {{P3 Amber} {Monochrome Green} {Neon Cyan} {Ghost Terminal} Plasma} {Plain White}}
 
 test picker-13.2 {a button chooses its screen whole} -constraints {tk realBinary} -body {
     sf_init "\[screen\]\nname = \"Deep Blue\"\n"

@@ -102,10 +102,10 @@ Any screen can sit in any chassis, which is the point of splitting them.
 
 Built-in screen names, in the groups the settings window offers them under:
 
-- **Plain**: `Plain Black`, `Plain White`, `E-Ink`.
-- **Reborn**: `IBM 3278 Reborn`.
 - **Imagination**: `P3 Amber`, `Monochrome Green`, `Neon Cyan`,
   `Ghost Terminal`, `Plasma`.
+- **Plain**: `Plain Black`, `Plain White`, `E-Ink`.
+- **Reborn**: `IBM 3278 Reborn`.
 - **Retro emulation**: `Commodore 64`, `Commodore PET`, `Apple ][`,
   `Atari 400`, `IBM VGA 8x16`, `Deep Blue`, `Sun SPARCstation`.
 

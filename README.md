@@ -20,9 +20,9 @@ bank, and the tmux integration below are this project's own.
 **The glass.** A phosphor screen you configure rather than choose from a
 menu: colour, curvature, bloom, burn-in persistence, static, flicker,
 horizontal sync wobble, jitter, and which scanline or pixel grid is laid over
-the type. Screens come built in, in four groups: plain ones (`Plain Black`,
-`Plain White`, `E-Ink`), `IBM 3278 Reborn`, imagined phosphors from
-`P3 Amber` to `Plasma`, and emulations of real machines from
+the type. Screens come built in, in four groups: imagined phosphors from
+`P3 Amber` to `Plasma`, plain ones (`Plain Black`, `Plain White`, `E-Ink`),
+`IBM 3278 Reborn`, and emulations of real machines from
 `Commodore 64` and `Apple ][` to `Sun SPARCstation`. Each one is a starting
 point you adjust rather than a fixed skin.
 

@@ -220,9 +220,9 @@ mod tests {
             .collect();
         assert_eq!(
             groups.iter().map(|g| g["name"].as_str().unwrap()).collect::<Vec<_>>(),
-            ["Plain", "Reborn", "Imagination", "Retro emulation"]
+            ["Imagination", "Plain", "Reborn", "Retro emulation"]
         );
-        assert_eq!(offered[0], "Plain Black");
+        assert_eq!(offered[0], "P3 Amber");
         offered.sort_unstable();
         let mut built_in: Vec<String> = screens
             .iter()
