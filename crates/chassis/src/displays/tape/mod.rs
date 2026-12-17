@@ -19,8 +19,8 @@ use crate::paint::{Painting, RectOp, Stop};
 pub const LETTER_PIXEL_SIZE: u32 = 20;
 pub const END_PAD: u32 = 12;
 pub const NATURAL_HEIGHT: u32 = 44;
-/// Catalogue name of the face this kit hardcodes ("DepartureMono Nerd Font
-/// Mono"), independent of any profile's chosen font.
+/// Catalogue name of the face this kit hardcodes (Departure Mono),
+/// independent of any profile's chosen font.
 pub const FONT_NAME: &str = "DEPARTURE_MONO_SCALED";
 
 /// Fixed shader constants (the ones left at the shader's own default rather

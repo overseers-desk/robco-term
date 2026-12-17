@@ -405,7 +405,7 @@ mod tests {
         expected.sort();
         assert_eq!(got.len(), 2, "{got:?}");
         assert_eq!(got, expected, "the list came back unsorted");
-        assert!(got[0].contains("FiraCode"), "{got:?}");
+        assert!(got[0].contains("Fira Code"), "{got:?}");
         assert!(got[1].contains("Hack"), "{got:?}");
     }
 
@@ -440,7 +440,7 @@ mod tests {
             .map(|s| s.family)
             .collect();
         assert_eq!(got.len(), 1, "{got:?}");
-        assert!(got[0].contains("FiraCode"), "{got:?}");
+        assert!(got[0].contains("Fira Code"), "{got:?}");
     }
 
     /// Every entry carries a readable path, because the catalogue reads it

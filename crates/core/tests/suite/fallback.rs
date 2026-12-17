@@ -272,3 +272,38 @@ fn a_bundled_fallback_answers_before_the_machine_is_asked() {
         );
     }
 }
+
+/// A face shipped without Nerd Font icons borrows them from the face its
+/// catalogue row names, and from nothing else: an icon resolves to the
+/// donor's face, a letter to the face's own, and the machine is never asked.
+#[test]
+fn a_plain_face_draws_nerd_font_icons_from_its_named_donor() {
+    for (name, donor) in [
+        ("CASCADIA_MONO", "HACK"),
+        ("FIRA_CODE", "HACK"),
+        ("IBM_3278", "HACK"),
+        ("SOURCE_CODE_PRO", "JETBRAINS_MONO"),
+        ("DEPARTURE_MONO_SCALED", "JETBRAINS_MONO"),
+    ] {
+        let entry = font_by_name(name, FontSource::Bundled).expect("in the catalogue");
+        let donor_family = &font_by_name(donor, FontSource::Bundled).unwrap().family;
+        let px = pixel_size(entry);
+        let mut font = FontContext::new(entry);
+        let family = |font: &FontContext, id| {
+            font.font_system.db().face(id).map(|f| f.families[0].0.clone()).unwrap_or_default()
+        };
+
+        let letter = font.covering_glyphs("A", px);
+        assert_eq!(letter[0].0, font.font_id, "{name}: a letter left the face");
+
+        // U+F120, nf-fa-terminal: a Font Awesome icon no plain face carries.
+        let icon = font.covering_glyphs("\u{f120}", px);
+        assert_ne!(icon[0].1, 0, "{name}: the icon is covered by nothing");
+        assert_eq!(
+            &family(&font, icon[0].0),
+            donor_family,
+            "{name}: the icon came from a face other than {donor}"
+        );
+        assert!(!font.system_fonts_loaded(), "{name}: the machine was asked");
+    }
+}
