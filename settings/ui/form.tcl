@@ -503,6 +503,15 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
                 -highlightbackground #808080 \
                 -borderwidth 0 -cursor hand2
             bind $w <Button-1> [list ::rcsettings::ui::form::on_colour $id]
+            # The code is typed beside the swatch: the picker is for choosing
+            # by eye, and a colour already known as a code goes in here.
+            set code $g.hex_$key
+            ttk::entry $code -width 8 \
+                -textvariable ::rcsettings::ui::form::Value($id)
+            bind $code <Return>   [list ::rcsettings::ui::form::on_hex $id]
+            bind $code <FocusOut> [list ::rcsettings::ui::form::on_hex $id]
+            dict set row code $code
+            dict set row painted ""
         }
         default { error "unknown row kind \"$kind\" for $id" }
     }
@@ -533,9 +542,12 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
             grid $readout -row $r -column 2 -columnspan 2 -sticky e \
                 -padx {8 4}
         }
+        color {
+            grid $w -row $r -column 2 -pady 1 -sticky w
+            grid [dict get $row code] -row $r -column 3 -sticky e -padx {8 4}
+        }
         default {
-            grid $w -row $r -column 2 -pady 1 \
-                -sticky [expr {$kind eq "color" ? "w" : "ew"}]
+            grid $w -row $r -column 2 -pady 1 -sticky ew
             grid $readout -row $r -column 3 -sticky e -padx {8 4}
         }
     }
@@ -773,6 +785,21 @@ proc ::rcsettings::ui::form::on_spin {id} {
     set_value $id $v
 }
 
+# A typed colour code, written as the file's three bytes. The leading # may be
+# left off. Anything that is not a colour is not written; the row is
+# repainted, which puts the file's value back in the box.
+proc ::rcsettings::ui::form::on_hex {id} {
+    variable Repainting
+    variable Rows
+    variable Value
+    if {$Repainting} { return }
+    set v [string trim $Value($id)]
+    if {$v eq [dict get $Rows $id painted]} { return }
+    if {[regexp {^[0-9a-fA-F]{6}$} $v]} { set v "#$v" }
+    if {![regexp {^#[0-9a-fA-F]{6}$} $v]} { refresh_row $id; return }
+    set_value $id [string tolower $v]
+}
+
 proc ::rcsettings::ui::form::on_toggle {id} {
     variable Repainting
     variable Value
@@ -917,7 +944,8 @@ proc ::rcsettings::ui::form::refresh_row {id} {
                     $w configure \
                         -background [ttk::style lookup TFrame -background]
                 }
-                [dict get $row readout] configure -text $value
+                set Value($id) $value
+                dict set Rows $id painted $value
             }
         }
     } finally {

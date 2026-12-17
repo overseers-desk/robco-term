@@ -573,6 +573,23 @@ test size-8.1 {the readout states what the chosen face draws} -constraints {tk r
     lmap f {Terminess {Fixedsys Excelsior} Hack} { pick_face $f }
 } -cleanup {destroy .t81} -result {{24 px (12 × 2)} {32 px (16 × 2)} {24 px}}
 
+test colour-1.2 {a code typed beside the swatch is written as typed} -constraints {
+    tk realBinary
+} -body {
+    sf_init "\[screen\]\n"
+    sf_reset_state
+    sf_build_pages .tc12
+    set code [dict get $::rcsettings::ui::form::Rows screen.font_color code]
+    set out {}
+    foreach typed {#45FF9A 21e779 green #12345} {
+        set ::rcsettings::ui::form::Value(screen.font_color) $typed
+        uplevel #0 [bind $code <Return>]
+        lappend out [::rcsettings::model::effective screen font_color] \
+            [$code get]
+    }
+    join $out
+} -cleanup {destroy .tc12} -result {#45ff9a #45ff9a #21e779 #21e779 #21e779 #21e779 #21e779 #21e779}
+
 test size-8.2 {a note row is one spanning label with no reset} -constraints {tk realBinary} -body {
     sf_init "\[screen\]\n"
     sf_reset_state
