@@ -168,6 +168,7 @@ const BUNDLED: &[BundledFont] = &[
     bundled!("COMMODORE_64_SCALED", "Commodore 64", "pet-me", "PetMe64.ttf", 0.5, 8, true, "UNSCII_8_SCALED"),
     bundled!("IBM_EGA_8x8", "IBM EGA 8x8", "oldschool-pc-fonts", "PxPlus_IBM_EGA_8x8.ttf", 0.5, 8, true, "UNSCII_8_SCALED"),
     bundled!("IBM_VGA_8x16", "IBM VGA 8x16", "oldschool-pc-fonts", "PxPlus_IBM_VGA_8x16.ttf", 1.0, 16, true, "UNIFONT"),
+    bundled!("GALLANT_SCALED", "Gallant", "gallant", "gallant.ttf", 1.0, 22, true, "UNIFONT"),
     bundled!("TERMINESS", "Terminess", "terminus", "TerminessNerdFontMono-Regular.ttf", 1.0, 32, false, ""),
     bundled!("CASCADIA_MONO", "Cascadia Mono", "cascadia-mono", "CascadiaMonoNF-Regular.ttf", 1.0, 32, false, ""),
     bundled!("HACK", "Hack", "hack", "HackNerdFontMono-Regular.ttf", 1.0, 32, false, ""),
@@ -399,7 +400,7 @@ mod tests {
         // The bundled catalogue is pinned exactly, and carries nothing off
         // the machine.
         let bundled = bundled();
-        assert_eq!(bundled.len(), 26);
+        assert_eq!(bundled.len(), 27);
         assert_eq!(bundled[0].name, "TERMINESS_SCALED");
         assert_eq!(bundled.last().unwrap().name, "OPENDYSLEXIC");
         assert!(bundled.iter().all(|f| !f.is_system));
@@ -505,7 +506,7 @@ mod tests {
     #[test]
     fn the_low_resolution_list_is_what_the_displays_letter_from() {
         let names: Vec<_> = low_resolution_fonts().map(|f| f.name).collect();
-        assert_eq!(names.len(), 16);
+        assert_eq!(names.len(), 17);
         assert!(names.contains(&"UNSCII_8_SCALED"));
         assert!(!names.contains(&"OPENDYSLEXIC"));
     }
