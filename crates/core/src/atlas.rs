@@ -69,9 +69,9 @@ use crate::fonts::raster;
 use crate::fonts::sizing::ResolvedFont;
 use crate::fonts::FontEntry;
 
-/// The face a font that will not load is replaced by: the catalogue's first
-/// bundled entry. Bundled, so it is `include_bytes!` of a file in this
-/// repository and cannot itself be the thing that went missing.
+/// The face a font that will not load is replaced by. Bundled, so it is
+/// `include_bytes!` of a file in this repository and cannot itself be the
+/// thing that went missing.
 const FALLBACK_FACE: &str = "TERMINESS_SCALED";
 
 /// How the 8-bit coverage mask becomes atlas content.

@@ -1,7 +1,8 @@
 //! Embeds the bundled font faces described under `faces/`.
 //!
-//! Each `faces/NN-name.toml` is one face of the catalogue, and its leading
-//! number is its place in the Font menu, compared as a number. The file names
+//! Each `faces/name.toml` is one face of the catalogue, and the catalogue,
+//! with it the Font menu, is in alphabetical order of the faces' labels, the
+//! label-less faces last. The file names
 //! the face (`name`, which the file name spells in lower case with hyphens),
 //! its menu label (`text`), its font file under `assets/fonts/` (`file`), the
 //! size it is drawn at (`pixel_size`) and whether it is a pixel face
@@ -36,10 +37,20 @@ fn main() {
     println!("cargo:rerun-if-changed=faces");
     println!("cargo:rerun-if-changed=assets/fonts");
 
-    let mut out = String::from("[\n");
     let mut used = Vec::new();
-    for path in numbered(&faces) {
-        out.push_str(&row(&path, &fonts, &mut used));
+    let mut rows: Vec<(String, String)> = Vec::new();
+    for entry in fs::read_dir(&faces).unwrap_or_else(|e| panic!("{}: {e}", faces.display())) {
+        let path = entry.expect("read faces/").path();
+        if path.extension().is_some_and(|e| e == "toml") {
+            rows.push(row(&path, &fonts, &mut used));
+        }
+    }
+    // The label, compared without case; a face with none (one carried only
+    // to cover another's gaps) after every labelled one.
+    rows.sort_by_key(|(label, row)| (label.is_empty(), label.to_lowercase(), row.clone()));
+    let mut out = String::from("[\n");
+    for (_, row) in &rows {
+        out.push_str(row);
     }
     out.push_str("]\n");
     for folder in fs::read_dir(&fonts).expect("read assets/fonts/") {
@@ -59,8 +70,9 @@ fn main() {
     fs::write(dest, out).expect("write faces.rs");
 }
 
-/// One face file as a `bundled!` call, noting the font files it uses.
-fn row(path: &Path, fonts: &Path, used: &mut Vec<String>) -> String {
+/// One face file as its label and its `bundled!` call, noting the font files
+/// it uses.
+fn row(path: &Path, fonts: &Path, used: &mut Vec<String>) -> (String, String) {
     let at = path.display();
     let text = fs::read_to_string(path).unwrap_or_else(|e| panic!("{at}: {e}"));
     let table: toml::Table = text.parse().unwrap_or_else(|e| panic!("{at}: {e}"));
@@ -77,8 +89,7 @@ fn row(path: &Path, fonts: &Path, used: &mut Vec<String>) -> String {
     let required = |key: &str| string(key).unwrap_or_else(|| panic!("{at}: no {key}"));
 
     let name = required("name");
-    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
-    let spelled = stem.split_once('-').map(|(_, rest)| rest).unwrap_or_default();
+    let spelled = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
     if spelled != name.to_lowercase().replace('_', "-") {
         panic!("{at}: the file is named {spelled:?} but describes {name:?}");
     }
@@ -123,44 +134,8 @@ fn row(path: &Path, fonts: &Path, used: &mut Vec<String>) -> String {
             format!(", bold = {bold_font:?}")
         }
     };
-    format!(
+    let call = format!(
         "    bundled!({name:?}, {label:?}, {dir:?}, {font:?}, {base_width:?}, {pixel_size}, {low}, {fallback:?}{bold}),\n"
-    )
-}
-
-/// The `.toml` files directly under `dir`, in number order. A name with no
-/// leading number, or a number used twice, stops the build.
-fn numbered(dir: &Path) -> Vec<PathBuf> {
-    let mut entries: Vec<(u32, PathBuf)> = Vec::new();
-    for entry in fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
-        let path = entry.expect("read faces/").path();
-        let name = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or_default()
-            .to_string();
-        if !name.ends_with(".toml") {
-            continue;
-        }
-        let number = name
-            .split('-')
-            .next()
-            .and_then(|n| n.parse().ok())
-            .unwrap_or_else(|| {
-                panic!(
-                    "{}: the name must start with its number and a '-'",
-                    path.display()
-                )
-            });
-        if let Some((_, twin)) = entries.iter().find(|(n, _)| *n == number) {
-            panic!(
-                "{} and {} share the number {number}",
-                twin.display(),
-                path.display()
-            );
-        }
-        entries.push((number, path));
-    }
-    entries.sort();
-    entries.into_iter().map(|(_, path)| path).collect()
+    );
+    (label, call)
 }

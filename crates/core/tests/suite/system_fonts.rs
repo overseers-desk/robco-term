@@ -84,7 +84,7 @@ fn the_enumeration_offers_dejavu_sans_mono_under_the_filter_rules() {
     // ...and under the bundled source it is not offered, so it falls back.
     assert_eq!(
         term::fonts::resolve_font_name(DEJAVU, FontSource::Bundled, 0),
-        Some("TERMINESS_SCALED")
+        filtered_fonts(FontSource::Bundled, 0).next().map(|f| f.name)
     );
 
     // `populateSystemFonts`' own field values, on a real entry.

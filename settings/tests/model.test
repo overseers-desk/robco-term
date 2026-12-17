@@ -63,7 +63,7 @@ test schema-1.1a {a screen's description comes from the dump; an unknown name ha
 } -result {1 {}}
 
 test schema-1.2 {fonts are catalogue key and display name} -constraints realBinary -body {
-    lindex [::rcsettings::model::fonts] 6
+    lsearch -inline -index 0 [::rcsettings::model::fonts] COZETTE_SCALED
 } -result {COZETTE_SCALED Cozette 13 true 13}
 
 test schema-1.3 {the value lists} -constraints realBinary -body {

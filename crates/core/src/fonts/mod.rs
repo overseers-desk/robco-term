@@ -31,8 +31,7 @@
 //! 1. Put the font file, and its licence beside it, in a folder of its own
 //!    under `crates/core/assets/fonts/`. `FONT-LICENSES` collects the
 //!    licence from there.
-//! 2. Write `crates/core/faces/NN-name.toml`, `NN` its place in the Font
-//!    menu, renumbering the faces after it. `build.rs`'s module doc lists
+//! 2. Write `crates/core/faces/name.toml`. `build.rs`'s module doc lists
 //!    the fields; the build stops on a mistake and names the file.
 //! 3. Run `ROBCO_BLESS_FONTS=1 cargo test -p robco-core --test suite
 //!    font_parity` to record its fixtures, and read the diff.
@@ -177,9 +176,9 @@ macro_rules! bundled {
     };
 }
 
-/// The bundled faces, one per file under `crates/core/faces/`, in the order
-/// of their numbers, which is the font menu's order. `build.rs` turns each
-/// file into one `bundled!` row.
+/// The bundled faces, one per file under `crates/core/faces/`, in
+/// alphabetical order of their labels, which is the font menu's order.
+/// `build.rs` turns each file into one `bundled!` row.
 const BUNDLED: &[BundledFont] = &include!(concat!(env!("OUT_DIR"), "/faces.rs"));
 
 fn resolve_all() -> Vec<FontEntry> {
@@ -287,7 +286,7 @@ fn resolve_bundled() -> Vec<FontEntry> {
         .collect()
 }
 
-/// The bundled catalogue, in declared order. Resolved once, off bytes this
+/// The bundled catalogue, in alphabetical order of label. Resolved once, off bytes this
 /// binary already carries: nothing here reads a directory, opens a font file
 /// or asks the platform anything, so a process that only ever wants bundled
 /// faces never scans.
@@ -413,11 +412,15 @@ mod tests {
         // The bundled catalogue is pinned exactly, and carries nothing off
         // the machine.
         let bundled = bundled();
-        assert_eq!(bundled[0].name, "TERMINESS_SCALED");
-        assert_eq!(bundled.last().unwrap().name, "UNIFONT_UPPER");
+        // Alphabetical by label, without case; the label-less faces last.
+        let keys: Vec<_> = bundled
+            .iter()
+            .map(|f| (f.text.is_empty(), f.text.to_lowercase()))
+            .collect();
+        assert!(keys.windows(2).all(|w| w[0] <= w[1]), "{keys:?}");
         assert!(bundled.iter().all(|f| !f.is_system));
         // System entries are appended, never interleaved: the head of the
-        // system catalogue is the bundled catalogue in declared order.
+        // system catalogue is the bundled catalogue in its order.
         let system = system_fonts();
         let n = bundled.len();
         assert!(system[..n].iter().all(|f| !f.is_system));
@@ -505,10 +508,8 @@ mod tests {
     fn a_filtered_out_name_falls_back_to_the_first_offered() {
         // Switching rasterization while a now-unavailable face is selected
         // moves the selection.
-        assert_eq!(
-            resolve_font_name("HACK", FontSource::Bundled, 0),
-            Some("TERMINESS_SCALED")
-        );
+        let first_pixel = filtered_fonts(FontSource::Bundled, 0).next().map(|f| f.name);
+        assert_eq!(resolve_font_name("HACK", FontSource::Bundled, 0), first_pixel);
         assert_eq!(
             resolve_font_name("HACK", FontSource::Bundled, MODERN_RASTERIZATION),
             Some("HACK")
