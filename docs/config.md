@@ -103,7 +103,7 @@ Any screen can sit in any chassis, which is the point of splitting them.
 Built-in screen names, in the groups the settings window offers them under:
 
 - **Imagination**: `New Vegas`, `RobCo Term`, `Chiba City`, `Ocean Drive`.
-- **Plain**: `Plain Black`, `Plain White`, `Ghost Terminal`, `E-Ink`.
+- **Modern**: `Dark Mode`, `Light Mode`, `Ghost Terminal`, `E-Ink`.
 - **Reborn**: `Amdek Video 310A Reborn`, `IBM 3278 Reborn`, `Deep Blue`.
 - **Retro emulation**: `Commodore 64`, `Commodore PET`, `Apple ][`,
   `Atari 400`, `IBM VGA 8x16`, `Sun SPARCstation`.

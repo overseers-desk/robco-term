@@ -331,8 +331,8 @@ fn the_last_pass_knows_ink_on_paper() {
         };
         params_for(&cfg, &Geometry::default()).get("InkOnPaper")
     };
-    assert_eq!(on("Plain White"), Some(1.0));
-    assert_eq!(on("Plain Black"), Some(0.0));
+    assert_eq!(on("Light Mode"), Some(1.0));
+    assert_eq!(on("Dark Mode"), Some(0.0));
     assert_eq!(on("E-Ink"), Some(0.0));
 }
 

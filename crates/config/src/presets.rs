@@ -232,11 +232,11 @@ mod tests {
     }
 
     #[test]
-    fn the_plain_screens_and_the_sparcstation_are_built_in() {
-        let white = screen_preset("Plain White").expect("Plain White is built in");
+    fn the_modern_screens_and_the_sparcstation_are_built_in() {
+        let white = screen_preset("Light Mode").expect("Light Mode is built in");
         assert_eq!(white.background_color, "#ffffff");
         assert_eq!(white.rasterization, Rasterization::ModernRasterization);
-        assert!(screen_preset("Plain Black").is_some());
+        assert!(screen_preset("Dark Mode").is_some());
         let sparc = screen_preset("Sun SPARCstation").expect("the SPARCstation is built in");
         assert_eq!(
             (sparc.font_color.as_str(), sparc.background_color.as_str()),

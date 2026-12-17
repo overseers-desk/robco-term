@@ -724,7 +724,7 @@ proc picker_button {text} {
 }
 
 test picker-13.1 {the built-in screens are radio buttons under the dump's headings} -constraints {tk realBinary} -body {
-    sf_init "\[screen\]\nname = \"Plain White\"\n"
+    sf_init "\[screen\]\nname = \"Light Mode\"\n"
     sf_reset_state
     sf_build_pages .t131
     set groups [picker]
@@ -745,16 +745,16 @@ test picker-13.1 {the built-in screens are radio buttons under the dump's headin
         [lsort -unique $kinds] \
         [expr {$offered eq [lindex [dict values $dump] 0]}] \
         $::rcsettings::ui::form::Choice
-} -cleanup {destroy .t131} -result {1 1 TRadiobutton 1 {Plain White}}
+} -cleanup {destroy .t131} -result {1 1 TRadiobutton 1 {Light Mode}}
 
 test picker-13.1a {the column beside the rows names the checked screen and says what it is} -constraints {tk realBinary} -body {
-    sf_init "\[screen\]\nname = \"Plain White\"\n"
+    sf_init "\[screen\]\nname = \"Light Mode\"\n"
     sf_reset_state
     sf_build_pages .t131a
     set about [picker].about
     set seen {}
-    foreach name {{Plain White} {Deep Blue}} {
-        if {$name ne "Plain White"} { [picker_button $name] invoke }
+    foreach name {{Light Mode} {Deep Blue}} {
+        if {$name ne "Light Mode"} { [picker_button $name] invoke }
         lappend seen [expr {[$about cget -text] eq $name
             && [$about.text cget -text] eq [::rcsettings::model::screen_description $name]
             && [$about.text cget -text] ne ""}]
@@ -767,11 +767,11 @@ test picker-13.2 {a button chooses its screen whole} -constraints {tk realBinary
     sf_init "\[screen\]\nname = \"Deep Blue\"\n"
     sf_reset_state
     sf_build_pages .t132
-    [picker_button {Plain White}] invoke
+    [picker_button {Light Mode}] invoke
     list [::rcsettings::model::screen_name] \
         [::rcsettings::model::effective screen background_color] \
         $::rcsettings::ui::form::Choice
-} -cleanup {destroy .t132} -result {{Plain White} #ffffff {Plain White}}
+} -cleanup {destroy .t132} -result {{Light Mode} #ffffff {Light Mode}}
 
 test picker-13.3 {a button drops what was tuned on the screen left} -constraints {tk realBinary} -body {
     sf_init "\[screen\]\nname = \"Deep Blue\"\nbloom = 0.9\n"

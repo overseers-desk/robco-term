@@ -1154,7 +1154,7 @@ mod tests {
         assert!(led::window_colors(lamp, true, false).lit.r > 0.0);
     }
 
-    /// Plain White is the one built-in screen of ink on paper: the other
+    /// Light Mode is the one built-in screen of ink on paper: the other
     /// light ones keep no chroma, and every dark one is light on a tube.
     #[test]
     fn only_a_light_screen_that_keeps_colour_is_ink_on_paper() {
@@ -1168,7 +1168,7 @@ mod tests {
             })
             .map(|screen| screen.name)
             .collect();
-        assert_eq!(inked, ["Plain White"]);
+        assert_eq!(inked, ["Light Mode"]);
     }
 
     #[test]
