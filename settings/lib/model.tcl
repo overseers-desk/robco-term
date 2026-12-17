@@ -28,8 +28,7 @@ source [file join [file dirname [info script]] tomledit-1.1.tm]
 namespace eval ::rcsettings::model {
     namespace export init load path set_path text reload \
         effective effective_raw base base_raw pinned screen_name \
-        set_value reset switch_screen changed_count screen_state \
-        restore_screen_state shell set_shell default_config_path \
+        set_value reset switch_screen shell set_shell default_config_path \
         ssh_default ssh_hosts row_spec set_ssh_default add_ssh_host \
         remove_ssh_host set_ssh_host \
         load_schema shipped has_default table_keys screen_names has_screen \
@@ -491,47 +490,17 @@ namespace eval ::rcsettings::model {
         return [commit $text]
     }
 
-    # How far the file has moved from its screen: the schema keys of
-    # `[screen]` that it pins, the name aside. A key this tool does not
-    # recognise is someone else's and is not counted.
-    proc changed_count {} {
-        return [dict size [dict get [screen_state] pins]]
-    }
-
-    # What the file says about the screen, enough to put it back: the name
-    # it stands on and the raw value of every screen key it pins.
-    proc screen_state {} {
-        variable Text
-        set tables [parsed_tables $Text]
-        set pins [dict create]
-        foreach key [table_keys screen] {
-            if {$key ne "name" && [dict exists $tables screen $key]} {
-                dict set pins $key [dict get $tables screen $key]
-            }
-        }
-        return [dict create name [screen_name] pins $pins]
-    }
-
     # Choosing a screen shows it whole: `[screen]` loses every key this
     # tool knows and the name moves, in one write. The chassis is another
     # choice and is left as it stands.
     proc switch_screen {name} {
-        return [restore_screen_state [dict create name $name pins {}]]
-    }
-
-    # Put back a state `screen_state` took, in one write.
-    proc restore_screen_state {state} {
         set text [edit_base]
         foreach key [table_keys screen] {
             if {$key eq "name"} { continue }
             set text [::tomledit::del $text screen.$key]
         }
-        dict for {key raw} [dict get $state pins] {
-            set text [::tomledit::put $text screen.$key $raw]
-        }
         # The name is edited where it stands. Naming the shipped default is
         # what an absent name already means.
-        set name [dict get $state name]
         if {$name eq [::tomledit::plain [shipped screen name]]} {
             set text [::tomledit::del $text screen.name]
         } else {

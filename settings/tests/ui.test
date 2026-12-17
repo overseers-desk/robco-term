@@ -589,8 +589,9 @@ test shell-9.1 {the shell row brings its kit, repaints the chassis rows and leav
     ::rcsettings::ui::form::set_value chassis.shell switchboard
     list [::rcsettings::model::effective chassis channel_display] \
         [[dict get $::rcsettings::ui::form::Rows chassis.channel_display control] get] \
-        [::rcsettings::model::screen_name] [::rcsettings::model::changed_count]
-} -cleanup {destroy .t91} -result {tape tape {Deep Blue} 1}
+        [::rcsettings::model::screen_name] \
+        [::rcsettings::model::effective screen bloom]
+} -cleanup {destroy .t91} -result {tape tape {Deep Blue} 0.9}
 
 test screen-9.3 {choosing a screen leaves the chassis as it stands} -constraints {tk realBinary} -body {
     sf_init "\[chassis\]\nshell = \"slide-rule\"\nframe_color = \"#123456\"\n"
@@ -605,11 +606,11 @@ test screen-9.3 {choosing a screen leaves the chassis as it stands} -constraints
 } -cleanup {destroy .t93} -result {{Commodore 64} #3b3b8f slide-rule #123456 slide-rule}
 
 # The screen picker: one row per heading the dump gives, its radio buttons
-# along the row, the file's screen checked, with Undo and Back above them.
+# along the row, the file's screen checked.
 proc picker {} { return $::rcsettings::ui::form::Picker }
 
 proc picker_button {text} {
-    foreach g [winfo children [picker].groups] {
+    foreach g [winfo children [picker]] {
         foreach b [winfo children $g] {
             if {[$b cget -text] eq $text} { return $b }
         }
@@ -617,17 +618,11 @@ proc picker_button {text} {
     error "no screen button \"$text\""
 }
 
-proc picker_line {} {
-    set head [picker].head
-    list [$head.undo instate disabled] \
-        [$head.back cget -text] [$head.back instate disabled]
-}
-
 test picker-13.1 {the built-in screens are radio buttons under the dump's headings} -constraints {tk realBinary} -body {
     sf_init "\[screen\]\nname = \"Plain White\"\n"
     sf_reset_state
     sf_build_pages .t131
-    set groups [picker].groups
+    set groups [picker]
     set headings {}
     set rows {}
     set kinds {}
@@ -639,8 +634,8 @@ test picker-13.1 {the built-in screens are radio buttons under the dump's headin
     }
     set offered [lmap b [winfo children $groups.g0] { $b cget -text }]
     list $headings $rows [lsort -unique $kinds] $offered \
-        $::rcsettings::ui::form::Choice [picker_line]
-} -cleanup {destroy .t131} -result {{Plain Reborn Imagination {Retro emulation}} {0 0 1 1 2 2 3 3} TRadiobutton {{Plain Black} {Plain White} E-Ink} {Plain White} {1 {Back to your screen} 1}}
+        $::rcsettings::ui::form::Choice
+} -cleanup {destroy .t131} -result {{Plain Reborn Imagination {Retro emulation}} {0 0 1 1 2 2 3 3} TRadiobutton {{Plain Black} {Plain White} E-Ink} {Plain White}}
 
 test picker-13.2 {a button chooses its screen whole} -constraints {tk realBinary} -body {
     sf_init "\[screen\]\nname = \"Deep Blue\"\n"
@@ -649,33 +644,19 @@ test picker-13.2 {a button chooses its screen whole} -constraints {tk realBinary
     [picker_button {Plain White}] invoke
     list [::rcsettings::model::screen_name] \
         [::rcsettings::model::effective screen background_color] \
-        $::rcsettings::ui::form::Choice [picker_line]
-} -cleanup {destroy .t132} -result {{Plain White} #ffffff {Plain White} {1 {Back to your screen} 1}}
+        $::rcsettings::ui::form::Choice
+} -cleanup {destroy .t132} -result {{Plain White} #ffffff {Plain White}}
 
-test picker-13.3 {a changed screen left for another is offered back and restored} -constraints {tk realBinary} -body {
+test picker-13.3 {a button drops what was tuned on the screen left} -constraints {tk realBinary} -body {
     sf_init "\[screen\]\nname = \"Deep Blue\"\nbloom = 0.9\n"
     sf_reset_state
-    set ::rcsettings::ui::form::Stash {}
     sf_build_pages .t133
-    set before [picker_line]
     [picker_button {Commodore 64}] invoke
-    set away [list [::rcsettings::model::screen_name] [picker_line]]
-    [picker].head.back invoke
-    list $before $away [::rcsettings::model::screen_name] \
-        [::rcsettings::model::effective screen bloom] \
-        $::rcsettings::ui::form::Choice [picker_line]
-} -cleanup {destroy .t133} -result {{0 {Back to your screen} 1} {{Commodore 64} {1 {Back to Deep Blue, changed (1)} 0}} {Deep Blue} 0.9 {Deep Blue} {0 {Back to your screen} 1}}
-
-test picker-13.4 {Undo keeps the screen, drops the changes, and offers them back} -constraints {tk realBinary} -body {
-    sf_init "\[screen\]\nname = \"E-Ink\"\nbloom = 0.9\nmargin = 0.3\n"
-    sf_reset_state
-    set ::rcsettings::ui::form::Stash {}
-    sf_build_pages .t134
-    [picker].head.undo invoke
-    set undone [list [::rcsettings::model::screen_name] [::rcsettings::model::changed_count] [picker_line]]
-    [picker].head.back invoke
-    list $undone [::rcsettings::model::changed_count]
-} -cleanup {destroy .t134} -result {{E-Ink 0 {1 {Back to E-Ink, changed (2)} 0}} 2}
+    [picker_button {Deep Blue}] invoke
+    list [::rcsettings::model::screen_name] \
+        [::rcsettings::model::pinned screen bloom] \
+        [::rcsettings::model::effective screen bloom]
+} -cleanup {destroy .t133} -result {{Deep Blue} 0 0.6}
 
 test moulding-9.2 {the moulding rows write whichever frame is showing} -constraints {tk realBinary} -body {
     sf_init ""

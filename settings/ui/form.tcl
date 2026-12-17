@@ -190,12 +190,9 @@ namespace eval ::rcsettings::ui::form {
         general.led_characters
     }
 
-    # The screen picker's frame, the name its radio buttons share, and the
-    # state of a changed screen the user chose away from, which the picker
-    # offers back for as long as the window is open.
+    # The screen picker's frame, and the name its radio buttons share.
     variable Picker ""
     variable Choice ""
-    variable Stash {}
     # The widget variables, one element per row, named by id.
     variable Value
     array set Value {}
@@ -666,7 +663,6 @@ proc ::rcsettings::ui::form::write {id script} {
     variable WroteCmd
     if {$WroteCmd ne ""} { {*}$WroteCmd }
     refresh_row $id
-    refresh_picker
     return 1
 }
 
@@ -957,36 +953,23 @@ proc ::rcsettings::ui::form::show_number {id value} {
 # -------------------------------------------------------------- the screen --
 
 # The built-in screens as radio buttons, one row per heading the dump gives
-# them, under the Undo and Back buttons. A screen the user has changed stays
-# the button of the screen it was built on.
+# them. A screen the user has changed stays the button of the screen it was
+# built on.
 proc ::rcsettings::ui::form::screen_picker {body} {
     variable Picker
     set f $body.screen
     ttk::frame $f
     pack $f -side top -fill x -pady {0 10}
 
-    set head $f.head
-    ttk::frame $head
-    ttk::button $head.undo -text "Undo changes" \
-        -command [list ::rcsettings::ui::form::undo_changes]
-    ttk::button $head.back -text "Back to your screen" \
-        -command [list ::rcsettings::ui::form::restore_stash]
-    pack $head.back -side right -padx {10 0}
-    pack $head.undo -side right -padx {10 0}
-    pack $head -side top -fill x
-
     # The heading on the left; its screens wrap onto further lines when the
     # window is too narrow to hold them on one.
-    set groups $f.groups
-    ttk::frame $groups
-    pack $groups -side top -fill x -pady {6 0}
-    grid columnconfigure $groups 1 -weight 1
+    grid columnconfigure $f 1 -weight 1
     set row 0
     foreach {heading screens} [::rcsettings::model::screen_groups] {
-        ttk::label $groups.h$row -text $heading -anchor nw
-        set g $groups.g$row
+        ttk::label $f.h$row -text $heading -anchor nw
+        set g $f.g$row
         ttk::frame $g
-        grid $groups.h$row -row $row -column 0 -sticky nw -padx {0 12} -pady 2
+        grid $f.h$row -row $row -column 0 -sticky nw -padx {0 12} -pady 2
         grid $g -row $row -column 1 -sticky ew -pady 2
         set i 0
         foreach name $screens {
@@ -1037,67 +1020,24 @@ proc ::rcsettings::ui::form::scrolled {sb first last} {
     $sb set $first $last
 }
 
-proc ::rcsettings::ui::form::picker_label {name count} {
-    expr {$count > 0 ? "$name, changed ($count)" : $name}
-}
-
-# The picker marks the button of the screen the file stands on, and Undo is
-# live while the file has moved any of its keys. A changed screen the
-# user chose away from is offered back by name, so leaving a changed screen
-# to look at the built-in ones is never a loss; the button stays where it
-# is, greyed, while there is nothing to go back to.
+# The picker marks the button of the screen the file stands on.
 proc ::rcsettings::ui::form::refresh_picker {} {
     variable Picker
     variable Choice
-    variable Stash
     if {$Picker eq "" || ![winfo exists $Picker]} { return }
-    set name [::rcsettings::model::screen_name]
-    set count [::rcsettings::model::changed_count]
-    set Choice $name
-    $Picker.head.undo state [expr {$count > 0 ? "!disabled" : "disabled"}]
-    if {$count == 0 && $Stash ne ""} {
-        $Picker.head.back configure -text "Back to [picker_label \
-            [dict get $Stash name] [dict size [dict get $Stash pins]]]"
-        $Picker.head.back state !disabled
-    } else {
-        $Picker.head.back configure -text "Back to your screen"
-        $Picker.head.back state disabled
-    }
+    set Choice [::rcsettings::model::screen_name]
 }
 
-# Run one of the model's screen edits, keeping a changed screen it is about
-# to leave, and repaint everything: the edit rewrites what every screen key
-# falls back to.
-proc ::rcsettings::ui::form::screen_edit {script message} {
-    variable Stash
+# Choosing a screen rewrites what every screen key falls back to, so
+# everything is repainted after it.
+proc ::rcsettings::ui::form::choose_screen {name} {
     variable WroteCmd
-    set before [::rcsettings::model::screen_state]
-    if {[catch {uplevel 1 $script} err]} {
+    if {[catch {::rcsettings::model::switch_screen $name} err]} {
         say "cannot write [::rcsettings::model::path]: $err" 1
         refresh_all
         return
     }
-    if {[dict size [dict get $before pins]] > 0} { set Stash $before }
     if {$WroteCmd ne ""} { {*}$WroteCmd }
-    say $message
+    say "screen is now $name"
     refresh_all
-}
-
-proc ::rcsettings::ui::form::choose_screen {name} {
-    screen_edit [list ::rcsettings::model::switch_screen $name] \
-        "screen is now $name"
-}
-
-proc ::rcsettings::ui::form::undo_changes {} {
-    set name [::rcsettings::model::screen_name]
-    screen_edit [list ::rcsettings::model::switch_screen $name] \
-        "back to $name"
-}
-
-proc ::rcsettings::ui::form::restore_stash {} {
-    variable Stash
-    set state $Stash
-    set Stash {}
-    screen_edit [list ::rcsettings::model::restore_screen_state $state] \
-        "your screen is back"
 }

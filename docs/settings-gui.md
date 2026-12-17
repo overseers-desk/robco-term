@@ -97,13 +97,7 @@ its screens running along the row and wrapping when the window is narrow,
 with the screen the file stands on checked. Choosing a
 built-in screen shows it whole: the pinned screen keys go and `[screen]
 name` moves, in one write, with no question asked, and the chassis stays
-exactly as it stands. A changed screen the user chooses away from is
-offered back by the **Back to** button above the groups, which names it
-and how many of its keys the file had moved (`Back to Deep Blue, changed
-(2)`), for as long as the window is open, so looking through the
-built-in ones and coming back costs one click.
-**Undo changes** drops the pinned screen keys and keeps the name, and what
-it dropped waits behind Back to the same way.
+exactly as it stands.
 
 Comments, formatting and keys the app does not know stay byte-identical
 through every edit; the tests in `settings/tests/` hold it to that.
