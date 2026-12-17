@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 /// The app-level knobs that stand apart from any screen or chassis: window
 /// chrome, performance budget, and the properties that are the user's rather
-/// than a look's. `ledCharacters` is the strip width a hand dragged the seam
+/// than a look's. `led_characters` is the strip width a hand dragged the seam
 /// to, which is not a thing a chassis gets to choose on the user's behalf.
 ///
 /// The face a chassis letters its bank in is the chassis's
@@ -94,8 +94,8 @@ pub enum Rasterization {
     ModernRasterization,
 }
 
-/// Where the glyph font comes from, stored as the screen's `fontSource`
-/// integer.
+/// Where the glyph font comes from, stored as the screen's `font_source`
+/// string, `bundled_fonts` or `system_fonts`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FontSource {
@@ -119,9 +119,9 @@ pub struct ScreenSettings {
     /// the base.
     pub name: String,
     /// Hex color string, e.g. `"#000000"`, stored under the key
-    /// `backgroundColor`.
+    /// `background_color`.
     pub background_color: String,
-    /// Hex color string, stored under the key `fontColor`.
+    /// Hex color string, stored under the key `font_color`.
     pub font_color: String,
     pub flickering: f64,
     pub horizontal_sync: f64,
@@ -155,7 +155,7 @@ pub struct ScreenSettings {
     /// not blink in this build regardless of the value (docs/config.md,
     /// `[screen]`). Wiring it is a deliberately open design fork.
     pub blinking_cursor: bool,
-    /// The screen's own moulding, stored under the key `frameSize`, used as
+    /// The screen's own moulding, stored under the key `frame_size`, used as
     /// the frame only when no chassis is shown.
     pub frame_size: f64,
     pub screen_radius: f64,
