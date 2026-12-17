@@ -285,6 +285,7 @@ fn a_plain_face_draws_nerd_font_icons_from_its_named_donor() {
         ("SOURCE_CODE_PRO", "JETBRAINS_MONO"),
         ("DEPARTURE_MONO_SCALED", "JETBRAINS_MONO"),
         ("MAPLE_MONO", "JETBRAINS_MONO"),
+        ("MARTIAN_MONO_CONDENSED", "JETBRAINS_MONO"),
     ] {
         let entry = font_by_name(name, FontSource::Bundled).expect("in the catalogue");
         let donor_family = &font_by_name(donor, FontSource::Bundled).unwrap().family;
