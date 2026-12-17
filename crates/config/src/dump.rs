@@ -15,7 +15,9 @@
 //! of its own),
 //! `[[screen_presets]]` the built-in screens and `[[chassis_kits]]` the kit
 //! each shell comes with, every field resolved (a consumer never redoes the
-//! diff-against-default resolution `presets.rs` states them in), `[[fonts]]`
+//! diff-against-default resolution `presets.rs` states them in),
+//! `[[screen_groups]]` the headings the built-in screens are offered under,
+//! each naming its screens in the order offered, `[[fonts]]`
 //! the bundled font catalogue, and `[values]` the admissible strings for
 //! each enum key.
 //!
@@ -39,6 +41,14 @@ pub struct FontListing {
     pub text: String,
     pub pixel_size: u32,
     pub low_resolution: bool,
+}
+
+/// One heading of the screen picker: its name and the built-in screens
+/// under it, by name, in the order offered.
+#[derive(Serialize)]
+struct ScreenGroupListing {
+    name: &'static str,
+    screens: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -65,6 +75,7 @@ struct Dump {
     /// nowhere else in this dump.
     ssh_host_defaults: crate::schema::SshHost,
     screen_presets: Vec<ScreenSettings>,
+    screen_groups: Vec<ScreenGroupListing>,
     chassis_kits: Vec<ChassisSettings>,
     fonts: Vec<FontListing>,
     values: Values,
@@ -83,6 +94,13 @@ pub fn dump(fonts: Vec<FontListing>) -> String {
         bindings: crate::schema::BindingsSettings::default(),
         ssh_host_defaults: crate::schema::SshHost::default(),
         screen_presets: crate::presets::screen_presets(),
+        screen_groups: crate::presets::screen_groups()
+            .into_iter()
+            .map(|group| ScreenGroupListing {
+                name: group.name,
+                screens: group.screens.into_iter().map(|s| s.name).collect(),
+            })
+            .collect(),
         chassis_kits: crate::presets::chassis_kits(),
         fonts,
         values: Values {
@@ -192,6 +210,26 @@ mod tests {
             .expect("Deep Blue is a built-in screen");
         assert!(deep_blue.contains_key("brightness"));
         assert!(deep_blue.contains_key("font_name"));
+
+        // Every built-in screen is offered under exactly one heading.
+        let groups = doc["screen_groups"].as_array_of_tables().unwrap();
+        let mut offered: Vec<&str> = groups
+            .iter()
+            .flat_map(|g| g["screens"].as_array().unwrap().iter())
+            .map(|s| s.as_str().unwrap())
+            .collect();
+        assert_eq!(
+            groups.iter().map(|g| g["name"].as_str().unwrap()).collect::<Vec<_>>(),
+            ["Plain", "Reborn", "Imagination", "Retro emulation"]
+        );
+        assert_eq!(offered[0], "Plain Black");
+        offered.sort_unstable();
+        let mut built_in: Vec<String> = screens
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_string())
+            .collect();
+        built_in.sort_unstable();
+        assert_eq!(offered, built_in);
 
         let kits = doc["chassis_kits"].as_array_of_tables().unwrap();
         assert_eq!(kits.len(), crate::presets::chassis_kits().len());
