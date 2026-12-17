@@ -92,7 +92,9 @@ by another hand while the window is open, your editor included, is picked
 up when the window regains focus.
 
 The Screen picker offers the built-in screens as radio buttons in four
-groups -- Plain, Reborn, Imagination, Retro emulation -- with the screen the
+groups -- Plain, Reborn, Imagination, Retro emulation -- one row per group,
+its screens running along the row and wrapping when the window is narrow,
+with the screen the
 file stands on checked, and the line above them names it and, once the file
 pins any screen key, how many: `Deep Blue, changed (2)`. Choosing a
 built-in screen shows it whole: the pinned screen keys go and `[screen]

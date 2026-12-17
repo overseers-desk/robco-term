@@ -604,9 +604,9 @@ test screen-9.3 {choosing a screen leaves the chassis as it stands} -constraints
         [[dict get $::rcsettings::ui::form::Rows chassis.shell control] get]
 } -cleanup {destroy .t93} -result {{Commodore 64} #3b3b8f slide-rule #123456 slide-rule}
 
-# The screen picker: one labelled column of radio buttons per heading the
-# dump gives, the file's screen checked, and the line above them saying how
-# far the file has moved from it.
+# The screen picker: one row per heading the dump gives, its radio buttons
+# along the row, the file's screen checked, and the line above them saying
+# how far the file has moved from it.
 proc picker {} { return $::rcsettings::ui::form::Picker }
 
 proc picker_button {text} {
@@ -628,16 +628,20 @@ test picker-13.1 {the built-in screens are radio buttons under the dump's headin
     sf_init "\[screen\]\nname = \"Plain White\"\n"
     sf_reset_state
     sf_build_pages .t131
-    set out {}
-    foreach g [winfo children [picker].groups] {
-        lappend out [$g cget -text] [winfo class $g] \
-            [lmap b [winfo children $g] { winfo class $b }]
+    set groups [picker].groups
+    set headings {}
+    set rows {}
+    set kinds {}
+    for {set i 0} {[winfo exists $groups.h$i]} {incr i} {
+        lappend headings [$groups.h$i cget -text]
+        lappend rows [dict get [grid info $groups.h$i] -row] \
+            [dict get [grid info $groups.g$i] -row]
+        lappend kinds {*}[lmap b [winfo children $groups.g$i] { winfo class $b }]
     }
-    set offered [lmap b [winfo children [picker].groups.g0] { $b cget -text }]
-    list [lmap {h c k} $out { set h }] [lsort -unique [lmap {h c k} $out { set c }]] \
-        [lsort -unique [concat {*}[lmap {h c k} $out { set k }]]] $offered \
+    set offered [lmap b [winfo children $groups.g0] { $b cget -text }]
+    list $headings $rows [lsort -unique $kinds] $offered \
         $::rcsettings::ui::form::Choice [picker_line]
-} -cleanup {destroy .t131} -result {{Plain Reborn Imagination {Retro emulation}} TLabelframe TRadiobutton {{Plain Black} {Plain White} E-Ink} {Plain White} {{Plain White} 1 {Back to your screen} 1}}
+} -cleanup {destroy .t131} -result {{Plain Reborn Imagination {Retro emulation}} {0 0 1 1 2 2 3 3} TRadiobutton {{Plain Black} {Plain White} E-Ink} {Plain White} {{Plain White} 1 {Back to your screen} 1}}
 
 test picker-13.2 {a button chooses its screen whole} -constraints {tk realBinary} -body {
     sf_init "\[screen\]\nname = \"Deep Blue\"\n"

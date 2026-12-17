@@ -956,8 +956,8 @@ proc ::rcsettings::ui::form::show_number {id value} {
 
 # -------------------------------------------------------------- the screen --
 
-# The built-in screens as radio buttons, one column per heading the dump
-# gives them, under a line naming the screen the file stands on. A screen
+# The built-in screens as radio buttons, one row per heading the dump gives
+# them, under a line naming the screen the file stands on. A screen
 # the user has changed stays the button of the screen it was built on; the
 # line above says how far it has moved.
 proc ::rcsettings::ui::form::screen_picker {body} {
@@ -980,27 +980,55 @@ proc ::rcsettings::ui::form::screen_picker {body} {
     pack $head.undo -side right -padx {10 0}
     pack $head -side top -fill x
 
+    # The heading on the left; its screens wrap onto further lines when the
+    # window is too narrow to hold them on one.
     set groups $f.groups
     ttk::frame $groups
     pack $groups -side top -fill x -pady {6 0}
-    set col 0
+    grid columnconfigure $groups 1 -weight 1
+    set row 0
     foreach {heading screens} [::rcsettings::model::screen_groups] {
-        set g $groups.g$col
-        ttk::labelframe $g -text $heading -padding {8 2 8 6}
-        grid $g -row 0 -column $col -sticky nsew \
-            -padx [expr {$col == 0 ? 0 : 8}]
-        grid columnconfigure $groups $col -weight 1 -uniform screengroup
+        ttk::label $groups.h$row -text $heading -anchor nw
+        set g $groups.g$row
+        ttk::frame $g
+        grid $groups.h$row -row $row -column 0 -sticky nw -padx {0 12} -pady 2
+        grid $g -row $row -column 1 -sticky ew -pady 2
         set i 0
         foreach name $screens {
             ttk::radiobutton $g.r$i -text $name -value $name \
                 -variable ::rcsettings::ui::form::Choice \
                 -command [list ::rcsettings::ui::form::choose_screen $name]
-            pack $g.r$i -side top -anchor w -pady 1
             incr i
         }
-        incr col
+        bind $g <Configure> [list ::rcsettings::ui::form::flow %W %w]
+        incr row
     }
     set Picker $f
+}
+
+# Lay a frame's children out left to right, starting a new line where the
+# next one would pass the frame's width.
+proc ::rcsettings::ui::form::flow {f width} {
+    set gap 14
+    set x 0
+    set line 0
+    set col 0
+    foreach w [winfo children $f] {
+        set need [winfo reqwidth $w]
+        if {$col > 0 && $x + $gap + $need > $width} {
+            incr line
+            set col 0
+            set x 0
+        }
+        if {$col > 0} { incr x $gap }
+        place forget $w
+        grid forget $w
+        place $w -x $x -y [expr {$line * ([winfo reqheight $w] + 2)}]
+        incr x $need
+        incr col
+    }
+    set h [expr {($line + 1) * ([winfo reqheight [lindex [winfo children $f] 0]] + 2)}]
+    if {[winfo reqheight $f] != $h} { $f configure -height $h }
 }
 
 proc ::rcsettings::ui::form::picker_label {name count} {
