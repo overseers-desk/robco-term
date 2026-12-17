@@ -1,3 +1,17 @@
+robco-term (0.4.2) unstable; urgency=medium
+
+  * A channel whose shell sends no title, as zsh does by default, shows
+    the name of the program in its foreground on its slot and in the
+    window title: zsh at the prompt, vim while vim runs. A title the
+    shell sends still wins.
+  * Closing the channel on screen hands over to the next open channel on
+    the same page, else the previous one there; the page turns only when
+    nothing on it is left open.
+  * On macOS a new session starts in the home directory unless --workdir
+    names another, as in Terminal.app.
+
+ -- Weiwu Zhang <a@colourful.land>  Thu, 17 Dec 2026 20:13:28 +1000
+
 robco-term (0.4.1) unstable; urgency=medium
 
   * PREV, NEXT and Alt+PgDown turn to an empty page past the last open
