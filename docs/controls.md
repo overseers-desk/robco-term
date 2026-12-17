@@ -89,6 +89,10 @@ an occupied one swaps the two. While the button is down, the windows the
 drop would change show its outcome, dimmer than any channel in the bank.
 Let go anywhere else and the bank stands as it was.
 
+To send the channel on screen to another page, page the bank there with
+`Alt`+`PageUp` / `PageDown` and press `Alt`+`Shift`+digit: the digit names a
+slot on the page on view, and the channel lands there.
+
 No store, by key or by drag, moves the channel the destination picker or a
 connection's question stands on, or lands on that channel's slot.
 
