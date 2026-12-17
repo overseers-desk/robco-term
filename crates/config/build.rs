@@ -61,17 +61,10 @@ fn numbered(dir: &Path, folders: bool) -> Vec<PathBuf> {
             .next()
             .and_then(|n| n.parse().ok())
             .unwrap_or_else(|| {
-                panic!(
-                    "{}: the name must start with its number and a '-'",
-                    path.display()
-                )
+                panic!("{}: no leading number and '-'", path.display())
             });
         if let Some((_, twin)) = entries.iter().find(|(n, _)| *n == number) {
-            panic!(
-                "{} and {} share the number {number}",
-                twin.display(),
-                path.display()
-            );
+            panic!("{} and {} share number {number}", twin.display(), path.display());
         }
         entries.push((number, path));
     }
