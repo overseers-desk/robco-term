@@ -387,6 +387,34 @@ pub fn screen_groups() -> Vec<ScreenGroup> {
                     frame_shininess: 0.9,
                     ..ScreenSettings::default()
                 },
+                // The OpenBoot console of a SPARCstation: black type on white, which
+                // is what Sun's own frame-buffer FCode loads into the overlay colour
+                // registers (white background, black foreground), in Gallant 12x22
+                // at 1152x900 on a nearly flat Trinitron. Nothing moves: no
+                // flicker, no noise, no jitter, and no scanlines at that resolution.
+                ScreenSettings {
+                    name: "Sun SPARCstation".to_string(),
+                    background_color: "#ffffff".to_string(),
+                    font_color: "#000000".to_string(),
+                    flickering: 0.0,
+                    horizontal_sync: 0.0,
+                    static_noise: 0.0,
+                    chroma_color: 0.0,
+                    saturation_color: 0.0,
+                    screen_curvature: 0.1,
+                    glowing_line: 0.0,
+                    burn_in: 0.0,
+                    bloom: 0.1,
+                    jitter: 0.0,
+                    contrast: 1.0,
+                    ambient_light: 0.1,
+                    font_name: "GALLANT_SCALED".to_string(),
+                    line_spacing: 0.0,
+                    margin: 0.1,
+                    frame_color: "#cfcbc0".to_string(),
+                    frame_shininess: 0.2,
+                    ..ScreenSettings::default()
+                },
             ],
         },
     ]
@@ -451,11 +479,17 @@ mod tests {
     }
 
     #[test]
-    fn the_plain_screens_are_built_in() {
+    fn the_plain_screens_and_the_sparcstation_are_built_in() {
         let white = screen_preset("Plain White").expect("Plain White is built in");
         assert_eq!(white.background_color, "#ffffff");
         assert_eq!(white.rasterization, Rasterization::ModernRasterization);
         assert!(screen_preset("Plain Black").is_some());
+        let sparc = screen_preset("Sun SPARCstation").expect("the SPARCstation is built in");
+        assert_eq!(
+            (sparc.font_color.as_str(), sparc.background_color.as_str()),
+            ("#000000", "#ffffff")
+        );
+        assert_eq!(sparc.font_name, "GALLANT_SCALED");
         assert!(screen_preset("Boring").is_none());
     }
 }

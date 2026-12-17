@@ -103,7 +103,7 @@ Any screen can sit in any chassis, which is the point of splitting them.
 Built-in screen names: `Default Amber`, `Monochrome Green`, `Deep Blue`,
 `Commodore 64`, `Commodore PET`, `Apple ][`, `Atari 400`, `IBM VGA 8x16`,
 `IBM 3278 Reborn`, `Neon Cyan`, `Ghost Terminal`, `Plasma`, `Boring`,
-`E-Ink`.
+`E-Ink`, `Sun SPARCstation`.
 
 Shells: `annunciator`, `slide-rule`, `switchboard`.
 
