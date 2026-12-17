@@ -658,3 +658,22 @@ fn a_child_that_exits_is_reported_as_eof() {
     }
     assert!(session.is_finished(), "the exited child was never reported");
 }
+
+/// What a slot reads when the shell sends no title: the program in the
+/// foreground of the tty, the shell at its prompt and what it runs while
+/// that runs, by the name the user typed.
+#[test]
+fn the_foreground_program_is_the_shell_then_what_it_runs() {
+    let well = Well::new(800, 480, 1.0, CellSize::new(10.0, 20.0));
+    let mut session = Session::spawn(&config(), well.term_size(), NoopTap::default()).expect("spawn");
+    wait_for(&mut session, "the prompt", |s| on_screen(s, "$"));
+    assert_eq!(session.foreground_program().as_deref(), Some("sh"));
+    send(&mut session, "sleep 30\n");
+    wait_for(&mut session, "sleep in the foreground", |s| {
+        s.foreground_program().as_deref() == Some("sleep")
+    });
+    send(&mut session, "\x03");
+    wait_for(&mut session, "the shell back in the foreground", |s| {
+        s.foreground_program().as_deref() == Some("sh")
+    });
+}

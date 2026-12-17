@@ -740,6 +740,16 @@ impl<T: DcsTap> Session<T> {
         &self.term
     }
 
+    /// The name of the program in the foreground of this session ("zsh",
+    /// "vim"), or `None` when the system cannot say or the child is gone.
+    /// A process lookup each call: the caller decides how often to ask.
+    pub fn foreground_program(&self) -> Option<String> {
+        if self.eof {
+            return None;
+        }
+        crate::foreground::program_name(&self.pty)
+    }
+
     pub fn term_mut(&mut self) -> &mut Term {
         &mut self.term
     }

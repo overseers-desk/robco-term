@@ -136,6 +136,17 @@ pub use crate::ime::ImeState;
 /// on.
 const POLL_INTERVAL: Duration = Duration::from_millis(8);
 
+/// How long a local channel that has sent no title goes between lookups of
+/// the program in its foreground when it prints nothing: `sleep 30` runs
+/// silent, and its slot names it within a second.
+pub(crate) const PROGRAM_IDLE: Duration = Duration::from_secs(1);
+
+/// How soon a channel that is printing is looked up again. A program
+/// starting or ending nearly always prints (a full-screen one draws, the
+/// shell's prompt comes back), so output is the prompt to look; the floor
+/// keeps a flood or fast typing from asking more than a few times a second.
+const PROGRAM_BUSY: Duration = Duration::from_millis(250);
+
 /// One frame at 60 Hz, the rate `general.effects_frame_skip` counts in.
 ///
 /// Every shader in the chain reads `time`, and it is republished only every
@@ -1087,6 +1098,7 @@ impl TerminalSurface {
         let mut visible_bytes = 0;
         let mut died: Vec<(BankId, u32)> = Vec::new();
         let mut titles = Vec::new();
+        let now = Instant::now();
         for row in self.channels.rows_mut() {
             let pumped = row.session.pump();
             let pair = (row.bank(), row.channel());
@@ -1096,14 +1108,37 @@ impl TerminalSurface {
             if pumped.eof {
                 died.push(pair);
             }
-            titles.push((pair, row.session.term().title.clone()));
+            let since = row.program_asked.map(|at| now.saturating_duration_since(at));
+            let due = since.is_none_or(|since| {
+                since >= PROGRAM_IDLE || (pumped.bytes > 0 && since >= PROGRAM_BUSY)
+            });
+            titles.push((pair, row.session.term().title.clone(), due && !pumped.eof));
         }
         // On a bank this program manages, a shell's title is its own and
         // rio-vt keeps whatever the OSC set; on an attachment the title is
         // tmux's to give, and on a connection the destination is.
-        for ((bank, channel), title) in titles {
-            if self.channels.manager_of(bank) == Some(&Manager::Home) {
-                self.channels.set_title(bank, channel, &title);
+        //
+        // A local shell that has sent no title reads the program in its
+        // foreground instead (`Row::program`), looked up only for such a
+        // channel and only when it is due: a process lookup per channel per
+        // poll would be a few hundred a second for a name that changes when
+        // the user runs something.
+        for ((bank, channel), title, due) in titles {
+            if self.channels.manager_of(bank) != Some(&Manager::Home) {
+                continue;
+            }
+            self.channels.set_title(bank, channel, &title);
+            if !due || !title.trim().is_empty() {
+                continue;
+            }
+            let Some(row) = self.channels.row_mut(bank, channel) else {
+                continue;
+            };
+            let program = row.session.foreground_program();
+            if self.channels.set_program(bank, channel, program.as_deref(), now) {
+                // A new name with no output behind it (`sleep 30` started
+                // silent) still has to reach the strip and the window title.
+                self.output_pending = true;
             }
         }
         // A channel whose session finished tells the model, and the model

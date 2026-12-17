@@ -2,7 +2,8 @@
 //! the air, and what the tube does when that changes.
 //!
 //! A bank is a visual collection of rows of names: a window name under tmux, a
-//! shell's title otherwise. A bank is managed by this program itself, by one
+//! shell's title otherwise, or, while a local shell has sent none, the
+//! program in its foreground (`Row::program`). A bank is managed by this program itself, by one
 //! `tmux -CC` attachment, or by one SSH connection this program owns, whose
 //! channels multiplex over the one wire. An attachment's wire is the pty of
 //! the channel `tmux -CC` was typed in, its carrier, which stays on its own
@@ -44,6 +45,7 @@
 
 use std::borrow::Cow;
 use std::mem;
+use std::time::Instant;
 
 use term::ScrollPosition;
 use tmux_cc::{PaneId, WindowId};
@@ -121,6 +123,16 @@ pub struct Row<S> {
     bank: BankId,
     channel: u32,
     pub title: String,
+    /// The program in the foreground of a local channel's session, which the
+    /// slot reads while `title` is empty, as WezTerm's tabs do: a shell that
+    /// sends no title (zsh as shipped, on macOS and Linux alike) still has a
+    /// name on its slot. Kept apart from `title` so a title the session sends
+    /// later wins, and one it clears falls back to this again. Only the
+    /// surface fills it, and only on a bank this program manages.
+    pub program: String,
+    /// When `program` was last looked up, `None` before the first time. The
+    /// surface paces the lookup by it (`window::PROGRAM_IDLE`).
+    pub program_asked: Option<Instant>,
     /// Where tmux draws this row: the window and the pane showing in it.
     pub tmux: Option<(WindowId, PaneId)>,
     /// Why the tmux attachment this row carried ended, in tmux's or the
@@ -350,7 +362,7 @@ impl<S> Channels<S> {
         }
         Some(match &row.attachment_ended {
             Some(reason) => Cow::Owned(ended_title(reason)),
-            None => Cow::Borrowed(row.title.as_str()),
+            None => Cow::Borrowed(own_or_program(&row.title, &row.program)),
         })
     }
 
@@ -557,6 +569,8 @@ impl<S> Channels<S> {
             title: String::new(),
             tmux: None,
             attachment_ended: None,
+            program: String::new(),
+            program_asked: None,
             session,
             height: 1,
             scroll: ScrollPosition::default(),
@@ -649,6 +663,8 @@ impl<S> Channels<S> {
             title: normalize_title(name),
             tmux: Some((window.clone(), pane.clone())),
             attachment_ended: None,
+            program: String::new(),
+            program_asked: None,
             session,
             height: 1,
             scroll: ScrollPosition::default(),
@@ -867,6 +883,23 @@ impl<S> Channels<S> {
         true
     }
 
+    /// Record the program in the foreground of a local channel, `None` when
+    /// it could not be told. Answers whether what the slot reads may have
+    /// changed.
+    pub fn set_program(&mut self, bank: BankId, channel: u32, name: Option<&str>, now: Instant) -> bool {
+        let Some(index) = self.row_of(bank, channel) else {
+            return false;
+        };
+        let row = &mut self.rows[index];
+        row.program_asked = Some(now);
+        let name = normalize_title(name.unwrap_or_default());
+        if row.program == name {
+            return false;
+        }
+        row.program = name;
+        true
+    }
+
     // ---- the tmux transitions ----------------------------------------
 
     /// A channel's program has entered tmux control mode: a new bank is
@@ -920,6 +953,8 @@ impl<S> Channels<S> {
             title: ssh_title(user, host),
             tmux: None,
             attachment_ended: None,
+            program: String::new(),
+            program_asked: None,
             session,
             height: 1,
             scroll: ScrollPosition::default(),
@@ -954,6 +989,8 @@ impl<S> Channels<S> {
             title,
             tmux: None,
             attachment_ended: None,
+            program: String::new(),
+            program_asked: None,
             session,
             height: 1,
             scroll: ScrollPosition::default(),
@@ -1038,6 +1075,17 @@ impl<S> Channels<S> {
 
 fn normalize_title(raw: &str) -> String {
     raw.trim().to_string()
+}
+
+/// What a slot reads of a session: the title the session sent, whenever it
+/// has sent one, and the program in its foreground otherwise. Both arrive
+/// trimmed (`normalize_title`), so an empty one is one with nothing to say.
+fn own_or_program<'a>(title: &'a str, program: &'a str) -> &'a str {
+    if title.is_empty() {
+        program
+    } else {
+        title
+    }
 }
 
 /// What a tmux bank is called.
@@ -1253,6 +1301,34 @@ mod tests {
         assert_eq!(set.current_title().as_deref(), Some("~/src"));
         set.set_title(0, 1, "   ");
         assert_eq!(set.current_title(), None, "an empty title is the fallback");
+    }
+
+    #[test]
+    fn a_title_the_session_sends_wins_over_its_foreground_program() {
+        let mut set = channels();
+        let now = Instant::now();
+        assert!(set.set_program(0, 1, Some("zsh"), now));
+        assert_eq!(set.current_title().as_deref(), Some("zsh"), "no title: the program");
+        set.set_title(0, 1, "~/src");
+        assert_eq!(set.current_title().as_deref(), Some("~/src"), "a title arriving later wins");
+        assert!(set.set_program(0, 1, Some("vim"), now));
+        assert_eq!(set.current_title().as_deref(), Some("~/src"), "and goes on winning");
+        set.set_title(0, 1, "  ");
+        assert_eq!(set.current_title().as_deref(), Some("vim"), "cleared, it falls back again");
+        assert!(!set.set_program(0, 1, Some(" vim\n"), now), "trimmed, the same name");
+        assert!(set.set_program(0, 1, None, now));
+        assert_eq!(set.current_title(), None, "nothing to say is the window's fallback");
+        assert_eq!(set.rows()[0].program_asked, Some(now));
+    }
+
+    #[test]
+    fn an_attachment_and_its_ending_stand_over_the_foreground_program() {
+        let mut set = channels();
+        set.set_program(0, 1, Some("zsh"), Instant::now());
+        let bank = set.attach(0, 1, "prime").unwrap();
+        assert_eq!(set.slot_title(0, 1).as_deref(), Some("tmux -CC # @prime"));
+        set.collapse_bank(bank, Some("lost"));
+        assert_eq!(set.slot_title(0, 1).as_deref(), Some("tmux -CC ended: lost"));
     }
 
     #[test]

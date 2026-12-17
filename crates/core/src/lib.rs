@@ -55,6 +55,7 @@ pub mod color;
 pub mod dcs;
 pub mod distortion;
 pub mod fonts;
+mod foreground;
 pub mod grid;
 pub mod hotspots;
 pub mod links;

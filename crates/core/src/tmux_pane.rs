@@ -206,6 +206,16 @@ impl<T: DcsTap> ChannelSession<T> {
         }
     }
 
+    /// The program in the foreground of a PTY this program spawned. A tmux
+    /// pane's and a remote shell's processes are on another machine or
+    /// behind tmux, which names them itself.
+    pub fn foreground_program(&self) -> Option<String> {
+        match self {
+            ChannelSession::Pty(s) => s.foreground_program(),
+            ChannelSession::TmuxPane(_) | ChannelSession::Ssh(_) => None,
+        }
+    }
+
     pub fn term(&self) -> &Term {
         match self {
             ChannelSession::Pty(s) => s.term(),

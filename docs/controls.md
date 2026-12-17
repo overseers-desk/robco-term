@@ -64,6 +64,15 @@ card saying why, for a moment: a shell that will not start, a connection
 that is over, a tmux window with no free slot, a setting that could not be
 saved. The log on stderr has the detail.
 
+A channel on the home bank reads the title its shell or program sets, and
+the window's title bar reads the same as the channel on screen. While a
+channel has set no title, or has cleared the one it set, it reads the name
+of the program in its foreground instead: `zsh` at the prompt, `vim` while
+vim runs. A title the program sets later takes the name's place. On Windows, where a console
+has no foreground program, the name is that of the newest process started
+under the channel's shell, or the shell's own. A tmux window reads the name
+tmux gives it, and an SSH channel the connection's `user@host`.
+
 A channel's title longer than its window reads from the first letter, unless
 it ends in a path, as a shell's working directory does (`~/src/robco-term`, or
 `user@host: ~/src/robco-term`): then it reads from the last letter. Rest the
