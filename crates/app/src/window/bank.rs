@@ -101,7 +101,7 @@ impl TerminalSurface {
     /// `Ctrl+Shift+W`.
     pub fn close_channel(&mut self) {
         let (bank, channel) = self.channels.on_air();
-        match self.channels.close_channel(bank, channel) {
+        match self.channels.close_channel(bank, channel, self.pager.rows_visible()) {
             // The last channel anywhere switches the appliance off, which
             // for this surface is the same end its child's exit has.
             Close::CloseWindow => self.eof = true,

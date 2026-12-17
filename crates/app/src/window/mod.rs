@@ -1148,7 +1148,8 @@ impl TerminalSurface {
             if let Some(carried) = self.channels.carried_bank(bank, channel) {
                 self.collapse_bank(carried, true, None);
             }
-            if self.channels.session_died(bank, channel) == Close::CloseWindow {
+            let rows_visible = self.pager.rows_visible();
+            if self.channels.session_died(bank, channel, rows_visible) == Close::CloseWindow {
                 self.eof = true;
             }
         }

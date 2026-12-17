@@ -197,7 +197,7 @@ impl TerminalSurface {
     /// appliance off, the law `close_channel` already applies.
     fn retire_picker(&mut self, slot: u32) {
         self.picker = None;
-        if self.channels.close_channel(0, slot) == Close::CloseWindow {
+        if self.channels.close_channel(0, slot, self.pager.rows_visible()) == Close::CloseWindow {
             self.eof = true;
         }
         self.channel_changed();

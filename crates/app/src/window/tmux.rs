@@ -356,7 +356,7 @@ impl TerminalSurface {
                     }
                 }
                 GatewayEvent::WindowClosed { window } => {
-                    self.channels.window_closed(bank, &window);
+                    self.channels.window_closed(bank, &window, self.pager.rows_visible());
                 }
                 GatewayEvent::PaneResized {
                     window,

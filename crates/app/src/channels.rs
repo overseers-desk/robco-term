@@ -446,7 +446,7 @@ impl<S> Channels<S> {
             .iter()
             .enumerate()
             .map(|(i, b)| {
-                let rows = (rows_visible - i32::from(self.bank_identity(b.id).is_some())).max(1);
+                let rows = self.page_rows(b.id, rows_visible);
                 let ceil = |slots: i32| (slots + rows - 1) / rows;
                 let span = self.highest_open(b.id).max(self.next_slot(b.id)).max(1) as i32;
                 let count = if i == last {
@@ -459,6 +459,12 @@ impl<S> Channels<S> {
                 ViewPage { bank: b.id, rows, count }
             })
             .collect()
+    }
+
+    /// How many slots one page of `bank` holds when the bank shows
+    /// `rows_visible` rows: a bank that wears an identity gives a row to it.
+    fn page_rows(&self, bank: BankId, rows_visible: i32) -> i32 {
+        (rows_visible - i32::from(self.bank_identity(bank).is_some())).max(1)
     }
 
     /// True when `buf` is a strict prefix of some *open* slot of
@@ -706,7 +712,11 @@ impl<S> Channels<S> {
 
     /// What the user's close asks for, by what the row is. A carrier's is
     /// nothing: `Alt+Shift+D` is the way out of an attachment.
-    pub fn close_channel(&mut self, bank: BankId, channel: u32) -> Close {
+    ///
+    /// `rows_visible` is the pager's, and names the page the air may land on
+    /// when the row going has it ([`Channels::remove_row`]); so does every
+    /// other removal's.
+    pub fn close_channel(&mut self, bank: BankId, channel: u32, rows_visible: i32) -> Close {
         let Some(index) = self.row_of(bank, channel) else {
             return Close::Nothing;
         };
@@ -719,13 +729,13 @@ impl<S> Channels<S> {
         if self.anchored_rows() <= 1 {
             return Close::CloseWindow;
         }
-        self.remove_row(bank, channel);
+        self.remove_row(bank, channel, rows_visible);
         Close::Removed
     }
 
     /// A row's own program died, the ordinary end of a channel. A carrier
     /// takes the attachment it carried down first.
-    pub fn session_died(&mut self, bank: BankId, channel: u32) -> Close {
+    pub fn session_died(&mut self, bank: BankId, channel: u32, rows_visible: i32) -> Close {
         if let Some(carried) = self.carried_bank(bank, channel) {
             self.collapse_bank(carried, None);
         }
@@ -735,7 +745,7 @@ impl<S> Channels<S> {
         if self.anchored_rows() <= 1 {
             return Close::CloseWindow;
         }
-        self.remove_row(bank, channel);
+        self.remove_row(bank, channel, rows_visible);
         Close::Removed
     }
 
@@ -749,17 +759,35 @@ impl<S> Channels<S> {
             .count()
     }
 
-    /// Where a single row goes. The nearest surviving row of the same bank
-    /// takes the air when the removed one had it. An SSH bank whose last row
-    /// goes goes with it: there is nothing for an empty one to stand for.
-    fn remove_row(&mut self, bank: BankId, channel: u32) {
+    /// Where a single row goes. When the removed one had the air, it goes
+    /// where a browser's closed tab sends it, the page being the tab strip:
+    /// to the next open channel on the removed one's page, else the previous
+    /// one there, and only off a page left with nothing open to the nearest
+    /// surviving row of the same bank. The page is the one holding the
+    /// removed slot, by the pager's own arithmetic over `rows_visible`,
+    /// whichever bank the pager has on view. An SSH bank whose last row goes
+    /// goes with it: there is nothing for an empty one to stand for.
+    fn remove_row(&mut self, bank: BankId, channel: u32, rows_visible: i32) {
         let Some(index) = self.row_of(bank, channel) else {
             return;
         };
         let was_current = self.on_air() == (bank, channel);
+        let rows = self.page_rows(bank, rows_visible) as u32;
+        let first = channel.saturating_sub(1) / rows * rows + 1;
+        let page = first..=first + rows - 1;
         self.rows.remove(index);
         if was_current {
-            if let Some(next) = self.nearest_row(index, bank) {
+            // The rows are sorted, so the next on the page is the one that
+            // slid into the hole and the previous the one before it.
+            let on_page = |i: usize| {
+                self.rows.get(i).is_some_and(|r| r.bank == bank && page.contains(&r.channel))
+            };
+            let landing = [Some(index), index.checked_sub(1)]
+                .into_iter()
+                .flatten()
+                .find(|i| on_page(*i))
+                .or_else(|| self.nearest_row(index, bank));
+            if let Some(next) = landing {
                 let (b, c) = (self.rows[next].bank, self.rows[next].channel);
                 self.set_current(b, c);
             }
@@ -1065,10 +1093,10 @@ impl<S> Channels<S> {
     }
 
     /// tmux says a window closed; its row goes.
-    pub fn window_closed(&mut self, bank: BankId, window: &WindowId) {
+    pub fn window_closed(&mut self, bank: BankId, window: &WindowId, rows_visible: i32) {
         let channel = self.channel_of_window(bank, window);
         if channel > 0 {
-            self.remove_row(bank, channel);
+            self.remove_row(bank, channel, rows_visible);
         }
     }
 }
@@ -1114,6 +1142,9 @@ fn less_than<S>(a: &Row<S>, b: &Row<S>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A pager tall enough for every slot: the page is the whole bank.
+    const ALL: i32 = CHANNEL_CAP as i32;
 
     /// A channel's payload in these tests: the slot it was opened on, so a
     /// swap that moved a number rather than a session would show.
@@ -1161,7 +1192,7 @@ mod tests {
         assert!(set.open_first_free(|| Some(3)));
         assert_eq!(set.current_channel(), 3);
         // A hole left by a close is the lowest free slot.
-        set.close_channel(0, 2);
+        set.close_channel(0, 2, ALL);
         assert_eq!(set.first_free(0), 2);
         assert!(set.open_first_free(|| Some(9)));
         assert_eq!(set.current_channel(), 2);
@@ -1202,11 +1233,67 @@ mod tests {
         open(&mut set, 0, 2, 2);
         open(&mut set, 0, 3, 3);
         set.select_channel(0, 3);
-        set.close_channel(0, 2);
+        set.close_channel(0, 2, ALL);
         // No renumbering: 3 is still 3.
         assert!(set.slot_title(0, 2).is_none());
         assert_eq!(set.current_channel(), 3);
         assert_eq!(set.current().unwrap().session, 3);
+    }
+
+    #[test]
+    fn closing_the_air_lands_on_the_next_open_channel_of_its_page() {
+        // Pages of four: slots 1-4, then 5-8.
+        let mut set = channels();
+        open(&mut set, 0, 2, 2);
+        open(&mut set, 0, 3, 3);
+        open(&mut set, 0, 5, 5);
+        set.select_channel(0, 2);
+        set.close_channel(0, 2, 4);
+        assert_eq!(set.on_air(), (0, 3));
+    }
+
+    #[test]
+    fn closing_the_last_open_channel_of_a_page_lands_on_the_one_before_it() {
+        let mut set = channels();
+        open(&mut set, 0, 2, 2);
+        open(&mut set, 0, 5, 5);
+        set.select_channel(0, 2);
+        set.close_channel(0, 2, 4);
+        assert_eq!(set.on_air(), (0, 1), "not slot 5, a page on");
+        // The same holds when the session ends on its own.
+        open(&mut set, 0, 2, 2);
+        set.select_channel(0, 2);
+        set.session_died(0, 2, 4);
+        assert_eq!(set.on_air(), (0, 1));
+    }
+
+    #[test]
+    fn closing_the_only_open_channel_of_a_page_leaves_it_as_before() {
+        let mut set = channels();
+        open(&mut set, 0, 5, 5);
+        open(&mut set, 0, 9, 9);
+        // Nothing else on 5-8: the next in the bank, a page on.
+        set.select_channel(0, 5);
+        set.close_channel(0, 5, 4);
+        assert_eq!(set.on_air(), (0, 9));
+        // Nothing else on 9-12 and nothing after: the nearest before it.
+        set.close_channel(0, 9, 4);
+        assert_eq!(set.on_air(), (0, 1));
+    }
+
+    #[test]
+    fn a_bank_wearing_an_identity_pages_one_row_shorter_when_its_window_closes() {
+        let mut set = channels();
+        let bank = set.attach_found("prime");
+        for id in 1..=4 {
+            window(&mut set, bank, id, "sh", id);
+        }
+        assert_eq!(set.channel_of_window(bank, &WindowId::parse("@4").unwrap()), 4);
+        // Four rows on view leave the tmux bank pages of three, 1-3 and 4-6:
+        // slot 4 is a page on from slot 3.
+        set.select_channel(bank, 3);
+        set.window_closed(bank, &WindowId::parse("@3").unwrap(), 4);
+        assert_eq!(set.on_air(), (bank, 2));
     }
 
     #[test]
@@ -1282,15 +1369,15 @@ mod tests {
     #[test]
     fn the_last_channel_closing_switches_the_appliance_off() {
         let mut set = channels();
-        assert_eq!(set.close_channel(0, 1), Close::CloseWindow);
+        assert_eq!(set.close_channel(0, 1, ALL), Close::CloseWindow);
         assert_eq!(
             set.len(),
             1,
             "the row stays; the window is the surface's to close"
         );
         open(&mut set, 0, 2, 2);
-        assert_eq!(set.close_channel(0, 2), Close::Removed);
-        assert_eq!(set.session_died(0, 1), Close::CloseWindow);
+        assert_eq!(set.close_channel(0, 2, ALL), Close::Removed);
+        assert_eq!(set.session_died(0, 1, ALL), Close::CloseWindow);
     }
 
     #[test]
@@ -1405,7 +1492,7 @@ mod tests {
         assert_eq!(set.current_channel(), 1);
         // A volunteered window landing on a freed slot 1 does not either.
         set.select_channel(bank, 2);
-        set.window_closed(bank, &WindowId::parse("@1").unwrap());
+        set.window_closed(bank, &WindowId::parse("@1").unwrap(), ALL);
         assert!(window(&mut set, bank, 4, "volunteered", 4));
         assert_eq!(set.slot_title(bank, 1).as_deref(), Some("volunteered"));
         assert_eq!(set.current_channel(), 2);
@@ -1503,8 +1590,8 @@ mod tests {
 
         // Home's slot 2, the one it was left on, exits while another bank has
         // the air, and slot 1 with it.
-        assert_eq!(set.close_channel(0, 2), Close::Removed);
-        assert_eq!(set.close_channel(0, 1), Close::Removed);
+        assert_eq!(set.close_channel(0, 2, ALL), Close::Removed);
+        assert_eq!(set.close_channel(0, 1, ALL), Close::Removed);
         assert_eq!(set.on_air(), (bank, 1), "neither close moved the air");
 
         assert!(set.select_bank(0));
@@ -1580,7 +1667,7 @@ mod tests {
         open(&mut set, 0, 2, 22);
         let bank = set.attach(0, 2, "prime").unwrap();
         window(&mut set, bank, 1, "vim", 1);
-        assert_eq!(set.session_died(0, 2), Close::Removed);
+        assert_eq!(set.session_died(0, 2, ALL), Close::Removed);
         assert_eq!(set.len(), 1, "only home's slot 1 survives");
         assert_eq!(set.on_air(), (0, 1));
         assert_eq!(set.banks().len(), 1);
@@ -1591,7 +1678,7 @@ mod tests {
             .unwrap();
         let tmux = set.attach(ssh, 1, "remote").unwrap();
         window(&mut set, tmux, 1, "vim", 1);
-        set.session_died(ssh, 1);
+        set.session_died(ssh, 1, ALL);
         assert!(set.rows().iter().all(|r| r.bank == 0));
         assert_eq!(set.banks().len(), 1, "only home stands");
     }
@@ -1610,7 +1697,7 @@ mod tests {
         assert!(!set.move_current_to(0, 4), "the attachment's pair stays put");
         set.select_channel(0, 2);
         assert!(!set.can_store(0, 1));
-        assert_eq!(set.close_channel(0, 1), Close::Nothing);
+        assert_eq!(set.close_channel(0, 1, ALL), Close::Nothing);
         // The cycle stops on it like any row.
         set.cycle_open(1);
         assert_eq!(set.on_air(), (0, 1));
@@ -1623,14 +1710,14 @@ mod tests {
         window(&mut set, bank, 7, "vim", 1);
         let seven = WindowId::parse("@7").unwrap();
         assert_eq!(
-            set.close_channel(bank, 1),
+            set.close_channel(bank, 1, ALL),
             Close::KillWindow {
                 bank,
                 window: seven.clone()
             }
         );
         assert_eq!(set.len(), 2, "the row waits for %window-close");
-        set.window_closed(bank, &seven);
+        set.window_closed(bank, &seven, ALL);
         assert_eq!(set.len(), 1);
     }
 
@@ -1688,7 +1775,7 @@ mod tests {
         let bank = set.attach_found("prime");
         window(&mut set, bank, 1, "vim", 1);
         // Home's one channel is the last channel, whatever stands beside it.
-        assert_eq!(set.close_channel(0, 1), Close::CloseWindow);
+        assert_eq!(set.close_channel(0, 1, ALL), Close::CloseWindow);
         assert_eq!(set.collapse_bank(bank, None), None);
         assert_eq!(set.banks().len(), 1);
         assert_eq!(set.len(), 1);
