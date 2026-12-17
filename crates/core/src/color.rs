@@ -35,10 +35,8 @@ pub struct Scheme {
     pub palette: [Rgba; 256],
     /// Dim (SGR 2) multiplier: matches xterm's 2/3 convention.
     pub dim_factor: f32,
-    /// How far a glyph's colour is carried away from its plate
-    /// ([`lift_away`]): [`GLYPH_LIFT`] on a phosphor, where blue would
-    /// otherwise weigh almost nothing, and zero for ink on paper, which
-    /// draws a program's colour as itself.
+    /// The `amount` [`lift_away`] is given for a glyph: [`GLYPH_LIFT`], or
+    /// zero for ink on paper, which draws a program's colour as itself.
     pub glyph_lift: f32,
     /// The least a glyph's weight stands from its plate's ([`lift_away`]):
     /// zero on a phosphor, and [`INK_CONTRAST`] for ink on paper, where a
@@ -275,10 +273,6 @@ mod tests {
         assert_ne!(blue, scheme.foreground);
     }
 
-    /// SGR 1 moves a base colour to its bright twin. Blue is where this
-    /// pays: (0, 0, 238) weighs four percent of the beam, its twin
-    /// (92, 92, 255) weighs ten times that, and a bold-blue prompt path is
-    /// the difference between a line and a gap.
     /// Ink on paper: a colour far enough from the paper is drawn as itself,
     /// and one that would fade into it is darkened only as far as it must be.
     #[test]
@@ -296,6 +290,10 @@ mod tests {
         assert!(yellow[0] > yellow[2], "the yellow keeps its hue");
     }
 
+    /// SGR 1 moves a base colour to its bright twin. Blue is where this
+    /// pays: (0, 0, 238) weighs four percent of the beam, its twin
+    /// (92, 92, 255) weighs ten times that, and a bold-blue prompt path is
+    /// the difference between a line and a gap.
     #[test]
     fn bold_moves_a_base_colour_to_its_bright_twin() {
         let scheme = Scheme::full_color(rgb(255, 255, 255), [0.0, 0.0, 0.0, 1.0]);

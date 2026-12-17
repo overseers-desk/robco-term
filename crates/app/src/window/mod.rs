@@ -394,15 +394,14 @@ fn logical_well_minimum(well: &Well) -> (i32, i32) {
     )
 }
 
-/// The cell box in logical pixels, which is what [`Well`] takes.
-///
-/// The renderer's cell is `atlas.cell * integer_scale` *physical* pixels, and
-/// `Well::physical_cell` multiplies by the DPR and rounds, so dividing
-/// here and multiplying there is exact rather than approximately exact: the
-/// grid the session is resized to is the grid the renderer draws.
 /// The colours the grid is drawn in, before the chain's last pass.
 ///
-/// On a phosphor screen, white on black and the phosphor nowhere in it: the
+/// Ink on paper ([`chassis::furniture::ink_on_paper`]) gets the screen's own
+/// ink and paper, as a light terminal draws: default text in the ink, the
+/// program's colours as themselves unless one would fade into its
+/// background, and the last pass passes them through.
+///
+/// Every other screen gets white on black, and the phosphor nowhere in it: the
 /// last pass converts a grey into the profile's two colours, so a grid drawn
 /// in amber here would be tinted twice. The palette rides through to that
 /// pass as the colours the program asked for, and the pass weighs each into
@@ -410,11 +409,6 @@ fn logical_well_minimum(well: &Well) -> (i32, i32) {
 /// the colour was bright, which is what a monochrome monitor did with a
 /// colour signal; flattening the palette here would light every one of them
 /// fully and swallow the text.
-///
-/// On a screen of ink on paper ([`chassis::furniture::ink_on_paper`]), the
-/// screen's own ink and paper, as a light terminal draws: default text in
-/// the ink, the program's colours as themselves unless one would fade into
-/// its background, and the last pass passes them through.
 fn grid_scheme(cfg: &Config) -> Scheme {
     if !chassis::furniture::ink_on_paper(cfg) {
         return Scheme::full_color([1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0, 1.0]);
@@ -429,6 +423,12 @@ fn grid_scheme(cfg: &Config) -> Scheme {
     scheme
 }
 
+/// The cell box in logical pixels, which is what [`Well`] takes.
+///
+/// The renderer's cell is `atlas.cell * integer_scale` *physical* pixels, and
+/// `Well::physical_cell` multiplies by the DPR and rounds, so dividing
+/// here and multiplying there is exact rather than approximately exact: the
+/// grid the session is resized to is the grid the renderer draws.
 fn logical_cell(cell: term::CellMetrics, resolved: &ResolvedFont, scale_factor: f64) -> CellSize {
     let scale = resolved.integer_scale as f64;
     CellSize {
