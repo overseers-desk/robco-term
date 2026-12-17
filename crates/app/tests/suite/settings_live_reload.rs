@@ -255,12 +255,12 @@ fn sigusr1_forces_a_reload() {
 /// `crates/config` froze its defaults precisely for this. Resolve a
 /// `Settings` (here, the `SettingsHandle`'s initial
 /// snapshot) against a directory with no config file, and check every
-/// field against `config::Config::default()` -- the frozen v1 default,
+/// field against `config::Config::default()` -- the shipped default,
 /// itself the first built-in screen in the first chassis kit (see
 /// `schema.rs`'s `Default` impls) so this test is driven from the schema
 /// data, not a hand-copied literal list that could drift from it.
 #[test]
-fn zero_config_launch_resolves_to_the_frozen_v1_default() {
+fn zero_config_launch_resolves_to_the_shipped_default() {
     init_logger();
     let dir = tempfile::tempdir().unwrap();
     // No `fs::write` at all: the config file does not exist.
@@ -273,7 +273,7 @@ fn zero_config_launch_resolves_to_the_frozen_v1_default() {
 
     assert_eq!(
         resolved, expected,
-        "no-config resolution does not equal the frozen v1 default \
+        "no-config resolution does not equal the shipped default \
          (config::Config::default(): the default screen + Annunciator \
          chassis + top-level general properties); this is a finding to \
          report, not to silently patch"

@@ -342,7 +342,7 @@ key = "/home/overseer/.ssh/id_gw"
         assert_eq!(restored, expected);
     }
 
-    /// An empty file (no tables at all) must also resolve to the frozen v1
+    /// An empty file (no tables at all) must also resolve to the shipped
     /// defaults -- the "zero configuration" launch experience.
     #[test]
     fn an_empty_file_resolves_to_every_default() {
