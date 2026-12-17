@@ -183,7 +183,6 @@ const BUNDLED: &[BundledFont] = &[
     bundled!("SOURCE_CODE_PRO", "Source Code Pro", "source-code-pro", "SauceCodeProNerdFontMono-Regular.ttf", 1.0, 32, false, ""),
     bundled!("DEPARTURE_MONO_SCALED", "Departure Mono", "departure-mono", "DepartureMonoNerdFontMono-Regular.otf", 1.0, 11, true, ""),
     bundled!("UNIFONT_UPPER", "", "unifont", "unifont_upper.otf", 1.0, 16, true, ""),
-    bundled!("OPENDYSLEXIC", "OpenDyslexic", "opendyslexic", "OpenDyslexicMNerdFontMono-Regular.otf", 1.0, 32, false, ""),
 ];
 
 fn resolve_all() -> Vec<FontEntry> {
@@ -414,9 +413,9 @@ mod tests {
         // The bundled catalogue is pinned exactly, and carries nothing off
         // the machine.
         let bundled = bundled();
-        assert_eq!(bundled.len(), 27);
+        assert_eq!(bundled.len(), 26);
         assert_eq!(bundled[0].name, "TERMINESS_SCALED");
-        assert_eq!(bundled.last().unwrap().name, "OPENDYSLEXIC");
+        assert_eq!(bundled.last().unwrap().name, "UNIFONT_UPPER");
         assert!(bundled.iter().all(|f| !f.is_system));
         // System entries are appended, never interleaved: the head of the
         // system catalogue is the bundled catalogue in declared order.
@@ -522,7 +521,7 @@ mod tests {
         let names: Vec<_> = low_resolution_fonts().map(|f| f.name).collect();
         assert_eq!(names.len(), 17);
         assert!(names.contains(&"UNSCII_8_SCALED"));
-        assert!(!names.contains(&"OPENDYSLEXIC"));
+        assert!(!names.contains(&"HACK"));
     }
 
     /// A pixel face offers its design size and each strike that draws the
