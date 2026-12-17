@@ -6,21 +6,40 @@
 //! table is a diff against, and `[chassis] shell` picks the kit its
 //! `[chassis]` table is a diff against.
 //!
-//! A screen states only what it changes from the default screen
-//! (`ScreenSettings::default()`): moving a value in the default moves it in
-//! every screen that does not restate it, deliberately. A field a screen
-//! means to pin regardless of the default must be stated in the screen.
+//! The screens are the files under `screens/`, embedded by `build.rs`: one
+//! folder per group, its `group.toml` naming the heading, and one file per
+//! screen, each folder and file numbered for its place. A screen file holds
+//! its `name` and what it changes from `screens/base.toml`: moving a value
+//! in the base moves it in every screen that does not restate it,
+//! deliberately, so a screen pins a value by stating it. The first screen
+//! of the first group is the default screen, the one a file with no
+//! `[screen] name` wears.
 //!
 //! A chassis kit is everything one shell comes with: its channel indicator,
 //! its channel display, its bezel and its bank face.
 
-use crate::schema::{
-    ChannelDisplay, ChannelIndicator, ChassisSettings, Rasterization, ScreenSettings, Shell,
-};
+use std::sync::OnceLock;
+
+use toml_edit::DocumentMut;
+
+use crate::schema::{ChannelDisplay, ChannelIndicator, ChassisSettings, ScreenSettings, Shell};
+
+mod embedded {
+    include!(concat!(env!("OUT_DIR"), "/screens.rs"));
+}
 
 /// The built-in screen called `name`, if there is one.
 pub fn screen_preset(name: &str) -> Option<ScreenSettings> {
-    screen_presets().into_iter().find(|p| p.name == name)
+    groups()
+        .iter()
+        .flat_map(|g| &g.screens)
+        .find(|s| s.name == name)
+        .cloned()
+}
+
+/// The screen a file with no `[screen] name` wears.
+pub fn default_screen() -> ScreenSettings {
+    groups()[0].screens[0].clone()
 }
 
 /// The kit `shell` comes with.
@@ -37,391 +56,48 @@ pub fn chassis_kit(shell: Shell) -> ChassisSettings {
 /// the screen its name says, under whatever group that one sits.
 #[derive(Debug, Clone)]
 pub struct ScreenGroup {
-    pub name: &'static str,
+    pub name: String,
     pub screens: Vec<ScreenSettings>,
 }
 
-/// The built-in screens, in list order. Index 0 is the default screen
-/// itself, [`ScreenSettings::default`]; the rest follow in the order
-/// [`screen_groups`] offers them.
+/// The built-in screens, in list order, the default screen first.
 pub fn screen_presets() -> Vec<ScreenSettings> {
-    let default_name = ScreenSettings::default().name;
-    let mut screens: Vec<ScreenSettings> = screen_groups()
-        .into_iter()
-        .flat_map(|group| group.screens)
-        .collect();
-    let at = screens
-        .iter()
-        .position(|s| s.name == default_name)
-        .expect("the default screen is in a group");
-    let default = screens.remove(at);
-    screens.insert(0, default);
-    screens
+    groups().iter().flat_map(|g| g.screens.clone()).collect()
 }
 
 /// The built-in screens, grouped as the settings window offers them.
 pub fn screen_groups() -> Vec<ScreenGroup> {
-    vec![
-        ScreenGroup {
-            name: "Imagination",
-            screens: vec![
-                ScreenSettings::default(),
-                ScreenSettings {
-                    name: "RobCo Term".to_string(),
-                    font_color: "#21e779".to_string(),
-                    chroma_color: 0.0,
-                    saturation_color: 0.0,
-                    screen_curvature: 0.3,
-                    bloom: 0.5,
-                    font_name: "EXCELSIOR_SCALED".to_string(),
-                    pixel_size: 16,
-                    pixel_scale: 1,
-                    line_spacing: 0.0,
-                    screen_radius: 0.2,
-                    frame_color: "#d4d4d4".to_string(),
-                    frame_shininess: 0.1,
-                    ..ScreenSettings::default()
-                },
-                ScreenSettings {
-                    name: "Neon Cyan".to_string(),
-                    background_color: "#001018".to_string(),
-                    font_color: "#52f7ff".to_string(),
-                    horizontal_sync: 0.0,
-                    chroma_color: 1.0,
-                    saturation_color: 0.6,
-                    screen_curvature: 0.0,
-                    burn_in: 0.1,
-                    rasterization: Rasterization::ModernRasterization,
-                    jitter: 0.1,
-                    brightness: 0.6,
-                    contrast: 0.9,
-                    ambient_light: 0.1,
-                    window_opacity: 0.8,
-                    font_name: "IOSEVKA".to_string(),
-                    margin: 0.1,
-                    frame_size: 0.0,
-                    screen_radius: 0.0,
-                    frame_color: "#c3c3c3".to_string(),
-                    frame_shininess: 0.2,
-                    ..ScreenSettings::default()
-                },
-                ScreenSettings {
-                    name: "Ghost Terminal".to_string(),
-                    background_color: "#0b1014".to_string(),
-                    font_color: "#a6b3c0".to_string(),
-                    flickering: 0.0,
-                    horizontal_sync: 0.0,
-                    chroma_color: 0.0,
-                    saturation_color: 0.0,
-                    screen_curvature: 0.0,
-                    glowing_line: 0.1,
-                    burn_in: 0.2,
-                    bloom: 0.3,
-                    rasterization: Rasterization::ModernRasterization,
-                    jitter: 0.0,
-                    brightness: 0.6,
-                    contrast: 0.5,
-                    window_opacity: 0.7,
-                    font_name: "JETBRAINS_MONO".to_string(),
-                    margin: 0.1,
-                    frame_size: 0.0,
-                    screen_radius: 0.0,
-                    frame_color: "#a7a7a7".to_string(),
-                    frame_shininess: 0.2,
-                    ..ScreenSettings::default()
-                },
-                ScreenSettings {
-                    name: "Plasma".to_string(),
-                    background_color: "#070014".to_string(),
-                    font_color: "#ff9bd6".to_string(),
-                    horizontal_sync: 0.0,
-                    chroma_color: 1.0,
-                    saturation_color: 0.8,
-                    screen_curvature: 0.0,
-                    burn_in: 0.1,
-                    bloom: 0.7,
-                    rasterization: Rasterization::ModernRasterization,
-                    jitter: 0.1,
-                    rgb_shift: 0.1,
-                    brightness: 0.6,
-                    ambient_light: 0.1,
-                    font_name: "FIRA_CODE".to_string(),
-                    margin: 0.1,
-                    frame_size: 0.0,
-                    screen_radius: 0.0,
-                    frame_color: "#d0d0d0".to_string(),
-                    frame_shininess: 0.2,
-                    ..ScreenSettings::default()
-                },
-            ],
-        },
-        ScreenGroup {
-            name: "Plain",
-            screens: vec![
-                ScreenSettings {
-                    name: "Plain Black".to_string(),
-                    font_color: "#ffffff".to_string(),
-                    flickering: 0.0,
-                    horizontal_sync: 0.0,
-                    static_noise: 0.0,
-                    chroma_color: 1.0,
-                    saturation_color: 0.0,
-                    screen_curvature: 0.0,
-                    glowing_line: 0.1,
-                    burn_in: 0.05,
-                    bloom: 0.5,
-                    rasterization: Rasterization::ModernRasterization,
-                    jitter: 0.0,
-                    ambient_light: 0.1,
-                    font_name: "JETBRAINS_MONO".to_string(),
-                    margin: 0.0,
-                    frame_size: 0.0,
-                    screen_radius: 0.0,
-                    frame_color: "#c0c0c0".to_string(),
-                    frame_shininess: 0.2,
-                    ..ScreenSettings::default()
-                },
-                ScreenSettings {
-                    name: "Plain White".to_string(),
-                    background_color: "#ffffff".to_string(),
-                    font_color: "#1a1a1a".to_string(),
-                    flickering: 0.0,
-                    horizontal_sync: 0.0,
-                    static_noise: 0.0,
-                    chroma_color: 1.0,
-                    saturation_color: 0.0,
-                    screen_curvature: 0.0,
-                    glowing_line: 0.0,
-                    burn_in: 0.0,
-                    bloom: 0.0,
-                    rasterization: Rasterization::ModernRasterization,
-                    jitter: 0.0,
-                    contrast: 1.0,
-                    ambient_light: 0.0,
-                    font_name: "JETBRAINS_MONO".to_string(),
-                    margin: 0.0,
-                    frame_size: 0.0,
-                    screen_radius: 0.0,
-                    frame_color: "#c0c0c0".to_string(),
-                    frame_shininess: 0.2,
-                    ..ScreenSettings::default()
-                },
-                ScreenSettings {
-                    name: "E-Ink".to_string(),
-                    background_color: "#f2f2ec".to_string(),
-                    font_color: "#101010".to_string(),
-                    flickering: 0.0,
-                    horizontal_sync: 0.0,
-                    static_noise: 0.0,
-                    chroma_color: 0.0,
-                    saturation_color: 0.0,
-                    screen_curvature: 0.0,
-                    glowing_line: 0.0,
-                    burn_in: 0.6,
-                    bloom: 0.0,
-                    rasterization: Rasterization::ModernRasterization,
-                    jitter: 0.0,
-                    brightness: 1.0,
-                    contrast: 0.5,
-                    ambient_light: 0.6,
-                    font_name: "HACK".to_string(),
-                    margin: 0.1,
-                    frame_size: 0.0,
-                    screen_radius: 0.0,
-                    frame_color: "#cdcdcd".to_string(),
-                    frame_shininess: 0.2,
-                    ..ScreenSettings::default()
-                },
-            ],
-        },
-        ScreenGroup {
-            name: "Reborn",
-            screens: vec![
-                ScreenSettings {
-                    name: "IBM 3278 Reborn".to_string(),
-                    font_color: "#3cff7a".to_string(),
-                    flickering: 0.0,
-                    horizontal_sync: 0.0,
-                    static_noise: 0.0,
-                    chroma_color: 0.0,
-                    saturation_color: 0.0,
-                    screen_curvature: 0.0,
-                    glowing_line: 0.0,
-                    burn_in: 0.5,
-                    bloom: 0.2,
-                    rasterization: Rasterization::ModernRasterization,
-                    jitter: 0.0,
-                    ambient_light: 0.2,
-                    font_name: "IBM_3278".to_string(),
-                    margin: 0.1,
-                    frame_size: 0.0,
-                    screen_radius: 0.0,
-                    frame_color: "#ffffff".to_string(),
-                    frame_shininess: 0.2,
-                    ..ScreenSettings::default()
-                },
-            ],
-        },
-        ScreenGroup {
-            name: "Retro emulation",
-            screens: vec![
-                ScreenSettings {
-                    name: "Commodore 64".to_string(),
-                    background_color: "#3b3b8f".to_string(),
-                    font_color: "#a9a7ff".to_string(),
-                    horizontal_sync: 0.0,
-                    chroma_color: 0.0,
-                    saturation_color: 0.0,
-                    screen_curvature: 0.5,
-                    glowing_line: 0.1,
-                    burn_in: 0.1,
-                    bloom: 0.4,
-                    rasterization: Rasterization::ScanlineRasterization,
-                    jitter: 0.0,
-                    brightness: 0.6,
-                    contrast: 0.7,
-                    ambient_light: 0.4,
-                    font_name: "COMMODORE_64_SCALED".to_string(),
-                    frame_size: 0.5,
-                    frame_color: "#999999".to_string(),
-                    frame_shininess: 0.0,
-                    ..ScreenSettings::default()
-                },
-                ScreenSettings {
-                    name: "Commodore PET".to_string(),
-                    font_color: "#ffffff".to_string(),
-                    flickering: 0.2,
-                    horizontal_sync: 0.2,
-                    static_noise: 0.2,
-                    chroma_color: 0.0,
-                    saturation_color: 0.0,
-                    screen_curvature: 0.7,
-                    glowing_line: 0.3,
-                    burn_in: 0.4,
-                    bloom: 0.4,
-                    rasterization: Rasterization::ScanlineRasterization,
-                    jitter: 0.15,
-                    ambient_light: 0.0,
-                    font_name: "COMMODORE_PET_SCALED".to_string(),
-                    font_width: 1.25,
-                    margin: 0.2,
-                    frame_size: 0.5,
-                    screen_radius: 0.3,
-                    frame_color: "#000000".to_string(),
-                    frame_shininess: 0.6,
-                    ..ScreenSettings::default()
-                },
-                ScreenSettings {
-                    name: "Apple ][".to_string(),
-                    background_color: "#001100".to_string(),
-                    font_color: "#4dff6b".to_string(),
-                    flickering: 0.2,
-                    horizontal_sync: 0.2,
-                    static_noise: 0.2,
-                    chroma_color: 0.0,
-                    saturation_color: 0.0,
-                    screen_curvature: 0.5,
-                    glowing_line: 0.3,
-                    bloom: 0.3,
-                    rasterization: Rasterization::ScanlineRasterization,
-                    ambient_light: 1.0,
-                    font_name: "APPLE_II_SCALED".to_string(),
-                    font_width: 1.25,
-                    margin: 0.0,
-                    frame_size: 0.2,
-                    screen_radius: 0.3,
-                    frame_color: "#ffffff".to_string(),
-                    frame_shininess: 0.8,
-                    ..ScreenSettings::default()
-                },
-                ScreenSettings {
-                    name: "Atari 400".to_string(),
-                    background_color: "#0f1f5a".to_string(),
-                    font_color: "#8ed6ff".to_string(),
-                    horizontal_sync: 0.0,
-                    chroma_color: 0.0,
-                    saturation_color: 0.0,
-                    screen_curvature: 0.4,
-                    glowing_line: 0.1,
-                    burn_in: 0.2,
-                    bloom: 0.1,
-                    rasterization: Rasterization::ScanlineRasterization,
-                    jitter: 0.0,
-                    brightness: 0.6,
-                    contrast: 0.9,
-                    ambient_light: 0.1,
-                    font_name: "ATARI_400_SCALED".to_string(),
-                    margin: 0.2,
-                    frame_size: 0.4,
-                    screen_radius: 0.2,
-                    frame_color: "#cccccc".to_string(),
-                    ..ScreenSettings::default()
-                },
-                ScreenSettings {
-                    name: "IBM VGA 8x16".to_string(),
-                    font_color: "#c0c0c0".to_string(),
-                    horizontal_sync: 0.0,
-                    static_noise: 0.0,
-                    chroma_color: 0.5,
-                    saturation_color: 0.0,
-                    screen_curvature: 0.3,
-                    glowing_line: 0.1,
-                    burn_in: 0.1,
-                    bloom: 0.2,
-                    rasterization: Rasterization::ScanlineRasterization,
-                    jitter: 0.0,
-                    rgb_shift: 0.1,
-                    brightness: 0.6,
-                    contrast: 1.0,
-                    ambient_light: 0.2,
-                    font_name: "IBM_VGA_8x16".to_string(),
-                    margin: 0.2,
-                    frame_color: "#ffffff".to_string(),
-                    ..ScreenSettings::default()
-                },
-                ScreenSettings {
-                    name: "Deep Blue".to_string(),
-                    font_color: "#7fb4ff".to_string(),
-                    chroma_color: 1.0,
-                    screen_curvature: 0.4,
-                    ambient_light: 0.0,
-                    font_name: "BIGBLUE_TERMINAL_SCALED".to_string(),
-                    frame_color: "#ffffff".to_string(),
-                    frame_shininess: 0.9,
-                    ..ScreenSettings::default()
-                },
-                // The OpenBoot console of a SPARCstation: black type on white, which
-                // is what Sun's own frame-buffer FCode loads into the overlay colour
-                // registers (white background, black foreground), in Gallant 12x22
-                // at 1152x900 on a nearly flat Trinitron. Nothing moves: no
-                // flicker, no noise, no jitter, and no scanlines at that resolution.
-                ScreenSettings {
-                    name: "Sun SPARCstation".to_string(),
-                    background_color: "#ffffff".to_string(),
-                    font_color: "#000000".to_string(),
-                    flickering: 0.0,
-                    horizontal_sync: 0.0,
-                    static_noise: 0.0,
-                    chroma_color: 0.0,
-                    saturation_color: 0.0,
-                    screen_curvature: 0.1,
-                    glowing_line: 0.0,
-                    burn_in: 0.0,
-                    bloom: 0.1,
-                    jitter: 0.0,
-                    contrast: 1.0,
-                    ambient_light: 0.1,
-                    font_name: "GALLANT_SCALED".to_string(),
-                    pixel_scale: 1,
-                    line_spacing: 0.0,
-                    margin: 0.1,
-                    frame_color: "#cfcbc0".to_string(),
-                    frame_shininess: 0.2,
-                    ..ScreenSettings::default()
-                },
-            ],
-        },
-    ]
+    groups().to_vec()
+}
+
+fn groups() -> &'static [ScreenGroup] {
+    static GROUPS: OnceLock<Vec<ScreenGroup>> = OnceLock::new();
+    GROUPS.get_or_init(|| {
+        let base = parse(embedded::BASE);
+        embedded::GROUPS
+            .iter()
+            .map(|(group, screens)| ScreenGroup {
+                name: parse(group)["name"]
+                    .as_str()
+                    .expect("a group.toml names its heading")
+                    .to_string(),
+                screens: screens.iter().map(|text| screen(text, &base)).collect(),
+            })
+            .collect()
+    })
+}
+
+/// One screen file, completed from the base. The files are this crate's
+/// own and the tests read every one, so a fault here is a build fault.
+fn screen(text: &str, base: &DocumentMut) -> ScreenSettings {
+    let mut doc = parse(text);
+    crate::toml::fill_missing(doc.as_table_mut(), base.as_table());
+    crate::toml::deserialize(doc).unwrap_or_else(|e| panic!("built-in screen: {e}\n{text}"))
+}
+
+fn parse(text: &str) -> DocumentMut {
+    text.parse()
+        .unwrap_or_else(|e| panic!("built-in screen file: {e}\n{text}"))
 }
 
 /// One kit per shell, Annunciator first.
@@ -466,20 +142,72 @@ pub fn chassis_kits() -> Vec<ChassisSettings> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::schema::Rasterization;
+    use std::path::Path;
 
     #[test]
     fn every_built_in_screen_sits_in_one_group_once() {
-        let mut names: Vec<String> = screen_groups()
-            .into_iter()
-            .flat_map(|g| g.screens)
-            .map(|s| s.name)
-            .collect();
-        assert_eq!(names.len(), screen_presets().len());
-        names.sort();
-        names.dedup();
-        assert_eq!(names.len(), screen_presets().len(), "a screen is listed twice");
-        let groups: Vec<&str> = screen_groups().iter().map(|g| g.name).collect();
-        assert_eq!(groups, ["Imagination", "Plain", "Reborn", "Retro emulation"]);
+        let names: std::collections::HashSet<String> =
+            screen_presets().into_iter().map(|s| s.name).collect();
+        assert_eq!(
+            names.len(),
+            screen_presets().len(),
+            "a screen is listed twice"
+        );
+        assert!(screen_groups().iter().all(|g| !g.screens.is_empty()));
+        assert_eq!(screen_presets()[0], default_screen());
+    }
+
+    /// The schema reads no key it does not know, so a misspelt key in a
+    /// screen file would be dropped silently; this catches it. (A key
+    /// missing from `base.toml` fails every screen's load instead.)
+    #[test]
+    fn a_screen_file_states_only_screen_keys() {
+        let base = parse(embedded::BASE);
+        for text in embedded::GROUPS.iter().flat_map(|(_, screens)| *screens) {
+            for (key, _) in parse(text).iter() {
+                assert!(key == "name" || base.contains_key(key), "{key}:\n{text}");
+            }
+        }
+    }
+
+    /// A folder's and a file's name after its number is its heading's or
+    /// screen's name in lower case, each run of other characters one `-`,
+    /// so a renamed screen cannot leave its old file name behind.
+    #[test]
+    fn each_file_is_named_for_its_screen() {
+        let named_for = |path: &Path, toml: &Path| {
+            let name = parse(&std::fs::read_to_string(toml).unwrap())["name"]
+                .as_str()
+                .expect("names its screen or heading")
+                .to_lowercase();
+            let slug: Vec<&str> = name.split(|c: char| !c.is_ascii_alphanumeric()).collect();
+            let stem = path.file_stem().unwrap().to_str().unwrap();
+            let after_number = stem.split_once('-').expect("numbered").1;
+            assert_eq!(
+                after_number,
+                slug.into_iter()
+                    .filter(|p| !p.is_empty())
+                    .collect::<Vec<_>>()
+                    .join("-")
+            );
+        };
+        let listing = |dir: &Path| std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path());
+        let mut files = 0;
+        for group in listing(&Path::new(env!("CARGO_MANIFEST_DIR")).join("screens")) {
+            if group.is_dir() {
+                named_for(&group, &group.join("group.toml"));
+                for file in listing(&group).filter(|f| !f.ends_with("group.toml")) {
+                    named_for(&file, &file);
+                    files += 1;
+                }
+            }
+        }
+        assert_eq!(
+            files,
+            screen_presets().len(),
+            "every screen file is built in"
+        );
     }
 
     #[test]

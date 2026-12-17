@@ -66,7 +66,7 @@ fn wait_for_children(pid: u32, wanted: usize, timeout: Duration) -> usize {
 
 pub struct VerifyArgs {
     pub binary: PathBuf,
-    pub profile: String,
+    pub profile: Option<String>,
     pub width: u32,
     pub height: u32,
 }
@@ -74,6 +74,10 @@ pub struct VerifyArgs {
 pub fn run(args: VerifyArgs) -> Result<()> {
     let binary = std::fs::canonicalize(&args.binary)
         .with_context(|| format!("binary not found: {}", args.binary.display()))?;
+    let profile = match args.profile {
+        Some(profile) => profile,
+        None => default_screen(&binary)?,
+    };
 
     if std::env::var_os(INNER_ENV).is_none() {
         let screen = format!("-screen 0 {}x{}x24", args.width, args.height);
@@ -81,7 +85,7 @@ pub fn run(args: VerifyArgs) -> Result<()> {
             "verify".to_string(),
             binary.display().to_string(),
             "--profile".to_string(),
-            args.profile.clone(),
+            profile.clone(),
             "--width".to_string(),
             args.width.to_string(),
             "--height".to_string(),
@@ -90,7 +94,20 @@ pub fn run(args: VerifyArgs) -> Result<()> {
         return reexec_under_xvfb(INNER_ENV, &screen, &argv);
     }
 
-    run_inner(&binary, &args.profile, args.width)
+    run_inner(&binary, &profile, args.width)
+}
+
+/// The screen `binary` starts in, as its `--dump-settings` names it.
+fn default_screen(binary: &Path) -> Result<String> {
+    let out = Command::new(binary)
+        .arg("--dump-settings")
+        .output()
+        .with_context(|| format!("{} --dump-settings", binary.display()))?;
+    let dump: toml_edit::DocumentMut = String::from_utf8(out.stdout)?.parse()?;
+    dump["screen"]["name"]
+        .as_str()
+        .map(str::to_string)
+        .context("the dump names no default screen")
 }
 
 /// The isolated environment contract item 5 requires a binary to honor.

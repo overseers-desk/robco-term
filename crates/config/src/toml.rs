@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::de::DeserializeOwned;
-use toml_edit::DocumentMut;
+use toml_edit::{DocumentMut, Table, TableLike};
 
 use crate::presets;
 
@@ -328,14 +328,19 @@ fn temp_path_for(path: &Path) -> PathBuf {
 /// parsed document before deserialization, so the file on disk stays the
 /// diff it is: nothing here writes anything.
 ///
-/// A selector that matches nothing built in leaves its table exactly as the
-/// document has it, which resolves to the schema default plus the file's own
-/// keys, so a name the user made up is not a way to lose settings.
+/// A `[screen]` table naming no screen, or a name that matches nothing
+/// built in, is completed from the default screen and keeps its own keys,
+/// so a name the user made up is not a way to lose settings. A chassis
+/// selector that matches nothing leaves its table to the schema default.
 pub fn resolve_bases(doc: &mut DocumentMut) {
     resolve_table(doc, "screen", "name", |name| {
-        presets::screen_preset(name).and_then(|p| toml_edit::ser::to_document(&p).ok())
+        let screen = name
+            .and_then(presets::screen_preset)
+            .unwrap_or_else(presets::default_screen);
+        toml_edit::ser::to_document(&screen).ok()
     });
     resolve_table(doc, "chassis", "shell", |shell| {
+        let shell = shell?;
         presets::chassis_kits()
             .iter()
             .filter_map(|kit| toml_edit::ser::to_document(kit).ok())
@@ -347,24 +352,29 @@ fn resolve_table(
     doc: &mut DocumentMut,
     table: &str,
     selector: &str,
-    lookup: impl Fn(&str) -> Option<DocumentMut>,
+    lookup: impl Fn(Option<&str>) -> Option<DocumentMut>,
 ) {
-    let selected = match doc
-        .get(table)
-        .and_then(|item| item.as_table_like())
-        .and_then(|t| t.get(selector))
-        .and_then(|item| item.as_str())
-    {
-        Some(selected) => selected.to_string(),
-        None => return,
-    };
-    let Some(base) = lookup(&selected) else { return };
-    let Some(t) = doc.get_mut(table).and_then(|item| item.as_table_like_mut()) else {
+    let Some(t) = doc.get(table).and_then(|item| item.as_table_like()) else {
         return;
     };
-    for (key, value) in base.as_table().iter() {
-        if t.get(key).is_none() {
-            t.insert(key, value.clone());
+    let selected = match t.get(selector) {
+        None => None,
+        Some(item) => match item.as_str() {
+            Some(selected) => Some(selected.to_string()),
+            None => return,
+        },
+    };
+    let Some(base) = lookup(selected.as_deref()) else { return };
+    if let Some(t) = doc.get_mut(table).and_then(|item| item.as_table_like_mut()) {
+        fill_missing(t, base.as_table());
+    }
+}
+
+/// Copy into `table` every key of `base` it does not already carry.
+pub fn fill_missing(table: &mut dyn TableLike, base: &Table) {
+    for (key, value) in base.iter() {
+        if table.get(key).is_none() {
+            table.insert(key, value.clone());
         }
     }
 }

@@ -1,0 +1,13 @@
+name = "RobCo Term"
+font_color = "#21e779"
+chroma_color = 0.0
+saturation_color = 0.0
+screen_curvature = 0.3
+bloom = 0.5
+font_name = "EXCELSIOR_SCALED"
+pixel_size = 16
+pixel_scale = 1
+line_spacing = 0.0
+screen_radius = 0.2
+frame_color = "#d4d4d4"
+frame_shininess = 0.1

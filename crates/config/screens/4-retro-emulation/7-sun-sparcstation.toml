@@ -1,0 +1,26 @@
+# The OpenBoot console of a SPARCstation: black type on white, which
+# is what Sun's own frame-buffer FCode loads into the overlay colour
+# registers (white background, black foreground), in Gallant 12x22
+# at 1152x900 on a nearly flat Trinitron. Nothing moves: no
+# flicker, no noise, no jitter, and no scanlines at that resolution.
+name = "Sun SPARCstation"
+background_color = "#ffffff"
+font_color = "#000000"
+flickering = 0.0
+horizontal_sync = 0.0
+static_noise = 0.0
+chroma_color = 0.0
+saturation_color = 0.0
+screen_curvature = 0.1
+glowing_line = 0.0
+burn_in = 0.0
+bloom = 0.1
+jitter = 0.0
+contrast = 1.0
+ambient_light = 0.1
+font_name = "GALLANT_SCALED"
+pixel_scale = 1
+line_spacing = 0.0
+margin = 0.1
+frame_color = "#cfcbc0"
+frame_shininess = 0.2

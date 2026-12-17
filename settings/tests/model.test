@@ -48,11 +48,13 @@ proc look {} {
     return $out
 }
 
-test schema-1.1 {defaults are raw TOML, screens in declaration order} -constraints realBinary -body {
-    list [::rcsettings::model::shipped screen bloom] \
-        [lrange [::rcsettings::model::screen_names] 0 2] \
+test schema-1.1 {defaults are raw TOML, screens in group order, the shipped one first} -constraints realBinary -body {
+    set grouped [concat {*}[dict values [::rcsettings::model::screen_groups]]]
+    list [string is double [::rcsettings::model::shipped screen bloom]] \
+        [expr {[::rcsettings::model::screen_names] eq $grouped}] \
+        [expr {[lindex $grouped 0] eq [::tomledit::plain [::rcsettings::model::shipped screen name]]}] \
         [dict get [::rcsettings::model::kit switchboard] channel_display]
-} -result {0.6 {{P3 Amber} {RobCo Term} {Neon Cyan}} {"tape"}}
+} -result {1 1 1 {"tape"}}
 
 test schema-1.2 {fonts are catalogue key and display name} -constraints realBinary -body {
     lindex [::rcsettings::model::fonts] 6
@@ -88,17 +90,17 @@ test effective-2.2 {the base of an unpinned key is the screen's value} -constrai
 test effective-2.3 {a name matching no built-in screen falls back to the default} -constraints realBinary -setup {
     with_config "\[screen\]\nname = \"my workshop\"\n"
 } -body {
-    list [::rcsettings::model::effective screen bloom] \
-        [::rcsettings::model::effective screen font_name]
-} -result {0.6 CASCADIA_MONO}
+    list [expr {[::rcsettings::model::effective screen bloom] eq [::rcsettings::model::shipped screen bloom]}] \
+        [expr {[::rcsettings::model::effective screen font_name] eq [::tomledit::plain [::rcsettings::model::shipped screen font_name]]}]
+} -result {1 1}
 
 test effective-2.4 {a file naming no screen resolves against the shipped default} -constraints realBinary -setup {
     without_config
 } -body {
-    list [::rcsettings::model::screen_name] \
-        [::rcsettings::model::effective screen bloom] \
+    list [expr {[::rcsettings::model::screen_name] eq [::tomledit::plain [::rcsettings::model::shipped screen name]]}] \
+        [expr {[::rcsettings::model::effective screen bloom] eq [::rcsettings::model::shipped screen bloom]}] \
         [::rcsettings::model::effective chassis shell]
-} -result {{P3 Amber} 0.6 annunciator}
+} -result {1 1 annunciator}
 
 test set-3.1 {an edit changes one line and no other byte} -constraints realBinary -setup {
     set before [with_config $::fixture]
@@ -214,12 +216,13 @@ frame_color = \"#123456\"
 test switch-5.2 {naming the shipped default removes the name key} -constraints realBinary -setup {
     with_config $::fixture
 } -body {
-    ::rcsettings::model::switch_screen {P3 Amber}
+    set shipped [::tomledit::plain [::rcsettings::model::shipped screen name]]
+    ::rcsettings::model::switch_screen $shipped
     list [::rcsettings::model::pinned screen name] \
-        [::rcsettings::model::screen_name] \
-        [::rcsettings::model::effective screen bloom] \
+        [expr {[::rcsettings::model::screen_name] eq $shipped}] \
+        [expr {[::rcsettings::model::effective screen bloom] eq [::rcsettings::model::shipped screen bloom]}] \
         [::tomledit::get [on_disk] screen.mystery_key]
-} -result {0 {P3 Amber} 0.6 {"kept"}}
+} -result {0 1 1 {"kept"}}
 
 test switch-5.3 {switching with no file writes the name alone} -constraints realBinary -setup {
     without_config

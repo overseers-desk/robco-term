@@ -105,9 +105,10 @@ enum Command {
     Verify {
         /// Path to the terminal binary under test.
         binary: PathBuf,
-        /// Profile name, passed as `--profile <name>`.
-        #[arg(long, default_value = "P3 Amber")]
-        profile: String,
+        /// Profile name, passed as `--profile <name>`; the binary's own
+        /// default screen when absent.
+        #[arg(long)]
+        profile: Option<String>,
         #[arg(long, default_value_t = 1448)]
         width: u32,
         #[arg(long, default_value_t = 1086)]

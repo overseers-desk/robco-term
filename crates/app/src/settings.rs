@@ -715,8 +715,8 @@ mod tests {
         (a - b).abs() <= eps
     }
 
-    /// The frozen v1 default is P3 Amber + Annunciator, chassis
-    /// shown: `distortion_margin` therefore reads the *chassis*'s radius
+    /// The Annunciator chassis shown over a screen of radius 0.1 and
+    /// margin 0.0: `distortion_margin` therefore reads the *chassis*'s radius
     /// (0.2), not the screen's own (0.1), and `config.screen.margin` (0.0) either way, since
     /// margin has no chassis counterpart. Expected values hand-computed
     /// from the formulas above:
@@ -724,7 +724,9 @@ mod tests {
     /// `margin = lint(1, 40, 0.0) + (1 - 1/sqrt(2)) * 27.2 = 8.966695551725909`.
     #[test]
     fn default_config_derives_the_default_margin() {
-        let config = Config::default();
+        let mut config = Config::default();
+        config.screen.screen_radius = 0.1;
+        config.screen.margin = 0.0;
         assert!(config.chassis.shown);
         assert!(approx_eq(config.screen_radius_px(), 27.2, 1e-9));
         assert!(approx_eq(
@@ -736,7 +738,7 @@ mod tests {
 
     /// With the chassis off, the screen's own radius governs instead
     /// (the chassis-or-screen split of [`Config::raw_screen_radius`]).
-    /// P3 Amber's own screen_radius is 0.1:
+    /// A screen_radius of 0.1:
     /// `screenRadius = lint(4, 120, 0.1) = 15.6`. `margin` is unaffected by
     /// `chassis.shown` (it reads `config.screen.margin` and the
     /// chassis-or-screen `screen_radius` either way; only the radius half
@@ -745,6 +747,8 @@ mod tests {
     fn chassis_hidden_derives_from_the_screens_own_radius() {
         let mut config = Config::default();
         config.chassis.shown = false;
+        config.screen.screen_radius = 0.1;
+        config.screen.margin = 0.0;
         assert!(approx_eq(config.screen_radius_px(), 15.6, 1e-9));
         let expected_margin = 1.0 + 39.0 * 0.0 + (1.0 - std::f64::consts::FRAC_1_SQRT_2) * 15.6;
         assert!(approx_eq(distortion_margin(&config), expected_margin, 1e-9));

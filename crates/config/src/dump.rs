@@ -49,7 +49,7 @@ pub struct FontListing {
 /// under it, by name, in the order offered.
 #[derive(Serialize)]
 struct ScreenGroupListing {
-    name: &'static str,
+    name: String,
     screens: Vec<String>,
 }
 

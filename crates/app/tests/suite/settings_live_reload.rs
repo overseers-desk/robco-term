@@ -274,7 +274,7 @@ fn zero_config_launch_resolves_to_the_frozen_v1_default() {
     assert_eq!(
         resolved, expected,
         "no-config resolution does not equal the frozen v1 default \
-         (config::Config::default(): P3 Amber screen + Annunciator \
+         (config::Config::default(): the default screen + Annunciator \
          chassis + top-level general properties); this is a finding to \
          report, not to silently patch"
     );
@@ -286,7 +286,7 @@ fn zero_config_launch_resolves_to_the_frozen_v1_default() {
     assert_eq!(resolved.general, expected.general);
     assert_eq!(resolved.screen, expected.screen);
     assert_eq!(resolved.chassis, expected.chassis);
-    assert_eq!(resolved.screen.name, "P3 Amber");
+    assert_eq!(resolved.screen, config::presets::screen_presets()[0]);
     assert_eq!(resolved.chassis.shell, config::Shell::Annunciator);
 }
 

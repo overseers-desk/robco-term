@@ -47,8 +47,9 @@
 //!   matrix and tape-label passes (`robco-chassis`'s `shaders`), and the
 //!   grid's WGSL (`robco-core`'s `render`),
 //! - the CRT chain's noise texture (`allNoise512.png`),
-//! - the 14 screen and 3 chassis presets, which are Rust data in
-//!   `robco-config`'s `presets`, not files.
+//! - the built-in screens, embedded from `crates/config/screens/` at build
+//!   time, and the chassis kits, which are Rust data in `robco-config`'s
+//!   `presets`.
 //!
 //! The chain's `.slangp` preset *is* written to a file at run time, but into
 //! the user's cache directory (the `preset/robco.slangp` the startup log

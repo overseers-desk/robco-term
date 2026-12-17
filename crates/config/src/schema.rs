@@ -108,8 +108,11 @@ pub enum FontSource {
 /// itself came out of the factory in (used as the frame when no chassis is
 /// shown). A screen says nothing about the chassis it may be mounted in, so
 /// any screen can pair with any [`ChassisSettings`].
+///
+/// No serde default: a `[screen]` table is completed from the screen it
+/// names (`toml::resolve_bases`) before it is read, and the default screen
+/// is itself read from a file, which a serde default would re-enter.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
 pub struct ScreenSettings {
     /// Which built-in screen the rest of the table is a diff against. A name
     /// matching none (one the user made up) leaves the default screen as
@@ -236,43 +239,10 @@ impl Default for GeneralSettings {
 }
 
 impl Default for ScreenSettings {
-    /// "P3 Amber", the first built-in screen and the one a file with no
-    /// `[screen] name` wears (and `--default-settings`). The other built-in
-    /// screens state themselves as diffs against this.
+    /// The default screen: the one a file with no `[screen] name` wears
+    /// (and `--default-settings`), the first built-in screen.
     fn default() -> Self {
-        ScreenSettings {
-            name: "P3 Amber".to_string(),
-            background_color: "#000000".to_string(),
-            font_color: "#ff8100".to_string(),
-            flickering: 0.1,
-            horizontal_sync: 0.1,
-            static_noise: 0.1,
-            chroma_color: 0.2,
-            saturation_color: 0.2,
-            screen_curvature: 0.2,
-            glowing_line: 0.2,
-            burn_in: 0.3,
-            bloom: 0.6,
-            rasterization: Rasterization::NoRasterization,
-            jitter: 0.2,
-            rgb_shift: 0.0,
-            brightness: 0.5,
-            contrast: 0.8,
-            ambient_light: 0.3,
-            window_opacity: 1.0,
-            font_name: "CASCADIA_MONO".to_string(),
-            font_source: FontSource::BundledFonts,
-            pixel_size: 0,
-            pixel_scale: 2,
-            font_width: 1.0,
-            line_spacing: 0.1,
-            margin: 0.0,
-            blinking_cursor: false,
-            frame_size: 0.1,
-            screen_radius: 0.1,
-            frame_color: "#cfcfcf".to_string(),
-            frame_shininess: 0.3,
-        }
+        crate::presets::default_screen()
     }
 }
 

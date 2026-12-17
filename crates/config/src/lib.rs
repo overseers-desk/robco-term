@@ -328,9 +328,9 @@ key = "/home/overseer/.ssh/id_gw"
     /// The diff-against-defaults contract (`docs/config-format.md`) means a
     /// file naming only one key of one table must deserialize, filling
     /// every other field -- in that table and the untouched ones --
-    /// from the built-in defaults. This is what
-    /// `#[serde(default)]` on `Config`/`GeneralSettings`/`ScreenSettings`/
-    /// `ChassisSettings` buys: without it, a partial table is a hard
+    /// from the built-in defaults. This is what `#[serde(default)]` on
+    /// `Config`/`GeneralSettings`/`ChassisSettings` buys, and
+    /// `toml::resolve_bases` for `[screen]`: without them, a partial table is a hard
     /// deserialize error (serde requires every struct field present unless
     /// told otherwise).
     #[test]
@@ -351,13 +351,48 @@ key = "/home/overseer/.ssh/id_gw"
     }
 
     #[test]
-    fn default_screen_is_default_amber() {
-        // Startup loads this exact screen every first run, so it -- not just
-        // the first list entry in the abstract -- is the schema default.
-        assert_eq!(ScreenSettings::default().name, "P3 Amber");
+    fn the_default_screen_is_the_first_one_offered() {
+        // Startup loads this exact screen every first run, and the settings
+        // window shows it as the first button of the first group.
         assert_eq!(
             ScreenSettings::default(),
-            presets::screen_presets()[0].clone()
+            presets::screen_groups()[0].screens[0]
+        );
+        assert_eq!(ScreenSettings::default(), presets::screen_presets()[0]);
+    }
+
+    /// `docs/config.md` lists the built-in screens under their groups for a
+    /// reader choosing a `[screen] name`; the files under `screens/` are
+    /// where they live, so the list is checked against them.
+    #[test]
+    fn docs_config_md_lists_the_built_in_screens() {
+        let doc = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/config.md"));
+        let list = doc
+            .split("Built-in screen names")
+            .nth(1)
+            .and_then(|rest| rest.split("\n\n").nth(1))
+            .expect("docs/config.md lists the built-in screens");
+        let listed: Vec<(String, Vec<String>)> = list
+            .split("\n- ")
+            .map(|item| {
+                let item = item.trim_start_matches("- ").replace("\n", " ");
+                let (heading, names) = item.split_once("**:").expect("- **Group**: `Name`, ...");
+                let names = names
+                    .split('`')
+                    .skip(1)
+                    .step_by(2)
+                    .map(str::to_string)
+                    .collect();
+                (heading.trim_start_matches("**").to_string(), names)
+            })
+            .collect();
+        let offered: Vec<(String, Vec<String>)> = presets::screen_groups()
+            .into_iter()
+            .map(|g| (g.name, g.screens.into_iter().map(|s| s.name).collect()))
+            .collect();
+        assert_eq!(
+            listed, offered,
+            "docs/config.md lists other screens than screens/ holds"
         );
     }
 
@@ -405,7 +440,7 @@ key = "/home/overseer/.ssh/id_gw"
     /// table is a hand-written home for facts whose authority is the schema
     /// and the built-in screens, so it drifts silently: a field added, a
     /// default changed, and the doc still says the old thing. This pins it.
-    /// `Config::default()` is the shipped appliance (P3 Amber over
+    /// `Config::default()` is the shipped appliance (the default screen over
     /// Annunciator), so its serialized keys and values are the ground truth
     /// the three tables must match, key for key and default for default.
     /// Prose descriptions stay hand-written and unchecked; only the key and

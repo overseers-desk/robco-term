@@ -1,0 +1,8 @@
+name = "Deep Blue"
+font_color = "#7fb4ff"
+chroma_color = 1.0
+screen_curvature = 0.4
+ambient_light = 0.0
+font_name = "BIGBLUE_TERMINAL_SCALED"
+frame_color = "#ffffff"
+frame_shininess = 0.9
