@@ -75,7 +75,7 @@ by the name of the directive it cannot honour.
 **Linux, today.** X11 is what is wired and measured; on Wayland the window
 runs.
 
-**Windows, today.** macOS has not been attempted.
+**Windows and macOS (Apple Silicon), today.**
 
 You need a GPU the graphics layer can reach. It picks a backend on its own,
 and reports which one it chose in the first lines of its log. `WGPU_BACKEND`
