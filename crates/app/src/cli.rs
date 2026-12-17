@@ -58,7 +58,8 @@ pub struct Options {
     /// seed from.
     /// `None` means "whatever the config says".
     pub profile: Option<String>,
-    /// `--workdir <dir>`. `None` means the process's current directory.
+    /// `--workdir <dir>`. `None` means the platform's default: the home
+    /// directory on macOS, the process's current directory elsewhere.
     pub workdir: Option<PathBuf>,
     /// `--program <prog>`: the program to run instead of the user's shell.
     pub program: Option<OsString>,
@@ -134,7 +135,7 @@ pub fn help(program_name: &str) -> String {
 [-p|--profile <prof>] [--fullscreen] [-h|--help]\n\
 \x20 --default-settings  Run {program_name} with the default settings\n\
 \x20 --font <family>     Start the glass in this font family; a font chosen later wins.\n\
-\x20 --workdir <dir>     Change working directory to 'dir'\n\
+\x20 --workdir <dir>     Start sessions in 'dir' (default: the current directory; on macOS, the home directory).\n\
 \x20 -e <cmd>            Command to execute. This option will catch all following arguments, so use it as the last option.\n\
 \x20 --program <prog>    Program to run instead of the user's shell.\n\
 \x20 --fullscreen        Run {program_name} in fullscreen.\n\

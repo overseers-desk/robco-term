@@ -264,7 +264,9 @@ leaves alone.
 `robco-term --help` lists them all. The ones worth knowing before you read
 it: `-e <cmd>` runs a command instead of your shell and swallows every
 argument after itself, so put it last; `--program` does the same for a plain
-program with no arguments; `--workdir` sets the starting directory;
+program with no arguments; `--workdir` sets the starting directory, which
+without it is the directory `robco-term` was started from on Linux and
+Windows, and your home directory on macOS, as in Terminal.app;
 `--fullscreen`, `--profile` and `--settings` do what they say; `--default-settings`
 starts from the built-in defaults without reading your config file; and
 `--dump-settings` prints the defaults, built-in screens, chassis kits,

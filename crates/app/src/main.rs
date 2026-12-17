@@ -210,12 +210,15 @@ fn main() -> ExitCode {
     }
 
     // The process's own working directory is what a PTY child inherits, so
-    // setting it once at startup, before anything spawns, is enough.
+    // setting it once at startup, before anything spawns, is enough: every
+    // channel and window this process opens later starts there too.
     if let Some(workdir) = &options.workdir {
         if let Err(e) = std::env::set_current_dir(workdir) {
             eprintln!("--workdir {}: {e}", workdir.display());
             return ExitCode::FAILURE;
         }
+    } else {
+        start_in_platform_default_dir();
     }
 
     // `--profile <name>` names a saved profile or a built-in screen, in
@@ -500,3 +503,25 @@ fn main() -> ExitCode {
     }
     ExitCode::SUCCESS
 }
+
+/// Without `--workdir`, a session on macOS starts in the user's home
+/// directory, as Terminal.app's and iTerm2's do. Launched from Finder or the
+/// Dock the process's working directory is `/`, and the default shell is
+/// spawned through `login -flp`, which keeps the inherited directory, so
+/// without this the first shell would open in `/`. A home that cannot be
+/// entered leaves the inherited directory in place and says so on stderr.
+#[cfg(target_os = "macos")]
+fn start_in_platform_default_dir() {
+    let Some(home) = std::env::home_dir() else {
+        eprintln!("no home directory: sessions start in the inherited working directory");
+        return;
+    };
+    if let Err(e) = std::env::set_current_dir(&home) {
+        eprintln!("home directory {}: {e}", home.display());
+    }
+}
+
+/// Elsewhere a session starts in the directory the terminal was started
+/// from, so there is nothing to change.
+#[cfg(not(target_os = "macos"))]
+fn start_in_platform_default_dir() {}
