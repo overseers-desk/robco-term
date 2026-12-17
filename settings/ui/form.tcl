@@ -1230,9 +1230,12 @@ proc ::rcsettings::ui::form::screen_picker {body} {
         incr row
     }
     # A fixed wrap width keeps the description column from resizing as the
-    # choice moves.
+    # choice moves; it is counted in line heights, like the notes above, so
+    # it follows the font and scaling the window is built to survive.
     ttk::labelframe $f.about -text ""
-    ttk::label $f.about.text -wraplength 260 -justify left -anchor nw
+    ttk::label $f.about.text \
+        -wraplength [expr {20 * [font metrics TkDefaultFont -linespace]}] \
+        -justify left -anchor nw
     pack $f.about.text -fill both -expand 1 -padx 6 -pady 4
     grid $f.about -row 0 -column 2 -rowspan [expr {max($row, 1)}] \
         -sticky nsew -padx {12 0} -pady 2
