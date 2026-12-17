@@ -91,15 +91,18 @@ window stays open; it is greyed out until the file has moved. An edit made
 by another hand while the window is open, your editor included, is picked
 up when the window regains focus.
 
-The Screen picker names the screen the file stands on and, once the file
+The Screen picker offers the built-in screens as radio buttons in four
+groups -- Plain, Reborn, Imagination, Retro emulation -- with the screen the
+file stands on checked, and the line above them names it and, once the file
 pins any screen key, how many: `Deep Blue, changed (2)`. Choosing a
 built-in screen shows it whole: the pinned screen keys go and `[screen]
 name` moves, in one write, with no question asked, and the chassis stays
-exactly as it stands. A changed screen the user chooses away from stays in
-the picker's menu under **Your screen** for as long as the window is open,
-so looking through the built-in ones and coming back costs one choice.
+exactly as it stands. A changed screen the user chooses away from is
+offered back by the **Back to** button beside the line (`Back to Deep Blue,
+changed (2)`) for as long as the window is open, so looking through the
+built-in ones and coming back costs one click.
 **Undo changes** drops the pinned screen keys and keeps the name, and what
-it dropped waits under Your screen the same way.
+it dropped waits behind Back to the same way.
 
 Comments, formatting and keys the app does not know stay byte-identical
 through every edit; the tests in `settings/tests/` hold it to that.

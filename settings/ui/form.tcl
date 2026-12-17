@@ -190,10 +190,11 @@ namespace eval ::rcsettings::ui::form {
         general.led_characters
     }
 
-    # The screen picker's menubutton, and the state of a changed screen
-    # the user chose away from, which the picker offers back for as long
-    # as the window is open.
+    # The screen picker's frame, the name its radio buttons share, and the
+    # state of a changed screen the user chose away from, which the picker
+    # offers back for as long as the window is open.
     variable Picker ""
+    variable Choice ""
     variable Stash {}
     # The widget variables, one element per row, named by id.
     variable Value
@@ -955,20 +956,51 @@ proc ::rcsettings::ui::form::show_number {id value} {
 
 # -------------------------------------------------------------- the screen --
 
+# The built-in screens as radio buttons, one column per heading the dump
+# gives them, under a line naming the screen the file stands on. A screen
+# the user has changed stays the button of the screen it was built on; the
+# line above says how far it has moved.
 proc ::rcsettings::ui::form::screen_picker {body} {
     variable Picker
     set f $body.screen
     ttk::frame $f
     pack $f -side top -fill x -pady {0 10}
-    ttk::label $f.lbl -text "Screen" -anchor w
-    ttk::menubutton $f.mb -menu $f.mb.m -direction below
-    menu $f.mb.m -tearoff 0
-    ttk::button $f.undo -text "Undo changes" \
+
+    set head $f.head
+    ttk::frame $head
+    ttk::label $head.lbl -text "Screen" -anchor w
+    ttk::label $head.name -anchor w
+    ttk::button $head.undo -text "Undo changes" \
         -command [list ::rcsettings::ui::form::undo_changes]
-    pack $f.lbl -side left -padx {0 10}
-    pack $f.mb -side left -fill x -expand 1
-    pack $f.undo -side left -padx {10 0}
-    set Picker $f.mb
+    ttk::button $head.back -text "Back to your screen" \
+        -command [list ::rcsettings::ui::form::restore_stash]
+    pack $head.lbl -side left -padx {0 10}
+    pack $head.name -side left -fill x -expand 1
+    pack $head.back -side right -padx {10 0}
+    pack $head.undo -side right -padx {10 0}
+    pack $head -side top -fill x
+
+    set groups $f.groups
+    ttk::frame $groups
+    pack $groups -side top -fill x -pady {6 0}
+    set col 0
+    foreach {heading screens} [::rcsettings::model::screen_groups] {
+        set g $groups.g$col
+        ttk::labelframe $g -text $heading -padding {8 2 8 6}
+        grid $g -row 0 -column $col -sticky nsew \
+            -padx [expr {$col == 0 ? 0 : 8}]
+        grid columnconfigure $groups $col -weight 1 -uniform screengroup
+        set i 0
+        foreach name $screens {
+            ttk::radiobutton $g.r$i -text $name -value $name \
+                -variable ::rcsettings::ui::form::Choice \
+                -command [list ::rcsettings::ui::form::choose_screen $name]
+            pack $g.r$i -side top -anchor w -pady 1
+            incr i
+        }
+        incr col
+    }
+    set Picker $f
 }
 
 proc ::rcsettings::ui::form::picker_label {name count} {
@@ -976,36 +1008,28 @@ proc ::rcsettings::ui::form::picker_label {name count} {
 }
 
 # The picker names the screen the file stands on and how many of its keys
-# the file has moved. Its menu offers the changed screen first, under "Your
-# screen": the one on the glass, or else the one the user chose away from,
-# so leaving a changed screen to look at the built-in ones is never a loss.
+# the file has moved, and marks that screen's button. A changed screen the
+# user chose away from is offered back by name, so leaving a changed screen
+# to look at the built-in ones is never a loss; the button stays where it
+# is, greyed, while there is nothing to go back to.
 proc ::rcsettings::ui::form::refresh_picker {} {
     variable Picker
+    variable Choice
     variable Stash
     if {$Picker eq "" || ![winfo exists $Picker]} { return }
     set name [::rcsettings::model::screen_name]
     set count [::rcsettings::model::changed_count]
-    $Picker configure -text [picker_label $name $count]
-    set m [$Picker cget -menu]
-    $m delete 0 end
-    if {$count > 0 || $Stash ne ""} {
-        $m add command -label "Your screen" -state disabled
-        if {$count > 0} {
-            $m add command -label [picker_label $name $count]
-        } else {
-            $m add command -label [picker_label [dict get $Stash name] \
-                [dict size [dict get $Stash pins]]] \
-                -command [list ::rcsettings::ui::form::restore_stash]
-        }
-        $m add separator
+    set Choice $name
+    $Picker.head.name configure -text [picker_label $name $count]
+    $Picker.head.undo state [expr {$count > 0 ? "!disabled" : "disabled"}]
+    if {$count == 0 && $Stash ne ""} {
+        $Picker.head.back configure -text "Back to [picker_label \
+            [dict get $Stash name] [dict size [dict get $Stash pins]]]"
+        $Picker.head.back state !disabled
+    } else {
+        $Picker.head.back configure -text "Back to your screen"
+        $Picker.head.back state disabled
     }
-    $m add command -label "Built-in screens" -state disabled
-    foreach p [::rcsettings::model::screen_names] {
-        $m add command -label $p \
-            -command [list ::rcsettings::ui::form::choose_screen $p]
-    }
-    [winfo parent $Picker].undo state \
-        [expr {$count > 0 ? "!disabled" : "disabled"}]
 }
 
 # Run one of the model's screen edits, keeping a changed screen it is about

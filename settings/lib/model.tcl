@@ -33,6 +33,7 @@ namespace eval ::rcsettings::model {
         ssh_default ssh_hosts row_spec set_ssh_default add_ssh_host \
         remove_ssh_host set_ssh_host \
         load_schema shipped has_default table_keys screen_names has_screen \
+        screen_groups \
         kit enum enum_names fonts face_size system_fonts system_fonts_text
 
     # The whole model is one document: the GUI edits a single config
@@ -59,6 +60,9 @@ namespace eval ::rcsettings::model {
 
     variable Defaults [dict create]
     variable Screens [dict create]
+    # The headings the built-in screens are offered under, in order, as
+    # {heading {screen ...}} pairs: the dump's `[[screen_groups]]`.
+    variable Groups {}
     variable Kits [dict create]
     variable Values [dict create]
     variable Fonts {}
@@ -81,6 +85,7 @@ namespace eval ::rcsettings::model {
     proc read_schema {text} {
         variable Defaults
         variable Screens
+        variable Groups
         variable Kits
         variable Values
         variable Fonts
@@ -92,6 +97,11 @@ namespace eval ::rcsettings::model {
         set Screens [dict create]
         foreach entry [dict get $parsed arrays screen_presets] {
             dict set Screens [::tomledit::plain [dict get $entry name]] $entry
+        }
+        set Groups {}
+        foreach entry [dict get $parsed arrays screen_groups] {
+            lappend Groups [::tomledit::plain [dict get $entry name]] \
+                [string_array [dict get $entry screens]]
         }
         set Kits [dict create]
         foreach entry [dict get $parsed arrays chassis_kits] {
@@ -154,6 +164,12 @@ namespace eval ::rcsettings::model {
     proc screen_names {} {
         variable Screens
         return [dict keys $Screens]
+    }
+
+    # {heading {screen ...}} pairs, in the order the picker offers them.
+    proc screen_groups {} {
+        variable Groups
+        return $Groups
     }
 
     proc has_screen {name} {
