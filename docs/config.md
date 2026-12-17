@@ -225,14 +225,9 @@ has its own moulding and a chassis has another. Whichever is showing is the
 one that governs: with `chassis.shown = true` the `[chassis]` values
 win, and with it off the `[screen]` values do.
 
-Bundled `font_name` keys: `TERMINESS_SCALED`, `BIGBLUE_TERMINAL_SCALED`,
-`EXCELSIOR_SCALED`, `GREYBEARD_SCALED`, `COMMODORE_PET_SCALED`,
-`GOHU_11_SCALED`, `COZETTE_SCALED`, `UNSCII_8_SCALED`,
-`UNSCII_8_THIN_SCALED`, `UNIFONT`, `APPLE_II_SCALED`,
-`ATARI_400_SCALED`, `COMMODORE_64_SCALED`, `IBM_EGA_8x8`, `IBM_VGA_8x16`,
-`GALLANT_SCALED`, `TERMINESS`, `CASCADIA_MONO`, `HACK`, `FIRA_CODE`, `IOSEVKA`,
-`JETBRAINS_MONO`, `MAPLE_MONO`, `MARTIAN_MONO_CONDENSED`, `IBM_3278`, `SOURCE_CODE_PRO`, `DEPARTURE_MONO_SCALED`. The `_SCALED`
-ones, with `IBM_EGA_8x8` and `IBM_VGA_8x16`, are the pixel faces, sized by
+The bundled `font_name` keys are the `name`s `robco-term --dump-settings`
+lists under `[[fonts]]`, the faces the settings window's Font menu offers.
+One marked `low_resolution = true` there is a pixel face, sized by
 `pixel_size` and `pixel_scale`; the rest are outline faces, sized by
 `general.font_size`.
 
