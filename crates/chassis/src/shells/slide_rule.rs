@@ -618,7 +618,7 @@ fn counter_lamps(cfg: &config::Config, panel: PaintRect, page_label: &str) -> Op
         grown_h * scale,
     );
 
-    let colors = crate::furniture::font_color(cfg);
+    let colors = crate::furniture::lamp_color(cfg);
     let colors = crate::displays::led::window_colors(colors, true, false);
     Some(Piece::shaded(
         rect,

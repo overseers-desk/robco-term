@@ -160,7 +160,8 @@ impl Piece {
 }
 
 /// The derived font colour, which is what every pass of the glass chain is
-/// given and what the LED strip's lamps are struck from, not the stored hex.
+/// given and what the bank's lamps are struck from ([`lamp_color`]), not the
+/// stored hex.
 /// With [`background_color`] it is the pair the profile's two stored colours
 /// become:
 ///
@@ -501,7 +502,7 @@ pub fn bank_pieces(
             (row_rect.width, row_rect.height),
             display_rect,
             row.current,
-            font_color(cfg),
+            lamp_color(cfg),
         ) {
             piece.rect.x += row_rect.x;
             piece.rect.y += row_rect.y;
@@ -543,6 +544,22 @@ pub fn bank_pieces(
         }
     }
     pieces
+}
+
+/// The colour the bank's lamps are lit in: the LED windows, the slide rule's
+/// page window and the switchboard's lit well. It is [`font_color`], except
+/// where that colour carries no light at all: black type gives white lamps.
+/// A dark grey already lights its windows near-white once
+/// [`led::window_colors`] normalises it to its peak, and black has no peak to
+/// normalise, so without this the whole window -- lit, dim and panel --
+/// would be black and an open channel's title unreadable.
+pub fn lamp_color(cfg: &Config) -> Rgba {
+    let font = font_color(cfg);
+    if font.r.max(font.g).max(font.b) > 0.0 {
+        font
+    } else {
+        Rgba::new(1.0, 1.0, 1.0, font.a)
+    }
 }
 
 /// The appliance's plastic, which every piece of painted furniture takes its
@@ -638,9 +655,9 @@ fn led_piece(
     );
 
     let colors = if row.ghost {
-        led::ghost_colors(font_color(cfg))
+        led::ghost_colors(lamp_color(cfg))
     } else {
-        led::window_colors(font_color(cfg), row.open, bright)
+        led::window_colors(lamp_color(cfg), row.open, bright)
     };
     Some(Piece::shaded(
         grown,
@@ -1106,5 +1123,34 @@ mod tests {
         let a = led::window_colors(derived, true, true);
         let b = led::window_colors(stored, true, true);
         assert!((a.lit.r - b.lit.r).abs() < 1e-3);
+    }
+
+    #[test]
+    fn black_type_lights_its_lamps_white() {
+        // Sun SPARCstation's black on white at full contrast and no
+        // saturation derives a font colour of pure black.
+        let mut cfg = Config::default();
+        cfg.screen.font_color = "#000000".to_string();
+        cfg.screen.background_color = "#ffffff".to_string();
+        cfg.screen.saturation_color = 0.0;
+        cfg.screen.contrast = 1.0;
+        assert_eq!(font_color(&cfg), Rgba::new(0.0, 0.0, 0.0, 1.0));
+        let lamp = lamp_color(&cfg);
+        assert_eq!(lamp, Rgba::new(1.0, 1.0, 1.0, 1.0));
+        let lit = led::window_colors(lamp, true, true);
+        assert_eq!(lit.lit, Rgba::new(1.0, 1.0, 1.0, 1.0));
+        assert!(lit.lit.r > lit.dim.r && lit.dim.r > lit.panel.r && lit.panel.r > 0.0);
+        assert!(led::ghost_colors(lamp).lit.r > 0.0);
+        assert!(led::window_colors(lamp, true, false).lit.r > 0.0);
+    }
+
+    #[test]
+    fn every_built_in_screen_lights_an_open_channel() {
+        for screen in config::presets::screen_presets() {
+            let mut cfg = Config::default();
+            cfg.screen = screen.clone();
+            let lit = led::window_colors(lamp_color(&cfg), true, true).lit;
+            assert!(lit.r.max(lit.g).max(lit.b) > 0.5, "{}: {lit:?}", screen.name);
+        }
     }
 }

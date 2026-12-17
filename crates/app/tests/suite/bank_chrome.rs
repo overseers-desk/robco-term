@@ -408,7 +408,7 @@ fn the_furniture_lands_on_the_casting_and_still_leaves_the_glass_untouched() {
     assert_eq!(strip.pass, chassis::Pass::LedMatrix);
     let raster = strip.source.as_ref().expect("a lamp grid");
     let colors =
-        chassis::displays::led::window_colors(chassis::furniture::font_color(&cfg), true, true);
+        chassis::displays::led::window_colors(chassis::furniture::lamp_color(&cfg), true, true);
     let led = led_params(strip);
     let grid = (led.grid_size[0] as u32, led.grid_size[1] as u32);
     assert_eq!((raster.width, raster.height), grid);
@@ -465,7 +465,7 @@ fn the_furniture_lands_on_the_casting_and_still_leaves_the_glass_untouched() {
     // the unpowered dim rather than the powered one.
     let dark = strip_of(1);
     let dark_colors =
-        chassis::displays::led::window_colors(chassis::furniture::font_color(&cfg), false, false);
+        chassis::displays::led::window_colors(chassis::furniture::lamp_color(&cfg), false, false);
     assert!(dark_colors.dim.r < colors.dim.r);
     let (dx, dy) = (
         (dark.rect.x + dark.rect.width / 2.0) as u32,
