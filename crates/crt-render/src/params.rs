@@ -249,6 +249,7 @@ impl Params {
             ("StaticNoise", s.static_noise as f32),
             ("GlowingLine", glowing_line),
             ("ChromaColor", s.chroma_color as f32),
+            ("InkOnPaper", f32::from(u8::from(chassis::furniture::ink_on_paper(cfg)))),
             ("JitterX", 0.007 * jitter),
             ("JitterY", 0.002 * jitter),
             ("Jitter", jitter),

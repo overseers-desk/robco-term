@@ -321,6 +321,21 @@ fn a_parameter_can_be_overridden_after_it_is_built() {
     assert_eq!(p.get("SomethingAPassAdds"), Some(7.0));
 }
 
+/// A screen of ink on paper tells the last pass so, and a phosphor does not.
+#[test]
+fn the_last_pass_knows_ink_on_paper() {
+    let on = |name: &str| {
+        let cfg = Config {
+            screen: config::presets::screen_preset(name).expect("a built-in screen"),
+            ..Config::default()
+        };
+        params_for(&cfg, &Geometry::default()).get("InkOnPaper")
+    };
+    assert_eq!(on("Plain White"), Some(1.0));
+    assert_eq!(on("Plain Black"), Some(0.0));
+    assert_eq!(on("E-Ink"), Some(0.0));
+}
+
 /// The amber screen's own colours, end to end.
 ///
 /// These three numbers are the recorded golden values for the amber look.

@@ -192,7 +192,7 @@ pub mod vt {
         // not. A colour that weighs almost nothing on one phosphor -- blue
         // weighs four percent -- would otherwise be text nobody can read.
         let plate = if bg[3] > 0.0 { bg } else { scheme.background };
-        fg = crate::color::lift_away(fg, plate, scheme, crate::color::GLYPH_LIFT);
+        fg = crate::color::lift_away(fg, plate, scheme, scheme.glyph_lift);
         let hidden = style.flags.contains(StyleFlags::HIDDEN);
         let line_color = style
             .underline_color
@@ -201,7 +201,7 @@ pub mod vt {
                     scheme.resolve(c),
                     plate,
                     scheme,
-                    crate::color::GLYPH_LIFT,
+                    scheme.glyph_lift,
                 )
             })
             .unwrap_or(fg);

@@ -594,6 +594,16 @@ pub fn background_color(cfg: &Config) -> Rgba {
     )
 }
 
+/// Whether the screen draws its type as ink on paper rather than as light
+/// on a dark tube: its glass lighter than its type, with colour kept
+/// (`chroma_color` above zero). Such a screen shows a program's colours as
+/// themselves on its own paper, as a light terminal does; a light screen
+/// with no chroma, like E-Ink, keeps to one ink.
+pub fn ink_on_paper(cfg: &Config) -> bool {
+    let grey = |c: Rgba| term::color::grey([c.r, c.g, c.b, c.a]);
+    cfg.screen.chroma_color > 0.0 && grey(background_color(cfg)) > grey(font_color(cfg))
+}
+
 /// One LED window, glyph raster through shader uniforms, end to end.
 fn led_piece(
     cfg: &Config,
@@ -1142,6 +1152,23 @@ mod tests {
         assert!(lit.lit.r > lit.dim.r && lit.dim.r > lit.panel.r && lit.panel.r > 0.0);
         assert!(led::ghost_colors(lamp).lit.r > 0.0);
         assert!(led::window_colors(lamp, true, false).lit.r > 0.0);
+    }
+
+    /// Plain White is the one built-in screen of ink on paper: the other
+    /// light ones keep no chroma, and every dark one is light on a tube.
+    #[test]
+    fn only_a_light_screen_that_keeps_colour_is_ink_on_paper() {
+        let inked: Vec<String> = config::presets::screen_presets()
+            .into_iter()
+            .filter(|screen| {
+                ink_on_paper(&Config {
+                    screen: screen.clone(),
+                    ..Config::default()
+                })
+            })
+            .map(|screen| screen.name)
+            .collect();
+        assert_eq!(inked, ["Plain White"]);
     }
 
     #[test]

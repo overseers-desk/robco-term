@@ -409,6 +409,12 @@ impl GridRenderer {
         &self.scheme
     }
 
+    /// Draw in `scheme` from the next sync on, every row rebuilt in it.
+    pub fn set_scheme(&mut self, scheme: Scheme) {
+        self.scheme = scheme;
+        self.drawn = None;
+    }
+
     pub fn cols(&self) -> usize {
         self.cols
     }

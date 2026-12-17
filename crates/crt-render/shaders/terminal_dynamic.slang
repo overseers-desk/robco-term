@@ -62,6 +62,7 @@ layout(std140, set = 0, binding = 0) uniform UBO {
     float ScreenCurvature;
     float GlowingLine;
     float ChromaColor;
+    float InkOnPaper;
     float JitterX;
     float JitterY;
     float Jitter;
@@ -94,6 +95,7 @@ layout(std140, set = 0, binding = 0) uniform UBO {
 #pragma parameter ScreenCurvature "Screen curvature" 0.0 0.0 1.0 0.01
 #pragma parameter GlowingLine "Glowing line" 0.0 0.0 1.0 0.01
 #pragma parameter ChromaColor "Chroma colour" 0.0 0.0 1.0 0.01
+#pragma parameter InkOnPaper "Ink on paper" 0.0 0.0 1.0 1.0
 #pragma parameter JitterX "Jitter displacement, x" 0.0 0.0 1.0 0.0001
 #pragma parameter JitterY "Jitter displacement, y" 0.0 0.0 1.0 0.0001
 #pragma parameter Jitter "Jitter" 0.0 0.0 1.0 0.01
@@ -201,6 +203,14 @@ vec3 convertWithChroma(vec3 inColor) {
     vec3 backgroundColor = vec3(global.BackgroundColorR, global.BackgroundColorG,
                                 global.BackgroundColorB);
     float grey = rgb2grey(inColor);
+    if (global.InkOnPaper > 0.5) {
+        // The grid already arrives in this screen's own ink and paper, a
+        // program's colours as themselves, as a light terminal draws them:
+        // chroma 1 passes it through, and less fades it toward one ink.
+        float span = max(rgb2grey(backgroundColor) - rgb2grey(fontColor), 0.0001);
+        float ink = clamp((rgb2grey(backgroundColor) - grey) / span, 0.0, 1.0);
+        return mix(mix(backgroundColor, fontColor, ink), inColor, global.ChromaColor);
+    }
     if (global.ChromaColor > 0.0) {
         float denom = max(grey, 0.0001);
         vec3 foregroundColor = mix(fontColor, inColor * fontColor / denom, global.ChromaColor);

@@ -35,6 +35,15 @@ pub struct Scheme {
     pub palette: [Rgba; 256],
     /// Dim (SGR 2) multiplier: matches xterm's 2/3 convention.
     pub dim_factor: f32,
+    /// How far a glyph's colour is carried away from its plate
+    /// ([`lift_away`]): [`GLYPH_LIFT`] on a phosphor, where blue would
+    /// otherwise weigh almost nothing, and zero for ink on paper, which
+    /// draws a program's colour as itself.
+    pub glyph_lift: f32,
+    /// The least a glyph's weight stands from its plate's ([`lift_away`]):
+    /// zero on a phosphor, and [`INK_CONTRAST`] for ink on paper, where a
+    /// program's light colours would otherwise fade into the paper.
+    pub min_contrast: f32,
 }
 
 impl Default for Scheme {
@@ -56,6 +65,8 @@ impl Scheme {
             cursor: foreground,
             palette: [foreground; 256],
             dim_factor: 2.0 / 3.0,
+            glyph_lift: GLYPH_LIFT,
+            min_contrast: 0.0,
         }
     }
 
@@ -69,6 +80,8 @@ impl Scheme {
             cursor: foreground,
             palette: xterm_palette(),
             dim_factor: 2.0 / 3.0,
+            glyph_lift: GLYPH_LIFT,
+            min_contrast: 0.0,
         }
     }
 
@@ -126,6 +139,11 @@ impl Scheme {
 /// two thirds they start to close on one colour.
 pub const GLYPH_LIFT: f32 = 0.5;
 
+/// How far apart, in weight, ink on paper keeps a glyph from its plate:
+/// yellow and white on white paper come up to a readable middle weight,
+/// while a colour already that far off, red or blue, is drawn as itself.
+pub const INK_CONTRAST: f32 = 0.4;
+
 /// Carry a colour `amount` of the way toward `toward`.
 pub fn lift(c: Rgba, toward: Rgba, amount: f32) -> Rgba {
     let mix = |a: f32, b: f32| a + (b - a) * amount;
@@ -142,15 +160,25 @@ pub fn lift(c: Rgba, toward: Rgba, amount: f32) -> Rgba {
 /// last pass weighs both. On a dark plate that is the foreground; on a
 /// light plate it is the background, so black text on a light-grey panel
 /// darkens rather than greying toward the panel.
+///
+/// A scheme with a [`Scheme::min_contrast`] carries the colour on, toward
+/// that same end, until its weight stands that far from the plate's.
 pub fn lift_away(c: Rgba, plate: Rgba, scheme: &Scheme, amount: f32) -> Rgba {
     let up = lift(c, scheme.foreground, amount);
     let down = lift(c, scheme.background, amount);
     let p = grey(plate);
-    if (grey(up) - p).abs() >= (grey(down) - p).abs() {
-        up
+    let (lifted, end) = if (grey(up) - p).abs() >= (grey(down) - p).abs() {
+        (up, scheme.foreground)
     } else {
-        down
+        (down, scheme.background)
+    };
+    if (grey(lifted) - p).abs() >= scheme.min_contrast {
+        return lifted;
     }
+    let (from, to) = (grey(c), grey(end));
+    let target = p + scheme.min_contrast.copysign(to - p);
+    let t = ((target - from) / (to - from)).clamp(amount, 1.0);
+    lift(c, end, if t.is_finite() { t } else { 1.0 })
 }
 
 /// How bright a colour reaches the glass, as the chain's last pass weighs it
@@ -251,6 +279,23 @@ mod tests {
     /// pays: (0, 0, 238) weighs four percent of the beam, its twin
     /// (92, 92, 255) weighs ten times that, and a bold-blue prompt path is
     /// the difference between a line and a gap.
+    /// Ink on paper: a colour far enough from the paper is drawn as itself,
+    /// and one that would fade into it is darkened only as far as it must be.
+    #[test]
+    fn ink_on_paper_keeps_colours_and_lifts_the_faint_ones() {
+        let paper = rgb(255, 255, 255);
+        let mut scheme = Scheme::full_color(rgb(26, 26, 26), paper);
+        scheme.glyph_lift = 0.0;
+        scheme.min_contrast = INK_CONTRAST;
+        let red = rgb(205, 0, 0);
+        assert_eq!(lift_away(red, paper, &scheme, 0.0), red);
+        let white = lift_away(rgb(255, 255, 255), paper, &scheme, 0.0);
+        assert!((grey(paper) - grey(white) - INK_CONTRAST).abs() < 1e-4);
+        let yellow = lift_away(rgb(205, 205, 0), paper, &scheme, 0.0);
+        assert!(grey(paper) - grey(yellow) >= INK_CONTRAST - 1e-4);
+        assert!(yellow[0] > yellow[2], "the yellow keeps its hue");
+    }
+
     #[test]
     fn bold_moves_a_base_colour_to_its_bright_twin() {
         let scheme = Scheme::full_color(rgb(255, 255, 255), [0.0, 0.0, 0.0, 1.0]);
