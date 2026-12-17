@@ -179,6 +179,7 @@ const BUNDLED: &[BundledFont] = &[
     bundled!("FIRA_CODE", "Fira Code", "fira-code", "FiraCode-Regular.ttf", 1.0, 32, false, "HACK"),
     bundled!("IOSEVKA", "Iosevka", "iosevka", "IosevkaTermNerdFontMono-Regular.ttf", 1.0, 32, false, ""),
     bundled!("JETBRAINS_MONO", "JetBrains Mono", "jetbrains-mono", "JetBrainsMonoNerdFontMono-Regular.ttf", 1.0, 32, false, ""),
+    bundled!("MAPLE_MONO", "Maple Mono", "maple-mono", "MapleMono-Regular.ttf", 1.0, 32, false, "JETBRAINS_MONO"),
     bundled!("IBM_3278", "IBM 3278", "ibm-3278", "3270-Regular.otf", 1.0, 32, false, "HACK"),
     bundled!("SOURCE_CODE_PRO", "Source Code Pro", "source-code-pro", "SourceCodePro-Regular.ttf", 1.0, 32, false, "JETBRAINS_MONO"),
     bundled!("DEPARTURE_MONO_SCALED", "Departure Mono", "departure-mono", "DepartureMono-Regular.otf", 1.0, 11, true, "JETBRAINS_MONO"),
@@ -413,7 +414,7 @@ mod tests {
         // The bundled catalogue is pinned exactly, and carries nothing off
         // the machine.
         let bundled = bundled();
-        assert_eq!(bundled.len(), 26);
+        assert_eq!(bundled.len(), 27);
         assert_eq!(bundled[0].name, "TERMINESS_SCALED");
         assert_eq!(bundled.last().unwrap().name, "UNIFONT_UPPER");
         assert!(bundled.iter().all(|f| !f.is_system));
