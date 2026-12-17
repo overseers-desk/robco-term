@@ -99,12 +99,24 @@ the build and packaging detail.
 ## Installing
 
 The [releases page](https://github.com/overseers-desk/RobCo-Terminal/releases)
-carries a `.deb` for Debian and Ubuntu, a self-contained tarball, and a
-Windows `.exe`.
+carries a `.deb` for Debian and Ubuntu, a self-contained tarball, a
+Windows `.exe`, and a macOS disk image.
 
 **On Windows** there is nothing to install. The release carries one file,
 `robco-term-<version>-windows-x86_64.exe`, and everything the terminal needs
 is inside it, the settings window included. Put it where you like and run it.
+
+**On macOS** (Apple Silicon) the release carries
+`robco-term-<version>-macos-arm64.dmg`. Open it and drag RobCo Terminal into
+Applications. The app is not signed with an Apple Developer ID, so on first
+launch macOS says it "is damaged and can't be opened". The file is intact:
+macOS refuses unsigned apps that carry the quarantine mark a browser puts on
+downloads. Remove the mark once, in Terminal, and the app opens normally from
+then on:
+
+```console
+$ xattr -dr com.apple.quarantine "/Applications/RobCo Terminal.app"
+```
 
 The rest of this section is Linux, and every route below builds the same
 artifacts from a checkout.
