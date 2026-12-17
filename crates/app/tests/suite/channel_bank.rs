@@ -823,6 +823,21 @@ fn next_turns_past_a_page_that_is_not_full() {
     assert_eq!(strips.rows[0].channel, ROWS_ON_PAGE + 1);
 }
 
+/// Pumps until the window's title reads `want`, which for a program's name
+/// can trail the prompt by a refresh.
+fn wait_for_title(surface: &mut TerminalSurface, want: &str) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while title(surface).as_deref() != Some(want) {
+        surface.pump();
+        assert!(
+            Instant::now() < deadline,
+            "the title never read {want:?}; it reads {:?}",
+            title(surface)
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 /// The window's title is the current channel's, and it follows the knob. A
 /// local shell's title is its own, and while it has sent none the slot reads
 /// the program in its foreground.
@@ -832,7 +847,7 @@ fn the_window_title_is_the_channel_on_the_airs() {
     wait_for_prompt(&mut surface);
     // The scripted shell sets no title, so the slot and the window read the
     // program in the channel's foreground: the scripted shell itself.
-    assert_eq!(title(&surface).as_deref(), Some("sh"));
+    wait_for_title(&mut surface, "sh");
 
     // The scripted shell turns a line of input into an OSC 0 of its own, so
     // this is the channel on the air setting its own title.
@@ -852,7 +867,7 @@ fn the_window_title_is_the_channel_on_the_airs() {
     // it reads its program; the first one's title is not carried over.
     character(&mut surface, "t", CTRL_SHIFT);
     wait_for_prompt(&mut surface);
-    assert_eq!(title(&surface).as_deref(), Some("sh"));
+    wait_for_title(&mut surface, "sh");
     // The bank reads the same titles the window does.
     assert_eq!(surface.bank_strips().rows[0].title, "first channel");
 
