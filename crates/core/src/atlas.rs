@@ -641,6 +641,28 @@ impl FontContext {
     /// pixels wide has no pixel-exact rendering to offer.
     pub fn cell_metrics(&mut self, resolved: &ResolvedFont) -> CellMetrics {
         let px = resolved.raster_pixel_size as f32;
+        let height = (resolved.raster_pixel_size as i32 + resolved.line_spacing).max(1) as u32;
+        // A face drawn from a bitmap strike at this size (`fonts::raster` asks
+        // for the strike first, antialiased or not) gets the cell the strike
+        // was drawn to: its own advance and its own baseline. The outline's
+        // are another drawing's. Terminess's outline puts the baseline two
+        // rows below the 16 and 24 px strikes' own, and its advance is a
+        // pixel narrower than the 14 and 18 px strikes' glyphs.
+        let strike = self
+            .font_system
+            .get_font(self.font_id, fontdb::Weight::NORMAL)
+            .and_then(|f| {
+                crate::fonts::metrics::strikes(f.data())
+                    .into_iter()
+                    .find(|s| s.ppem == resolved.raster_pixel_size)
+            });
+        if let Some(strike) = strike {
+            return CellMetrics {
+                width: strike.advance.max(1),
+                height,
+                baseline: strike.ascent,
+            };
+        }
         let advance = self
             .covering_glyphs("M", px)
             .first()
@@ -657,7 +679,6 @@ impl FontContext {
         // `ResolvedFont::font_width` for where that factor has to be applied
         // instead.
         let width = (advance.round() as i64).max(1) as u32;
-        let height = (resolved.raster_pixel_size as i32 + resolved.line_spacing).max(1) as u32;
         // Baseline from the face's own ascent, snapped to a whole pixel.
         let baseline = self
             .font_system

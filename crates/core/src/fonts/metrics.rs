@@ -21,9 +21,16 @@
 //! bitmap strike (`EBLC`/`CBLC`) whose vertical ppem equals the pixel size,
 //! that strike's own line metrics are reported instead of the outline's.
 //! That is what makes Terminess at 12px read 10/2 rather than the outline's
-//! 10.53/2.55. Advances always come from `hmtx`, strike or no strike.
+//! 10.53/2.55. Advances here come from `hmtx`, strike or no strike.
 //!
 //! All 24 catalogue entries match on ascent, descent and the advance of "M".
+//!
+//! [`strikes`] is the other reading of a strike: the sizes a pixel face is
+//! drawn at, each with the line and the advance its own bitmaps were drawn
+//! to. The grid's cell is cut from those (`atlas::FontContext::cell_metrics`),
+//! because the outline's `hmtx` advance is the wrong width for some of them:
+//! Terminess's 14 and 18 px bitmaps are 8 and 10 pixels wide where `hmtx`
+//! gives 7 and 9.
 
 use ttf_parser::{Face, Tag};
 
@@ -118,6 +125,84 @@ fn strike_line_metrics(face: &Face, pixel_size: u32) -> Option<(i32, i32)> {
         }
     }
     None
+}
+
+/// One embedded bitmap strike that draws the face, in whole pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Strike {
+    pub ppem: u32,
+    /// The strike's own line: rows above the baseline and below it.
+    pub ascent: i32,
+    pub descent: i32,
+    /// The advance of `M` as this strike draws it.
+    pub advance: u32,
+}
+
+/// The face's `EBLC` strikes that draw `M`, smallest first.
+///
+/// A strike counts when `M` sits in one of its index subtables of format 2
+/// or 5, whose glyphs all share one set of metrics: that is where the
+/// advance is read. Every strike in the bundled faces that draws the
+/// alphabet is stored that way. Fixedsys Excelsior's 12 and 16 px strikes
+/// carry none of the alphabet, so they are not offered as sizes.
+pub fn strikes(data: &[u8]) -> Vec<Strike> {
+    let Ok(face) = Face::parse(data, 0) else {
+        return Vec::new();
+    };
+    let (Some(m), Some(t)) = (
+        face.glyph_index('M'),
+        face.raw_face().table(Tag::from_bytes(b"EBLC")),
+    ) else {
+        return Vec::new();
+    };
+    let gid = m.0;
+    let u16_at = |o: usize| t.get(o..o + 2).map(|b| u16::from_be_bytes([b[0], b[1]]));
+    let u32_at = |o: usize| {
+        t.get(o..o + 4)
+            .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize)
+    };
+    let num_sizes = u32_at(4).unwrap_or(0);
+    let mut out = Vec::new();
+    for i in 0..num_sizes {
+        // bitmapSizeTable: the subtable array's offset and count, the
+        // horizontal line metrics at 16, the ppem at 45.
+        let off = 8 + i * 48;
+        let (Some(array), Some(count), Some(size)) =
+            (u32_at(off), u32_at(off + 8), t.get(off..off + 48))
+        else {
+            break;
+        };
+        let advance = (0..count).find_map(|j| {
+            // indexSubTableArray: first glyph, last glyph, subtable offset.
+            let entry = array + j * 8;
+            let (first, last) = (u16_at(entry)?, u16_at(entry + 2)?);
+            if gid < first || gid > last {
+                return None;
+            }
+            let sub = array + u32_at(entry + 4)?;
+            // indexSubHeader (8 bytes), imageSize (4), then bigGlyphMetrics,
+            // whose fifth byte is the horizontal advance.
+            let covers = match u16_at(sub)? {
+                2 => true,
+                5 => {
+                    let n = u32_at(sub + 20)?;
+                    (0..n).any(|k| u16_at(sub + 24 + k * 2) == Some(gid))
+                }
+                _ => false,
+            };
+            covers.then(|| t.get(sub + 16).map(|a| *a as u32)).flatten()
+        });
+        if let Some(advance) = advance {
+            out.push(Strike {
+                ppem: size[45] as u32,
+                ascent: size[16] as i8 as i32,
+                descent: -(size[17] as i8 as i32),
+                advance,
+            });
+        }
+    }
+    out.sort_by_key(|s| s.ppem);
+    out
 }
 
 /// Metrics for a face at a pixel size, in 26.6 fixed point.

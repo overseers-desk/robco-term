@@ -95,6 +95,10 @@ pub struct FontEntry {
     pub family: String,
     /// Catalogue name of the face that covers this one's gaps, or `""`.
     pub fallback_name: &'static str,
+    /// The sizes a low-resolution face is drawn at, smallest first: its design
+    /// size and every bitmap strike that draws it ([`metrics::strikes`]).
+    /// Empty for a scalable face, which is drawn at any size.
+    pub pixel_sizes: Vec<u32>,
     /// Where the face's bytes come from. Private, because the two arms are not
     /// the caller's business: [`FontEntry::data`] is.
     data: FontData,
@@ -218,6 +222,7 @@ fn resolve_all() -> Vec<FontEntry> {
                     is_system: true,
                     family: face.family,
                     fallback_name: "",
+                    pixel_sizes: Vec::new(),
                     data: FontData::System(face.path, face.index),
                 }
             }),
@@ -242,6 +247,7 @@ pub(crate) fn missing_system_face(name: &'static str, path: PathBuf) -> FontEntr
         is_system: true,
         family: name.to_string(),
         fallback_name: "",
+        pixel_sizes: Vec::new(),
         data: FontData::System(path, 0),
     }
 }
@@ -258,6 +264,13 @@ fn resolve_bundled() -> Vec<FontEntry> {
             } else {
                 b.fallback_base_width
             };
+            let mut pixel_sizes = Vec::new();
+            if b.low_resolution {
+                pixel_sizes.push(b.pixel_size);
+                pixel_sizes.extend(metrics::strikes(b.data).iter().map(|s| s.ppem));
+                pixel_sizes.sort_unstable();
+                pixel_sizes.dedup();
+            }
             FontEntry {
                 name: b.name,
                 text: b.text,
@@ -268,6 +281,7 @@ fn resolve_bundled() -> Vec<FontEntry> {
                 is_system: false,
                 family,
                 fallback_name: b.fallback_name,
+                pixel_sizes,
                 data: FontData::Bundled(b.data),
             }
         })
@@ -509,5 +523,24 @@ mod tests {
         assert_eq!(names.len(), 17);
         assert!(names.contains(&"UNSCII_8_SCALED"));
         assert!(!names.contains(&"OPENDYSLEXIC"));
+    }
+
+    /// A pixel face offers its design size and each strike that draws the
+    /// alphabet; Fixedsys Excelsior's strikes draw none of it, and a scalable
+    /// face offers no list at all.
+    #[test]
+    fn a_pixel_face_lists_the_sizes_it_is_drawn_at() {
+        let sizes = |name| font_by_name(name, FontSource::Bundled).unwrap().pixel_sizes.clone();
+        assert_eq!(sizes("TERMINESS_SCALED"), [12, 14, 16, 18, 20, 22, 24, 28, 32]);
+        assert_eq!(sizes("EXCELSIOR_SCALED"), [16]);
+        assert_eq!(sizes("COMMODORE_64_SCALED"), [8]);
+        assert!(sizes("CASCADIA_MONO").is_empty());
+        let terminess = font_by_name("TERMINESS_SCALED", FontSource::Bundled).unwrap();
+        let widths: Vec<_> = metrics::strikes(terminess.data())
+            .iter()
+            .map(|s| (s.ppem, s.advance, s.ascent, s.descent))
+            .collect();
+        assert_eq!(widths[1], (14, 8, 12, 2), "14 px is 8 wide, not hmtx's 7");
+        assert_eq!(widths[3], (18, 10, 15, 3), "18 px is 10 wide, not hmtx's 9");
     }
 }
