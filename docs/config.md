@@ -102,12 +102,11 @@ Any screen can sit in any chassis, which is the point of splitting them.
 
 Built-in screen names, in the groups the settings window offers them under:
 
-- **Imagination**: `P3 Amber`, `RobCo Term`, `Neon Cyan`,
-  `Ghost Terminal`, `Plasma`.
-- **Plain**: `Plain Black`, `Plain White`, `E-Ink`.
-- **Reborn**: `IBM 3278 Reborn`.
+- **Imagination**: `P3 Amber`, `RobCo Term`, `Chiba City`, `Ocean Drive`.
+- **Plain**: `Plain Black`, `Plain White`, `Ghost Terminal`, `E-Ink`.
+- **Reborn**: `IBM 3278 Reborn`, `Deep Blue`.
 - **Retro emulation**: `Commodore 64`, `Commodore PET`, `Apple ][`,
-  `Atari 400`, `IBM VGA 8x16`, `Deep Blue`, `Sun SPARCstation`.
+  `Atari 400`, `IBM VGA 8x16`, `Sun SPARCstation`.
 
 The group is where the window shows a screen, not a key: nothing in the
 file names it.

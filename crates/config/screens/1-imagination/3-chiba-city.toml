@@ -1,4 +1,4 @@
-name = "Neon Cyan"
+name = "Chiba City"
 background_color = "#001018"
 font_color = "#52f7ff"
 horizontal_sync = 0.0
@@ -12,7 +12,7 @@ brightness = 0.6
 contrast = 0.9
 ambient_light = 0.1
 window_opacity = 0.8
-font_name = "IOSEVKA"
+font_name = "MAPLE_MONO"
 margin = 0.1
 frame_size = 0.0
 screen_radius = 0.0

@@ -339,7 +339,7 @@ mod tests {
 
     #[test]
     fn short_profile_flag_is_the_same_flag() {
-        assert_eq!(run(&["-p", "Plasma"]).profile.as_deref(), Some("Plasma"));
+        assert_eq!(run(&["-p", "Ocean Drive"]).profile.as_deref(), Some("Ocean Drive"));
     }
 
     #[test]
