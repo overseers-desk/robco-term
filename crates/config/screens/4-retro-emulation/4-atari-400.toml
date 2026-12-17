@@ -1,4 +1,5 @@
 name = "Atari 400"
+description = "The Atari 400 of 1979: light blue type on dark blue in its own character set."
 background_color = "#0f1f5a"
 font_color = "#8ed6ff"
 horizontal_sync = 0.0

@@ -56,6 +56,12 @@ test schema-1.1 {defaults are raw TOML, screens in group order, the shipped one 
         [dict get [::rcsettings::model::kit switchboard] channel_display]
 } -result {1 1 1 {"tape"}}
 
+test schema-1.1a {a screen's description comes from the dump; an unknown name has none} -constraints realBinary -body {
+    set first [lindex [::rcsettings::model::screen_names] 0]
+    list [expr {[::rcsettings::model::screen_description $first] ne ""}] \
+        [::rcsettings::model::screen_description {No Such Screen}]
+} -result {1 {}}
+
 test schema-1.2 {fonts are catalogue key and display name} -constraints realBinary -body {
     lindex [::rcsettings::model::fonts] 6
 } -result {COZETTE_SCALED Cozette 13 true 13}

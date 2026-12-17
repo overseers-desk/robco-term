@@ -58,6 +58,10 @@ pub fn chassis_kit(shell: Shell) -> ChassisSettings {
 pub struct ScreenGroup {
     pub name: String,
     pub screens: Vec<ScreenSettings>,
+    /// Each screen's `description`, in the same order: what the settings
+    /// window says about the screen it has checked. Not a setting, so it
+    /// is no field of [`ScreenSettings`].
+    pub descriptions: Vec<String>,
 }
 
 /// The built-in screens, in list order, the default screen first.
@@ -76,24 +80,35 @@ fn groups() -> &'static [ScreenGroup] {
         let base = parse(embedded::BASE);
         embedded::GROUPS
             .iter()
-            .map(|(group, screens)| ScreenGroup {
-                name: parse(group)["name"]
-                    .as_str()
-                    .expect("a group.toml names its heading")
-                    .to_string(),
-                screens: screens.iter().map(|text| screen(text, &base)).collect(),
+            .map(|(group, screens)| {
+                let (screens, descriptions) =
+                    screens.iter().map(|text| screen(text, &base)).unzip();
+                ScreenGroup {
+                    name: parse(group)["name"]
+                        .as_str()
+                        .expect("a group.toml names its heading")
+                        .to_string(),
+                    screens,
+                    descriptions,
+                }
             })
             .collect()
     })
 }
 
-/// One screen file, completed from the base. The files are this crate's
-/// own and its tests load every one, so a fault here fails the tests
-/// before it can reach a launch.
-fn screen(text: &str, base: &DocumentMut) -> ScreenSettings {
+/// One screen file, completed from the base, and its description. The
+/// files are this crate's own and its tests load every one, so a fault
+/// here fails the tests before it can reach a launch.
+fn screen(text: &str, base: &DocumentMut) -> (ScreenSettings, String) {
     let mut doc = parse(text);
+    let description = doc
+        .remove("description")
+        .and_then(|item| item.as_str().map(str::to_string))
+        .unwrap_or_else(|| panic!("a screen file describes its screen:\n{text}"));
     crate::toml::fill_missing(doc.as_table_mut(), base.as_table());
-    crate::toml::deserialize(doc).unwrap_or_else(|e| panic!("built-in screen: {e}\n{text}"))
+    let settings =
+        crate::toml::deserialize(doc).unwrap_or_else(|e| panic!("built-in screen: {e}\n{text}"));
+    (settings, description)
 }
 
 fn parse(text: &str) -> DocumentMut {
@@ -155,7 +170,9 @@ mod tests {
             screen_presets().len(),
             "a screen is listed twice"
         );
-        assert!(screen_groups().iter().all(|g| !g.screens.is_empty()));
+        assert!(screen_groups().iter().all(|g| !g.screens.is_empty()
+            && g.descriptions.len() == g.screens.len()
+            && g.descriptions.iter().all(|d| !d.is_empty())));
         assert_eq!(screen_presets()[0], default_screen());
     }
 
@@ -167,7 +184,10 @@ mod tests {
         let base = parse(embedded::BASE);
         for text in embedded::GROUPS.iter().flat_map(|(_, screens)| *screens) {
             for (key, _) in parse(text).iter() {
-                assert!(key == "name" || base.contains_key(key), "{key}:\n{text}");
+                assert!(
+                    key == "name" || key == "description" || base.contains_key(key),
+                    "{key}:\n{text}"
+                );
             }
         }
     }

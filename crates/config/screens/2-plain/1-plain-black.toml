@@ -1,4 +1,5 @@
 name = "Plain Black"
+description = "White type on black, flat and still: a modern terminal with a light glow."
 font_color = "#ffffff"
 flickering = 0.0
 horizontal_sync = 0.0

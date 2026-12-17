@@ -747,6 +747,22 @@ test picker-13.1 {the built-in screens are radio buttons under the dump's headin
         $::rcsettings::ui::form::Choice
 } -cleanup {destroy .t131} -result {1 1 TRadiobutton 1 {Plain White}}
 
+test picker-13.1a {the column beside the rows names the checked screen and says what it is} -constraints {tk realBinary} -body {
+    sf_init "\[screen\]\nname = \"Plain White\"\n"
+    sf_reset_state
+    sf_build_pages .t131a
+    set about [picker].about
+    set seen {}
+    foreach name {{Plain White} {Deep Blue}} {
+        if {$name ne "Plain White"} { [picker_button $name] invoke }
+        lappend seen [expr {[$about cget -text] eq $name
+            && [$about.text cget -text] eq [::rcsettings::model::screen_description $name]
+            && [$about.text cget -text] ne ""}]
+    }
+    list $seen [dict get [grid info $about] -column] \
+        [expr {[dict get [grid info $about] -rowspan] >= 1}]
+} -cleanup {destroy .t131a} -result {{1 1} 2 1}
+
 test picker-13.2 {a button chooses its screen whole} -constraints {tk realBinary} -body {
     sf_init "\[screen\]\nname = \"Deep Blue\"\n"
     sf_reset_state

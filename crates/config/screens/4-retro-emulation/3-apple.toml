@@ -1,4 +1,5 @@
 name = "Apple ]["
+description = "The Apple II of 1977: green type drawn wide, on a tube in a brightly lit room."
 background_color = "#001100"
 font_color = "#4dff6b"
 flickering = 0.2

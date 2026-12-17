@@ -1,4 +1,5 @@
 name = "E-Ink"
+description = "Dark type on paper white, with the afterimage electronic paper leaves behind; nothing glows or moves."
 background_color = "#f2f2ec"
 font_color = "#101010"
 flickering = 0.0

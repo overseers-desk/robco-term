@@ -1,4 +1,5 @@
 name = "IBM 3278 Reborn"
+description = "The green of IBM's 3278 mainframe display station, its own lettering on flat, still glass."
 font_color = "#3cff7a"
 flickering = 0.0
 horizontal_sync = 0.0

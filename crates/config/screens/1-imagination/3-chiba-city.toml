@@ -1,4 +1,5 @@
 name = "Chiba City"
+description = "Cyan neon on a night street, after the city where William Gibson's Neuromancer opens."
 background_color = "#001018"
 font_color = "#52f7ff"
 horizontal_sync = 0.0

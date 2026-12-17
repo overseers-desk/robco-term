@@ -1,4 +1,5 @@
 name = "IBM VGA 8x16"
+description = "The PC's VGA text mode of 1987: light grey in its 8x16 font, on a scanlined tube."
 font_color = "#c0c0c0"
 horizontal_sync = 0.0
 static_noise = 0.0

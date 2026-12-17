@@ -1229,7 +1229,24 @@ proc ::rcsettings::ui::form::screen_picker {body} {
         bind $g <Configure> [list ::rcsettings::ui::form::flow %W %w]
         incr row
     }
+    # What the checked screen is, beside the rows and as tall as all of them.
+    # A fixed wrap width keeps the column from resizing as the choice moves.
+    ttk::labelframe $f.about -text ""
+    ttk::label $f.about.text -wraplength 260 -justify left -anchor nw
+    pack $f.about.text -fill both -expand 1 -padx 6 -pady 4
+    grid $f.about -row 0 -column 2 -rowspan [expr {max($row, 1)}] \
+        -sticky nsew -padx {12 0} -pady 2
     set Picker $f
+}
+
+# Title and text of the description column follow the checked screen.
+proc ::rcsettings::ui::form::show_description {} {
+    variable Picker
+    variable Choice
+    if {![winfo exists $Picker.about]} { return }
+    $Picker.about configure -text $Choice
+    $Picker.about.text configure \
+        -text [::rcsettings::model::screen_description $Choice]
 }
 
 # Lay a frame's children out left to right, starting a new line where the
@@ -1274,6 +1291,7 @@ proc ::rcsettings::ui::form::refresh_picker {} {
     variable Choice
     if {$Picker eq "" || ![winfo exists $Picker]} { return }
     set Choice [::rcsettings::model::screen_name]
+    show_description
 }
 
 # Choosing a screen rewrites what every screen key falls back to, so

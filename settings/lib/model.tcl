@@ -60,8 +60,10 @@ namespace eval ::rcsettings::model {
     variable Defaults [dict create]
     variable Screens [dict create]
     # The headings the built-in screens are offered under, in order, as
-    # {heading {screen ...}} pairs: the dump's `[[screen_groups]]`.
+    # flat heading {screen ...} heading {screen ...}: the dump's `[[screen_groups]]`.
     variable Groups {}
+    # screen name -> description, from each group's parallel `descriptions`.
+    variable Descriptions [dict create]
     variable Kits [dict create]
     variable Values [dict create]
     variable Fonts {}
@@ -85,6 +87,7 @@ namespace eval ::rcsettings::model {
         variable Defaults
         variable Screens
         variable Groups
+        variable Descriptions
         variable Kits
         variable Values
         variable Fonts
@@ -98,9 +101,15 @@ namespace eval ::rcsettings::model {
             dict set Screens [::tomledit::plain [dict get $entry name]] $entry
         }
         set Groups {}
+        set Descriptions [dict create]
         foreach entry [dict get $parsed arrays screen_groups] {
-            lappend Groups [::tomledit::plain [dict get $entry name]] \
-                [string_array [dict get $entry screens]]
+            set names [string_array [dict get $entry screens]]
+            lappend Groups [::tomledit::plain [dict get $entry name]] $names
+            if {[dict exists $entry descriptions]} {
+                foreach n $names d [string_array [dict get $entry descriptions]] {
+                    dict set Descriptions $n $d
+                }
+            }
         }
         set Kits [dict create]
         foreach entry [dict get $parsed arrays chassis_kits] {
@@ -174,6 +183,14 @@ namespace eval ::rcsettings::model {
     proc screen_groups {} {
         variable Groups
         return $Groups
+    }
+
+    # What the dump says of a screen, or "" for a name it says nothing of
+    # (an older binary's dump carries no descriptions).
+    proc screen_description {name} {
+        variable Descriptions
+        if {[dict exists $Descriptions $name]} { return [dict get $Descriptions $name] }
+        return ""
     }
 
     proc has_screen {name} {

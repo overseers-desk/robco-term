@@ -104,7 +104,9 @@ up when the window regains focus.
 The Screen picker offers the built-in screens as radio buttons under the
 group headings `--dump-settings` names, one row per group,
 its screens running along the row and wrapping when the window is narrow,
-with the screen the file stands on checked. Choosing a
+with the screen the file stands on checked. A column to the right of the
+rows, titled with the checked screen's name, gives that screen's description
+from the dump. Choosing a
 built-in screen shows it whole: the pinned screen keys go and `[screen]
 name` moves, in one write, with no question asked, and the chassis stays
 exactly as it stands.
