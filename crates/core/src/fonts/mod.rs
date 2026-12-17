@@ -4,7 +4,9 @@
 //!
 //!   * the catalogue itself, one entry per bundled font, carrying the
 //!     metadata (`base_width`, `pixel_size`, `low_resolution`,
-//!     `fallback_name`) that decides how a face may be rasterised;
+//!     `fallback_name`) that decides how a face may be rasterised. Each
+//!     entry is a file under `crates/core/faces/`, which `build.rs` turns
+//!     into the table below;
 //!   * [`metrics`], the scaled-metric arithmetic (see that module for the
 //!     rule and the evidence);
 //!   * [`sizing`], the arithmetic from a requested type size to a raster
@@ -23,6 +25,17 @@
 //! plus whatever the machine has and is the only function here that walks
 //! a font directory. A profile asking for bundled faces therefore never
 //! pays for an enumeration it will not offer.
+//!
+//! Adding a bundled face:
+//!
+//! 1. Put the font file, and its licence beside it, in a folder of its own
+//!    under `crates/core/assets/fonts/`. `FONT-LICENSES` collects the
+//!    licence from there.
+//! 2. Write `crates/core/faces/NN-name.toml`, `NN` its place in the Font
+//!    menu, renumbering the faces after it. `build.rs`'s module doc lists
+//!    the fields; the build stops on a mistake and names the file.
+//! 3. Run `ROBCO_BLESS_FONTS=1 cargo test -p robco-core --test suite
+//!    font_parity` to record its fixtures, and read the diff.
 
 pub mod led;
 pub mod metrics;

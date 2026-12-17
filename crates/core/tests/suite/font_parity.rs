@@ -5,9 +5,16 @@
 //! not a derivation of anything. The JSON pins every field `font_by_name()`
 //! returns for each bundled entry, plus `sizing::resolve()`'s output for five
 //! pairs of type size and density; the PNGs pin the raster `led_text_image()`
-//! produces for a fixed string, one per bundled font. Re-baselining, should
-//! the renderer's output ever need to move, means blessing its current output
-//! into these fixtures in place.
+//! produces for a fixed string, one per bundled font.
+//!
+//! Re-baselining, for a face added or changed or a renderer whose output
+//! moved on purpose, is `ROBCO_BLESS_FONTS=1 cargo test -p robco-core --test
+//! suite font_parity`: before any comparison reads them, the JSON is
+//! rewritten from the current output, and each PNG the comparison would fail
+//! (missing, another size, a pixel face's pixels changed, a scalable face's
+//! past the ceiling). A scalable face's PNG within the ceiling is a reference
+//! kept as it is. The comparisons then pass against what was written, and
+//! `git diff` shows what moved.
 //!
 //! The parts:
 //!   * `metrics_table_matches_golden`: every field `font_by_name()` returns,
@@ -25,6 +32,7 @@ fn fixture_dir() -> PathBuf {
 }
 
 fn golden() -> Value {
+    bless_if_asked();
     let path = fixture_dir().join("golden-fonts.json");
     serde_json::from_slice(&std::fs::read(&path).expect("fixture readable"))
         .expect("fixture parses")
@@ -32,6 +40,10 @@ fn golden() -> Value {
 
 /// The LED text the golden raster is recorded against.
 const LED_TEXT: &str = "CH 01 AMBER 1234567890";
+
+/// The RMSE a scalable face's LED raster may differ from its fixture by; see
+/// `led_raster_rmse_against_golden`.
+const LED_CEILING: f64 = 0.17;
 
 /// The bundled half of the catalogue.
 ///
@@ -202,9 +214,13 @@ fn resolved_font_matches_golden() {
 
 /// The golden PNG, as an alpha raster.
 fn golden_led(name: &str) -> (u32, u32, Vec<u8>) {
-    let path = fixture_dir().join("led").join(format!("{name}.png"));
+    bless_if_asked();
+    read_led(&fixture_dir().join("led").join(format!("{name}.png")))
+}
+
+fn read_led(path: &std::path::Path) -> (u32, u32, Vec<u8>) {
     let decoder = png::Decoder::new(std::io::BufReader::new(
-        std::fs::File::open(&path).expect("led png"),
+        std::fs::File::open(path).expect("led png"),
     ));
     let mut reader = decoder.read_info().expect("png info");
     let mut buf = vec![0; reader.output_buffer_size().unwrap()];
@@ -282,11 +298,131 @@ fn led_raster_rmse_against_golden() {
     // difference is FreeType's autohinted monochrome rasterisation thickening
     // stems that our threshold leaves thin. The ceiling exists to catch a
     // regression, not to bless the gap.
-    assert!(worst < 0.17, "worst RMSE {worst} on {worst_name}");
+    assert!(worst < LED_CEILING, "worst RMSE {worst} on {worst_name}");
 }
 
 #[test]
 fn empty_text_has_no_raster() {
     let entry = fonts::font_by_name("UNSCII_8_SCALED", fonts::FontSource::Bundled).unwrap();
     assert!(led::led_text_image(entry.data(), entry.pixel_size, "").is_none());
+}
+
+/// The five sizing requests each fixture row records, as (type size, density,
+/// line spacing, font width, pixel size, pixel scale).
+const REQUESTS: [(u32, f64, f64, f64, u32, u32); 5] = [
+    (24, 1.0, 0.1, 1.0, 0, 2),
+    (32, 1.0, 0.0, 1.0, 0, 1),
+    (48, 1.0, 0.1, 1.0, 16, 2),
+    (12, 1.0, 0.1, 0.8, 0, 1),
+    (24, 2.0, 0.25, 1.0, 0, 1),
+];
+
+/// Bless once per test run, and only when asked.
+fn bless_if_asked() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    if std::env::var_os("ROBCO_BLESS_FONTS").is_some() {
+        ONCE.call_once(bless);
+    }
+}
+
+/// Write the fixtures from the current output: every catalogue row into the
+/// JSON, and each LED raster as a PNG where the one there would fail its
+/// comparison, so a face whose raster still passes keeps its file.
+fn bless() {
+    let dir = fixture_dir();
+    let rows: Vec<Value> = bundled().into_iter().map(|e| record(e, &dir)).collect();
+    let text = serde_json::to_string_pretty(&whole_numbers(serde_json::json!({ "fonts": rows })))
+        .expect("the fixture serialises");
+    // One space per level, as the fixture has always been indented.
+    let mut out: String = text
+        .lines()
+        .map(|line| {
+            let depth = line.len() - line.trim_start().len();
+            format!("{}{}\n", " ".repeat(depth / 2), line.trim_start())
+        })
+        .collect();
+    out.truncate(out.trim_end().len());
+    out.push('\n');
+    std::fs::write(dir.join("golden-fonts.json"), out).expect("write golden-fonts.json");
+}
+
+fn record(e: &fonts::FontEntry, dir: &std::path::Path) -> Value {
+    let sm = fonts::metrics::scaled_metrics(e.data(), e.pixel_size).expect("metrics");
+    let adv = fonts::metrics::char_advance_px(e.data(), 'M', e.pixel_size).expect("advance");
+    let computed: Vec<Value> = REQUESTS
+        .iter()
+        .map(|&(s, d, l, w, ps, sc)| {
+            let r = sizing::resolve(
+                e,
+                &sizing::SizingRequest {
+                    font_size: s,
+                    pixel_size: ps,
+                    pixel_scale: sc,
+                    device_pixel_ratio: d,
+                    line_spacing: l,
+                    font_width: w,
+                },
+            );
+            serde_json::json!({
+                "antialias": r.antialias, "fallbackFontFamily": r.fallback_family,
+                "family": r.family, "fontWidth": r.font_width, "in_dpr": d, "in_fontSize": s,
+                "in_fontWidth": w, "in_lineSpacing": l, "in_pixelScale": sc, "in_pixelSize": ps,
+                "integerScale": r.integer_scale, "lineSpacing": r.line_spacing,
+                "rasterPixelSize": r.raster_pixel_size,
+            })
+        })
+        .collect();
+
+    let png = dir.join("led").join(format!("{}.png", e.name));
+    let img = led::led_text_image(e.data(), e.pixel_size, LED_TEXT).expect("an LED raster");
+    let passes = png.is_file() && {
+        let (w, h, alpha) = read_led(&png);
+        (w, h) == (img.width, img.height)
+            && if e.low_resolution {
+                alpha == img.alpha
+            } else {
+                rmse(&alpha, &img.alpha) < LED_CEILING
+            }
+    };
+    if !passes {
+        let file = std::fs::File::create(&png).expect("write an LED raster");
+        let mut enc = png::Encoder::new(file, img.width, img.height);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        let px: Vec<u8> = img.alpha.iter().flat_map(|a| [*a; 4]).collect();
+        enc.write_header().unwrap().write_image_data(&px).unwrap();
+    }
+    serde_json::json!({
+        "advanceM": adv, "ascent": sm.ascent(), "baseWidth": e.base_width,
+        "computed": computed, "descent": sm.descent(), "fallbackName": e.fallback_name,
+        "family": e.family, "intAdvanceM": adv.round() as i64, "intAscent": sm.ascent_int(),
+        "intDescent": sm.height_int() - sm.ascent_int(), "intHeight": sm.height_int(),
+        "isSystemFont": e.is_system,
+        "ledTextImageFile": format!("{}.png", e.name), "lowResolutionFont": e.low_resolution,
+        "metricHeight": sm.height(), "name": e.name, "pixelSize": e.pixel_size,
+        "source": e.source, "text": e.text,
+    })
+}
+
+/// Whole numbers written as integers (`1`, not `1.0`), as the fixture has
+/// them.
+fn whole_numbers(v: Value) -> Value {
+    match v {
+        Value::Number(n) => match n.as_f64() {
+            Some(f) if n.is_f64() && f.fract() == 0.0 && f.abs() < 1e15 => Value::from(f as i64),
+            _ => Value::Number(n),
+        },
+        Value::Array(a) => Value::Array(a.into_iter().map(whole_numbers).collect()),
+        Value::Object(o) => Value::Object(o.into_iter().map(|(k, v)| (k, whole_numbers(v))).collect()),
+        other => other,
+    }
+}
+
+fn rmse(a: &[u8], b: &[u8]) -> f64 {
+    let sse: f64 = a
+        .iter()
+        .zip(b)
+        .map(|(x, y)| ((*x as f64 - *y as f64) / 255.0).powi(2))
+        .sum();
+    (sse / a.len().max(1) as f64).sqrt()
 }
