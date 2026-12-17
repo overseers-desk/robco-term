@@ -278,7 +278,7 @@ proc ::rcsettings::ui::form::page {parent tab} {
     canvas $canvas -highlightthickness 0 -borderwidth 0 \
         -width [expr {56 * $line}] -height [expr {29 * $line}] \
         -background [ttk::style lookup TFrame -background] \
-        -yscrollcommand [list $outer.sb set]
+        -yscrollcommand [list ::rcsettings::ui::form::scrolled $outer.sb]
     ttk::scrollbar $outer.sb -orient vertical -command [list $canvas yview]
     grid $canvas   -row 0 -column 0 -sticky nsew
     grid $outer.sb -row 0 -column 1 -sticky ns
@@ -957,9 +957,8 @@ proc ::rcsettings::ui::form::show_number {id value} {
 # -------------------------------------------------------------- the screen --
 
 # The built-in screens as radio buttons, one row per heading the dump gives
-# them, under a line naming the screen the file stands on. A screen
-# the user has changed stays the button of the screen it was built on; the
-# line above says how far it has moved.
+# them, under the Undo and Back buttons. A screen the user has changed stays
+# the button of the screen it was built on.
 proc ::rcsettings::ui::form::screen_picker {body} {
     variable Picker
     set f $body.screen
@@ -968,14 +967,10 @@ proc ::rcsettings::ui::form::screen_picker {body} {
 
     set head $f.head
     ttk::frame $head
-    ttk::label $head.lbl -text "Screen" -anchor w
-    ttk::label $head.name -anchor w
     ttk::button $head.undo -text "Undo changes" \
         -command [list ::rcsettings::ui::form::undo_changes]
     ttk::button $head.back -text "Back to your screen" \
         -command [list ::rcsettings::ui::form::restore_stash]
-    pack $head.lbl -side left -padx {0 10}
-    pack $head.name -side left -fill x -expand 1
     pack $head.back -side right -padx {10 0}
     pack $head.undo -side right -padx {10 0}
     pack $head -side top -fill x
@@ -1031,12 +1026,23 @@ proc ::rcsettings::ui::form::flow {f width} {
     if {[winfo reqheight $f] != $h} { $f configure -height $h }
 }
 
+# The canvas reports what share of the page is in view; the scrollbar stands
+# only while some of it is not.
+proc ::rcsettings::ui::form::scrolled {sb first last} {
+    if {$first <= 0.0 && $last >= 1.0} {
+        grid remove $sb
+    } else {
+        grid $sb
+    }
+    $sb set $first $last
+}
+
 proc ::rcsettings::ui::form::picker_label {name count} {
     expr {$count > 0 ? "$name, changed ($count)" : $name}
 }
 
-# The picker names the screen the file stands on and how many of its keys
-# the file has moved, and marks that screen's button. A changed screen the
+# The picker marks the button of the screen the file stands on, and Undo is
+# live while the file has moved any of its keys. A changed screen the
 # user chose away from is offered back by name, so leaving a changed screen
 # to look at the built-in ones is never a loss; the button stays where it
 # is, greyed, while there is nothing to go back to.
@@ -1048,7 +1054,6 @@ proc ::rcsettings::ui::form::refresh_picker {} {
     set name [::rcsettings::model::screen_name]
     set count [::rcsettings::model::changed_count]
     set Choice $name
-    $Picker.head.name configure -text [picker_label $name $count]
     $Picker.head.undo state [expr {$count > 0 ? "!disabled" : "disabled"}]
     if {$count == 0 && $Stash ne ""} {
         $Picker.head.back configure -text "Back to [picker_label \
