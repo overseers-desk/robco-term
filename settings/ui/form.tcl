@@ -273,7 +273,7 @@ proc ::rcsettings::ui::form::page {parent tab} {
     set line [font metrics TkDefaultFont -linespace]
     set canvas $outer.canvas
     canvas $canvas -highlightthickness 0 -borderwidth 0 \
-        -width [expr {56 * $line}] -height [expr {29 * $line}] \
+        -width [expr {56 * $line}] -height [expr {32 * $line}] \
         -background [ttk::style lookup TFrame -background] \
         -yscrollcommand [list ::rcsettings::ui::form::scrolled $outer.sb]
     ttk::scrollbar $outer.sb -orient vertical -command [list $canvas yview]
