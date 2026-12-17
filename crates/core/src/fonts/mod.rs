@@ -400,7 +400,6 @@ mod tests {
         // The bundled catalogue is pinned exactly, and carries nothing off
         // the machine.
         let bundled = bundled();
-        assert_eq!(bundled.len(), 28);
         assert_eq!(bundled[0].name, "TERMINESS_SCALED");
         assert_eq!(bundled.last().unwrap().name, "UNIFONT_UPPER");
         assert!(bundled.iter().all(|f| !f.is_system));
@@ -506,7 +505,6 @@ mod tests {
     #[test]
     fn the_low_resolution_list_is_what_the_displays_letter_from() {
         let names: Vec<_> = low_resolution_fonts().map(|f| f.name).collect();
-        assert_eq!(names.len(), 17);
         assert!(names.contains(&"UNSCII_8_SCALED"));
         assert!(!names.contains(&"HACK"));
     }

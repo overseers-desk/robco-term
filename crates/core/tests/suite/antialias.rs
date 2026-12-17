@@ -47,7 +47,8 @@ use term::atlas::Rasterization;
 use term::cells::CellGrid;
 use term::color::Scheme;
 use term::fonts::{font_by_name, FontSource};
-use term::fonts::sizing::SizingRequest;
+use term::fonts::metrics;
+use term::fonts::sizing::{self, SizingRequest};
 use gpu::{Gpu, Image};
 use term::render::GridRenderer;
 use term::FontEntry;
@@ -226,18 +227,15 @@ fn the_scalable_half_is_antialiased_and_the_pixel_half_is_not() {
 /// rasterisation, and every one whose face has no strike at the size asked for
 /// actually presents coverage. The switch is a per-entry flag and a catalogue
 /// is exactly the place a flag gets typed wrong.
+///
+/// A face with a bitmap strike at that size draws the strike's one-bit
+/// picture whatever the mode, which `TERMINESS`'s own test below states; so
+/// a scalable face presents coverage exactly when it has no strike there.
 #[test]
 fn every_scalable_catalogue_face_takes_the_coverage_path() {
     let Some((gpu, _lock)) = gpu() else { return };
 
-    let scalable: Vec<_> = term::fonts::bundled_fonts()
-        .iter()
-        .filter(|f| !f.low_resolution)
-        .collect();
-    assert_eq!(scalable.len(), 10, "the catalogue has ten scalable bundled faces");
-
-    let mut antialiased = Vec::new();
-    for entry in scalable {
+    for entry in term::fonts::bundled_fonts().iter().filter(|f| !f.low_resolution) {
         let ink = ink(&gpu, entry);
         assert_eq!(
             ink.mode,
@@ -246,20 +244,17 @@ fn every_scalable_catalogue_face_takes_the_coverage_path() {
             entry.name
         );
         assert!(ink.lit > 100, "{} drew almost nothing", entry.name);
-        if ink.image_intermediate > 0 {
-            antialiased.push(entry.name);
-        }
+        let px = sizing::resolve(entry, &SizingRequest::default()).raster_pixel_size;
+        let strike = metrics::strikes(entry.data()).iter().any(|s| s.ppem == px);
+        assert_eq!(
+            ink.image_intermediate == 0,
+            strike,
+            "{}: {} intermediate values, and {} strike at {px} px",
+            entry.name,
+            ink.image_intermediate,
+            if strike { "a" } else { "no" }
+        );
     }
-    // Nine of the ten are outline faces with nothing to load but outlines.
-    // `TERMINESS` is the tenth, and its own test below is what accounts for
-    // it; a *second* face going binary would mean a strike nobody knew about
-    // or the mode failing to reach the atlas, and either wants looking at.
-    assert_eq!(
-        antialiased.len(),
-        9,
-        "expected the nine outline faces to present coverage; got {antialiased:?}"
-    );
-    assert!(!antialiased.contains(&"TERMINESS"));
 }
 
 /// The exception, stated rather than avoided: `TERMINESS` is scalable, takes

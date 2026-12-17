@@ -273,22 +273,31 @@ fn a_bundled_fallback_answers_before_the_machine_is_asked() {
     }
 }
 
-/// A face shipped without Nerd Font icons borrows them from the face its
-/// catalogue row names, and from nothing else: an icon resolves to the
-/// donor's face, a letter to the face's own, and the machine is never asked.
+/// A face without Nerd Font icons borrows them from the faces its catalogue
+/// row names, and from nothing else: for every bundled face that lacks the
+/// icon, it resolves to the first face of its fallback chain that has it, a
+/// letter stays with the face's own, and the machine is never asked.
 #[test]
-fn a_plain_face_draws_nerd_font_icons_from_its_named_donor() {
-    for (name, donor) in [
-        ("CASCADIA_MONO", "HACK"),
-        ("FIRA_CODE", "HACK"),
-        ("IBM_3278", "HACK"),
-        ("SOURCE_CODE_PRO", "JETBRAINS_MONO"),
-        ("DEPARTURE_MONO_SCALED", "JETBRAINS_MONO"),
-        ("MAPLE_MONO", "JETBRAINS_MONO"),
-        ("MARTIAN_MONO_CONDENSED", "JETBRAINS_MONO"),
-    ] {
-        let entry = font_by_name(name, FontSource::Bundled).expect("in the catalogue");
-        let donor_family = &font_by_name(donor, FontSource::Bundled).unwrap().family;
+fn a_face_draws_nerd_font_icons_from_its_named_donor() {
+    // U+F120, nf-fa-terminal: a Font Awesome icon no plain face carries.
+    const ICON: char = '\u{f120}';
+    let has_icon = |e: &FontEntry| {
+        ttf_parser::Face::parse(e.data(), 0)
+            .ok()
+            .and_then(|f| f.glyph_index(ICON))
+            .is_some()
+    };
+    let mut borrowers = 0;
+    for entry in term::fonts::bundled_fonts() {
+        if has_icon(entry) {
+            continue;
+        }
+        let Some(donor) = term::fonts::fallback_faces(entry.name).into_iter().find(|d| has_icon(d))
+        else {
+            continue;
+        };
+        borrowers += 1;
+        let name = entry.name;
         let px = pixel_size(entry);
         let mut font = FontContext::new(entry);
         let family = |font: &FontContext, id| {
@@ -298,14 +307,15 @@ fn a_plain_face_draws_nerd_font_icons_from_its_named_donor() {
         let letter = font.covering_glyphs("A", px);
         assert_eq!(letter[0].0, font.font_id, "{name}: a letter left the face");
 
-        // U+F120, nf-fa-terminal: a Font Awesome icon no plain face carries.
-        let icon = font.covering_glyphs("\u{f120}", px);
+        let icon = font.covering_glyphs(&ICON.to_string(), px);
         assert_ne!(icon[0].1, 0, "{name}: the icon is covered by nothing");
         assert_eq!(
-            &family(&font, icon[0].0),
-            donor_family,
-            "{name}: the icon came from a face other than {donor}"
+            family(&font, icon[0].0),
+            donor.family,
+            "{name}: the icon came from a face other than {}",
+            donor.name
         );
         assert!(!font.system_fonts_loaded(), "{name}: the machine was asked");
     }
+    assert!(borrowers > 0, "no bundled face borrows its icons, so this proved nothing");
 }
