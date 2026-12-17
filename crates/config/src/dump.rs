@@ -34,13 +34,15 @@ use crate::schema::{
 };
 
 /// One font catalogue entry: the key settings persist, the label a menu
-/// shows for it, and the native size and class the size readout needs.
+/// shows for it, its design size and class, and, for a pixel face, the sizes
+/// it is drawn at, which the font size row offers.
 #[derive(Debug, Clone, Serialize)]
 pub struct FontListing {
     pub name: String,
     pub text: String,
     pub pixel_size: u32,
     pub low_resolution: bool,
+    pub pixel_sizes: Vec<u32>,
 }
 
 /// One heading of the screen picker: its name and the built-in screens
@@ -197,6 +199,7 @@ mod tests {
             text: "Terminess".into(),
             pixel_size: 12,
             low_resolution: true,
+            pixel_sizes: vec![12, 14],
         }]);
         let doc: toml_edit::DocumentMut = text.parse().expect("dump is valid TOML");
 
@@ -264,6 +267,7 @@ mod tests {
             text: "DejaVu Sans Mono".into(),
             pixel_size: 32,
             low_resolution: false,
+            pixel_sizes: Vec::new(),
         }]);
         let doc: toml_edit::DocumentMut = text.parse().expect("dump is valid TOML");
         let fonts = doc["fonts"].as_array_of_tables().unwrap();

@@ -1,12 +1,14 @@
 //! The sizing seam: a catalogue row plus the user's knobs in, the renderer's
 //! permissions out.
 //!
-//! A low-resolution face is rasterised at its design size and *nowhere
-//! else*; its magnification is applied to geometry, never to the rasteriser.
-//! Re-rasterising Terminess larger instead of scaling its geometry
-//! corrupts 3960 pixels while leaving Pet Me looking
-//! fine. That magnification is one whole number covering the requested size
-//! and the display's density together, so a fractional density still lands
+//! A low-resolution face is rasterised at one of the sizes it is drawn at
+//! (`FontEntry::pixel_sizes`) and *nowhere else*; its magnification is
+//! applied to geometry, never to the rasteriser. Re-rasterising Terminess
+//! larger instead of scaling its geometry corrupts 3960 pixels while leaving
+//! Pet Me looking fine. The size and the magnification are the screen's
+//! `pixel_size` and `pixel_scale`; `font_size` sizes the scalable faces
+//! alone. The magnification is one whole number covering `pixel_scale` and
+//! the display's density together, so a fractional density still lands
 //! every texel on whole device pixels.
 //!
 //! The catalogue in the parent module is the metadata half of the seam; this
@@ -15,10 +17,16 @@
 
 use super::FontEntry;
 
-/// The user-facing knobs. `font_size` is in logical pixels.
+/// The user-facing knobs. `font_size` is in logical pixels and sizes a
+/// scalable face; `pixel_size` and `pixel_scale` size a low-resolution one.
 #[derive(Clone, Copy, Debug)]
 pub struct SizingRequest {
     pub font_size: u32,
+    /// One of the face's drawn sizes; any other value, 0 included, is the
+    /// face's design size.
+    pub pixel_size: u32,
+    /// The magnification in logical pixels; 0 counts as 1.
+    pub pixel_scale: u32,
     pub line_spacing: f64,
     pub font_width: f64,
     pub device_pixel_ratio: f64,
@@ -28,6 +36,8 @@ impl Default for SizingRequest {
     fn default() -> Self {
         Self {
             font_size: 24,
+            pixel_size: 0,
+            pixel_scale: 2,
             line_spacing: 0.1,
             font_width: 1.0,
             device_pixel_ratio: 1.0,
@@ -38,8 +48,8 @@ impl Default for SizingRequest {
 /// What the renderer is allowed to do once the metadata has spoken.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ResolvedFont {
-    /// The size handed to the rasteriser, in device pixels. A low-resolution
-    /// face's design size, whatever the request.
+    /// The size handed to the rasteriser, in device pixels. For a
+    /// low-resolution face, one of its drawn sizes, whatever the density.
     pub raster_pixel_size: u32,
     /// Magnification applied as geometry; 1 for a scalable face.
     pub integer_scale: u32,
@@ -58,11 +68,16 @@ pub struct ResolvedFont {
 }
 
 pub fn resolve(entry: &FontEntry, req: &SizingRequest) -> ResolvedFont {
-    let target = req.font_size.max(1) as f64 * req.device_pixel_ratio;
     let (raster_pixel_size, integer_scale) = if entry.low_resolution {
-        let scale = (target / entry.pixel_size as f64).round() as u32;
-        (entry.pixel_size, scale.max(1))
+        let size = if entry.pixel_sizes.contains(&req.pixel_size) {
+            req.pixel_size
+        } else {
+            entry.pixel_size
+        };
+        let scale = (req.pixel_scale.max(1) as f64 * req.device_pixel_ratio).round() as u32;
+        (size, scale.max(1))
     } else {
+        let target = req.font_size.max(1) as f64 * req.device_pixel_ratio;
         (target.round() as u32, 1)
     };
 
@@ -131,8 +146,19 @@ mod tests {
         resolve(entry, &req)
     }
 
+    fn pixel(name: &str, pixel_size: u32, pixel_scale: u32, dpr: f64) -> ResolvedFont {
+        let entry = font_by_name(name, FontSource::Bundled).unwrap();
+        let req = SizingRequest {
+            pixel_size,
+            pixel_scale,
+            device_pixel_ratio: dpr,
+            ..Default::default()
+        };
+        resolve(entry, &req)
+    }
+
     #[test]
-    fn low_resolution_face_never_changes_raster_size() {
+    fn font_size_does_not_size_a_low_resolution_face() {
         for size in [6, 12, 24, 31, 128] {
             for dpr in [1.0, 1.5, 2.0, 3.0] {
                 let r = at("TERMINESS_SCALED", size, dpr);
@@ -141,6 +167,16 @@ mod tests {
                 assert!(r.integer_scale >= 1);
             }
         }
+    }
+
+    #[test]
+    fn a_low_resolution_face_draws_at_a_size_it_is_drawn_at() {
+        assert_eq!(pixel("TERMINESS_SCALED", 14, 1, 1.0).raster_pixel_size, 14);
+        assert_eq!(pixel("TERMINESS_SCALED", 32, 1, 1.0).raster_pixel_size, 32);
+        // Not a drawn size, so the design size.
+        assert_eq!(pixel("TERMINESS_SCALED", 15, 1, 1.0).raster_pixel_size, 12);
+        assert_eq!(pixel("TERMINESS_SCALED", 0, 1, 1.0).raster_pixel_size, 12);
+        assert_eq!(pixel("EXCELSIOR_SCALED", 12, 1, 1.0).raster_pixel_size, 16);
     }
 
     #[test]
@@ -154,12 +190,13 @@ mod tests {
     }
 
     #[test]
-    fn magnification_is_the_nearest_whole_number_and_at_least_one() {
-        assert_eq!(at("EXCELSIOR_SCALED", 24, 1.0).integer_scale, 2);
-        assert_eq!(at("GOHU_11_SCALED", 24, 1.0).integer_scale, 2);
-        assert_eq!(at("TERMINESS_SCALED", 24, 1.5).integer_scale, 3);
-        assert_eq!(at("TERMINESS_SCALED", 24, 2.0).integer_scale, 4);
-        assert_eq!(at("EXCELSIOR_SCALED", 6, 1.0).integer_scale, 1);
+    fn magnification_is_the_scale_times_the_density_to_the_nearest_whole() {
+        assert_eq!(pixel("EXCELSIOR_SCALED", 16, 1, 1.0).integer_scale, 1);
+        assert_eq!(pixel("EXCELSIOR_SCALED", 16, 2, 1.0).integer_scale, 2);
+        assert_eq!(pixel("EXCELSIOR_SCALED", 16, 1, 1.5).integer_scale, 2);
+        assert_eq!(pixel("EXCELSIOR_SCALED", 16, 2, 1.5).integer_scale, 3);
+        assert_eq!(pixel("TERMINESS_SCALED", 12, 2, 2.0).integer_scale, 4);
+        assert_eq!(pixel("GOHU_11_SCALED", 11, 0, 1.0).integer_scale, 1);
     }
 
     #[test]

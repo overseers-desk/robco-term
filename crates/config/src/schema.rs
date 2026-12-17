@@ -138,6 +138,13 @@ pub struct ScreenSettings {
     pub window_opacity: f64,
     pub font_name: String,
     pub font_source: FontSource,
+    /// The size a pixel face is drawn at, in its own pixels. A size the face
+    /// is not drawn at, 0 included, is the face's design size. A scalable
+    /// face ignores it and is sized by `general.font_size`.
+    pub pixel_size: u32,
+    /// How many logical pixels each of a pixel face's pixels covers, to the
+    /// nearest whole device pixel. A scalable face ignores it.
+    pub pixel_scale: u32,
     pub font_width: f64,
     pub line_spacing: f64,
     pub margin: f64,
@@ -255,6 +262,8 @@ impl Default for ScreenSettings {
             window_opacity: 1.0,
             font_name: "CASCADIA_MONO".to_string(),
             font_source: FontSource::BundledFonts,
+            pixel_size: 0,
+            pixel_scale: 2,
             font_width: 1.0,
             line_spacing: 0.1,
             margin: 0.0,

@@ -387,11 +387,11 @@ fn property_3_dpr_changes_do_not_touch_the_atlas() {
                 "{}: raster size moved at dpr {dpr}",
                 spec.name
             );
-            let nearest = (24.0 * dpr / spec.pixel_size as f64).round() as u32;
+            let nearest = (SizingRequest::default().pixel_scale as f64 * dpr).round() as u32;
             assert_eq!(
                 resolved.integer_scale,
                 nearest.max(1),
-                "{}: dpr {dpr} is not one whole magnification of size and density",
+                "{}: dpr {dpr} is not one whole magnification of scale and density",
                 spec.name
             );
 

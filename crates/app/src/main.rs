@@ -79,6 +79,7 @@ fn listings(fonts: &[term::FontEntry]) -> Vec<config::dump::FontListing> {
             text: f.text.to_string(),
             pixel_size: f.pixel_size,
             low_resolution: f.low_resolution,
+            pixel_sizes: f.pixel_sizes.clone(),
         })
         .collect()
 }

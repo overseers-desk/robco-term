@@ -170,8 +170,8 @@ profile switch.
 | Key | Default | What it does |
 |---|---|---|
 | `effects_frame_skip` | `3` | How many frames the effects clock holds a value before jumping. The CRT animates at 60/skip Hz, so the shipped `3` is 20 Hz. Lower it for a faster-moving picture at more GPU cost. This is the cadence while somebody is at the glass; a window that has lost the keyboard, or has gone five minutes without a keystroke, click or scroll, holds its picture and animates at nothing at all until you come back. Output still arrives and still draws, and a critter waits for you rather than crossing an empty screen. |
-| `window_scaling` | `1.0` | Scales the chassis and the picture's composition; the type is sized by `font_size` alone. |
-| `font_size` | `24` | Height of the type in pixels at the display's own scale, so 24 on a scale-2 panel is 48 device pixels. A pixel face draws the whole multiple of its native size nearest to it; a scalable face draws it exactly. Line spacing is a fraction of the glyph height the face draws. |
+| `window_scaling` | `1.0` | Scales the chassis and the picture's composition; the type is sized by `font_size`, or for a pixel face by `screen.pixel_size` and `screen.pixel_scale`, alone. |
+| `font_size` | `24` | Height of a scalable face in pixels at the display's own scale, so 24 on a scale-2 panel is 48 device pixels. A pixel face ignores it: `screen.pixel_size` and `screen.pixel_scale` size that. |
 | `show_terminal_size` | `true` | Whether the size badge appears in the well while you drag the window. |
 | `bloom_quality` | `0.5` | Sizes the bloom framebuffer and sets the blur radius. Costs GPU; buys a smoother glow. |
 | `burn_in_quality` | `0.5` | Sizes the burn-in accumulator. |
@@ -209,6 +209,8 @@ effects that age them.
 | `screen_curvature` | `0.2` | How far the tube bulges. Also what your clicks are mapped back through, so selection follows the curve. |
 | `rasterization` | `"no_rasterization"` | Which scanline/pixel grid is laid over the type. One of `no_rasterization`, `scanline_rasterization`, `pixel_rasterization`, `subpixel_rasterization`, `modern_rasterization`. |
 | `font_name` | `"CASCADIA_MONO"` | The glyph face, by catalogue key (see below). A key naming nothing falls back to the shipped default rather than refusing to draw. |
+| `pixel_size` | `0` | The size a pixel face is drawn at, in its own pixels: one of the sizes the face was drawn at, which the settings window offers (Terminess has nine, from 12 to 32; most faces have one). Any other value, `0` included, is the face's design size. A scalable face ignores it. |
+| `pixel_scale` | `2` | How many logical pixels each of a pixel face's pixels covers. The magnification on the glass is this times the display's scale, to the nearest whole device pixel, so `1` on a scale-1.5 panel draws each pixel 2 device pixels wide. A scalable face ignores it. |
 | `font_source` | `"bundled_fonts"` | `bundled_fonts` or `system_fonts`. Under `system_fonts`, `font_name` and `chassis.bank_font_name` may also name an installed face by its family name, and the terminal walks the machine's font directories at startup to resolve it. Under `bundled_fonts` it walks them only when it meets a character no bundled face covers. |
 | `font_width` | `1.0` | Cell width as a multiple of the face's own. Bitmap faces want pixel-exact ratios. |
 | `line_spacing` | `0.1` | Extra height per row, as a fraction of the glyph height the face draws. |
@@ -231,9 +233,9 @@ Bundled `font_name` keys: `TERMINESS_SCALED`, `BIGBLUE_TERMINAL_SCALED`,
 `ATARI_400_SCALED`, `COMMODORE_64_SCALED`, `IBM_EGA_8x8`, `IBM_VGA_8x16`,
 `GALLANT_SCALED`, `TERMINESS`, `CASCADIA_MONO`, `HACK`, `FIRA_CODE`, `IOSEVKA`,
 `JETBRAINS_MONO`, `IBM_3278`, `SOURCE_CODE_PRO`, `DEPARTURE_MONO_SCALED`, `OPENDYSLEXIC`. The `_SCALED`
-ones, with `IBM_EGA_8x8` and `IBM_VGA_8x16`, are the low-resolution faces,
-drawn from their embedded bitmap strikes at integer scale; the rest are
-outline faces.
+ones, with `IBM_EGA_8x8` and `IBM_VGA_8x16`, are the pixel faces, sized by
+`pixel_size` and `pixel_scale`; the rest are outline faces, sized by
+`general.font_size`.
 
 ### `[chassis]`
 

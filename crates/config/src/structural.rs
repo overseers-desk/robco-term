@@ -10,8 +10,8 @@
 //! count, framebuffer format, scale):
 //!
 //! - **Scale / geometry that resizes a framebuffer or glyph atlas**:
-//!   `general.window_scaling`, `general.font_size`, `screen.font_width`,
-//!   `screen.line_spacing`, `screen.margin`, `screen.frame_size`,
+//!   `general.window_scaling`, `general.font_size`, `screen.pixel_size`,
+//!   `screen.pixel_scale`, `screen.font_width`, `screen.line_spacing`, `screen.margin`, `screen.frame_size`,
 //!   `chassis.frame_size`.
 //! - **Framebuffer format/resolution** (the bloom and burn-in passes each
 //!   own an offscreen framebuffer whose resolution these quality knobs
@@ -59,6 +59,8 @@ pub const STRUCTURAL: &[&str] = &[
     "general.led_characters",
     "screen.font_name",
     "screen.font_source",
+    "screen.pixel_size",
+    "screen.pixel_scale",
     "screen.font_width",
     "screen.line_spacing",
     "screen.margin",

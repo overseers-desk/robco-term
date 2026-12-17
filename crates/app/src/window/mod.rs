@@ -202,9 +202,14 @@ pub const NO_SIGNAL: [&str; 2] = ["no channel on this bank", "Ctrl+Shift+T start
 /// The chain's geometry, from a physical render target and the window it is
 /// drawn in. The arithmetic of [`Glass::geometry`], with nothing in it that
 /// needs a device, so the unit conversion can be measured without one.
+///
+/// `drawn_height` is the height the face is drawn at, in device pixels: the
+/// raster size times the magnification. Over the display's scale it is the
+/// type size, which `general.font_size` is for a scalable face only.
 fn chain_geometry(
     target_size: (u32, u32),
     integer_scale: u32,
+    drawn_height: u32,
     cfg: &Config,
     scale_factor: f64,
 ) -> Geometry {
@@ -221,7 +226,7 @@ fn chain_geometry(
         output_height: height / ratio,
         virtual_width: (width / (scale * font_width)).floor().max(1.0),
         virtual_height: (height / scale).floor().max(1.0),
-        total_font_scaling: cfg.general.font_size as f32 / crt::params::REFERENCE_FONT_SIZE,
+        total_font_scaling: drawn_height as f32 / ratio / crt::params::REFERENCE_FONT_SIZE,
         device_pixel_ratio: ratio,
     }
 }
@@ -343,6 +348,8 @@ fn spawn_or_note(config: &SessionConfig, size: term::TermSize, refused: &mut boo
 fn sizing_request(cfg: &Config, scale_factor: f64) -> SizingRequest {
     SizingRequest {
         font_size: cfg.general.font_size,
+        pixel_size: cfg.screen.pixel_size,
+        pixel_scale: cfg.screen.pixel_scale,
         line_spacing: cfg.screen.line_spacing,
         font_width: cfg.screen.font_width,
         device_pixel_ratio: scale_factor,
@@ -797,6 +804,7 @@ impl Glass {
         chain_geometry(
             (self.target.width, self.target.height),
             self.resolved.integer_scale,
+            self.resolved.raster_pixel_size * self.resolved.integer_scale,
             &self.applied,
             scale_factor,
         )
@@ -2669,8 +2677,8 @@ mod tests {
         // same 1024x768 logical on a 2x one, where the target is 2048x1536.
         // The font is twice the raster scale on the 2x display for the same
         // reason the target is twice the size.
-        let one = chain_geometry((1024, 768), 1, &cfg, 1.0);
-        let two = chain_geometry((2048, 1536), 2, &cfg, 2.0);
+        let one = chain_geometry((1024, 768), 1, 24, &cfg, 1.0);
+        let two = chain_geometry((2048, 1536), 2, 48, &cfg, 2.0);
 
         assert_eq!((one.output_width, one.output_height), (1024.0, 768.0));
         assert_eq!(
@@ -2715,13 +2723,13 @@ mod tests {
     fn the_virtual_resolution_takes_the_font_width_and_floors() {
         let mut cfg = Config::default();
         assert_eq!(cfg.screen.font_width, 1.0);
-        let wide = chain_geometry((1000, 750), 3, &cfg, 1.0);
+        let wide = chain_geometry((1000, 750), 3, 24, &cfg, 1.0);
         // floor(1000/3) = 333, not 333.33; floor(750/3) = 250 exactly.
         assert_eq!(wide.virtual_width, 333.0);
         assert_eq!(wide.virtual_height, 250.0);
 
         cfg.screen.font_width = 0.5;
-        let narrow = chain_geometry((1000, 750), 3, &cfg, 1.0);
+        let narrow = chain_geometry((1000, 750), 3, 24, &cfg, 1.0);
         assert_eq!(narrow.virtual_width, 666.0);
         assert_eq!(
             narrow.virtual_height, 250.0,
@@ -2730,13 +2738,13 @@ mod tests {
     }
 
     /// A display-scale change the face resolves the same at, a bitmap face's
-    /// integer magnification rounding to 2 at both 1.0 and 1.25, leaves the
+    /// integer magnification rounding to 1 at both 1.0 and 1.25, leaves the
     /// well dividing by the cell the face draws at the new scale.
     #[test]
     fn a_scale_change_the_face_rounds_the_same_at_divides_by_the_drawn_cell() {
         let mut cfg = Config::default();
         cfg.screen.font_name = "EXCELSIOR_SCALED".into();
-        cfg.general.font_size = 24;
+        cfg.screen.pixel_scale = 1;
         let entry = font_entry(&cfg);
         let at = |scale_factor: f64| {
             let resolved = term::resolve(entry, &sizing_request(&cfg, scale_factor));

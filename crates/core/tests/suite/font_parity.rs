@@ -158,6 +158,8 @@ fn resolved_font_matches_golden() {
         for c in row["computed"].as_array().unwrap() {
             let req = sizing::SizingRequest {
                 font_size: c["in_fontSize"].as_u64().unwrap() as u32,
+                pixel_size: c["in_pixelSize"].as_u64().unwrap() as u32,
+                pixel_scale: c["in_pixelScale"].as_u64().unwrap() as u32,
                 device_pixel_ratio: c["in_dpr"].as_f64().unwrap(),
                 line_spacing: c["in_lineSpacing"].as_f64().unwrap(),
                 font_width: c["in_fontWidth"].as_f64().unwrap(),
