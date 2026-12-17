@@ -100,10 +100,17 @@ shell = "slide-rule"
 That is the whole Slide Rule chassis. The two tables resolve independently.
 Any screen can sit in any chassis, which is the point of splitting them.
 
-Built-in screen names: `Default Amber`, `Monochrome Green`, `Deep Blue`,
-`Commodore 64`, `Commodore PET`, `Apple ][`, `Atari 400`, `IBM VGA 8x16`,
-`IBM 3278 Reborn`, `Neon Cyan`, `Ghost Terminal`, `Plasma`, `Boring`,
-`E-Ink`, `Sun SPARCstation`.
+Built-in screen names, in the groups the settings window offers them under:
+
+- **Plain**: `Plain Black`, `Plain White`, `E-Ink`.
+- **Reborn**: `IBM 3278 Reborn`.
+- **Imagination**: `Default Amber`, `Monochrome Green`, `Neon Cyan`,
+  `Ghost Terminal`, `Plasma`.
+- **Retro emulation**: `Commodore 64`, `Commodore PET`, `Apple ][`,
+  `Atari 400`, `IBM VGA 8x16`, `Deep Blue`, `Sun SPARCstation`.
+
+The group is where the window shows a screen, not a key: nothing in the
+file names it.
 
 Shells: `annunciator`, `slide-rule`, `switchboard`.
 
