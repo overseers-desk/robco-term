@@ -130,10 +130,20 @@ impl Rasterization {
     }
 }
 
+/// The font weight a glyph is shaped and loaded in.
+fn weight(bold: bool) -> fontdb::Weight {
+    if bold {
+        fontdb::Weight::BOLD
+    } else {
+        fontdb::Weight::NORMAL
+    }
+}
+
 /// One glyph on its way into the atlas: the mask swash produced, thresholded,
 /// with the placement it reported.
 struct Raster {
     c: char,
+    bold: bool,
     w: u32,
     h: u32,
     left: i32,
@@ -159,6 +169,7 @@ struct Raster {
 fn rasterise(
     scaler: &mut Scaler,
     c: char,
+    bold: bool,
     glyph_id: u16,
     rasterization: Rasterization,
 ) -> Option<Raster> {
@@ -178,6 +189,7 @@ fn rasterise(
     }
     Some(Raster {
         c,
+        bold,
         w,
         h,
         left: image.placement.left,
@@ -275,13 +287,17 @@ pub struct GlyphAtlas {
     /// binding to an allocation this atlas has replaced, and the picture it
     /// draws is whatever that allocation happened to hold.
     pub generation: u64,
-    slots: HashMap<char, GlyphSlot>,
+    /// Whether the face has a bold drawing of its own. Without one a bold
+    /// character is its regular glyph, so asking for it costs nothing.
+    bold: bool,
+    /// Keyed by character and weight, `true` being bold.
+    slots: HashMap<(char, bool), GlyphSlot>,
     /// Characters that have been through the rasteriser and earned no slot: a
     /// space, a face's blank glyph, a colour glyph, a codepoint nothing on the
     /// machine covers. Remembered because the answer is otherwise paid for
     /// again every time the row it sits in is rebuilt, and a screen of spaces
     /// would reshape a screen of spaces on every redraw.
-    blank: HashSet<char>,
+    blank: HashSet<(char, bool)>,
     /// The atlas as bytes, kept so a glyph can be appended without the GPU
     /// being asked to read back what it already holds, and so a reallocation
     /// has something to re-upload.
@@ -299,7 +315,13 @@ pub struct GlyphAtlas {
 
 impl GlyphAtlas {
     pub fn slot(&self, c: char) -> Option<&GlyphSlot> {
-        self.slots.get(&c)
+        self.slot_for(c, false)
+    }
+
+    /// The slot a character draws from in the weight asked for. A face with
+    /// no bold drawing answers a bold character with its regular slot.
+    pub fn slot_for(&self, c: char, bold: bool) -> Option<&GlyphSlot> {
+        self.slots.get(&(c, bold && self.bold))
     }
 
     /// The slot a character draws from, rasterising and appending it when the
@@ -318,16 +340,31 @@ impl GlyphAtlas {
         font: &mut FontContext,
         c: char,
     ) -> Option<GlyphSlot> {
-        if let Some(slot) = self.slots.get(&c) {
+        self.glyph_for(device, queue, font, c, false)
+    }
+
+    /// [`Self::glyph`] in the weight asked for, which for a face with no bold
+    /// drawing is always the regular one.
+    pub fn glyph_for(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        font: &mut FontContext,
+        c: char,
+        bold: bool,
+    ) -> Option<GlyphSlot> {
+        let key = (c, bold && self.bold);
+        if let Some(slot) = self.slots.get(&key) {
             return Some(*slot);
         }
-        if self.blank.contains(&c) {
+        if self.blank.contains(&key) {
             return None;
         }
-        let raster = font.glyph_raster(c, self.raster_pixel_size as f32, self.rasterization);
+        let raster =
+            font.glyph_raster(c, key.1, self.raster_pixel_size as f32, self.rasterization);
         let placed = raster.and_then(|r| self.append(device, queue, r));
         if placed.is_none() {
-            self.blank.insert(c);
+            self.blank.insert(key);
         }
         placed
     }
@@ -417,7 +454,7 @@ impl GlyphAtlas {
 
         self.pen_x += r.w;
         self.shelf_h = self.shelf_h.max(r.h);
-        self.slots.insert(r.c, slot);
+        self.slots.insert((r.c, r.bold), slot);
         Some(slot)
     }
 
@@ -465,6 +502,9 @@ pub struct FontContext {
     /// Whether the machine's own fonts have been read into the database. See
     /// [`Self::covering_glyphs`] for when that happens and why it waits.
     system_fonts: bool,
+    /// Whether the face's bold drawing (`FontEntry::bold`) is in the
+    /// database, so bold text shapes to it.
+    bold: bool,
 }
 
 impl FontContext {
@@ -520,7 +560,14 @@ impl FontContext {
             .unwrap_or_default();
         // Locale is fixed rather than read from the environment so two runs on
         // two machines shape the same text the same way.
-        let font_system = FontSystem::new_with_locale_and_db("en-US".to_string(), db);
+        let mut font_system = FontSystem::new_with_locale_and_db("en-US".to_string(), db);
+        // Loaded after the regular face was picked as the selected one. Its
+        // family is the regular face's, so bold shapes to it by weight.
+        if let Some(bold) = spec.bold {
+            font_system
+                .db_mut()
+                .load_font_source(fontdb::Source::Binary(Arc::new(bold)));
+        }
         Self {
             font_system,
             scale_context: ScaleContext::new(),
@@ -529,6 +576,7 @@ impl FontContext {
             name: spec.name,
             bundled_fallbacks: false,
             system_fonts: false,
+            bold: spec.bold.is_some(),
         }
     }
 
@@ -564,7 +612,19 @@ impl FontContext {
     /// file reads, in front of the first frame of every session, including
     /// every session that never leaves ASCII.
     pub fn covering_glyphs(&mut self, text: &str, pixel_size: f32) -> Vec<(fontdb::ID, u16, f32)> {
-        let mut shaped = self.shape(text, pixel_size);
+        self.covering_glyphs_for(text, pixel_size, false)
+    }
+
+    /// [`Self::covering_glyphs`] in the weight asked for. Bold shapes to the
+    /// face's bold drawing where it has one; a character it lacks falls back
+    /// the same way a regular one does.
+    pub fn covering_glyphs_for(
+        &mut self,
+        text: &str,
+        pixel_size: f32,
+        bold: bool,
+    ) -> Vec<(fontdb::ID, u16, f32)> {
+        let mut shaped = self.shape(text, pixel_size, bold);
         let uncovered = |s: &[(fontdb::ID, u16, f32)]| s.iter().any(|(_, id, _)| *id == 0);
         if !self.bundled_fallbacks && uncovered(&shaped) {
             self.bundled_fallbacks = true;
@@ -579,7 +639,7 @@ impl FontContext {
                     face.name
                 );
             }
-            shaped = self.shape(text, pixel_size);
+            shaped = self.shape(text, pixel_size, bold);
         }
         if self.system_fonts || !uncovered(&shaped) {
             return shaped;
@@ -592,15 +652,16 @@ impl FontContext {
             text,
             self.font_system.db().len()
         );
-        self.shape(text, pixel_size)
+        self.shape(text, pixel_size, bold)
     }
 
-    fn shape(&mut self, text: &str, pixel_size: f32) -> Vec<(fontdb::ID, u16, f32)> {
+    fn shape(&mut self, text: &str, pixel_size: f32, bold: bool) -> Vec<(fontdb::ID, u16, f32)> {
         let metrics = Metrics::new(pixel_size, pixel_size);
         let mut buffer = Buffer::new(&mut self.font_system, metrics);
         let family = self.family.clone();
         let attrs = Attrs::new()
             .family(Family::Name(&family))
+            .weight(weight(bold))
             // Tell cosmic-text this is a pixel face. On its own this only
             // rounds the subpixel offset, but it is the correct signal to send
             // and it keeps our cache keys honest.
@@ -620,20 +681,30 @@ impl FontContext {
     /// Shape one character, rasterise it out of whichever face covers it, and
     /// apply the mode. The atlas's append path; [`Self::build_atlas`] is the
     /// same three steps taken in bulk, over a charset instead of a character.
-    fn glyph_raster(&mut self, c: char, px: f32, rasterization: Rasterization) -> Option<Raster> {
+    ///
+    /// A bold character is drawn from the bold drawing only when the face has
+    /// one; [`GlyphAtlas::glyph_for`] never asks otherwise.
+    fn glyph_raster(
+        &mut self,
+        c: char,
+        bold: bool,
+        px: f32,
+        rasterization: Rasterization,
+    ) -> Option<Raster> {
+        let bold = bold && self.bold;
         let mut buf = [0u8; 4];
         let (face, glyph_id, _) = self
-            .covering_glyphs(c.encode_utf8(&mut buf), px)
+            .covering_glyphs_for(c.encode_utf8(&mut buf), px, bold)
             .first()
             .copied()?;
-        let font = self.font_system.get_font(face, fontdb::Weight::NORMAL)?;
+        let font = self.font_system.get_font(face, weight(bold))?;
         let mut scaler = self
             .scale_context
             .builder(font.as_swash())
             .size(px)
             .hint(true)
             .build();
-        rasterise(&mut scaler, c, glyph_id, rasterization)
+        rasterise(&mut scaler, c, bold, glyph_id, rasterization)
     }
 
     /// Cell metrics for a face at a given raster size. The advance comes from
@@ -755,7 +826,7 @@ impl FontContext {
                 .hint(true)
                 .build();
             for (c, glyph_id) in wanted {
-                if let Some(r) = rasterise(&mut scaler, c, glyph_id, rasterization) {
+                if let Some(r) = rasterise(&mut scaler, c, false, glyph_id, rasterization) {
                     rasters.push(r);
                 }
             }
@@ -779,7 +850,7 @@ impl FontContext {
                 shelf_h = 0;
             }
             slots.insert(
-                r.c,
+                (r.c, false),
                 GlyphSlot {
                     atlas_x: pen_x,
                     atlas_y: pen_y,
@@ -800,7 +871,7 @@ impl FontContext {
 
         let mut pixels = vec![0u8; (atlas_w * atlas_h) as usize];
         for r in &rasters {
-            let slot = slots[&r.c];
+            let slot = slots[&(r.c, false)];
             for row in 0..r.h {
                 let src = (row * r.w) as usize;
                 let dst = ((slot.atlas_y + row) * atlas_w + slot.atlas_x) as usize;
@@ -828,6 +899,7 @@ impl FontContext {
             rasterization,
             raster_pixel_size: resolved.raster_pixel_size,
             generation: 0,
+            bold: self.bold,
             slots,
             blank: HashSet::new(),
             pixels,

@@ -65,6 +65,7 @@ struct BundledFont {
     low_resolution: bool,
     fallback_name: &'static str,
     data: &'static [u8],
+    bold: Option<&'static [u8]>,
 }
 
 /// A catalogue entry as `fontByName()` reports it.
@@ -99,6 +100,10 @@ pub struct FontEntry {
     /// size and every bitmap strike that draws it ([`metrics::strikes`]).
     /// Empty for a scalable face, which is drawn at any size.
     pub pixel_sizes: Vec<u32>,
+    /// The face's bold drawing, for a bundled face that ships one. Bold text
+    /// is drawn from it; a face without one draws bold text in its regular
+    /// weight, brightened.
+    pub bold: Option<&'static [u8]>,
     /// Where the face's bytes come from. Private, because the two arms are not
     /// the caller's business: [`FontEntry::data`] is.
     data: FontData,
@@ -135,9 +140,12 @@ impl FontEntry {
     }
 }
 
+/// A catalogue row. The optional last argument is the file of the face's bold
+/// drawing, in the same directory.
 macro_rules! bundled {
     ($name:literal, $text:literal, $dir:literal, $file:literal,
-     $base_width:literal, $pixel_size:literal, $low:literal, $fallback:literal) => {
+     $base_width:literal, $pixel_size:literal, $low:literal, $fallback:literal
+     $(, bold = $bold:literal)?) => {
         BundledFont {
             name: $name,
             text: $text,
@@ -147,7 +155,12 @@ macro_rules! bundled {
             low_resolution: $low,
             fallback_name: $fallback,
             data: include_bytes!(concat!("../../assets/fonts/", $dir, "/", $file)),
+            bold: bundled!(@bold $dir $(, $bold)?),
         }
+    };
+    (@bold $dir:literal) => { None };
+    (@bold $dir:literal, $bold:literal) => {
+        Some(include_bytes!(concat!("../../assets/fonts/", $dir, "/", $bold)) as &'static [u8])
     };
 }
 
@@ -179,7 +192,7 @@ const BUNDLED: &[BundledFont] = &[
     bundled!("FIRA_CODE", "Fira Code", "fira-code", "FiraCode-Regular.ttf", 1.0, 32, false, "HACK"),
     bundled!("IOSEVKA", "Iosevka", "iosevka", "IosevkaTermNerdFontMono-Regular.ttf", 1.0, 32, false, ""),
     bundled!("JETBRAINS_MONO", "JetBrains Mono", "jetbrains-mono", "JetBrainsMonoNerdFontMono-Regular.ttf", 1.0, 32, false, ""),
-    bundled!("MAPLE_MONO", "Maple Mono", "maple-mono", "MapleMono-Regular.ttf", 1.0, 32, false, "JETBRAINS_MONO"),
+    bundled!("MAPLE_MONO", "Maple Mono", "maple-mono", "MapleMono-Regular.ttf", 1.0, 32, false, "JETBRAINS_MONO", bold = "MapleMono-Bold.ttf"),
     bundled!("IBM_3278", "IBM 3278", "ibm-3278", "3270-Regular.otf", 1.0, 32, false, "HACK"),
     bundled!("SOURCE_CODE_PRO", "Source Code Pro", "source-code-pro", "SourceCodePro-Regular.ttf", 1.0, 32, false, "JETBRAINS_MONO"),
     bundled!("DEPARTURE_MONO_SCALED", "Departure Mono", "departure-mono", "DepartureMono-Regular.otf", 1.0, 11, true, "JETBRAINS_MONO"),
@@ -223,6 +236,7 @@ fn resolve_all() -> Vec<FontEntry> {
                     family: face.family,
                     fallback_name: "",
                     pixel_sizes: Vec::new(),
+                    bold: None,
                     data: FontData::System(face.path, face.index),
                 }
             }),
@@ -248,6 +262,7 @@ pub(crate) fn missing_system_face(name: &'static str, path: PathBuf) -> FontEntr
         family: name.to_string(),
         fallback_name: "",
         pixel_sizes: Vec::new(),
+        bold: None,
         data: FontData::System(path, 0),
     }
 }
@@ -282,6 +297,7 @@ fn resolve_bundled() -> Vec<FontEntry> {
                 family,
                 fallback_name: b.fallback_name,
                 pixel_sizes,
+                bold: b.bold,
                 data: FontData::Bundled(b.data),
             }
         })

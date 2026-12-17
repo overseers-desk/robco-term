@@ -17,6 +17,9 @@ pub struct Cell {
     pub bg: Rgba,
     pub underline: bool,
     pub strikeout: bool,
+    /// SGR 1. Drawn from the face's bold drawing where it has one, on top of
+    /// the brighter colour bold always brings.
+    pub bold: bool,
     /// Underline/strikeout colour; SGR 58 can differ from the text colour.
     pub line_color: Rgba,
 }
@@ -29,6 +32,7 @@ impl Cell {
             bg: scheme.background,
             underline: false,
             strikeout: false,
+            bold: false,
             line_color: scheme.foreground,
         }
     }
@@ -153,6 +157,7 @@ pub mod vt {
                 bg,
                 underline: false,
                 strikeout: false,
+                bold: false,
                 line_color: scheme.foreground,
             };
         }
@@ -207,6 +212,7 @@ pub mod vt {
             bg,
             underline: style.flags.intersects(StyleFlags::ALL_UNDERLINES),
             strikeout: style.flags.contains(StyleFlags::STRIKEOUT),
+            bold,
             line_color,
         }
     }

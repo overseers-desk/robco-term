@@ -475,8 +475,9 @@ impl GridRenderer {
         queue: &wgpu::Queue,
         font: &mut FontContext,
         c: char,
+        bold: bool,
     ) -> bool {
-        let drawn = self.atlas.glyph(device, queue, font, c).is_some();
+        let drawn = self.atlas.glyph_for(device, queue, font, c, bold).is_some();
         if self.atlas.generation != self.bound_generation {
             self.rebind(device);
         }
@@ -501,7 +502,7 @@ impl GridRenderer {
         cells: &[Cell],
     ) {
         for cell in cells {
-            self.admit_glyph(device, queue, font, cell.c);
+            self.admit_glyph(device, queue, font, cell.c, cell.bold);
         }
     }
 
@@ -625,7 +626,7 @@ impl GridRenderer {
             return;
         }
         for c in text.chars() {
-            self.admit_glyph(device, queue, font, c);
+            self.admit_glyph(device, queue, font, c, false);
         }
         self.preedit.clear();
         self.preedit.push_str(text);
@@ -664,7 +665,7 @@ impl GridRenderer {
             return 0;
         }
         for &(_, _, c) in cells {
-            self.admit_glyph(device, queue, font, c);
+            self.admit_glyph(device, queue, font, c, false);
         }
         // The union of where it was and where it is: the row it has just left
         // has to be built again from the grid, which still holds the
@@ -820,7 +821,7 @@ impl GridRenderer {
             };
 
             self.instances[glyph_base + col] =
-                glyph_instance(&self.atlas, cell.c, x, y + baseline, cell.fg);
+                glyph_instance(&self.atlas, cell.c, cell.bold, x, y + baseline, cell.fg);
 
             // An underline sits one pixel below the baseline, a strikeout at
             // a third of the ascent above it: unscaled raster pixels, so both
@@ -886,7 +887,7 @@ impl GridRenderer {
         if cursor.shape == CursorShape::Block {
             let cell = self.grid.cells[cursor.row * self.cols + cursor.col];
             self.instances[base + 1] =
-                glyph_instance(&self.atlas, cell.c, x, y + baseline, text_color);
+                glyph_instance(&self.atlas, cell.c, cell.bold, x, y + baseline, text_color);
         }
     }
 
@@ -951,7 +952,7 @@ impl GridRenderer {
                 color,
             };
             self.instances[base + i * PREEDIT_BLOCKS + 1] =
-                glyph_instance(&self.atlas, c, x, y + baseline, text_color);
+                glyph_instance(&self.atlas, c, false, x, y + baseline, text_color);
         }
     }
 
@@ -1058,8 +1059,15 @@ impl GridRenderer {
     }
 }
 
-fn glyph_instance(atlas: &GlyphAtlas, c: char, x: i32, baseline_y: i32, color: Rgba) -> Instance {
-    match atlas.slot(c) {
+fn glyph_instance(
+    atlas: &GlyphAtlas,
+    c: char,
+    bold: bool,
+    x: i32,
+    baseline_y: i32,
+    color: Rgba,
+) -> Instance {
+    match atlas.slot_for(c, bold) {
         // The pen sits at the cell's left edge on the baseline; the glyph's
         // own bearing moves it from there. Integers throughout.
         Some(slot) if color[3] > 0.0 => Instance {
