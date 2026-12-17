@@ -1,0 +1,13 @@
+name = "New Vegas"
+font_color = "#ffbc40"
+flickering = 0.05
+horizontal_sync = 0.0
+static_noise = 0.0
+rasterization = "scanline_rasterization"
+bloom = 0.4
+jitter = 0.0
+ambient_light = 0.05
+font_name = "IOSEVKA"
+screen_radius = 0.3
+frame_color = "#2a241c"
+frame_shininess = 0.1

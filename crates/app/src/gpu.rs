@@ -121,8 +121,8 @@ impl Gpu {
         // The last pass of the chain writes a display value, already in the
         // space the screen expects, straight to the surface: writing that
         // same value through an sRGB *view* would encode it a second time,
-        // and the cost is not subtle. With the shipped P3 Amber
-        // profile, the unlit glass reads (73, 61, 46) out of an sRGB
+        // and the cost is not subtle. With the Amdek Video 310A
+        // Reborn screen, the unlit glass reads (73, 61, 46) out of an sRGB
         // swapchain against (17, 12, 7) out of this one, measured on the
         // same frame of the same run. The whole picture is washed out, and
         // the still-floor reference (a masked RMSE of 0.00107) is a

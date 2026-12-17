@@ -182,8 +182,8 @@ test effective-2.5 {a chassis key falls back to the kit of the named shell} -con
     list [::rcsettings::model::effective chassis channel_display] \
         [::rcsettings::model::effective chassis bank_font_name] \
         [::rcsettings::model::pinned chassis channel_display] \
-        [::rcsettings::model::effective screen bloom]
-} -result {tape DEPARTURE_MONO_SCALED 0 0.6}
+        [expr {[::rcsettings::model::effective screen bloom] eq [::rcsettings::model::shipped screen bloom]}]
+} -result {tape DEPARTURE_MONO_SCALED 0 1}
 
 test switch-5.1 {switching screens drops the screen's known keys and nothing else} -constraints realBinary -setup {
     with_config "$::fixture\n\[chassis\]\nshell = \"switchboard\"\nframe_color = \"#123456\"\n"

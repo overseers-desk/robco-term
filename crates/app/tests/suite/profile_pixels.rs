@@ -28,11 +28,11 @@ use std::time::{Duration, Instant};
 
 const BINARY: &str = env!("CARGO_BIN_EXE_robco-term");
 
-/// Backgrounds that cannot be confused: `P3 Amber` is `#000000`,
+/// Backgrounds that cannot be confused: `Amdek Video 310A Reborn` is `#000000`,
 /// `Commodore 64` is `#3b3b8f`. Both are built-in screens, so neither
 /// needs a config file to exist -- which matters, because the flag pair under
 /// test is the one that reads no user config at all.
-const DARK: &str = "P3 Amber";
+const DARK: &str = "Amdek Video 310A Reborn";
 const BLUE: &str = "Commodore 64";
 
 fn have(tool: &str) -> bool {
@@ -232,7 +232,7 @@ fn a_named_profile_reaches_the_glass_under_default_settings() {
     };
 
     // `Commodore 64`'s `#3b3b8f` is blue: more blue than red, and by a
-    // margin no amount of glow accounts for. `P3 Amber`'s `#000000`
+    // margin no amount of glow accounts for. `Amdek Video 310A Reborn`'s `#000000`
     // under an amber phosphor is the opposite. Asserting the *direction*
     // rather than only a distance is what makes this a statement about the
     // profile reaching the glass rather than about two pictures differing.

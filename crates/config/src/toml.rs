@@ -482,7 +482,7 @@ led_characters = 12  # twelve\n\
 show_terminal_size = true\n\
 \n\
 [screen]\n\
-name = \"P3 Amber\"\n\
+name = \"Amdek Video 310A Reborn\"\n\
 ";
         fs::write(&path, original).unwrap();
 
@@ -603,7 +603,7 @@ led_characters = 12  # twelve\n\
 \n\
 [screen]\n\
 bloom = 0.5\n\
-name = \"P3 Amber\"\n\
+name = \"Amdek Video 310A Reborn\"\n\
 ";
         fs::write(&path, original).unwrap();
 
@@ -739,7 +739,7 @@ name = \"P3 Amber\"\n\
     #[test]
     fn a_full_blob_resolves_to_itself() {
         let mut screen = deep_blue();
-        screen.name = "P3 Amber".to_string(); // names one screen, is another
+        screen.name = "Amdek Video 310A Reborn".to_string(); // names one screen, is another
         screen.bloom = 0.123;
         let text = toml_edit::ser::to_document(&screen).unwrap().to_string();
         let config = resolved(&format!("[screen]\n{text}"));

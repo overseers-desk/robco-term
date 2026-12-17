@@ -331,7 +331,7 @@ fn a_parameter_can_be_overridden_after_it_is_built() {
 #[test]
 fn the_shipped_profile_colour_matches_the_recorded_endpoints() {
     let cfg = Config {
-        screen: config::presets::screen_preset("P3 Amber").expect("a built-in screen"),
+        screen: config::presets::screen_preset("Amdek Video 310A Reborn").expect("a built-in screen"),
         ..Config::default()
     };
     assert_eq!(cfg.screen.font_color, "#ff8100");

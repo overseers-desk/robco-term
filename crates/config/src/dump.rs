@@ -222,10 +222,17 @@ mod tests {
             .map(|s| s.as_str().unwrap())
             .collect();
         assert_eq!(
-            groups.iter().map(|g| g["name"].as_str().unwrap()).collect::<Vec<_>>(),
-            ["Imagination", "Plain", "Reborn", "Retro emulation"]
+            groups
+                .iter()
+                .map(|g| g["name"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            crate::presets::screen_groups()
+                .iter()
+                .map(|g| g.name.as_str())
+                .collect::<Vec<_>>()
         );
-        assert_eq!(offered[0], "P3 Amber");
+        let shipped = crate::presets::default_screen().name;
+        assert_eq!(offered[0], shipped);
         offered.sort_unstable();
         let mut built_in: Vec<String> = screens
             .iter()
@@ -237,7 +244,7 @@ mod tests {
         let kits = doc["chassis_kits"].as_array_of_tables().unwrap();
         assert_eq!(kits.len(), crate::presets::chassis_kits().len());
 
-        assert_eq!(doc["screen"]["name"].as_str(), Some("P3 Amber"));
+        assert_eq!(doc["screen"]["name"].as_str(), Some(shipped.as_str()));
         assert_eq!(
             doc["fonts"].as_array_of_tables().unwrap().iter().next().unwrap()["name"].as_str(),
             Some("TERMINESS_SCALED")

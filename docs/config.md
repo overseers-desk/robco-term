@@ -102,9 +102,9 @@ Any screen can sit in any chassis, which is the point of splitting them.
 
 Built-in screen names, in the groups the settings window offers them under:
 
-- **Imagination**: `P3 Amber`, `RobCo Term`, `Chiba City`, `Ocean Drive`.
+- **Imagination**: `New Vegas`, `RobCo Term`, `Chiba City`, `Ocean Drive`.
 - **Plain**: `Plain Black`, `Plain White`, `Ghost Terminal`, `E-Ink`.
-- **Reborn**: `IBM 3278 Reborn`, `Deep Blue`.
+- **Reborn**: `Amdek Video 310A Reborn`, `IBM 3278 Reborn`, `Deep Blue`.
 - **Retro emulation**: `Commodore 64`, `Commodore PET`, `Apple ][`,
   `Atari 400`, `IBM VGA 8x16`, `Sun SPARCstation`.
 
@@ -157,7 +157,7 @@ profile is user config, and that is what the flag is refusing to read.
 ## The keys
 
 Defaults below are the shipped ones: `[general]`'s own declarations,
-`[screen]`'s from the `P3 Amber` screen, `[chassis]`'s from the
+`[screen]`'s from the `New Vegas` screen, `[chassis]`'s from the
 Annunciator kit. Everything typed as a fraction runs `0.0` to `1.0` and is a
 slider by nature, and the interesting values are usually not the ends.
 
@@ -188,26 +188,26 @@ effects that age them.
 
 | Key | Default | What it does |
 |---|---|---|
-| `name` | `"P3 Amber"` | Selects the built-in screen the table is measured against. See above: this is not a label. |
+| `name` | `"New Vegas"` | Selects the built-in screen the table is measured against. See above: this is not a label. |
 | `background_color` | `"#000000"` | The unlit tube. |
-| `font_color` | `"#ff8100"` | The phosphor. |
+| `font_color` | `"#ffbc40"` | The phosphor. |
 | `brightness` | `0.5` | Overall picture brightness. |
 | `contrast` | `0.8` | Picture contrast. |
-| `ambient_light` | `0.3` | Room light falling on the glass, which is also what lifts the frame out of black. |
+| `ambient_light` | `0.05` | Room light falling on the glass, which is also what lifts the frame out of black. |
 | `window_opacity` | `1.0` | Translucency of the whole window. |
 | `saturation_color` | `0.2` | How far the phosphor colour pulls the picture toward itself. |
 | `chroma_color` | `0.2` | Colour bleed. |
-| `flickering` | `0.1` | Brightness flicker. |
-| `horizontal_sync` | `0.1` | Horizontal sync wobble. |
-| `static_noise` | `0.1` | Snow. |
-| `jitter` | `0.2` | Per-frame positional jitter. |
+| `flickering` | `0.05` | Brightness flicker. |
+| `horizontal_sync` | `0.0` | Horizontal sync wobble. |
+| `static_noise` | `0.0` | Snow. |
+| `jitter` | `0.0` | Per-frame positional jitter. |
 | `rgb_shift` | `0.0` | Colour-channel separation. |
 | `glowing_line` | `0.2` | The travelling scan line. |
 | `burn_in` | `0.3` | How long a lit pixel's ghost survives after it goes dark. `0.0` turns the accumulator off. |
-| `bloom` | `0.6` | Glow intensity. Its *quality* is `general.bloom_quality`. |
+| `bloom` | `0.4` | Glow intensity. Its *quality* is `general.bloom_quality`. |
 | `screen_curvature` | `0.2` | How far the tube bulges. Also what your clicks are mapped back through, so selection follows the curve. |
-| `rasterization` | `"no_rasterization"` | Which scanline/pixel grid is laid over the type. One of `no_rasterization`, `scanline_rasterization`, `pixel_rasterization`, `subpixel_rasterization`, `modern_rasterization`. |
-| `font_name` | `"CASCADIA_MONO"` | The glyph face, by catalogue key (see below). A key naming nothing falls back to the shipped default rather than refusing to draw. |
+| `rasterization` | `"scanline_rasterization"` | Which scanline/pixel grid is laid over the type. One of `no_rasterization`, `scanline_rasterization`, `pixel_rasterization`, `subpixel_rasterization`, `modern_rasterization`. |
+| `font_name` | `"IOSEVKA"` | The glyph face, by catalogue key (see below). A key naming nothing falls back to the shipped default rather than refusing to draw. |
 | `pixel_size` | `0` | The size a pixel face is drawn at, in its own pixels: one of the sizes the face was drawn at, which the settings window offers (Terminess has nine, from 12 to 32; most faces have one). Any other value, `0` included, is the face's design size. A scalable face ignores it. |
 | `pixel_scale` | `2` | How many logical pixels each of a pixel face's pixels covers. The magnification on the glass is this times the display's scale, to the nearest whole device pixel, so `1` on a scale-1.5 panel draws each pixel 2 device pixels wide. A scalable face ignores it. |
 | `font_source` | `"bundled_fonts"` | `bundled_fonts` or `system_fonts`. Under `system_fonts`, `font_name` and `chassis.bank_font_name` may also name an installed face by its family name, and the terminal walks the machine's font directories at startup to resolve it. Under `bundled_fonts` it walks them only when it meets a character no bundled face covers. |
@@ -215,9 +215,9 @@ effects that age them.
 | `line_spacing` | `0.1` | Extra height per row, as a fraction of the glyph height the face draws. |
 | `margin` | `0.0` | Inset between the type and the bezel. |
 | `frame_size` | `0.1` | The tube's own moulding. Governs only when `chassis.shown` is off. |
-| `screen_radius` | `0.1` | Corner radius of that moulding, `4` to `120` pixels across the range. Governs only when `chassis.shown` is off. |
-| `frame_color` | `"#cfcfcf"` | As above: the bare tube's moulding. |
-| `frame_shininess` | `0.3` | As above. |
+| `screen_radius` | `0.3` | Corner radius of that moulding, `4` to `120` pixels across the range. Governs only when `chassis.shown` is off. |
+| `frame_color` | `"#2a241c"` | As above: the bare tube's moulding. |
+| `frame_shininess` | `0.1` | As above. |
 | `blinking_cursor` | `false` | Carried for schema parity. The cursor does not blink in this build regardless of the value. |
 
 The four frame keys exist in both `[screen]` and `[chassis]` because a tube
@@ -390,7 +390,7 @@ font_size = 28
 effects_frame_skip = 2
 
 [screen]
-name = "P3 Amber"
+name = "Amdek Video 310A Reborn"
 flickering = 0.0
 static_noise = 0.0
 burn_in = 0.15
@@ -402,5 +402,5 @@ shell = "slide-rule"
 Five keys moved, one screen and one shell named. Everything else comes from
 that screen and that shell's kit. That means every colour, every geometry,
 and every effect not listed. That is what "the file is a diff" buys you: this file
-still means the same thing after a release that retunes P3 Amber, and it
+still means the same thing after a release that retunes that screen, and it
 still means the same thing if you copy it to another machine.
