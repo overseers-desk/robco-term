@@ -68,8 +68,19 @@ proc layout_rows {} {
     return $out
 }
 
+# The keys a table's rows write. The font size row writes general.font_size
+# for a scalable face and screen.pixel_size and screen.pixel_scale for a
+# pixel one.
 proc layout_keys {table} {
-    lmap row [layout_rows] { if {[lindex $row 0] eq $table} { lindex $row 1 } else continue }
+    set keys {}
+    foreach row [layout_rows] {
+        lassign $row owner key kind
+        if {$owner eq $table} { lappend keys $key }
+        if {$kind eq "size" && $table eq "screen"} {
+            lappend keys pixel_size pixel_scale
+        }
+    }
+    return $keys
 }
 
 test layout-1.1 {every key the schema carries is either a row or a named omission} -constraints {
@@ -139,8 +150,8 @@ test layout-2.1 {each row's widget matches the type of the key it writes} -const
     # `bool` row with a two-element arg is the one exception: it writes a
     # string enum of two names, not a TOML boolean, which is what the arg
     # itself tells apart from the plain 1/0 checkbutton.
-    set want {frac float scale float int int bool bool color string enum string \
-        font string choice int named float}
+    set want {frac float scale float int int size int bool bool color string \
+        enum string font string choice int named float}
     set wrong {}
     foreach row [layout_rows] {
         lassign $row table key kind arg
@@ -554,7 +565,10 @@ test fetch-7.7 {a menu taller than the screen is broken into columns} -constrain
 } -result 1
 
 # Choose a bundled face the way a click does: invoke its menu entry, which
-# sets the row's variable and runs the entry's command.
+# sets the row's variable and runs the entry's command. What the font size
+# row then shows: the sizes on offer and the one chosen with the
+# magnification for a pixel face, the number and its readout for a scalable
+# one.
 proc pick_face {text} {
     set m [[dict get $::rcsettings::ui::form::Rows screen.font_name control] cget -menu]
     for {set i 0} {$i <= [$m index end]} {incr i} {
@@ -563,15 +577,45 @@ proc pick_face {text} {
             break
         }
     }
-    [dict get $::rcsettings::ui::form::Rows general.font_size readout] cget -text
+    size_row
 }
 
-test size-8.1 {the readout states what the chosen face draws} -constraints {tk realBinary} -body {
+proc size_row {} {
+    set row [dict get $::rcsettings::ui::form::Rows general.font_size]
+    set w [dict get $row control]
+    if {[winfo manager $w.px] ne ""} {
+        return [list [$w.px cget -values] [$w.px get] \
+            $::rcsettings::ui::form::Value(screen.pixel_scale) \
+            [winfo manager [dict get $row scale]] \
+            [winfo manager [dict get $row readout]]]
+    }
+    list [$w.n get] [[dict get $row readout] cget -text] \
+        [winfo manager [dict get $row scale]]
+}
+
+test size-8.1 {a pixel face offers the sizes it is drawn at; a scalable one a number} -constraints {tk realBinary} -body {
     sf_init "\[general\]\nfont_size = 24\n"
     sf_reset_state
     sf_build_pages .t81
     lmap f {Terminess {Fixedsys Excelsior} Hack} { pick_face $f }
-} -cleanup {destroy .t81} -result {{24 px (12 × 2)} {32 px (16 × 2)} {24 px}}
+} -cleanup {destroy .t81} -result {{{{12 px} {14 px} {16 px} {18 px} {20 px} {22 px} {24 px} {28 px} {32 px}} {12 px} 2 grid {}} {{{16 px}} {16 px} 2 grid {}} {24 {24 px} {}}}
+
+test size-8.3 {a pixel face's size and magnification write the screen's two keys} -constraints {tk realBinary} -body {
+    sf_init "\[screen\]\nfont_name = \"TERMINESS_SCALED\"\n"
+    sf_reset_state
+    sf_build_pages .t83
+    set row [dict get $::rcsettings::ui::form::Rows general.font_size]
+    set box [dict get $row control].px
+    $box set "14 px"
+    ::rcsettings::ui::form::on_pixel_size general.font_size
+    [dict get $row scale].x1 invoke
+    set out [list [::rcsettings::model::effective screen pixel_size] \
+        [::rcsettings::model::effective screen pixel_scale] \
+        [::rcsettings::model::effective general font_size] [size_row]]
+    ::rcsettings::ui::form::on_reset general.font_size
+    lappend out [::rcsettings::model::pinned screen pixel_size] \
+        [::rcsettings::model::pinned screen pixel_scale] [size_row]
+} -cleanup {destroy .t83} -result {14 1 24 {{{12 px} {14 px} {16 px} {18 px} {20 px} {22 px} {24 px} {28 px} {32 px}} {14 px} 1 grid {}} 0 0 {{{12 px} {14 px} {16 px} {18 px} {20 px} {22 px} {24 px} {28 px} {32 px}} {12 px} 2 grid {}}}
 
 test colour-1.2 {a code typed beside the swatch is written as typed} -constraints {
     tk realBinary
@@ -593,11 +637,17 @@ test colour-1.2 {a code typed beside the swatch is written as typed} -constraint
 test size-8.2 {a note row is one spanning label with no reset} -constraints {tk realBinary} -body {
     sf_init "\[screen\]\n"
     sf_reset_state
-    sf_build_pages .t82
-    set g [winfo parent [dict get $::rcsettings::ui::form::Rows general.font_size control]]
-    set slaves [grid slaves $g -row 6]
+    toplevel .t82
+    wm withdraw .t82
+    ::rcsettings::ui::form::page .t82 channels
+    set g [winfo parent [dict get $::rcsettings::ui::form::Rows general.grapheme_clustering control]]
+    set slaves [grid slaves $g -row 1]
     list [llength $slaves] [dict get [grid info $slaves] -columnspan]
-} -cleanup {destroy .t82} -result {1 5}
+} -cleanup {
+    destroy .t82
+    # Later tests repaint every page built so far; this one is gone.
+    dict unset ::rcsettings::ui::form::Order channels
+} -result {1 5}
 
 test shell-9.1 {the shell row brings its kit, repaints the chassis rows and leaves the screen} -constraints {tk realBinary} -body {
     sf_init "\[screen\]\nname = \"Deep Blue\"\nbloom = 0.9\n"

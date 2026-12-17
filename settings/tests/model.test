@@ -56,7 +56,7 @@ test schema-1.1 {defaults are raw TOML, screens in declaration order} -constrain
 
 test schema-1.2 {fonts are catalogue key and display name} -constraints realBinary -body {
     lindex [::rcsettings::model::fonts] 6
-} -result {COZETTE_SCALED Cozette 13 true}
+} -result {COZETTE_SCALED Cozette 13 true 13}
 
 test schema-1.3 {the value lists} -constraints realBinary -body {
     list [::rcsettings::model::enum shell] \

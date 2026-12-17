@@ -71,10 +71,13 @@ tears it off into a window that stays open, so face after face can be tried
 on the running terminal; on macOS, where menus cannot be torn off, the menu
 closes after each pick.
 
-The **Font size** row sits under Font, as a number typed in pixels.
-It writes a `[general]` key, so choosing a screen leaves it alone. Its
-readout says what the chosen face draws, `24 px (12 × 2)` for Terminess,
-and a note under the group states the rule.
+The **Font size** row sits under Font, and takes the shape of the face
+chosen. For a scalable face it is a number typed in pixels, the `[general]`
+key `font_size`, which choosing a screen leaves alone. For a pixel face it
+is a list of the sizes the face was drawn at, which for most faces is one
+and for Terminess nine, beside a choice of ×1 or ×2: the screen's own
+`pixel_size` and `pixel_scale`, which come with the screen like the face
+does.
 
 ## How it behaves
 
@@ -122,7 +125,7 @@ asks.
 The app asks the terminal for the schema when it opens: `robco-term
 --dump-settings` prints the defaults, the built-in screens and the chassis
 kits with every field resolved, the enum value lists and the bundled font catalogue, with
-each face's native pixel size and class beside its name, and
+each face's native pixel size, class and drawn sizes beside its name, and
 `settings/lib/model.tcl` reads them from that. The Rust source is
 therefore the only statement of those values, and the window cannot show
 a stale one. The price is that the window needs the terminal binary

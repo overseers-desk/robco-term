@@ -60,14 +60,13 @@ namespace eval ::rcsettings::ui::form {
                 }
                 {Type} {
                     screen.font_name    font  "Font"         {}
-                    general.font_size   int   "Font size"    {6 128}
+                    general.font_size   size  "Font size"    {6 128}
                     screen.font_source  bool  "Also offer installed system fonts"
                         {system_fonts bundled_fonts}
                     screen.font_width   named "Font width"
                         {1.0 "Standard" 1.25 "Wide, as the PET and Apple \]\[ drew it"}
                     screen.line_spacing frac  "Line spacing" {}
                     screen.margin       frac  "Margin"       {}
-                    _ note "A pixel face draws at a whole multiple of its own size; the readout shows what the chosen face draws." {}
                 }
             }
             {
@@ -440,6 +439,37 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
             dict set row to $to
             dict set row painted ""
         }
+        size {
+            # The font size is two controls in one row. A scalable face takes
+            # a number of pixels, general.font_size. A pixel face takes one
+            # of the sizes it is drawn at and a magnification of 1 or 2,
+            # screen.pixel_size and screen.pixel_scale, the radio buttons
+            # standing where the scalable arm's readout stands. Both arms are
+            # built once; refresh_row shows the chosen face's.
+            lassign $arg from to
+            set w $g.ctl_$key
+            ttk::frame $w
+            ttk::spinbox $w.n -from $from -to $to -increment 1 -width 6 \
+                -textvariable ::rcsettings::ui::form::Value($id) \
+                -command [list ::rcsettings::ui::form::on_spin $id]
+            bind $w.n <Return>   [list ::rcsettings::ui::form::on_spin $id]
+            bind $w.n <FocusOut> [list ::rcsettings::ui::form::on_spin $id]
+            ttk::combobox $w.px -state readonly -width 7 -exportselection 0
+            bind $w.px <<ComboboxSelected>> \
+                [list ::rcsettings::ui::form::on_pixel_size $id]
+            set scale $g.scale_$key
+            ttk::frame $scale
+            foreach m {1 2} {
+                ttk::radiobutton $scale.x$m -text "×$m" -value $m \
+                    -variable ::rcsettings::ui::form::Value(screen.pixel_scale) \
+                    -command [list ::rcsettings::ui::form::on_pixel_scale $id]
+                pack $scale.x$m -side left -padx {8 0}
+            }
+            dict set row from $from
+            dict set row to $to
+            dict set row painted ""
+            dict set row scale $scale
+        }
         bool {
             # arg is empty for a plain TOML boolean, whose two states this
             # checkbutton carries as 1/0 and refresh_row translates against
@@ -536,11 +566,18 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
             grid $w -row $r -column 2 -columnspan 2 -sticky w -pady 1
         }
         int {
-            # The size readout runs long, so it shares the control's cell
-            # from the far side, the box being short.
             grid $w -row $r -column 2 -sticky w -pady 1
             grid $readout -row $r -column 2 -columnspan 2 -sticky e \
                 -padx {8 4}
+        }
+        size {
+            # The readout and the magnification share the control's cell
+            # from the far side, one of them showing at a time.
+            grid $w -row $r -column 2 -sticky w -pady 1
+            grid $readout -row $r -column 2 -columnspan 2 -sticky e \
+                -padx {8 4}
+            grid [dict get $row scale] -row $r -column 2 -columnspan 2 \
+                -sticky e -padx {8 4}
         }
         color {
             grid $w -row $r -column 2 -pady 1 -sticky w
@@ -714,6 +751,19 @@ proc ::rcsettings::ui::form::on_reset {id} {
     set row [dict get $Rows $id]
     set table [row_table $row]
     set key [dict get $row key]
+    if {[dict get $row kind] eq "size" && [pixel_face]} {
+        set keys [lmap k {pixel_size pixel_scale} {
+            if {![::rcsettings::model::pinned screen $k]} { continue }
+            set k
+        }]
+        foreach k $keys {
+            if {![write $id [list ::rcsettings::model::reset screen $k]]} {
+                return
+            }
+        }
+        if {[llength $keys]} { say "screen.[join $keys { and screen.}] reset" }
+        return
+    }
     if {[dict get $row kind] eq "shell"} {
         if {![shell_pinned]} { return }
         set_value $id [expr {[::rcsettings::model::base chassis shown] eq "true"
@@ -798,6 +848,29 @@ proc ::rcsettings::ui::form::on_hex {id} {
     if {[regexp {^[0-9a-fA-F]{6}$} $v]} { set v "#$v" }
     if {![regexp {^#[0-9a-fA-F]{6}$} $v]} { refresh_row $id; return }
     set_value $id [string tolower $v]
+}
+
+# Whether the face the screen names is a pixel face, which the font size row
+# sizes by screen.pixel_size and screen.pixel_scale.
+proc ::rcsettings::ui::form::pixel_face {} {
+    expr {[lindex [::rcsettings::model::face_size \
+        [::rcsettings::model::effective screen font_name]] 1] eq "true"}
+}
+
+proc ::rcsettings::ui::form::on_pixel_size {id} {
+    variable Repainting
+    variable Rows
+    if {$Repainting} { return }
+    if {[scan [[dict get $Rows $id control].px get] %d n] != 1} { return }
+    write $id [list ::rcsettings::model::set_value screen pixel_size $n]
+}
+
+proc ::rcsettings::ui::form::on_pixel_scale {id} {
+    variable Repainting
+    variable Value
+    if {$Repainting} { return }
+    write $id [list ::rcsettings::model::set_value screen pixel_scale \
+        $Value(screen.pixel_scale)]
 }
 
 proc ::rcsettings::ui::form::on_toggle {id} {
@@ -900,8 +973,38 @@ proc ::rcsettings::ui::form::refresh_row {id} {
             int {
                 set Value($id) $value
                 dict set Rows $id painted $value
-                [dict get $row readout] configure -text [expr {
-                    $id eq "general.font_size" ? [size_readout $value] : ""}]
+                [dict get $row readout] configure -text ""
+            }
+            size {
+                lassign [::rcsettings::model::face_size \
+                    [::rcsettings::model::effective screen font_name]] \
+                    design low sizes
+                set readout [dict get $row readout]
+                set scale [dict get $row scale]
+                if {$low eq "true"} {
+                    # A size the face is not drawn at is its design size,
+                    # which is what the terminal draws.
+                    set size [::rcsettings::model::effective screen pixel_size]
+                    if {$size ni $sizes} { set size $design }
+                    pack forget $w.n
+                    pack $w.px -side left
+                    $w.px configure -values [lmap s $sizes { string cat $s " px" }]
+                    $w.px set "$size px"
+                    set Value(screen.pixel_scale) \
+                        [::rcsettings::model::effective screen pixel_scale]
+                    grid remove $readout
+                    grid $scale
+                    set pinned [expr {[::rcsettings::model::pinned screen pixel_size]
+                        || [::rcsettings::model::pinned screen pixel_scale]}]
+                } else {
+                    pack forget $w.px
+                    pack $w.n -side left
+                    set Value($id) $value
+                    dict set Rows $id painted $value
+                    $readout configure -text "$value px"
+                    grid remove $scale
+                    grid $readout
+                }
             }
             bool {
                 # A plain boolean (empty arg) is what the file spells
@@ -960,17 +1063,6 @@ proc ::rcsettings::ui::form::refresh_row {id} {
         $w state [expr {[::rcsettings::model::shell] eq "none"
             ? "disabled" : "!disabled"}]
     }
-}
-
-# What the chosen face draws at display scale 1: a pixel face is magnified by
-# the whole number nearest the setting.
-proc ::rcsettings::ui::form::size_readout {n} {
-    if {![string is integer -strict $n]} { return "" }
-    lassign [::rcsettings::model::face_size \
-        [::rcsettings::model::effective screen font_name]] size low
-    if {$low ne "true"} { return "$n px" }
-    set m [expr {max(1, round(double($n) / $size))}]
-    return "[expr {$size * $m}] px ($size × $m)"
 }
 
 proc ::rcsettings::ui::form::show_number {id value} {

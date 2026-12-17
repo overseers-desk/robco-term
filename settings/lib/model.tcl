@@ -125,13 +125,18 @@ namespace eval ::rcsettings::model {
         return $out
     }
 
-    # {catalogue_key display_name pixel_size low_resolution} per parsed
-    # `[[fonts]]` row, for the bundled catalogue and the machine's faces alike.
+    # {catalogue_key display_name pixel_size low_resolution pixel_sizes} per
+    # parsed `[[fonts]]` row, for the bundled catalogue and the machine's
+    # faces alike. `pixel_sizes`, the sizes a pixel face is drawn at, arrives
+    # as the raw text of an integer array.
     proc font_pairs {entries} {
         return [lmap entry $entries {
             list [::tomledit::plain [dict get $entry name]] \
                 [::tomledit::plain [dict get $entry text]] \
-                [dict get $entry pixel_size] [dict get $entry low_resolution]
+                [dict get $entry pixel_size] [dict get $entry low_resolution] \
+                [expr {[dict exists $entry pixel_sizes]
+                    ? [regexp -all -inline {\d+} [dict get $entry pixel_sizes]]
+                    : {}}]
         }]
     }
 
@@ -186,17 +191,18 @@ namespace eval ::rcsettings::model {
     }
 
     # The bundled catalogue: {catalogue_key display_name pixel_size
-    # low_resolution} per face.
+    # low_resolution pixel_sizes} per face.
     proc fonts {} {
         variable Fonts
         return $Fonts
     }
 
-    # {pixel_size low_resolution}; a face the listing lacks is a system face.
+    # {pixel_size low_resolution pixel_sizes}; a face the listing lacks is a
+    # system face, scalable and drawn at any size.
     proc face_size {name} {
         variable Fonts
         set f [lsearch -inline -index 0 -exact $Fonts $name]
-        expr {$f eq "" ? "32 false" : [lrange $f 2 3]}
+        expr {$f eq "" ? {32 false {}} : [lrange $f 2 4]}
     }
 
     proc enum_names {} {
