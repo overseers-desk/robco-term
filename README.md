@@ -91,7 +91,7 @@ comes to 1265 by 730, and the first window opens no smaller.
 
 To build from source you need:
 
-- Rust 1.96.1 or newer (developed on 1.97.1),
+- Rust 1.93.1 or newer (developed on 1.97.1),
 - a C++ compiler, for the terminal core's SIMD dependency.
 
 At run time the installed binary wants libstdc++; on Debian and Ubuntu the

@@ -2,9 +2,8 @@
 name = "robco-core"
 version.workspace = true
 edition = "2021"
-# rio-vt publishes no `rust-version`, so this crate states the floor the whole
-# rebuild holds itself to; it was the Rio workspace's pin before 0.5.32.
-rust-version = "1.96.1"
+# rio-vt publishes no `rust-version`, so the terminal core states its own.
+rust-version = "1.93.1"
 description = "RobCo Terminal core: the rio-vt session and its PTY read loop, the grid seam and what reads it (selection, search, hotspots), the bundled font catalogue, and the thresholded pixel-font glyph renderer."
 license = "MIT"
 publish = false

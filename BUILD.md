@@ -4,7 +4,7 @@ What the build requires, why it is arranged this way, and what each package rout
 
 ## Toolchains
 
-Rust 1.96.1 or newer (developed on 1.97.1), and a C++ compiler for the terminal core's SIMD dependency. The SSH stack's crypto (`ring`) uses the same C toolchain and links statically, adding no requirement of its own; on Windows its build also wants `nasm`.
+Rust 1.93.1 or newer (developed on 1.97.1), and a C++ compiler for the terminal core's SIMD dependency. The SSH stack's crypto (`ring`) uses the same C toolchain and links statically, adding no requirement of its own; on Windows its build also wants `nasm`.
 
 ## Platforms
 
