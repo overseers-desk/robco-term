@@ -1,0 +1,5 @@
+name = "GOHU_11_SCALED"
+text = "Gohu 11"
+file = "gohu/GohuFont11NerdFontMono-Regular.ttf"
+pixel_size = 11
+low_resolution = true

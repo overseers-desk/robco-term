@@ -1,0 +1,6 @@
+name = "FIRA_CODE"
+text = "Fira Code"
+file = "fira-code/FiraCode-Regular.ttf"
+pixel_size = 32
+low_resolution = false
+fallback_name = "HACK"

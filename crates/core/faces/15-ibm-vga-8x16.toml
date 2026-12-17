@@ -1,0 +1,6 @@
+name = "IBM_VGA_8x16"
+text = "IBM VGA 8x16"
+file = "oldschool-pc-fonts/PxPlus_IBM_VGA_8x16.ttf"
+pixel_size = 16
+low_resolution = true
+fallback_name = "UNIFONT"

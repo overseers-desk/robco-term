@@ -3636,6 +3636,7 @@ dependencies = [
  "robco-gpu",
  "serde_json",
  "swash",
+ "toml",
  "ttf-parser",
  "unicode-width",
  "wgpu",

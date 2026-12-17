@@ -1,0 +1,5 @@
+name = "UNIFONT_UPPER"
+text = ""
+file = "unifont/unifont_upper.otf"
+pixel_size = 16
+low_resolution = true

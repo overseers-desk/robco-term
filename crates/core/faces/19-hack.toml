@@ -1,0 +1,5 @@
+name = "HACK"
+text = "Hack"
+file = "hack/HackNerdFontMono-Regular.ttf"
+pixel_size = 32
+low_resolution = false

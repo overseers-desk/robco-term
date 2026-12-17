@@ -1,0 +1,5 @@
+name = "BIGBLUE_TERMINAL_SCALED"
+text = "BigBlue Terminal"
+file = "bigblue-terminal/BigBlueTerm437NerdFontMono-Regular.ttf"
+pixel_size = 12
+low_resolution = true

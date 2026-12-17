@@ -1,0 +1,6 @@
+name = "GREYBEARD_SCALED"
+text = "Greybeard"
+file = "greybeard/Greybeard-16px.ttf"
+pixel_size = 16
+low_resolution = true
+fallback_name = "UNIFONT"

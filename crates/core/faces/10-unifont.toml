@@ -1,0 +1,6 @@
+name = "UNIFONT"
+text = "Unifont"
+file = "unifont/unifont.otf"
+pixel_size = 16
+low_resolution = true
+fallback_name = "UNIFONT_UPPER"

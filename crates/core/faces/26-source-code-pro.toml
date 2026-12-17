@@ -1,0 +1,6 @@
+name = "SOURCE_CODE_PRO"
+text = "Source Code Pro"
+file = "source-code-pro/SourceCodePro-Regular.ttf"
+pixel_size = 32
+low_resolution = false
+fallback_name = "JETBRAINS_MONO"

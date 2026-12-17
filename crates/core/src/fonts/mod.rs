@@ -154,51 +154,20 @@ macro_rules! bundled {
             pixel_size: $pixel_size,
             low_resolution: $low,
             fallback_name: $fallback,
-            data: include_bytes!(concat!("../../assets/fonts/", $dir, "/", $file)),
+            data: include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/fonts/", $dir, "/", $file)),
             bold: bundled!(@bold $dir $(, $bold)?),
         }
     };
     (@bold $dir:literal) => { None };
     (@bold $dir:literal, $bold:literal) => {
-        Some(include_bytes!(concat!("../../assets/fonts/", $dir, "/", $bold)) as &'static [u8])
+        Some(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/fonts/", $dir, "/", $bold)) as &'static [u8])
     };
 }
 
-/// The bundled font table, in declared order: the low-resolution faces
-/// first, then the scalable ones, with Departure Mono (low-resolution)
-/// sitting among the latter. The list's order is the font menu's order, so
-/// the order itself is meaningful, not incidental.
-#[rustfmt::skip]
-const BUNDLED: &[BundledFont] = &[
-    bundled!("TERMINESS_SCALED", "Terminess", "terminus", "TerminessNerdFontMono-Regular.ttf", 1.0, 12, true, ""),
-    bundled!("BIGBLUE_TERMINAL_SCALED", "BigBlue Terminal", "bigblue-terminal", "BigBlueTerm437NerdFontMono-Regular.ttf", 1.0, 12, true, ""),
-    bundled!("EXCELSIOR_SCALED", "Fixedsys Excelsior", "fixedsys-excelsior", "FSEX301-L2.ttf", 1.0, 16, true, "UNIFONT"),
-    bundled!("GREYBEARD_SCALED", "Greybeard", "greybeard", "Greybeard-16px.ttf", 1.0, 16, true, "UNIFONT"),
-    bundled!("COMMODORE_PET_SCALED", "Commodore PET", "pet-me", "PetMe.ttf", 0.5, 8, true, "UNSCII_8_SCALED"),
-    bundled!("GOHU_11_SCALED", "Gohu 11", "gohu", "GohuFont11NerdFontMono-Regular.ttf", 1.0, 11, true, ""),
-    bundled!("COZETTE_SCALED", "Cozette", "cozette", "CozetteVector.ttf", 1.0, 13, true, ""),
-    bundled!("UNSCII_8_SCALED", "Unscii 8", "unscii", "unscii-8.ttf", 0.5, 8, true, "UNSCII_8_SCALED"),
-    bundled!("UNSCII_8_THIN_SCALED", "Unscii 8 Thin", "unscii", "unscii-8-thin.ttf", 0.5, 8, true, "UNSCII_8_SCALED"),
-    bundled!("UNIFONT", "Unifont", "unifont", "unifont.otf", 1.0, 16, true, "UNIFONT_UPPER"),
-    bundled!("APPLE_II_SCALED", "Apple ][", "apple2", "PrintChar21.ttf", 0.5, 8, true, "UNSCII_8_SCALED"),
-    bundled!("ATARI_400_SCALED", "Atari 400-800", "atari-400-800", "AtariClassic-Regular.ttf", 0.5, 8, true, "UNSCII_8_SCALED"),
-    bundled!("COMMODORE_64_SCALED", "Commodore 64", "pet-me", "PetMe64.ttf", 0.5, 8, true, "UNSCII_8_SCALED"),
-    bundled!("IBM_EGA_8x8", "IBM EGA 8x8", "oldschool-pc-fonts", "PxPlus_IBM_EGA_8x8.ttf", 0.5, 8, true, "UNSCII_8_SCALED"),
-    bundled!("IBM_VGA_8x16", "IBM VGA 8x16", "oldschool-pc-fonts", "PxPlus_IBM_VGA_8x16.ttf", 1.0, 16, true, "UNIFONT"),
-    bundled!("GALLANT_SCALED", "Gallant", "gallant", "gallant.ttf", 1.0, 22, true, "UNIFONT"),
-    bundled!("TERMINESS", "Terminess", "terminus", "TerminessNerdFontMono-Regular.ttf", 1.0, 32, false, ""),
-    bundled!("CASCADIA_MONO", "Cascadia Mono", "cascadia-mono", "CascadiaMono-Regular.ttf", 1.0, 32, false, "HACK"),
-    bundled!("HACK", "Hack", "hack", "HackNerdFontMono-Regular.ttf", 1.0, 32, false, ""),
-    bundled!("FIRA_CODE", "Fira Code", "fira-code", "FiraCode-Regular.ttf", 1.0, 32, false, "HACK"),
-    bundled!("IOSEVKA", "Iosevka", "iosevka", "IosevkaTermNerdFontMono-Regular.ttf", 1.0, 32, false, ""),
-    bundled!("JETBRAINS_MONO", "JetBrains Mono", "jetbrains-mono", "JetBrainsMonoNerdFontMono-Regular.ttf", 1.0, 32, false, ""),
-    bundled!("MAPLE_MONO", "Maple Mono", "maple-mono", "MapleMono-Regular.ttf", 1.0, 32, false, "JETBRAINS_MONO", bold = "MapleMono-Bold.ttf"),
-    bundled!("MARTIAN_MONO_CONDENSED", "Martian Mono Condensed", "martian-mono", "MartianMono-CnRg.ttf", 1.0, 32, false, "JETBRAINS_MONO"),
-    bundled!("IBM_3278", "IBM 3278", "ibm-3278", "3270-Regular.otf", 1.0, 32, false, "HACK"),
-    bundled!("SOURCE_CODE_PRO", "Source Code Pro", "source-code-pro", "SourceCodePro-Regular.ttf", 1.0, 32, false, "JETBRAINS_MONO"),
-    bundled!("DEPARTURE_MONO_SCALED", "Departure Mono", "departure-mono", "DepartureMono-Regular.otf", 1.0, 11, true, "JETBRAINS_MONO"),
-    bundled!("UNIFONT_UPPER", "", "unifont", "unifont_upper.otf", 1.0, 16, true, ""),
-];
+/// The bundled faces, one per file under `crates/core/faces/`, in the order
+/// of their numbers, which is the font menu's order. `build.rs` turns each
+/// file into one `bundled!` row.
+const BUNDLED: &[BundledFont] = &include!(concat!(env!("OUT_DIR"), "/faces.rs"));
 
 fn resolve_all() -> Vec<FontEntry> {
     let mut all = bundled_fonts().to_vec();

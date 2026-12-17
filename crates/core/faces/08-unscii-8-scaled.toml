@@ -1,0 +1,7 @@
+name = "UNSCII_8_SCALED"
+text = "Unscii 8"
+file = "unscii/unscii-8.ttf"
+pixel_size = 8
+low_resolution = true
+base_width = 0.5
+fallback_name = "UNSCII_8_SCALED"

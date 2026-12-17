@@ -1,0 +1,5 @@
+name = "COZETTE_SCALED"
+text = "Cozette"
+file = "cozette/CozetteVector.ttf"
+pixel_size = 13
+low_resolution = true

@@ -1,0 +1,6 @@
+name = "GALLANT_SCALED"
+text = "Gallant"
+file = "gallant/gallant.ttf"
+pixel_size = 22
+low_resolution = true
+fallback_name = "UNIFONT"

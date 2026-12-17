@@ -1,0 +1,7 @@
+name = "APPLE_II_SCALED"
+text = "Apple ]["
+file = "apple2/PrintChar21.ttf"
+pixel_size = 8
+low_resolution = true
+base_width = 0.5
+fallback_name = "UNSCII_8_SCALED"

@@ -1,0 +1,5 @@
+name = "JETBRAINS_MONO"
+text = "JetBrains Mono"
+file = "jetbrains-mono/JetBrainsMonoNerdFontMono-Regular.ttf"
+pixel_size = 32
+low_resolution = false

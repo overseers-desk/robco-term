@@ -1,0 +1,6 @@
+name = "DEPARTURE_MONO_SCALED"
+text = "Departure Mono"
+file = "departure-mono/DepartureMono-Regular.otf"
+pixel_size = 11
+low_resolution = true
+fallback_name = "JETBRAINS_MONO"

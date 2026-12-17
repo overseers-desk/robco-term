@@ -1,0 +1,5 @@
+name = "TERMINESS_SCALED"
+text = "Terminess"
+file = "terminus/TerminessNerdFontMono-Regular.ttf"
+pixel_size = 12
+low_resolution = true

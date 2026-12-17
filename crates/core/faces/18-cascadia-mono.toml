@@ -1,0 +1,6 @@
+name = "CASCADIA_MONO"
+text = "Cascadia Mono"
+file = "cascadia-mono/CascadiaMono-Regular.ttf"
+pixel_size = 32
+low_resolution = false
+fallback_name = "HACK"

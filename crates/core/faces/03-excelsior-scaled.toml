@@ -1,0 +1,6 @@
+name = "EXCELSIOR_SCALED"
+text = "Fixedsys Excelsior"
+file = "fixedsys-excelsior/FSEX301-L2.ttf"
+pixel_size = 16
+low_resolution = true
+fallback_name = "UNIFONT"

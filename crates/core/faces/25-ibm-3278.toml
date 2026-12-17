@@ -1,0 +1,6 @@
+name = "IBM_3278"
+text = "IBM 3278"
+file = "ibm-3278/3270-Regular.otf"
+pixel_size = 32
+low_resolution = false
+fallback_name = "HACK"
