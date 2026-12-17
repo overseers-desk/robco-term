@@ -1229,8 +1229,8 @@ proc ::rcsettings::ui::form::screen_picker {body} {
         bind $g <Configure> [list ::rcsettings::ui::form::flow %W %w]
         incr row
     }
-    # What the checked screen is, beside the rows and as tall as all of them.
-    # A fixed wrap width keeps the column from resizing as the choice moves.
+    # A fixed wrap width keeps the description column from resizing as the
+    # choice moves.
     ttk::labelframe $f.about -text ""
     ttk::label $f.about.text -wraplength 260 -justify left -anchor nw
     pack $f.about.text -fill both -expand 1 -padx 6 -pady 4
@@ -1239,7 +1239,6 @@ proc ::rcsettings::ui::form::screen_picker {body} {
     set Picker $f
 }
 
-# Title and text of the description column follow the checked screen.
 proc ::rcsettings::ui::form::show_description {} {
     variable Picker
     variable Choice

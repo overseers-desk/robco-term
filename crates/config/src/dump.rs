@@ -17,8 +17,8 @@
 //! each shell comes with, every field resolved (a consumer never redoes the
 //! diff-against-default resolution `presets.rs` states them in),
 //! `[[screen_groups]]` the headings the built-in screens are offered under,
-//! each naming its screens in the order offered and their descriptions
-//! beside them, `[[fonts]]`
+//! each naming its screens in the order offered and giving a `descriptions`
+//! list in the same order, `[[fonts]]`
 //! the bundled font catalogue, and `[values]` the admissible strings for
 //! each enum key.
 //!
@@ -217,8 +217,8 @@ mod tests {
         assert!(deep_blue.contains_key("brightness"));
         assert!(deep_blue.contains_key("font_name"));
 
-        // Every built-in screen is offered under exactly one heading, its
-        // description beside it.
+        // Every built-in screen is offered under exactly one heading, with
+        // one description each.
         let groups = doc["screen_groups"].as_array_of_tables().unwrap();
         for g in groups.iter() {
             let count = |key: &str| g[key].as_array().unwrap().len();
