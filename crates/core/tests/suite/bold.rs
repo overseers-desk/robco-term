@@ -1,7 +1,7 @@
 //! Bold text drawn from a face's bold drawing.
 //!
-//! A catalogue row may name a bold file (`FontEntry::bold`); Maple Mono is the
-//! one that does. Bold text in such a face shapes to the bold drawing and
+//! A catalogue row may name a bold file (`FontEntry::bold`); Martian Mono Condensed
+//! is one that does. Bold text in such a face shapes to the bold drawing and
 //! takes its own atlas slot. Every other face draws bold text in its regular
 //! weight, so a bold cell there is the regular glyph, slot and all.
 
@@ -36,13 +36,19 @@ fn ink(atlas: &GlyphAtlas) -> u64 {
 
 #[test]
 fn bold_shapes_to_the_bold_drawing_where_the_face_has_one() {
-    for (name, own_bold) in [("MAPLE_MONO", true), ("CASCADIA_MONO", false)] {
+    for (name, own_bold) in [("MARTIAN_MONO_CONDENSED", true), ("CASCADIA_MONO", false)] {
         let entry = font_by_name(name, FontSource::Bundled).unwrap();
         let px = sizing::resolve(entry, &SizingRequest::default()).raster_pixel_size as f32;
         let mut font = FontContext::new(entry);
         let regular = font.covering_glyphs_for("M", px, false)[0].0;
         let bold = font.covering_glyphs_for("M", px, true)[0].0;
         assert_eq!(regular, font.font_id, "{name}: regular M left the face");
+        if name == "MARTIAN_MONO_CONDENSED" {
+            // Its regular file is ExtraLight, lighter than 400; regular text
+            // must still shape from it and not from the bold file.
+            let weight = font.font_system.db().face(regular).expect("regular face").weight.0;
+            assert!(weight < 400, "{name}: regular M shaped from a face of weight {weight}");
+        }
         assert_eq!(
             bold != regular,
             own_bold,
@@ -52,13 +58,13 @@ fn bold_shapes_to_the_bold_drawing_where_the_face_has_one() {
     }
 }
 
-/// Maple Mono's bold M is its own glyph with more ink than the regular one;
+/// Martian Mono Condensed's bold M is its own glyph with more ink than the regular one;
 /// Cascadia Mono's bold M is the regular glyph's slot.
 #[test]
 fn a_bold_cell_draws_the_bold_glyph_or_the_regular_one() {
     let Some((gpu, _lock)) = gpu() else { return };
     let withheld: String = ascii_charset().chars().filter(|c| *c != 'M').collect();
-    for name in ["MAPLE_MONO", "CASCADIA_MONO"] {
+    for name in ["MARTIAN_MONO_CONDENSED", "CASCADIA_MONO"] {
         let entry = font_by_name(name, FontSource::Bundled).unwrap();
         let resolved = sizing::resolve(entry, &SizingRequest::default());
         let mode = Rasterization::for_face(&resolved);

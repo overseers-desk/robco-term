@@ -1,6 +1,7 @@
 name = "MARTIAN_MONO_CONDENSED"
 text = "Martian Mono Condensed"
-file = "martian-mono/MartianMono-CnRg.ttf"
+file = "martian-mono/MartianMono-CnxLt.ttf"
 pixel_size = 32
 low_resolution = false
 fallback_name = "JETBRAINS_MONO"
+bold = "martian-mono/MartianMono-CnRg.ttf"
