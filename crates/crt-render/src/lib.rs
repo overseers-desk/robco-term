@@ -86,9 +86,9 @@
 //!   `shaders/tape_label/`, the metals' oracles and all five per-pass tests.
 //!   Each still mounts standalone there, outside this chain.
 //! - **Curvature closure**: the `ScreenCurvature` and `FrameSize` uniforms
-//!   in [`params`] are the exact numbers `term::distortion` must invert; both
-//!   are already scaled by `normalizedScreenScale` there, so the inverse takes
-//!   them as they stand.
+//!   in [`params`] are the exact numbers `term::distortion` maps a click by;
+//!   both are already scaled by `normalizedScreenScale` there, so the pointer
+//!   takes them as they stand.
 
 //!
 //! One further module came with the pass ports: [`color`], the color-helper

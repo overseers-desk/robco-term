@@ -1,12 +1,11 @@
-//! Inverse screen-curvature distortion: undoes the CRT-tube warp applied to
-//! the terminal grid so a pointer click can be mapped back to a grid cell.
+//! Screen curvature on the pointer's side: a click on the bent glass mapped
+//! to the grid cell drawn under it, and a grid cell mapped to where it shows.
 //!
-//! The forward warp bends the flat terminal grid outward to fake a CRT
-//! tube's curvature; a pointer click lands on the bent (visible) surface, so
-//! before it can be turned into a grid cell it has to be pushed back through
-//! the same warp. This reuses the *forward* warp's own math to approximate
-//! the inverse (curvature is small and the warp is close to involutive at
-//! the magnitudes this app uses), rather than deriving an exact inverse.
+//! The shader draws, at each point of the glass, the grid texel its warp
+//! sends that point to. A click is therefore mapped by the same warp in the
+//! same direction, and lands exactly on what was drawn under it. The other
+//! direction needs the warp's inverse, which has no closed form;
+//! [`forward_distort`] approximates it.
 //!
 //! Applied on every pointer path (press, release, move) from day one:
 //! `app`'s window/mouse code is expected to call
@@ -51,14 +50,13 @@ pub struct Point {
     pub y: f64,
 }
 
-/// Inverse-distortion transform: a pointer coordinate in well-pixel space
-/// (`x`, `y`) maps to a coordinate in the grid's own space, undoing the CRT
-/// curvature warp.
+/// Click to grid: a pointer coordinate in well-pixel space (`x`, `y`) maps
+/// to the point in the grid's own space that the glass draws there.
 ///
-/// The renderer's three steps, run backwards. It normalizes over the well,
+/// The renderer's own steps, in its order. It normalizes over the well,
 /// because that is the span the shader's own kernel is written in; it
-/// expands by the chassis frame padding and applies the quadratic
-/// correction centered on the frame's midpoint; then it scales back to well
+/// expands by the chassis frame padding and applies the warp centered on
+/// the frame's midpoint; then it scales back to well
 /// pixels and subtracts where the grid starts inside the well.
 ///
 /// The margin is not a term here. It reaches the picture by shrinking the
@@ -115,47 +113,19 @@ pub fn normalized_screen_scale(width: f64, height: f64) -> f64 {
     1024.0 / (0.5 * width + 0.5 * height).max(1.0)
 }
 
-/// Forward screen-curvature distortion: the warp kernel a CRT shader
-/// applies to bend the flat terminal grid onto the curved glass, expressed
-/// here as the identical scalar kernel operating on plain `f64`s (this
-/// crate has no GPU pipeline, so this is not literally the shader).
+/// Grid to glass: where a point in [`correct_distortion`]'s output space
+/// (grid pixels) shows on the glass, in its input space (well pixels). The
+/// input method's candidate window is placed by it.
 ///
-/// The curvature factor combines the same three inputs
-/// [`DistortionParams`] carries separately (`screen_curvature *
-/// screen_curvature_size * normalized_screen_scale`), combined here exactly
-/// as a shader's uniform upload would combine them, so this crate and a GPU
-/// pass in `crt-render` name and compute the same scalar from the
-/// same inputs.
-///
-/// [`correct_distortion`] reuses this exact kernel -- the only nonlinear
-/// step in either direction -- to *approximate* its own inverse rather than
-/// solving the cubic that would exactly undo it (see this module's top doc
-/// comment). `forward_distort` reapplies that same kernel once rather than
-/// inverting it properly (e.g. by Newton iteration): this wires the pointer
-/// to the same curvature approximation the renderer uses and proves the two
-/// independently-sourced implementations agree, it does not improve on the
-/// approximation's own accuracy.
-///
-/// [`DistortionParams`] is reused for the input/output units so this
-/// composes directly with [`correct_distortion`]: `(x, y)` is a point in
-/// [`correct_distortion`]'s *output* domain (grid pixels), and the result
-/// is a point back in its *input* domain (well pixels). The grid origin,
-/// the well normalization and the frame padding are exactly undone --
-/// ordinary invertible affine algebra, not part of the warp -- which is
-/// what makes `forward_distort(correct_distortion(x, y, p), p)` the exact
-/// identity when `p.screen_curvature` is `0.0` (the kernel term vanishes
-/// entirely, so no approximation is in play at all) for *any* frame size
-/// or width/height/total_width/total_height. For nonzero
-/// curvature the round trip is only approximate, and the error grows with
-/// curvature: measured (production-scale geometry, `screen_curvature` at
-/// each preset's own value, `screen_curvature_size` `0.6`,
-/// `normalized_screen_scale` `1.2`) at `0.1` curvature the worst sampled
-/// point across the visible screen is off by ~4.5% of the screen's width;
-/// at `0.5` (e.g. "Commodore 64"/"Apple ][") ~38%; at `0.7` (the highest
-/// curvature any preset uses, "Commodore PET") ~73%. This reflects the
-/// approximation's own inherent error, not a defect this implementation
-/// introduces -- see the `forward_after_inverse_*` tests for the measured
-/// numbers this doc comment states.
+/// Approximate. The exact answer is the inverse of the shader's warp, which
+/// has no closed form; this applies the warp once more instead. The frame
+/// padding, well normalization and grid origin are undone exactly, so at
+/// zero curvature the round trip through [`correct_distortion`] is the
+/// identity, and the error grows with curvature. At production-scale
+/// geometry (`normalized_screen_scale` `1.2`) the worst point on the glass is
+/// off by about 4.5% of the screen's width at curvature `0.1`, 38% at `0.5`
+/// ("Commodore 64", "Apple ][") and 73% at `0.7` ("Commodore PET"), the
+/// highest any preset uses. The `round_trip_*` tests hold those figures.
 pub fn forward_distort(x: f64, y: f64, p: &DistortionParams) -> Point {
     // Undo `correct_distortion`'s grid origin and its final well-pixel
     // scale, landing back in the normalized domain its own kernel step
@@ -332,7 +302,7 @@ mod tests {
     /// undoes is `correct_distortion`'s own, applied in reverse -- exact
     /// algebra either way.
     #[test]
-    fn forward_after_inverse_is_exact_identity_at_zero_curvature() {
+    fn round_trip_is_exact_identity_at_zero_curvature() {
         let p = DistortionParams {
             width: 800.0,
             height: 600.0,
@@ -361,18 +331,16 @@ mod tests {
         }
     }
 
-    /// Nonzero curvature: the round trip is only
-    /// approximate above zero curvature (the forward kernel is reused as
-    /// its own inverse rather than solving for an exact one -- see
-    /// `forward_distort`'s doc comment), and the error grows with
-    /// curvature. These are the measured worst-case errors
+    /// Nonzero curvature: the round trip is only approximate
+    /// (`forward_distort` reapplies the warp rather than inverting it --
+    /// see its doc comment), and the error grows with curvature. These are the measured worst-case errors
     /// (production-scale window geometry, a 5x5 grid spanning the visible
     /// screen, every `screen_curvature` value any bundled preset uses)
     /// that back the numbers in `forward_distort`'s doc comment; the
     /// bounds below are those measurements with ~15-20% headroom, not a
     /// tight theoretical bound.
     #[test]
-    fn forward_after_inverse_stays_within_the_measured_tolerance_across_curvature() {
+    fn round_trip_stays_within_the_measured_tolerance_across_curvature() {
         let base = DistortionParams {
             width: 800.0,
             height: 600.0,

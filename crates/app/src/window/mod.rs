@@ -1361,11 +1361,12 @@ impl TerminalSurface {
     ///
     /// The window shows the bent picture directly rather than a flat
     /// rendered image, so the cell is pushed through
-    /// `term::distortion::forward_distort` -- the same map the pointer path
-    /// inverts on every click -- and the bank column's width is added,
-    /// because the well starts where the casting stops. The caret the
-    /// candidate window is told about is therefore the caret the user can
-    /// see, which is what the rectangle is for.
+    /// `term::distortion::forward_distort`, the pointer's warp run the other
+    /// way, and the bank column's width is added, because the well starts
+    /// where the casting stops. The candidate window is told about the
+    /// caret the user can see, near enough at gentle curvature; at the
+    /// strongest presets it can land well off it, since that map is only
+    /// approximate.
     ///
     /// `None` when there is no channel, or when the cursor is not on the visible
     /// screen at all (scrolled back into history): there is no caret on the
@@ -2711,8 +2712,9 @@ mod tests {
              display's scale factor"
         );
 
-        // Which is the point: every uniform normalised by the screen scale is
-        // the same on both, rather than half on the 2x display.
+        // Which is the point: every uniform measured in logical pixels,
+        // directly or through the screen scale, is the same on both, rather
+        // than half on the 2x display.
         let (a, b) = (params(&cfg, &one), params(&cfg, &two));
         for name in ["ScreenCurvature", "FrameSize", "screenRadius"] {
             let (x, y) = (a.get(name).unwrap(), b.get(name).unwrap());
