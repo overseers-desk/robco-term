@@ -1262,15 +1262,19 @@ proc ::rcsettings::ui::form::screen_picker {body} {
         bind $g <Configure> [list ::rcsettings::ui::form::flow %W %w]
         incr row
     }
-    # To the right, the checked screen's picture, or its description where
-    # it has none, in a box of the pictures' size whichever it shows, so
-    # the rows keep their width as the choice moves.
+    # To the right, the checked screen's picture, or where it has none its
+    # description in a frame titled with its name, in a box of the
+    # pictures' size whichever it shows, so the rows keep their width as the
+    # choice moves.
     variable PictureSize
     lassign $PictureSize w h
     ttk::frame $f.about -width $w -height $h
     pack propagate $f.about 0
-    ttk::label $f.about.show -wraplength $w -justify left -anchor nw
-    pack $f.about.show -fill both -expand 1
+    ttk::label $f.about.show -anchor nw
+    ttk::labelframe $f.about.box -text ""
+    ttk::label $f.about.box.text -wraplength [expr {$w - 24}] \
+        -justify left -anchor nw
+    pack $f.about.box.text -fill both -expand 1 -padx 6 -pady 4
     grid $f.about -row 0 -column 2 -rowspan [expr {max($row, 1)}] \
         -sticky nw -padx {12 0} -pady 2
     set Picker $f
@@ -1281,11 +1285,15 @@ proc ::rcsettings::ui::form::show_picture {} {
     variable Choice
     if {![winfo exists $Picker.about]} { return }
     set photo [picture [::rcsettings::model::screen_file $Choice]]
+    pack forget $Picker.about.show $Picker.about.box
     if {$photo ne ""} {
-        $Picker.about.show configure -image $photo -text ""
+        $Picker.about.show configure -image $photo
+        pack $Picker.about.show -fill both -expand 1
     } else {
-        $Picker.about.show configure -image "" \
+        $Picker.about.box configure -text $Choice
+        $Picker.about.box.text configure \
             -text [::rcsettings::model::screen_description $Choice]
+        pack $Picker.about.box -fill both -expand 1
     }
 }
 

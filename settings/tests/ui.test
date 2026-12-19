@@ -899,7 +899,7 @@ test picker-13.1 {the built-in screens are radio buttons under the dump's headin
         $::rcsettings::ui::form::Choice
 } -cleanup {destroy .t131} -result {1 1 TRadiobutton 1 {Light Mode}}
 
-test picker-13.1a {the box beside the rows shows the checked screen's picture, or its description where it has none} -constraints {tk realBinary} -body {
+test picker-13.1a {the box beside the rows shows the checked screen's picture, or its description in a frame titled with its name where it has none} -constraints {tk realBinary} -body {
     sf_init "\[screen\]\nname = \"Light Mode\"\n"
     sf_reset_state
     sf_build_pages .t131a
@@ -907,14 +907,17 @@ test picker-13.1a {the box beside the rows shows the checked screen's picture, o
     set seen {}
     foreach name {{Light Mode} {Deep Blue}} {
         if {$name ne "Light Mode"} { [picker_button $name] invoke }
-        set image [$about.show cget -image]
-        lappend seen [expr {$image eq ""
-            ? [$about.show cget -text] eq [::rcsettings::model::screen_description $name]
-            : [list [image width $image] [image height $image]]}]
+        lappend seen [expr {[winfo manager $about.box] ne ""
+            ? [list [$about.box cget -text] \
+                [expr {[$about.box.text cget -text]
+                    eq [::rcsettings::model::screen_description $name]}] \
+                [winfo manager $about.show]]
+            : [list [image width [$about.show cget -image]] \
+                [image height [$about.show cget -image]]]}]
     }
     list $seen [dict get [grid info $about] -column] \
         [list [winfo reqwidth $about] [winfo reqheight $about]]
-} -cleanup {destroy .t131a} -result {{1 {480 270}} 2 {480 270}}
+} -cleanup {destroy .t131a} -result {{{{Light Mode} 1 {}} {480 270}} 2 {480 270}}
 
 test picker-13.2 {a button chooses its screen whole} -constraints {tk realBinary} -body {
     sf_init "\[screen\]\nname = \"Deep Blue\"\n"
