@@ -3,9 +3,8 @@
 //! `screens/base.toml` holds the values every screen is written against.
 //! Each folder there is a group: its `group.toml` names the heading, and
 //! each other `.toml` in it is one screen, embedded with its file name less
-//! `.toml`, the name the settings window finds its picture by. The order
-//! the screens are offered in is each file's `weight`, which
-//! `src/presets.rs` reads; nothing here parses TOML, and the files are
+//! `.toml`. The order the screens are offered in is each file's `weight`,
+//! which `src/presets.rs` reads; nothing here parses TOML, and the files are
 //! listed in name order only so the generated code is the same on every
 //! system.
 

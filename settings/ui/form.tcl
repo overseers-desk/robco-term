@@ -197,9 +197,9 @@ namespace eval ::rcsettings::ui::form {
     # The screen picker's frame, and the name its radio buttons share.
     variable Picker ""
     variable Choice ""
-    # The size the screens' pictures under screens/ beside this file are
-    # made at, and the photos already read, file name -> image ("" for a
-    # screen with no picture).
+    # The size the pictures in the screens/ folder beside this file are made
+    # at, and the photos already read, file name -> image ("" for a screen
+    # with no picture).
     variable PictureSize {480 270}
     variable Pictures [dict create]
     variable Here [file dirname [file normalize [info script]]]
