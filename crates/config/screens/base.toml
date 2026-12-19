@@ -20,6 +20,7 @@ font_name = "CASCADIA_MONO"
 font_source = "bundled_fonts"
 pixel_size = 0
 pixel_scale = 2
+outline_only = false
 font_width = 1.0
 line_spacing = 0.1
 margin = 0.0

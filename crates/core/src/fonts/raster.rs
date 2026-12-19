@@ -43,6 +43,19 @@ pub fn glyph_mask(scaler: &mut Scaler, glyph_id: u16) -> Option<Image> {
         .render(scaler, glyph_id)
 }
 
+/// [`glyph_mask`] without the strike: the glyph's outline at every size.
+///
+/// For a screen that says `outline_only`, whose face is scalable and whose
+/// file also embeds strikes, such as `TERMINESS`. That face is chosen for its
+/// outline, and a size that happens to land on a strike would otherwise show
+/// a one-bit picture where every other size shows grey edges. A
+/// low-resolution face never comes here (`ResolvedFont::outline_only`).
+pub fn glyph_mask_outline(scaler: &mut Scaler, glyph_id: u16) -> Option<Image> {
+    Render::new(&[Source::Outline])
+        .format(Format::Alpha)
+        .render(scaler, glyph_id)
+}
+
 /// The same glyph rasterised three times as wide, for the LCD filter: one
 /// coverage per third of a pixel, which is one per stripe.
 ///

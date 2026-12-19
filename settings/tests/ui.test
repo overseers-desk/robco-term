@@ -35,11 +35,12 @@ testConstraint menuColumns [expr {[testConstraint tk] && [tk windowingsystem] ne
 
 # The keys the form deliberately does not show, and why. The first four are
 # what docs/config.md marks as read by nothing in this build;
-# `screen.name` is the screen picker rather than a row of its own, and
-# `chassis.shown` is the Shell row's `none`.
+# `screen.name` is the screen picker rather than a row of its own;
+# `screen.outline_only` comes with the screen that says it and has no row;
+# and `chassis.shown` is the Shell row's `none`.
 set ::unshown {
     general {show_menubar use_custom_command custom_command}
-    screen  {blinking_cursor name}
+    screen  {blinking_cursor name outline_only}
     chassis {shown}
     critters {}
     serial   {}

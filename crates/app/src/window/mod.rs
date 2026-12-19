@@ -350,6 +350,7 @@ fn sizing_request(cfg: &Config, scale_factor: f64) -> SizingRequest {
         font_size: cfg.general.font_size,
         pixel_size: cfg.screen.pixel_size,
         pixel_scale: cfg.screen.pixel_scale,
+        outline_only: cfg.screen.outline_only,
         line_spacing: cfg.screen.line_spacing,
         font_width: cfg.screen.font_width,
         device_pixel_ratio: scale_factor,

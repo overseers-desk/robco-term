@@ -20,7 +20,7 @@
 //!   whole chassis draw): `chassis.shown`, `chassis.shell`.
 //! - **Texture source swap** (a different glyph or LED-bank atlas must be
 //!   built and bound, not just re-parameterized): `screen.font_name`,
-//!   `screen.font_source`, `chassis.bank_font_name`,
+//!   `screen.font_source`, `screen.outline_only`, `chassis.bank_font_name`,
 //!   `general.led_characters`, `chassis.channel_indicator`,
 //!   `chassis.channel_display`.
 //!
@@ -61,6 +61,7 @@ pub const STRUCTURAL: &[&str] = &[
     "screen.font_source",
     "screen.pixel_size",
     "screen.pixel_scale",
+    "screen.outline_only",
     "screen.font_width",
     "screen.line_spacing",
     "screen.margin",

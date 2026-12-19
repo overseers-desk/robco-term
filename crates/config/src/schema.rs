@@ -148,6 +148,10 @@ pub struct ScreenSettings {
     /// How many logical pixels each of a pixel face's pixels covers, to the
     /// nearest whole device pixel. A scalable face ignores it.
     pub pixel_scale: u32,
+    /// Draw a scalable face from its outline at every size, never from a
+    /// bitmap strike the file embeds at the size it lands on. A pixel face
+    /// ignores it: its strikes are its drawing.
+    pub outline_only: bool,
     pub font_width: f64,
     pub line_spacing: f64,
     pub margin: f64,

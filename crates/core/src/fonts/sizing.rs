@@ -27,6 +27,9 @@ pub struct SizingRequest {
     pub pixel_size: u32,
     /// The magnification in logical pixels; 0 counts as 1.
     pub pixel_scale: u32,
+    /// The screen asks for its face's outline at every size, and never a
+    /// bitmap strike the file embeds.
+    pub outline_only: bool,
     pub line_spacing: f64,
     pub font_width: f64,
     pub device_pixel_ratio: f64,
@@ -38,6 +41,7 @@ impl Default for SizingRequest {
             font_size: 24,
             pixel_size: 0,
             pixel_scale: 2,
+            outline_only: false,
             line_spacing: 0.1,
             font_width: 1.0,
             device_pixel_ratio: 1.0,
@@ -55,6 +59,11 @@ pub struct ResolvedFont {
     pub integer_scale: u32,
     /// Antialiasing turns off exactly when the face is low-resolution.
     pub antialias: bool,
+    /// Glyphs come from the outline even where the file embeds a bitmap
+    /// strike at [`Self::raster_pixel_size`]. Only ever true for a scalable
+    /// face: a low-resolution face's strikes are its drawing, and its
+    /// outline thresholded at that size loses stems (`fonts::raster`).
+    pub outline_only: bool,
     /// Horizontal squeeze, `baseWidth * fontWidth`.
     ///
     /// The renderer only honors this when it keeps the cell
@@ -90,6 +99,7 @@ pub fn resolve(entry: &FontEntry, req: &SizingRequest) -> ResolvedFont {
         raster_pixel_size,
         integer_scale,
         antialias: !entry.low_resolution,
+        outline_only: req.outline_only && !entry.low_resolution,
         font_width: entry.base_width * req.font_width,
         line_spacing: (raster_pixel_size as f64 * req.line_spacing).round() as i32,
         family: if entry.family.is_empty() {
@@ -217,6 +227,19 @@ mod tests {
         let snapped = snap_font_width(8, r.integer_scale, r.font_width);
         r.font_width = snapped;
         assert!(is_pixel_exact_width(8, &r));
+    }
+
+    #[test]
+    fn outline_only_reaches_a_scalable_face_and_not_a_pixel_one() {
+        let ask = SizingRequest {
+            outline_only: true,
+            ..Default::default()
+        };
+        let scalable = font_by_name("TERMINESS", FontSource::Bundled).unwrap();
+        let pixel = font_by_name("TERMINESS_SCALED", FontSource::Bundled).unwrap();
+        assert!(resolve(scalable, &ask).outline_only);
+        assert!(!resolve(pixel, &ask).outline_only);
+        assert!(!resolve(scalable, &SizingRequest::default()).outline_only);
     }
 
     #[test]

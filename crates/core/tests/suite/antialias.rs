@@ -41,6 +41,10 @@
 //! it. That is asserted below rather than worked around, and the same face
 //! one pixel off a strike is the counterexample that keeps the assertion from
 //! being a description of a bug.
+//!
+//! A screen that says `outline_only` steps out of the rule: its face is drawn
+//! from the outline at every size, strike or no strike. That is asserted
+//! beside the `TERMINESS` test, at the same 24 px.
 
 use gpu::harness::GpuLock;
 use term::atlas::Rasterization;
@@ -300,5 +304,29 @@ fn terminess_takes_its_strike_even_with_antialiasing_on() {
          readback), so the coverage mode is not reaching the atlas at all",
         off_strike.atlas_intermediate,
         off_strike.image_intermediate
+    );
+}
+
+/// The same face at the same shipped size, on a screen that says
+/// `outline_only`: the strike at 24 ppem is passed over and the outline is
+/// drawn, so the picture has grey edges.
+#[test]
+fn terminess_with_outline_only_takes_its_outline_at_a_strike_size() {
+    let Some((gpu, _lock)) = gpu() else { return };
+    let entry = font_by_name("TERMINESS", FontSource::Bundled).expect("TERMINESS");
+    let request = SizingRequest {
+        outline_only: true,
+        ..SizingRequest::default()
+    };
+    assert_eq!(sizing::resolve(entry, &request).raster_pixel_size, 24);
+
+    let outline = ink_at(&gpu, entry, request);
+    assert_eq!(outline.mode, Rasterization::Coverage);
+    assert!(
+        outline.atlas_intermediate > 0 && outline.image_intermediate > 0,
+        "TERMINESS at 24 px with outline_only is still binary ({} atlas, {} \
+         readback), so the strike is still being drawn",
+        outline.atlas_intermediate,
+        outline.image_intermediate
     );
 }

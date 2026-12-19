@@ -163,8 +163,13 @@ fn rasterise(
     bold: bool,
     glyph_id: u16,
     rasterization: Rasterization,
+    outline_only: bool,
 ) -> Option<Raster> {
-    let image = raster::glyph_mask(scaler, glyph_id)?;
+    let image = if outline_only {
+        raster::glyph_mask_outline(scaler, glyph_id)?
+    } else {
+        raster::glyph_mask(scaler, glyph_id)?
+    };
     let (w, h) = (image.placement.width, image.placement.height);
     if w == 0 || h == 0 {
         return None;
@@ -271,6 +276,9 @@ pub struct GlyphAtlas {
     /// The size everything in here was rasterised at. Recorded so a DPR change
     /// under a pixel face can assert it did *not* move.
     pub raster_pixel_size: u32,
+    /// Whether glyphs are drawn from the outline even at a strike's size
+    /// ([`ResolvedFont::outline_only`]), kept for the glyphs appended later.
+    outline_only: bool,
     /// How many times the texture behind [`Self::view`] has been replaced,
     /// which happens when a glyph is appended past the allocated height.
     /// Anything holding a bind group over this atlas records the number it
@@ -351,8 +359,13 @@ impl GlyphAtlas {
         if self.blank.contains(&key) {
             return None;
         }
-        let raster =
-            font.glyph_raster(c, key.1, self.raster_pixel_size as f32, self.rasterization);
+        let raster = font.glyph_raster(
+            c,
+            key.1,
+            self.raster_pixel_size as f32,
+            self.rasterization,
+            self.outline_only,
+        );
         let placed = raster.and_then(|r| self.append(device, queue, r));
         if placed.is_none() {
             self.blank.insert(key);
@@ -701,6 +714,7 @@ impl FontContext {
         bold: bool,
         px: f32,
         rasterization: Rasterization,
+        outline_only: bool,
     ) -> Option<Raster> {
         let bold = bold && self.bold;
         let mut buf = [0u8; 4];
@@ -715,7 +729,7 @@ impl FontContext {
             .size(px)
             .hint(true)
             .build();
-        rasterise(&mut scaler, c, bold, glyph_id, rasterization)
+        rasterise(&mut scaler, c, bold, glyph_id, rasterization, outline_only)
     }
 
     /// Cell metrics for a face at a given raster size. The advance comes from
@@ -729,10 +743,12 @@ impl FontContext {
         // was drawn to: its own advance and its own baseline. The outline's
         // are another drawing's. Terminess's outline puts the baseline two
         // rows below the 16 and 24 px strikes' own, and its advance is a
-        // pixel narrower than the 14 and 18 px strikes' glyphs.
+        // pixel narrower than the 14 and 18 px strikes' glyphs. A screen
+        // drawn from the outline at every size takes the outline's cell.
         let strike = self
             .font_system
             .get_font(self.font_id, fontdb::Weight::NORMAL)
+            .filter(|_| !resolved.outline_only)
             .and_then(|f| {
                 crate::fonts::metrics::strikes(f.data())
                     .into_iter()
@@ -837,7 +853,14 @@ impl FontContext {
                 .hint(true)
                 .build();
             for (c, glyph_id) in wanted {
-                if let Some(r) = rasterise(&mut scaler, c, false, glyph_id, rasterization) {
+                if let Some(r) = rasterise(
+                    &mut scaler,
+                    c,
+                    false,
+                    glyph_id,
+                    rasterization,
+                    resolved.outline_only,
+                ) {
                     rasters.push(r);
                 }
             }
@@ -909,6 +932,7 @@ impl FontContext {
             cell,
             rasterization,
             raster_pixel_size: resolved.raster_pixel_size,
+            outline_only: resolved.outline_only,
             generation: 0,
             bold: self.bold,
             slots,
