@@ -7,10 +7,9 @@
 //! direction needs the warp's inverse, which has no closed form;
 //! [`forward_distort`] approximates it.
 //!
-//! Applied on every pointer path (press, release, move) from day one:
-//! `app`'s window/mouse code is expected to call
-//! [`correct_distortion`] before turning a widget-space point into a
-//! terminal-grid coordinate.
+//! Applied on every pointer path (press, release, move): `app`'s
+//! window/mouse code calls [`correct_distortion`] before turning a
+//! widget-space point into a terminal-grid coordinate.
 
 /// The screen/chassis geometry and runtime settings the distortion
 /// transform needs: `width`/`height` are the well, the rectangle the
@@ -331,9 +330,8 @@ mod tests {
         }
     }
 
-    /// Nonzero curvature: the round trip is only approximate
-    /// (`forward_distort` reapplies the warp rather than inverting it --
-    /// see its doc comment), and the error grows with curvature. These are the measured worst-case errors
+    /// Nonzero curvature: the round trip is only approximate, and the error
+    /// grows with curvature. These are the measured worst-case errors
     /// (production-scale window geometry, a 5x5 grid spanning the visible
     /// screen, every `screen_curvature` value any bundled preset uses)
     /// that back the numbers in `forward_distort`'s doc comment; the

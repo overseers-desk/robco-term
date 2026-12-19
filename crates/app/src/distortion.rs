@@ -1,4 +1,4 @@
-//! Inverse screen-curvature distortion.
+//! Screen-curvature distortion, on the pointer path.
 //!
 //! One copy of this exists, in [`term::distortion`], because two features
 //! needed it: the pointer path, which turns a click into a cell, and

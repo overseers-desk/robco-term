@@ -19,7 +19,7 @@
 //! `modifiers`, what was held with it, from which the cell and the link under
 //! it are worked out afresh; `gesture` ([`PointerGesture`]), what a gesture
 //! leaves for the events after it; and `well` and `settings`, which together
-//! are the whole of the inverse-distortion transform.
+//! are the whole of the click-to-grid transform.
 
 use std::time::{Duration, Instant};
 
@@ -123,7 +123,7 @@ impl TerminalSurface {
     }
 
     /// A window pixel in the grid's own space: past the bank column and
-    /// through the inverse distortion, measured from the grid's corner.
+    /// through the curvature map, measured from the grid's corner.
     ///
     /// The bank column is subtracted first because every term after it is the
     /// glass's own: the distortion is the curvature of a tube that starts where

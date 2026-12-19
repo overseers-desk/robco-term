@@ -1564,8 +1564,8 @@ impl TerminalSurface {
         }
     }
 
-    /// Attach the live settings handle the pointer's inverse-distortion
-    /// transform reads on every press/release/move.
+    /// Attach the live settings handle the pointer's curvature
+    /// map reads on every press/release/move.
     /// `SettingsHandle` is a thin, cheaply-`Arc`-cloned wrapper over
     /// `config::watch::ConfigWatcher`, so `handle.current()` always
     /// answers with whatever the watcher's last successful reload

@@ -1,4 +1,4 @@
-//! A settings edit changes the pointer's inverse-distortion mapping without
+//! A settings edit changes the pointer's curvature mapping without
 //! restarting the process.
 //!
 //! Structured like `settings_live_reload.rs`: a real `SettingsHandle`
