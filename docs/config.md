@@ -137,9 +137,9 @@ The name resolves in this order:
 1. **A saved profile**: `config.workshop.toml` beside your config file. Both
    axes come from it; your general settings and everything else keep coming
    from `config.toml`.
-2. **A built-in screen**: `robco-term --profile "Deep Blue"` puts that
-   screen behind the glass and leaves the chassis standing.
-3. **Neither**: the terminal refuses to start and prints the built-in names
+2. **A screen**, built-in or your own: `robco-term --profile "Deep Blue"`
+   puts that screen behind the glass and leaves the chassis standing.
+3. **Neither**: the terminal refuses to start and prints the screen names
    it does know.
 
 Refusing is deliberate: it is the answer that cannot quietly hand you the
@@ -151,8 +151,47 @@ the profile back off. General keys are untouched by the overlay, which is why
 editing one in `config.toml` still reaches a run launched under `--profile`.
 
 `--default-settings` ignores your files entirely and starts from the built-in
-defaults. Under it, `--profile` can only name a built-in screen. A saved
-profile is user config, and that is what the flag is refusing to read.
+defaults. Under it, `--profile` can only name a built-in screen. Saved
+profiles and your own screens are user config, and that is what the flag is
+refusing to read.
+
+## Your own screens
+
+A screen of your own is a file in a `screens` folder beside `config.toml`:
+
+| Platform | Folder |
+|---|---|
+| Linux | `$XDG_CONFIG_HOME/robco-term/screens/`, or `~/.config/robco-term/screens/` |
+| macOS | `~/Library/Application Support/robco-term/screens/` |
+| Windows | `%APPDATA%\robco-term\screens\` |
+
+The terminal only reads the folder; make it yourself. Each `.toml` file in
+it is one screen, written as the built-in screens are:
+
+```toml
+[screen]
+name = "Night Shift"
+weight = 10
+description = "Blue on black with a low glow, for late work."
+background_color = "#000814"
+font_color = "#5fa8ff"
+bloom = 0.2
+```
+
+`name` is what `[screen] name` and `--profile` call it, and `description`
+says what it is; both are required. Every other key is a `[screen]` key from
+the list below, and a key the file leaves out takes the built-in base value,
+not the default screen's. `weight` is optional: lighter comes first, and a
+file with none goes after those with one, by file name.
+
+A file that will not parse, has no `[screen]` table or no `name`, or takes a
+name already offered by a built-in screen or by an earlier file (by file
+name), is skipped, and the terminal says so on stderr. The other screens
+and the running session are unaffected.
+
+Adding, saving or deleting a file reaches the glass like an edit to
+`config.toml`. The format is the built-in screens' own, so a built-in
+screen's file copied into the folder under a new `name` is a screen of yours.
 
 ## The keys
 
