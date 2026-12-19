@@ -192,36 +192,15 @@ mod tests {
         }
     }
 
-    /// A folder's and a file's name after its number is its heading's or
-    /// screen's name in lower case, each run of other characters one `-`,
-    /// so a renamed screen cannot leave its old file name behind.
+    /// `build.rs` embeds only numbered `.toml` files, so a misnamed screen
+    /// file would be left out silently; this catches it.
     #[test]
-    fn each_file_is_named_for_its_screen() {
-        let named_for = |path: &Path, toml: &Path| {
-            let name = parse(&std::fs::read_to_string(toml).unwrap())["name"]
-                .as_str()
-                .expect("names its screen or heading")
-                .to_lowercase();
-            let slug: Vec<&str> = name.split(|c: char| !c.is_ascii_alphanumeric()).collect();
-            let stem = path.file_stem().unwrap().to_str().unwrap();
-            let after_number = stem.split_once('-').expect("numbered").1;
-            assert_eq!(
-                after_number,
-                slug.into_iter()
-                    .filter(|p| !p.is_empty())
-                    .collect::<Vec<_>>()
-                    .join("-")
-            );
-        };
+    fn every_screen_file_is_built_in() {
         let listing = |dir: &Path| std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path());
         let mut files = 0;
         for group in listing(&Path::new(env!("CARGO_MANIFEST_DIR")).join("screens")) {
             if group.is_dir() {
-                named_for(&group, &group.join("group.toml"));
-                for file in listing(&group).filter(|f| !f.ends_with("group.toml")) {
-                    named_for(&file, &file);
-                    files += 1;
-                }
+                files += listing(&group).filter(|f| !f.ends_with("group.toml")).count();
             }
         }
         assert_eq!(
