@@ -366,7 +366,13 @@ fn resolve_binary(binary: Option<PathBuf>) -> Result<PathBuf> {
     // `CARGO_TARGET_DIR` or `<workspace>/target` and failed on a host where
     // neither held. Diagnostics still render to stderr, so the build looks the
     // same to whoever is watching it.
-    let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+    let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+    for (key, _) in std::env::vars_os() {
+        if key.to_str().is_some_and(set_by_cargo_run) {
+            cargo.env_remove(&key);
+        }
+    }
+    let output = cargo
         .args([
             "build",
             "--release",
@@ -389,6 +395,22 @@ fn resolve_binary(binary: Option<PathBuf>) -> Result<PathBuf> {
         .context("cargo reported no executable artifact for robco-app")?;
     std::fs::canonicalize(&built)
         .with_context(|| format!("release build did not produce {}", built.display()))
+}
+
+/// What `cargo run` sets in xtask's environment to describe xtask itself.
+/// `ring`'s build script watches several of these, so a build that inherits
+/// them looks changed beside one started from a shell, and recompiles `ring`
+/// and everything above it to produce the same binary.
+fn set_by_cargo_run(key: &str) -> bool {
+    key.starts_with("CARGO_PKG_")
+        || matches!(
+            key,
+            "CARGO_MANIFEST_DIR"
+                | "CARGO_MANIFEST_PATH"
+                | "CARGO_CRATE_NAME"
+                | "CARGO_BIN_NAME"
+                | "CARGO_PRIMARY_PACKAGE"
+        )
 }
 
 /// The executable path out of cargo's JSON message stream.
@@ -870,6 +892,17 @@ mod tests {
         assert!(patched.contains("set ROOT /usr/share/robco-term/settings\n"));
         assert!(!patched.contains("info script"), "{patched}");
         assert!(point_root_at("#!/usr/bin/env tclsh9.0\n", "/usr/share/x").is_err());
+    }
+
+    /// xtask's own description goes; the build's configuration stays.
+    #[test]
+    fn the_inner_build_drops_only_what_cargo_run_set() {
+        for key in ["CARGO_PKG_NAME", "CARGO_PKG_VERSION_MAJOR", "CARGO_MANIFEST_DIR"] {
+            assert!(set_by_cargo_run(key), "{key}");
+        }
+        for key in ["CARGO", "CARGO_TARGET_DIR", "CARGO_HOME", "CARGO_BUILD_JOBS", "CFLAGS"] {
+            assert!(!set_by_cargo_run(key), "{key}");
+        }
     }
 
     /// The package carries every file the checkout's settings folders hold,
