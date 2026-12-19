@@ -610,6 +610,43 @@ test fontkind-6.8 {each list tears off on its own, and a torn-off menu picks wit
     destroy .t68
 } -result {{1 tearoff} {1 tearoff} {1 tearoff} HACK true outline Hack {} 1}
 
+test fontkind-6.9 {a torn-off Font menu is gone once the radio switches} -constraints {
+    tearOff realBinary
+} -body {
+    sf_init "\[screen\]\nfont_name = \"TERMINESS_SCALED\"\n"
+    sf_reset_state
+    sf_build_pages .t69
+    set torn [tk::TearOffMenu [font_menu screen.font_name outline]]
+    set out [list [winfo exists $torn] [wm title [winfo toplevel $torn]]]
+    set ::rcsettings::ui::form::FontKind bitmap
+    ::rcsettings::ui::form::on_font_kind screen.font_name
+    lappend out [winfo exists $torn]
+} -cleanup {
+    catch {destroy [winfo toplevel $torn]}
+    destroy .t69
+} -result {1 Font 0}
+
+test fontkind-6.10 {the menu the radio shows next can be torn off, and only it stays} -constraints {
+    tearOff realBinary
+} -body {
+    sf_init "\[screen\]\nfont_name = \"TERMINESS_SCALED\"\n"
+    sf_reset_state
+    sf_build_pages .t610
+    set first [tk::TearOffMenu [font_menu screen.font_name outline]]
+    set ::rcsettings::ui::form::FontKind bitmap
+    ::rcsettings::ui::form::on_font_kind screen.font_name
+    # A copy is named after its menu's own name, so the second may take the
+    # first's path: whether the first is gone is read before the second exists.
+    set gone [expr {![winfo exists $first]}]
+    set second [tk::TearOffMenu [font_menu screen.font_name bitmap]]
+    list [expr {!$gone}] [winfo exists $second] \
+        [wm title [winfo toplevel $second]]
+} -cleanup {
+    catch {destroy $first}
+    catch {destroy $second}
+    destroy .t610
+} -result {0 1 Font}
+
 test bankfont-6.7 {the Bank font row is the bitmap list, with no radio} -constraints {
     tk realBinary
 } -body {

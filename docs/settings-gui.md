@@ -81,7 +81,9 @@ The **Bank font** row is the Bitmap list alone, the bank being
 lettered in dot matrix. The dashed line at the top of any of these menus
 tears it off into a window of its own that stays open, so face after face
 can be tried on the running terminal with a click each; on macOS, where
-menus cannot be torn off, the menu closes after each pick.
+menus cannot be torn off, the menu closes after each pick. The Font row
+keeps one such window at most: moving its choice closes the one torn off,
+and the menu then shown can be torn off in its turn.
 
 The **Size** row sits under Font, and takes the shape of the list. On
 Bitmap it is a list of the sizes the face was drawn at, which for most

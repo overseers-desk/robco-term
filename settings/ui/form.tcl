@@ -546,8 +546,8 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
                 ttk::frame $w
                 foreach k $arg {
                     ttk::menubutton $w.$k -menu $w.$k.menu
-                    menu $w.$k.menu -tearoff 1 \
-                        -title "$label: [string totitle $k]"
+                    menu $w.$k.menu -tearoff 1 -title $label \
+                        -tearoffcommand ::rcsettings::ui::form::on_font_torn
                     dict set row menus $k $w.$k
                 }
                 set kinds $g.kinds_$key
@@ -959,15 +959,28 @@ proc ::rcsettings::ui::form::on_pixel_scale {id} {
         $Value(screen.pixel_scale)]
 }
 
-# The Font row's radio moved: it shows another list's menu and writes
-# nothing, the face on the glass staying until one is chosen from a list.
-# The radio holds the list until then.
+# A Font menu was torn off into $win. At most one such window stays open,
+# for the radio closes it when it moves, so this remembers the one.
+proc ::rcsettings::ui::form::on_font_torn {menu win} {
+    variable TornFont
+    set TornFont $win
+}
+
+# The Font row's radio moved: it closes the Font menu window torn off from
+# the list it was on, shows another list's menu and writes nothing, the face
+# on the glass staying until one is chosen from a list. The radio holds the
+# list until then.
 proc ::rcsettings::ui::form::on_font_kind {id} {
     variable Repainting
+    variable TornFont
     variable FontKind
     variable KindPick
     variable Rows
     if {$Repainting} { return }
+    if {[info exists TornFont]} {
+        catch {destroy $TornFont}
+        unset TornFont
+    }
     set KindPick [list $FontKind \
         [::rcsettings::model::effective screen font_name] \
         [::rcsettings::model::effective screen font_source]]
