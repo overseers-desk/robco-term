@@ -130,14 +130,6 @@ impl Rasterization {
     }
 }
 
-/// The font weight a glyph is shaped and loaded in.
-fn weight(bold: bool) -> fontdb::Weight {
-    if bold {
-        fontdb::Weight::BOLD
-    } else {
-        fontdb::Weight::NORMAL
-    }
-}
 
 /// One glyph on its way into the atlas: the mask swash produced, thresholded,
 /// with the placement it reported.
@@ -505,6 +497,11 @@ pub struct FontContext {
     /// Whether the face's bold drawing (`FontEntry::bold`) is in the
     /// database, so bold text shapes to it.
     bold: bool,
+    /// The weights the regular and bold files declare, which are what shaping
+    /// asks for: a face whose regular file is lighter than 400 has its bold
+    /// file nearer to a request for `NORMAL` than its own regular one.
+    regular_weight: fontdb::Weight,
+    bold_weight: fontdb::Weight,
 }
 
 impl FontContext {
@@ -563,11 +560,15 @@ impl FontContext {
         let mut font_system = FontSystem::new_with_locale_and_db("en-US".to_string(), db);
         // Loaded after the regular face was picked as the selected one. Its
         // family is the regular face's, so bold shapes to it by weight.
-        if let Some(bold) = spec.bold {
-            font_system
-                .db_mut()
-                .load_font_source(fontdb::Source::Binary(Arc::new(bold)));
-        }
+        let bold_weight = spec
+            .bold
+            .and_then(|bold| {
+                let ids = font_system
+                    .db_mut()
+                    .load_font_source(fontdb::Source::Binary(Arc::new(bold)));
+                ids.first().and_then(|id| font_system.db().face(*id)).map(|f| f.weight)
+            })
+            .unwrap_or(fontdb::Weight::BOLD);
         Self {
             font_system,
             scale_context: ScaleContext::new(),
@@ -577,6 +578,17 @@ impl FontContext {
             bundled_fallbacks: false,
             system_fonts: false,
             bold: spec.bold.is_some(),
+            regular_weight: face.weight,
+            bold_weight,
+        }
+    }
+
+    /// The font weight a glyph is shaped and loaded in.
+    fn weight(&self, bold: bool) -> fontdb::Weight {
+        if bold {
+            self.bold_weight
+        } else {
+            self.regular_weight
         }
     }
 
@@ -661,7 +673,7 @@ impl FontContext {
         let family = self.family.clone();
         let attrs = Attrs::new()
             .family(Family::Name(&family))
-            .weight(weight(bold))
+            .weight(self.weight(bold))
             // Tell cosmic-text this is a pixel face. On its own this only
             // rounds the subpixel offset, but it is the correct signal to send
             // and it keeps our cache keys honest.
@@ -697,7 +709,7 @@ impl FontContext {
             .covering_glyphs_for(c.encode_utf8(&mut buf), px, bold)
             .first()
             .copied()?;
-        let font = self.font_system.get_font(face, weight(bold))?;
+        let font = self.font_system.get_font(face, self.weight(bold))?;
         let mut scaler = self
             .scale_context
             .builder(font.as_swash())
