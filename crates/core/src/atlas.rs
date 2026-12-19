@@ -12,7 +12,7 @@
 //! without leaving a trace is on the way into the atlas.
 //!
 //! Which half is being drawn is the whole of the mode question. One switch
-//! decides it: the 16 pixel faces are drawn with antialiasing off and the 8
+//! decides it: the pixel faces are drawn with antialiasing off and the
 //! scalable ones with it on. So the
 //! atlas has two modes ([`Rasterization`]), the flag picks between them
 //! ([`Rasterization::for_face`]), and the texture is R8 coverage either way --

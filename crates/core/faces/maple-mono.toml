@@ -1,7 +1,0 @@
-name = "MAPLE_MONO"
-text = "Maple Mono"
-file = "maple-mono/MapleMono-Regular.ttf"
-pixel_size = 32
-low_resolution = false
-fallback_name = "JETBRAINS_MONO"
-bold = "maple-mono/MapleMono-Bold.ttf"

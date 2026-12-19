@@ -167,7 +167,7 @@ fn the_scalable_half_is_antialiased_and_the_pixel_half_is_not() {
     // Hack rather than `TERMINESS`, and the module doc says why: Terminess is
     // a bitmap-derived face carrying a strike at the size the shipped request
     // resolves to, so it is the exception rather than the case. Hack is an
-    // outline face, which is what seven of the eight scalable entries are.
+    // outline face, which is what nearly all the scalable entries are.
     let scalable = font_by_name("HACK", FontSource::Bundled).expect("HACK");
     let pixel = font_by_name("TERMINESS_SCALED", FontSource::Bundled).expect("TERMINESS_SCALED");
 
