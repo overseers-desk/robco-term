@@ -200,12 +200,12 @@ fn main() -> ExitCode {
         }
     }
 
-    // `term` at warn so the glass crate's own news is heard: it says out
-    // loud when a face will not load or the pty will not take a write, and
-    // a filter naming only the binary and its library leaves that unsaid
-    // unless the run happens to carry RUST_LOG.
+    // `term` and `config` at warn so those crates are heard: the glass says
+    // when a face will not load or the pty will not take a write, the config
+    // when a reload fails or a screen file is skipped. A filter naming only
+    // the binary and its library leaves that unsaid without RUST_LOG.
     let mut builder = env_logger::Builder::from_env(
-        env_logger::Env::default().default_filter_or("robco_app=info,app=info,term=warn"),
+        env_logger::Env::default().default_filter_or("robco_app=info,app=info,term=warn,config=warn"),
     );
     if options.verbose {
         builder.filter_level(log::LevelFilter::Debug);
@@ -232,15 +232,14 @@ fn main() -> ExitCode {
         start_in_platform_default_dir();
     }
 
-    // `--profile <name>` names a saved profile or a built-in screen, in
+    // `--profile <name>` names a saved profile or a screen, in
     // that order, and an unknown name is refused rather than papered over
     // with the default (see `settings::ProfileSelection` for both halves of
     // that). Resolved before the single-instance handoff, so a bad name is
     // a bad name whether or not another instance is already up.
     //
-    // Under `--default-settings` the saved-profile half is off: that flag
-    // means "ignoring any real user config", and a saved profile is real
-    // user config.
+    // Under `--default-settings` only built-in screens answer: that flag
+    // means "ignoring any real user config".
     let profile = match &options.profile {
         None => None,
         Some(name) => match settings::select_profile(name, !options.default_settings) {
@@ -261,7 +260,7 @@ fn main() -> ExitCode {
                 eprintln!("profile: saved {}", path.display());
             }
             Some(settings::ProfileSelection::ScreenPreset(preset)) => {
-                eprintln!("profile: built-in screen {:?}", preset.name);
+                eprintln!("profile: screen {:?}", preset.name);
             }
             None => {}
         }

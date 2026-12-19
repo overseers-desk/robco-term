@@ -24,6 +24,7 @@ use serde::de::DeserializeOwned;
 use toml_edit::{DocumentMut, Table, TableLike};
 
 use crate::presets;
+use crate::schema::ScreenSettings;
 
 /// The config file's name, extension included. Callers that build a path
 /// to it compose from this rather than spelling `"config.toml"`
@@ -320,22 +321,17 @@ fn temp_path_for(path: &Path) -> PathBuf {
 }
 
 /// Resolve each table's selector to the base it names, then let every key
-/// the document already carries stand as an override: `[screen] name` picks
-/// a built-in screen, and `[chassis] shell` picks that shell's kit.
+/// the document carries stand as an override: `[screen] name` picks one of
+/// `screens`, and `[chassis] shell` picks that shell's kit. Nothing is
+/// written back; `profile.rs`'s module comment says why a base is a key.
 ///
-/// See `profile.rs`'s module comment for why the config file spells "what
-/// was this struck from" as a key rather than as a row. Applied to the
-/// parsed document before deserialization, so the file on disk stays the
-/// diff it is: nothing here writes anything.
-///
-/// A `[screen]` table naming no screen, or a name that matches nothing
-/// built in, is completed from the default screen and keeps its own keys,
-/// so a name the user made up is not a way to lose settings. A chassis
-/// selector that matches nothing leaves its table to the schema default.
-pub fn resolve_bases(doc: &mut DocumentMut) {
+/// A screen name that matches none of `screens`, or no name, takes the
+/// default screen and keeps its own keys. A shell that matches no kit
+/// leaves its table to the schema default.
+pub fn resolve_bases(doc: &mut DocumentMut, screens: &[ScreenSettings]) {
     resolve_table(doc, "screen", "name", |name| {
         let screen = name
-            .and_then(presets::screen_preset)
+            .and_then(|name| screens.iter().find(|s| s.name == name).cloned())
             .unwrap_or_else(presets::default_screen);
         toml_edit::ser::to_document(&screen).ok()
     });
@@ -655,7 +651,7 @@ name = \"Amdek Video 310A Reborn\"\n\
 
     fn resolved(text: &str) -> Config {
         let mut doc: toml_edit::DocumentMut = text.parse().expect("test TOML should parse");
-        resolve_bases(&mut doc);
+        resolve_bases(&mut doc, &presets::screen_presets());
         deserialize(doc).expect("resolved document should deserialize")
     }
 
@@ -755,7 +751,7 @@ name = \"Amdek Video 310A Reborn\"\n\
         // The saved file is whatever was parsed; only the *copy* handed to
         // deserialization is resolved.
         let mut copy = doc.clone();
-        resolve_bases(&mut copy);
+        resolve_bases(&mut copy, &presets::screen_presets());
         assert_eq!(doc.to_string(), original);
         assert!(copy.to_string().len() > original.len());
     }

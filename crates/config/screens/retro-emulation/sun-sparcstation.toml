@@ -1,3 +1,4 @@
+[screen]
 # The OpenBoot console of a SPARCstation: black type on white, which
 # is what Sun's own frame-buffer FCode loads into the overlay colour
 # registers (white background, black foreground), in Gallant 12x22

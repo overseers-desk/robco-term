@@ -1,25 +1,26 @@
-//! The built-in screens and the chassis kits.
+//! The built-in screens, the user's own screens, and the chassis kits.
 //!
 //! A screen is everything behind the glass, a chassis is what it stands in,
 //! and the two are chosen independently: any screen can sit in any chassis.
-//! The config file's `[screen] name` picks the built-in screen its `[screen]`
-//! table is a diff against, and `[chassis] shell` picks the kit its
-//! `[chassis]` table is a diff against.
+//! The config file's `[screen] name` picks the screen its `[screen]` table
+//! is a diff against, and `[chassis] shell` picks the kit its `[chassis]`
+//! table is a diff against.
 //!
-//! The screens are the files under `screens/`, embedded by `build.rs`: one
-//! folder per group, its `group.toml` naming the heading, and one file per
-//! screen. A group and a screen each state a `weight`, and the lighter
-//! comes first; two that share a weight stop the tests, which load every
-//! file. A screen file holds its `name`, its `weight`, its `description`
-//! and what it changes from `screens/base.toml`: moving a value
-//! in the base moves it in every screen that does not restate it,
-//! deliberately, so a screen pins a value by stating it. The first screen
-//! of the first group is the default screen, the one a file with no
-//! `[screen] name` wears.
+//! A screen file is one `[screen]` table: its `name`, an optional `weight`,
+//! its `description`, and what it changes from `screens/base.toml`, so
+//! moving a value in the base moves it in every screen that does not state
+//! it. The built-in files are embedded by `build.rs`, one folder per group
+//! with a `group.toml` naming the heading; a fault in one panics, and the
+//! tests load every one. The user's files sit in [`USER_SCREENS`] in the
+//! config folder and are read on every load; a fault there is logged and
+//! the file skipped. Either kind of file is valid as the other. Lighter
+//! `weight` comes first, a file with none after those with one, by file
+//! name. The first screen of the first group is the default screen.
 //!
 //! A chassis kit is everything one shell comes with: its channel indicator,
 //! its channel display, its bezel and its bank face.
 
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use toml_edit::DocumentMut;
@@ -28,6 +29,55 @@ use crate::schema::{ChannelDisplay, ChannelIndicator, ChassisSettings, ScreenSet
 
 mod embedded {
     include!(concat!(env!("OUT_DIR"), "/screens.rs"));
+}
+
+/// The folder in the config folder that holds the user's own screens.
+pub const USER_SCREENS: &str = "screens";
+
+/// The built-in screens and then the user's, read now from
+/// `<config_dir>/screens/`: what `[screen] name` and `--profile` choose
+/// among. A user's file that is no screen, or whose `name` is already
+/// offered by a built-in or an earlier file, is logged and skipped.
+pub fn screens_in(config_dir: &Path) -> Vec<ScreenSettings> {
+    let mut screens = screen_presets();
+    let dir = config_dir.join(USER_SCREENS);
+    let mut files: Vec<PathBuf> = match std::fs::read_dir(&dir) {
+        Ok(entries) => entries
+            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+            .filter(|path| path.extension().is_some_and(|e| e == "toml"))
+            .collect(),
+        Err(err) => {
+            if err.kind() != std::io::ErrorKind::NotFound {
+                log::warn!("robco-config: {}: {err}", dir.display());
+            }
+            return screens;
+        }
+    };
+    files.sort();
+    let base = parse(embedded::BASE);
+    for file in files {
+        let read = std::fs::read_to_string(&file).map_err(|e| e.to_string());
+        match read.and_then(|text| screen(&text, &base)) {
+            Ok((_, settings, _)) if screens.iter().any(|s| s.name == settings.name) => {
+                skipped(&file, &format!("a screen named {:?} is already offered", settings.name))
+            }
+            Ok((_, settings, _)) => screens.push(settings),
+            Err(err) => skipped(&file, &err),
+        }
+    }
+    screens
+}
+
+/// Say once per process why `file` was skipped: every load reads the
+/// folder again, and one fault would otherwise be told on each.
+fn skipped(file: &Path, why: &str) {
+    static TOLD: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    let line = format!("robco-config: {}: skipped: {why}", file.display());
+    let mut told = TOLD.lock().unwrap_or_else(|e| e.into_inner());
+    if !told.contains(&line) {
+        log::warn!("{line}");
+        told.push(line);
+    }
 }
 
 /// The built-in screen called `name`, if there is one.
@@ -86,16 +136,20 @@ fn groups() -> &'static [ScreenGroup] {
         let mut groups: Vec<(i64, ScreenGroup)> = embedded::GROUPS
             .iter()
             .map(|(group, files)| {
-                let mut entries: Vec<(i64, &str, ScreenSettings, String)> = files
+                let mut entries: Vec<(Option<i64>, &str, ScreenSettings, String)> = files
                     .iter()
                     .map(|(file, text)| {
-                        let (weight, settings, description) = screen(text, &base);
+                        let (weight, settings, description) = screen(text, &base)
+                            .unwrap_or_else(|e| panic!("built-in screen {file}: {e}\n{text}"));
                         (weight, *file, settings, description)
                     })
                     .collect();
                 in_weight_order(&mut entries, |(weight, file, ..)| (*weight, file.to_string()));
                 let mut doc = parse(group);
-                let weight = weight(&mut doc, group);
+                let weight = doc
+                    .remove("weight")
+                    .and_then(|item| item.as_integer())
+                    .unwrap_or_else(|| panic!("a group.toml states its weight:\n{group}"));
                 let name = doc["name"]
                     .as_str()
                     .expect("a group.toml names its heading")
@@ -111,42 +165,55 @@ fn groups() -> &'static [ScreenGroup] {
                 (weight, ScreenGroup { name, screens, descriptions, files })
             })
             .collect();
-        in_weight_order(&mut groups, |(weight, group)| (*weight, group.name.clone()));
+        in_weight_order(&mut groups, |(weight, group)| (Some(*weight), group.name.clone()));
         groups.into_iter().map(|(_, group)| group).collect()
     })
 }
 
-/// Sorts by weight. Two that share one would be offered in an order
-/// nobody chose, so that stops, naming both.
-fn in_weight_order<T>(items: &mut [T], key: impl Fn(&T) -> (i64, String)) {
-    items.sort_by_key(|item| key(item).0);
+/// Lighter weight first, then those with none by name. Two that share a
+/// weight would be offered in an order nobody chose, so that stops, naming
+/// both.
+fn in_weight_order<T>(items: &mut [T], key: impl Fn(&T) -> (Option<i64>, String)) {
+    items.sort_by_key(|item| {
+        let (weight, name) = key(item);
+        (weight.is_none(), weight, name)
+    });
     for pair in items.windows(2) {
         let (a, b) = (key(&pair[0]), key(&pair[1]));
-        assert!(a.0 != b.0, "{} and {} share weight {}", a.1, b.1, a.0);
+        assert!(a.0.is_none() || a.0 != b.0, "{} and {} share weight {:?}", a.1, b.1, a.0);
     }
 }
 
-/// A built-in file's `weight`, taken out so the schema never sees it.
-fn weight(doc: &mut DocumentMut, text: &str) -> i64 {
-    doc.remove("weight")
-        .and_then(|item| item.as_integer())
-        .unwrap_or_else(|| panic!("a built-in screen file states its weight:\n{text}"))
-}
-
 /// One screen file's weight, its settings completed from the base, and
-/// its description. The files are this crate's own and its tests load
-/// every one, so a fault here fails the tests before it can reach a launch.
-fn screen(text: &str, base: &DocumentMut) -> (i64, ScreenSettings, String) {
-    let mut doc = parse(text);
-    let weight = weight(&mut doc, text);
-    let description = doc
+/// its description; or why it is no screen.
+fn screen(
+    text: &str,
+    base: &DocumentMut,
+) -> Result<(Option<i64>, ScreenSettings, String), String> {
+    let mut doc: DocumentMut = text.parse().map_err(|e: toml_edit::TomlError| e.to_string())?;
+    if let Some((key, _)) = doc.iter().find(|(key, _)| *key != "screen") {
+        return Err(format!("`{key}` sits outside the [screen] table"));
+    }
+    let mut table = doc
+        .remove("screen")
+        .and_then(|item| item.into_table().ok())
+        .ok_or("no [screen] table")?;
+    if table.get("name").and_then(|item| item.as_str()).is_none() {
+        return Err("the screen states no `name`".into());
+    }
+    let weight = match table.remove("weight") {
+        None => None,
+        Some(item) => Some(item.as_integer().ok_or("`weight` is not a whole number")?),
+    };
+    let description = table
         .remove("description")
         .and_then(|item| item.as_str().map(str::to_string))
-        .unwrap_or_else(|| panic!("a screen file describes its screen:\n{text}"));
-    crate::toml::fill_missing(doc.as_table_mut(), base.as_table());
-    let settings =
-        crate::toml::deserialize(doc).unwrap_or_else(|e| panic!("built-in screen: {e}\n{text}"));
-    (weight, settings, description)
+        .ok_or("the screen states no `description`")?;
+    crate::toml::fill_missing(&mut table, base.as_table());
+    let mut doc = DocumentMut::new();
+    *doc.as_table_mut() = table;
+    let settings = crate::toml::deserialize(doc).map_err(|e| e.to_string())?;
+    Ok((weight, settings, description))
 }
 
 fn parse(text: &str) -> DocumentMut {
@@ -225,7 +292,9 @@ mod tests {
             .iter()
             .flat_map(|(_, files)| files.iter().map(|(_, text)| text))
         {
-            for (key, _) in parse(text).iter() {
+            let doc = parse(text);
+            let screen = doc["screen"].as_table().expect("a [screen] table");
+            for (key, _) in screen.iter() {
                 assert!(
                     key == "name"
                         || key == "weight"
@@ -268,5 +337,61 @@ mod tests {
         );
         assert_eq!(sparc.font_name, "GALLANT_SCALED");
         assert!(screen_preset("Boring").is_none());
+    }
+
+    fn user_screens(files: &[(&str, &str)]) -> Vec<String> {
+        let dir = tempfile::tempdir().unwrap();
+        let screens = dir.path().join(USER_SCREENS);
+        std::fs::create_dir(&screens).unwrap();
+        for (file, text) in files {
+            std::fs::write(screens.join(file), text).unwrap();
+        }
+        let all = screens_in(dir.path());
+        all[screen_presets().len()..].iter().map(|s| s.name.clone()).collect()
+    }
+
+    fn file(name: &str) -> String {
+        format!("[screen]\nname = \"{name}\"\ndescription = \"d\"\nbloom = 0.5\n")
+    }
+
+    /// Good files load in file-name order; a malformed file, one with no
+    /// name, one outside `[screen]`, and one whose name is already offered
+    /// are each skipped without costing the others.
+    #[test]
+    fn the_users_screens_load_and_bad_files_are_skipped() {
+        assert_eq!(
+            user_screens(&[
+                ("b.toml", &file("Bee")),
+                ("a.toml", &file("Ay")),
+                ("broken.toml", "[screen\nname = 1"),
+                ("nameless.toml", "[screen]\ndescription = \"d\"\n"),
+                ("bare.toml", "name = \"Bare\"\ndescription = \"d\"\n"),
+                ("clash.toml", &file("Deep Blue")),
+                ("c.toml", &file("Bee")),
+                ("notes.txt", &file("Text")),
+            ]),
+            ["Ay", "Bee"]
+        );
+        assert!(user_screens(&[]).is_empty());
+        let none = tempfile::tempdir().unwrap();
+        assert_eq!(screens_in(none.path()), screen_presets());
+    }
+
+    /// A built-in file renamed is a user's screen, and a user's file with no
+    /// weight would be valid built in: the two formats are one.
+    #[test]
+    fn a_built_in_file_is_a_valid_user_screen() {
+        let (_, text) = embedded::GROUPS[0].1[0];
+        let renamed = text.replacen("name = ", "name = \"Copied\" # ", 1);
+        assert_eq!(user_screens(&[("copied.toml", &renamed)]), ["Copied"]);
+        let (weight, ..) = screen(&file("Unweighted"), &parse(embedded::BASE)).unwrap();
+        assert_eq!(weight, None);
+    }
+
+    #[test]
+    fn a_screen_with_no_weight_follows_those_with_one_by_name() {
+        let mut items = vec![(None, "b"), (Some(20), "z"), (None, "a"), (Some(10), "y")];
+        in_weight_order(&mut items, |(w, n)| (*w, n.to_string()));
+        assert_eq!(items.iter().map(|(_, n)| *n).collect::<Vec<_>>(), ["y", "z", "a", "b"]);
     }
 }

@@ -215,6 +215,30 @@ fn a_saved_appliance_outranks_a_built_in_screen_of_the_same_name() {
     assert!(settings::select_profile("No Such Profile", false).is_err());
 }
 
+/// A user's own screen in `screens/` answers `--profile` by its name, and
+/// `--default-settings`, which ignores real user config, does not see it.
+#[test]
+fn a_users_own_screen_answers_its_name() {
+    let _guard = XDG_CONFIG_HOME_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().unwrap();
+    std::env::set_var("XDG_CONFIG_HOME", dir.path().join("config"));
+    let screens = settings::config_path().parent().unwrap().join("screens");
+    std::fs::create_dir_all(&screens).unwrap();
+    std::fs::write(
+        screens.join("mine.toml"),
+        "[screen]\nname = \"Mine\"\ndescription = \"d\"\nbloom = 0.25\n",
+    )
+    .unwrap();
+
+    match settings::select_profile("Mine", true) {
+        Ok(ProfileSelection::ScreenPreset(screen)) => assert_eq!(screen.bloom, 0.25),
+        other => panic!("expected the user's screen, got {other:?}"),
+    }
+    assert!(settings::select_profile("Mine", false).is_err());
+}
+
 /// A built-in screen named on the command line takes the screen and leaves
 /// the chassis the file chose standing, tuned values and all.
 #[test]

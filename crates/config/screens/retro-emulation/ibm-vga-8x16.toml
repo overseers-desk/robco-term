@@ -1,3 +1,4 @@
+[screen]
 name = "IBM VGA 8x16"
 weight = 50
 description = "The PC's VGA text mode of 1987: light grey in its 8x16 font, on a scanlined tube."

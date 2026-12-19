@@ -68,24 +68,16 @@ pub struct Config {
 }
 
 impl Config {
-    /// Read a config file and resolve it: `[screen] name` selects the
-    /// built-in screen and `[chassis] shell` the chassis kit, each the base
-    /// of its own table, and every other key present overrides it
-    /// ([`toml::resolve_bases`]).
-    ///
-    /// This is the load path for *every* config file, the user's own and a
-    /// `--profile` file alike, and it is one function on purpose. The same
-    /// TOML text has to mean the same look wherever it sits: a rule that
-    /// applied only to profile files would make a look change meaning when
-    /// it was copied into `config.toml`, which is a quiet way to lose a
-    /// user's settings.
-    ///
-    /// A missing file is the all-defaults config, per the
-    /// diff-against-defaults contract; nothing here writes anything.
+    /// Read a config file, a `--profile` file alike, and resolve each
+    /// table's base ([`toml::resolve_bases`]) against the built-in screens
+    /// and the user's own in the file's folder. One path for every file, so
+    /// the same text means the same look wherever it sits. A missing file is
+    /// the all-defaults config.
     pub fn load(path: &std::path::Path) -> Result<Config, toml::ConfigError> {
         let mut doc = toml::read_document(path)?;
         warn_retired_keys(&doc);
-        toml::resolve_bases(&mut doc);
+        let dir = path.parent().filter(|p| !p.as_os_str().is_empty());
+        toml::resolve_bases(&mut doc, &presets::screens_in(dir.unwrap_or(".".as_ref())));
         toml::deserialize(doc)
     }
 }

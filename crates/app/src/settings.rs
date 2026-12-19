@@ -134,9 +134,8 @@ pub enum ProfileSelection {
         path: PathBuf,
         look: Box<config::Profile>,
     },
-    /// A built-in screen preset: applying it takes the screen and leaves the
-    /// chassis standing, so this is an overlay on the user's own config
-    /// rather than a replacement for it.
+    /// A screen, built-in or the user's: applying it takes the screen and
+    /// leaves the chassis standing, an overlay on the user's own config.
     ScreenPreset(Box<config::ScreenSettings>),
 }
 
@@ -145,54 +144,44 @@ pub enum ProfileSelection {
 #[derive(Debug, Clone)]
 pub struct UnknownProfile {
     pub name: String,
-    /// The built-in screen names, for the message the binary prints.
+    /// The screen names, for the message the binary prints.
     pub known_screens: Vec<String>,
 }
 
-/// Resolve `--profile <name>`: saved appliance, then built-in screen, then
-/// refuse.
+/// Resolve `--profile <name>`: saved appliance, then screen, then refuse.
 ///
-/// `user_files` is false under `--default-settings`, whose contract line
-/// is "starts fresh, ignoring any real user config" (`xtask snap`'s
-/// `CONTRACT`, item 1). A saved profile is real user config, so that run
-/// can only name a built-in screen -- and item 1's other half, "seeded from
-/// the named built-in profile", is exactly the overlay this returns.
+/// `user_files` is false under `--default-settings`, which ignores any
+/// real user config (`xtask snap`'s `CONTRACT`, item 1): neither a saved
+/// profile nor a user's own screen answers then, only a built-in screen.
 pub fn select_profile(name: &str, user_files: bool) -> Result<ProfileSelection, UnknownProfile> {
-    if user_files {
-        let path = config_path_for_profile(name);
-        if path.is_file() {
-            // Read as a config so each table's selector still picks the
-            // base it was struck from (`config::toml::resolve_bases`),
-            // then keep only the two axes: the general settings a saved
-            // profile does not carry must come from the user's own config,
-            // not from this file's absent `[general]`.
-            match Config::load(&path) {
-                Ok(config) => {
-                    return Ok(ProfileSelection::SavedProfile {
-                        path,
-                        look: Box::new(config::Profile::from_config(&config)),
-                    })
-                }
-                // A file that will not parse is not a look this run can wear.
-                // Falling through rather than returning lets a built-in
-                // screen of the same name still answer, and refuses out loud
-                // if none does -- the same posture as an unknown name, for
-                // the same reason: a silent fallback would file the wrong
-                // picture under the right name.
-                Err(err) => log::error!(
-                    "robco-term: saved profile {} could not be read, ignoring it: {err}",
-                    path.display()
-                ),
+    let path = config_path_for_profile(name);
+    if user_files && path.is_file() {
+        // Read as a config, so its bases resolve, then keep the two axes.
+        match Config::load(&path) {
+            Ok(config) => {
+                return Ok(ProfileSelection::SavedProfile {
+                    path,
+                    look: Box::new(config::Profile::from_config(&config)),
+                })
             }
+            // Fall through: a screen of the same name may still answer, and
+            // an unknown name is refused out loud.
+            Err(err) => log::error!(
+                "robco-term: saved profile {} could not be read, ignoring it: {err}",
+                path.display()
+            ),
         }
     }
-    let presets = config::presets::screen_presets();
-    if let Some(preset) = presets.iter().find(|p| p.name == name) {
-        return Ok(ProfileSelection::ScreenPreset(Box::new(preset.clone())));
+    let screens = match path.parent().filter(|_| user_files) {
+        Some(dir) => config::presets::screens_in(dir),
+        None => config::presets::screen_presets(),
+    };
+    if let Some(screen) = screens.iter().find(|s| s.name == name) {
+        return Ok(ProfileSelection::ScreenPreset(Box::new(screen.clone())));
     }
     Err(UnknownProfile {
         name: name.to_string(),
-        known_screens: presets.into_iter().map(|p| p.name).collect(),
+        known_screens: screens.into_iter().map(|s| s.name).collect(),
     })
 }
 

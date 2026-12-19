@@ -1,3 +1,4 @@
+[screen]
 name = "Light Mode"
 weight = 20
 description = "A modern light terminal: the program's colours on white, flat and still."
