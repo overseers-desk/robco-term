@@ -13,8 +13,8 @@
 //!
 //! Which half is being drawn is the whole of the mode question. One switch
 //! decides it: the pixel faces are drawn with antialiasing off and the
-//! scalable ones with it on. So the
-//! atlas has two modes ([`Rasterization`]), the flag picks between them
+//! scalable ones with it on. So the atlas has two modes ([`Rasterization`]), the
+//! flag picks between them
 //! ([`Rasterization::for_face`]), and the texture is R8 coverage either way --
 //! the binary mode is coverage that happens to hold only 0 and 255. The shader
 //! reads that byte as alpha and never asks which mode produced it, so the
@@ -129,7 +129,6 @@ impl Rasterization {
         }
     }
 }
-
 
 /// One glyph on its way into the atlas: the mask swash produced, thresholded,
 /// with the placement it reported.
