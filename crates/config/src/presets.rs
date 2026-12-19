@@ -34,12 +34,30 @@ mod embedded {
 /// The folder in the config folder that holds the user's own screens.
 pub const USER_SCREENS: &str = "screens";
 
-/// The built-in screens and then the user's, read now from
-/// `<config_dir>/screens/`: what `[screen] name` and `--profile` choose
-/// among. A user's file that is no screen, or whose `name` is already
-/// offered by a built-in or an earlier file, is logged and skipped.
+/// The heading the user's own screens are offered under, after the
+/// built-in groups.
+pub const USER_HEADING: &str = "My screens";
+
+/// The built-in screens and then the user's: what `[screen] name` and
+/// `--profile` choose among.
 pub fn screens_in(config_dir: &Path) -> Vec<ScreenSettings> {
     let mut screens = screen_presets();
+    screens.extend(user_screens(config_dir).screens);
+    screens
+}
+
+/// The user's own screens, read now from `<config_dir>/screens/` in file
+/// name order. Each `files` entry is the file's full path less `.toml`, so
+/// its picture is that path plus `.png`. A file that is no screen, or whose
+/// `name` is already offered by a built-in or an earlier file, is logged and
+/// skipped.
+pub fn user_screens(config_dir: &Path) -> ScreenGroup {
+    let mut group = ScreenGroup {
+        name: USER_HEADING.to_string(),
+        screens: Vec::new(),
+        descriptions: Vec::new(),
+        files: Vec::new(),
+    };
     let dir = config_dir.join(USER_SCREENS);
     let mut files: Vec<PathBuf> = match std::fs::read_dir(&dir) {
         Ok(entries) => entries
@@ -50,22 +68,29 @@ pub fn screens_in(config_dir: &Path) -> Vec<ScreenSettings> {
             if err.kind() != std::io::ErrorKind::NotFound {
                 log::warn!("robco-config: {}: {err}", dir.display());
             }
-            return screens;
+            return group;
         }
     };
     files.sort();
     let base = parse(embedded::BASE);
+    let built_in = screen_presets();
     for file in files {
         let read = std::fs::read_to_string(&file).map_err(|e| e.to_string());
         match read.and_then(|text| screen(&text, &base)) {
-            Ok((_, settings, _)) if screens.iter().any(|s| s.name == settings.name) => {
+            Ok((_, settings, _))
+                if built_in.iter().chain(&group.screens).any(|s| s.name == settings.name) =>
+            {
                 skipped(&file, &format!("a screen named {:?} is already offered", settings.name))
             }
-            Ok((_, settings, _)) => screens.push(settings),
+            Ok((_, settings, description)) => {
+                group.screens.push(settings);
+                group.descriptions.push(description);
+                group.files.push(file.with_extension("").to_string_lossy().into_owned());
+            }
             Err(err) => skipped(&file, &err),
         }
     }
-    screens
+    group
 }
 
 /// Say once per process why `file` was skipped: every load reads the

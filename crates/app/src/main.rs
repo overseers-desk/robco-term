@@ -103,16 +103,13 @@ fn main() -> ExitCode {
         }
     };
 
-    // The settings dump is pure output: no window, no instance lock, no
-    // config file touched. Handled before anything else starts so external
-    // tools can call it while a terminal is running.
-    //
-    // The bundled catalogue only. What the machine has installed is the other
-    // dump below, because it is the one that costs a walk of the platform's
-    // font directories: a settings tool refreshing its view pays for that
-    // when it asks for it and not otherwise.
+    // The settings dump is pure output, handled before anything starts. It
+    // carries the bundled fonts only (the installed ones cost a font walk,
+    // the dump below), and the user's screens unless `--default-settings`.
     if options.dump_settings {
-        say(&config::dump::dump(listings(term::bundled_fonts())));
+        let path = settings::config_path();
+        let dir = path.parent().filter(|_| !options.default_settings);
+        say(&config::dump::dump(listings(term::bundled_fonts()), dir));
         return ExitCode::SUCCESS;
     }
 

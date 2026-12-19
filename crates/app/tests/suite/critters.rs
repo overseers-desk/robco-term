@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 /// settings window opens on: keys as the window will see them, not as the
 /// schema happens to spell them today.
 fn table() -> String {
-    let dump = config::dump::dump(Vec::new());
+    let dump = config::dump::dump(Vec::new(), None);
     let from = dump
         .find("[critters]")
         .expect("the dump carries [critters]");

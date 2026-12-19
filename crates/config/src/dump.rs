@@ -13,13 +13,14 @@
 //! `[critters]` / `[serial]` hold the fully-resolved defaults, `[ssh_host_defaults]`
 //! what a fresh `[[ssh.host]]` row holds (row defaults, not a config table
 //! of its own),
-//! `[[screen_presets]]` the built-in screens and `[[chassis_kits]]` the kit
+//! `[[screen_presets]]` the screens and `[[chassis_kits]]` the kit
 //! each shell comes with, every field resolved (a consumer never redoes the
 //! diff-against-default resolution `presets.rs` states them in),
-//! `[[screen_groups]]` the headings the built-in screens are offered under,
-//! each naming its screens in the order offered and giving a `descriptions`
-//! list and a `files` list (each screen's file name, which names its
-//! picture) in the same order, `[[fonts]]`
+//! `[[screen_groups]]` the headings the screens are offered under, the
+//! user's own last, each naming its screens in the order offered and giving
+//! a `descriptions` list and a `files` list (each screen's file name, which
+//! names its picture; for a user's screen its full path) in the same order,
+//! `[[fonts]]`
 //! the bundled font catalogue, and `[values]` the admissible strings for
 //! each enum key.
 //!
@@ -89,8 +90,11 @@ struct Dump {
 }
 
 /// The whole dump as a TOML document. `fonts` comes from the caller because
-/// the catalogue lives in the binary, not in this crate.
-pub fn dump(fonts: Vec<FontListing>) -> String {
+/// the catalogue lives in the binary, not in this crate; `config_dir` is
+/// where the user's own screens are read from, `None` for none.
+pub fn dump(fonts: Vec<FontListing>, config_dir: Option<&std::path::Path>) -> String {
+    let mut groups = crate::presets::screen_groups();
+    groups.extend(config_dir.map(crate::presets::user_screens).filter(|g| !g.screens.is_empty()));
     let dump = Dump {
         general: GeneralSettings::default(),
         screen: ScreenSettings::default(),
@@ -100,8 +104,8 @@ pub fn dump(fonts: Vec<FontListing>) -> String {
         serial: crate::schema::SerialSettings::default(),
         bindings: crate::schema::BindingsSettings::default(),
         ssh_host_defaults: crate::schema::SshHost::default(),
-        screen_presets: crate::presets::screen_presets(),
-        screen_groups: crate::presets::screen_groups()
+        screen_presets: groups.iter().flat_map(|g| g.screens.clone()).collect(),
+        screen_groups: groups
             .into_iter()
             .map(|group| ScreenGroupListing {
                 name: group.name,
@@ -207,7 +211,7 @@ mod tests {
             pixel_size: 12,
             low_resolution: true,
             pixel_sizes: vec![12, 14],
-        }]);
+        }], None);
         let doc: toml_edit::DocumentMut = text.parse().expect("dump is valid TOML");
 
         let screens = doc["screen_presets"].as_array_of_tables().unwrap();
@@ -301,5 +305,31 @@ mod tests {
         assert!(!doc.contains_key("screen"));
         assert!(!doc.contains_key("screen_presets"));
         assert!(!doc.contains_key("values"));
+    }
+
+    /// The user's screens follow the built-in groups under their own
+    /// heading, each file given by its full path less `.toml`, and are
+    /// offered among the screens a name can pick.
+    #[test]
+    fn dump_lists_the_users_screens_last() {
+        let dir = tempfile::tempdir().unwrap();
+        let screens = dir.path().join(crate::presets::USER_SCREENS);
+        std::fs::create_dir(&screens).unwrap();
+        std::fs::write(
+            screens.join("night.toml"),
+            "[screen]\nname = \"Night\"\ndescription = \"Dark.\"\n",
+        )
+        .unwrap();
+        let doc: toml_edit::DocumentMut = dump(Vec::new(), Some(dir.path())).parse().unwrap();
+        let groups = doc["screen_groups"].as_array_of_tables().unwrap();
+        let last = groups.iter().last().unwrap();
+        assert_eq!(last["name"].as_str(), Some(crate::presets::USER_HEADING));
+        assert_eq!(last["screens"].as_array().unwrap().get(0).unwrap().as_str(), Some("Night"));
+        let file = screens.join("night").to_string_lossy().into_owned();
+        assert_eq!(last["files"].as_array().unwrap().get(0).unwrap().as_str(), Some(file.as_str()));
+        let presets = doc["screen_presets"].as_array_of_tables().unwrap();
+        assert_eq!(presets.iter().last().unwrap()["name"].as_str(), Some("Night"));
+        let empty = tempfile::tempdir().unwrap();
+        assert_eq!(dump(Vec::new(), Some(empty.path())), dump(Vec::new(), None));
     }
 }

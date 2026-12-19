@@ -190,7 +190,10 @@ name), is skipped, and the terminal says so on stderr. The other screens
 and the running session are unaffected.
 
 Adding, saving or deleting a file reaches the glass like an edit to
-`config.toml`. The format is the built-in screens' own, so a built-in
+`config.toml`. The settings window offers your screens under **My screens**
+when it opens, with a picture where a `.png` of the same name sits beside
+the file (`night-shift.png` for `night-shift.toml`), and never writes a
+screen file. The format is the built-in screens' own, so a built-in
 screen's file copied into the folder under a new `name` is a screen of yours.
 
 ## The keys

@@ -116,18 +116,21 @@ window stays open; it is greyed out until the file has moved. An edit made
 by another hand while the window is open, your editor included, is picked
 up when the window regains focus.
 
-The Screen picker offers the built-in screens as radio buttons under the
-group headings `--dump-settings` names, one row per group,
+The Screen picker offers the screens as radio buttons under the group
+headings `--dump-settings` names, one row per group, your own screens last
+under **My screens** (read when the window opens; see
+[`config.md`](config.md#your-own-screens)),
 its screens running along the row and wrapping when the window is narrow,
 with the screen the file stands on checked. To the right of the rows, a
 box shows a picture of what the checked screen emulates or was inspired
 by, `settings/ui/screens/<file>.png` where `<file>` is the screen file's
-name from the dump; a screen with no picture shows its description there
+name from the dump, or for one of your screens a `.png` of the same name
+beside its file; a screen with no picture shows its description there
 instead. Each picture is made from its full-size source,
 `assets/screens/<file>.jpeg`, which no package carries: scaled to 480×270
 and reduced to 256 colours with `pngquant 256`, because Tk reads PNG but
 not JPEG. Choosing a
-built-in screen shows it whole: the pinned screen keys go and `[screen]
+screen shows it whole: the pinned screen keys go and `[screen]
 name` moves, in one write, with no question asked, and the chassis stays
 exactly as it stands.
 

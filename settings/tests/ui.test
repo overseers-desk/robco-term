@@ -919,6 +919,40 @@ test picker-13.1a {the box beside the rows shows the checked screen's picture, o
         [list [winfo reqwidth $about] [winfo reqheight $about]]
 } -cleanup {destroy .t131a} -result {{{{Light Mode} 1 {}} {480 270}} 2 {480 270}}
 
+test picker-13.1b {a user's own screen is offered last, with the picture beside its file, and chosen like a built-in} -constraints {tk realBinary} -setup {
+    set saved [array get ::env]
+    set home [file join $::sfdir userhome]
+    set ::env(HOME) $home
+    set ::env(XDG_CONFIG_HOME) [file join $home cfg]
+    set ::env(APPDATA) [file join $home cfg]
+    set screens [file join [file dirname \
+        [::rcsettings::model::default_config_path]] screens]
+    file mkdir $screens
+    ::tomledit::atomic_write [file join $screens night.toml] \
+        "\[screen\]\nname = \"Night\"\ndescription = \"d\"\n"
+    set img [image create photo -width 4 -height 3]
+    $img write [file join $screens night.png] -format png
+    image delete $img
+} -body {
+    sf_init "\[screen\]\nname = \"Light Mode\"\n"
+    ::rcsettings::model::read_schema \
+        [::rcsettings::model::run_dump $::binpath --dump-settings]
+    sf_reset_state
+    sf_build_pages .t131b
+    [picker_button Night] invoke
+    set photo [$::rcsettings::ui::form::Picker.about.show cget -image]
+    list [lindex [dict keys [::rcsettings::model::screen_groups]] end] \
+        [::rcsettings::model::screen_name] [image width $photo] \
+        [file exists [file join $screens night.toml]]
+} -cleanup {
+    destroy .t131b
+    array unset ::env
+    array set ::env $saved
+    file delete -force $home
+    ::rcsettings::model::read_schema \
+        [::rcsettings::model::run_dump $::binpath --dump-settings]
+} -result {{My screens} Night 4 1}
+
 test picker-13.2 {a button chooses its screen whole} -constraints {tk realBinary} -body {
     sf_init "\[screen\]\nname = \"Deep Blue\"\n"
     sf_reset_state
