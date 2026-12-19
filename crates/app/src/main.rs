@@ -121,11 +121,21 @@ fn main() -> ExitCode {
     // window asks this binary instead of enumerating fonts itself. This is
     // the scan, asked for by name: the enumeration runs here and the
     // process exits with it, having opened no window and read no config.
+    //
+    // Each family carries the sizes its embedded bitmap strikes draw it at,
+    // in the `pixel_sizes` the bundled pixel faces use, so the window can
+    // offer a system pixel font's own sizes. Reading them opens every
+    // family's file, which is why it happens here, in a listing asked for by
+    // name, and not where the catalogue is built.
     if options.list_renderable_fonts {
         let installed: Vec<_> = term::system_fonts()
             .iter()
             .filter(|f| f.is_system)
-            .cloned()
+            .map(|f| {
+                let mut f = f.clone();
+                f.pixel_sizes = f.strike_sizes();
+                f
+            })
             .collect();
         say(&config::dump::dump_fonts_only(listings(&installed)));
         return ExitCode::SUCCESS;

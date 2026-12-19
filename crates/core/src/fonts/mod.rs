@@ -138,6 +138,18 @@ enum FontData {
 }
 
 impl FontEntry {
+    /// The sizes the face's embedded bitmap strikes draw it at, smallest
+    /// first, whatever its class. For a system face the file is read for the
+    /// answer and not kept ([`system::strike_sizes`]), so the catalogue's
+    /// system half, which reads no file to build, carries none of these in
+    /// [`FontEntry::pixel_sizes`]; the settings listing asks for them here.
+    pub fn strike_sizes(&self) -> Vec<u32> {
+        match &self.data {
+            FontData::Bundled(data) => metrics::strikes(data).iter().map(|s| s.ppem).collect(),
+            FontData::System(path, index) => system::strike_sizes(path, *index),
+        }
+    }
+
     /// The face's bytes.
     ///
     /// For a bundled face this is the `include_bytes!` slice and costs nothing.

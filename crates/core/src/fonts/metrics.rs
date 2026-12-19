@@ -146,7 +146,13 @@ pub struct Strike {
 /// alphabet is stored that way. Fixedsys Excelsior's 12 and 16 px strikes
 /// carry none of the alphabet, so they are not offered as sizes.
 pub fn strikes(data: &[u8]) -> Vec<Strike> {
-    let Ok(face) = Face::parse(data, 0) else {
+    strikes_at(data, 0)
+}
+
+/// [`strikes`] for one face of a file: `index` picks it out of a collection
+/// (`.ttc`), as a system face's index does.
+pub fn strikes_at(data: &[u8], index: u32) -> Vec<Strike> {
+    let Ok(face) = Face::parse(data, index) else {
         return Vec::new();
     };
     let (Some(m), Some(t)) = (

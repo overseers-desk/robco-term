@@ -306,6 +306,30 @@ pub fn face_data(path: &Path) -> &'static [u8] {
     data
 }
 
+/// The sizes a system face's embedded bitmap strikes draw it at, smallest
+/// first ([`super::metrics::strikes`]); empty for a face with none.
+///
+/// The file is read and let go, unlike [`face_data`]'s: the settings window's
+/// listing asks this of every family on the machine once and exits, and
+/// keeping each file to answer would hold the whole monospace collection in
+/// memory to print a list of numbers.
+pub fn strike_sizes(path: &Path, index: u32) -> Vec<u32> {
+    match std::fs::read(path) {
+        Ok(bytes) => {
+            let mut sizes: Vec<u32> = super::metrics::strikes_at(&bytes, index)
+                .iter()
+                .map(|s| s.ppem)
+                .collect();
+            sizes.dedup();
+            sizes
+        }
+        Err(e) => {
+            log::warn!("cannot read the system font {}: {e}", path.display());
+            Vec::new()
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -441,6 +465,29 @@ mod tests {
             .collect();
         assert_eq!(got.len(), 1, "{got:?}");
         assert!(got[0].contains("Fira Code"), "{got:?}");
+    }
+
+    /// A system family's strike sizes are read off its file: Terminess,
+    /// written out as a system face would be installed, lists the strikes the
+    /// bundled catalogue offers for it, and Hack, which carries none, lists
+    /// nothing.
+    #[test]
+    fn a_family_lists_the_sizes_its_strikes_draw() {
+        let f = Fixture::new("strikes", &["TERMINESS", "HACK"]);
+        let got: Vec<_> = families_from(&f.db, &[])
+            .into_iter()
+            .map(|s| (s.family.clone(), strike_sizes(&s.path, s.index)))
+            .collect();
+        let terminess = got
+            .iter()
+            .find(|(family, _)| family.contains("Terminess"))
+            .unwrap_or_else(|| panic!("{got:?}"));
+        assert_eq!(terminess.1, [12, 14, 16, 18, 20, 22, 24, 28, 32]);
+        let hack = got
+            .iter()
+            .find(|(family, _)| family.contains("Hack"))
+            .unwrap_or_else(|| panic!("{got:?}"));
+        assert!(hack.1.is_empty(), "{got:?}");
     }
 
     /// Every entry carries a readable path, because the catalogue reads it

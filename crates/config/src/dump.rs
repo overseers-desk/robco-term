@@ -35,8 +35,9 @@ use crate::schema::{
 };
 
 /// One font catalogue entry: the key settings persist, the label a menu
-/// shows for it, its design size and class, and, for a pixel face, the sizes
-/// it is drawn at, which the font size row offers.
+/// shows for it, its design size and class, and the sizes the font size row
+/// offers: for a bundled pixel face the sizes it is drawn at, for a system
+/// family the sizes its embedded bitmap strikes draw it at.
 #[derive(Debug, Clone, Serialize)]
 pub struct FontListing {
     pub name: String,
