@@ -197,6 +197,12 @@ namespace eval ::rcsettings::ui::form {
     # The screen picker's frame, and the name its radio buttons share.
     variable Picker ""
     variable Choice ""
+    # The size the screens' pictures under screens/ beside this file are
+    # made at, and the photos already read, file name -> image ("" for a
+    # screen with no picture).
+    variable PictureSize {480 270}
+    variable Pictures [dict create]
+    variable Here [file dirname [file normalize [info script]]]
     # The widget variables, one element per row, named by id.
     variable Value
     array set Value {}
@@ -1256,26 +1262,45 @@ proc ::rcsettings::ui::form::screen_picker {body} {
         bind $g <Configure> [list ::rcsettings::ui::form::flow %W %w]
         incr row
     }
-    # A fixed wrap width keeps the description column from resizing as the
-    # choice moves; it is counted in line heights, like the notes above, so
-    # it follows the font and scaling the window is built to survive.
-    ttk::labelframe $f.about -text ""
-    ttk::label $f.about.text \
-        -wraplength [expr {20 * [font metrics TkDefaultFont -linespace]}] \
-        -justify left -anchor nw
-    pack $f.about.text -fill both -expand 1 -padx 6 -pady 4
+    # To the right, the checked screen's picture, or its description where
+    # it has none, in a box of the pictures' size whichever it shows, so
+    # the rows keep their width as the choice moves.
+    variable PictureSize
+    lassign $PictureSize w h
+    ttk::frame $f.about -width $w -height $h
+    pack propagate $f.about 0
+    ttk::label $f.about.show -wraplength $w -justify left -anchor nw
+    pack $f.about.show -fill both -expand 1
     grid $f.about -row 0 -column 2 -rowspan [expr {max($row, 1)}] \
-        -sticky nsew -padx {12 0} -pady 2
+        -sticky nw -padx {12 0} -pady 2
     set Picker $f
 }
 
-proc ::rcsettings::ui::form::show_description {} {
+proc ::rcsettings::ui::form::show_picture {} {
     variable Picker
     variable Choice
     if {![winfo exists $Picker.about]} { return }
-    $Picker.about configure -text $Choice
-    $Picker.about.text configure \
-        -text [::rcsettings::model::screen_description $Choice]
+    set photo [picture [::rcsettings::model::screen_file $Choice]]
+    if {$photo ne ""} {
+        $Picker.about.show configure -image $photo -text ""
+    } else {
+        $Picker.about.show configure -image "" \
+            -text [::rcsettings::model::screen_description $Choice]
+    }
+}
+
+# The photo of screens/<file>.png, read on its first showing, or "" where
+# there is no such picture.
+proc ::rcsettings::ui::form::picture {file} {
+    variable Pictures
+    variable Here
+    if {$file eq ""} { return "" }
+    if {![dict exists $Pictures $file]} {
+        set path [file join $Here screens $file.png]
+        dict set Pictures $file \
+            [expr {[file exists $path] ? [image create photo -file $path] : ""}]
+    }
+    return [dict get $Pictures $file]
 }
 
 # Lay a frame's children out left to right, starting a new line where the
@@ -1320,7 +1345,7 @@ proc ::rcsettings::ui::form::refresh_picker {} {
     variable Choice
     if {$Picker eq "" || ![winfo exists $Picker]} { return }
     set Choice [::rcsettings::model::screen_name]
-    show_description
+    show_picture
 }
 
 # Choosing a screen rewrites what every screen key falls back to, so

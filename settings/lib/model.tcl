@@ -65,6 +65,8 @@ namespace eval ::rcsettings::model {
     variable Groups {}
     # screen name -> description, from each group's parallel `descriptions`.
     variable Descriptions [dict create]
+    # screen name -> its file's name, from each group's parallel `files`.
+    variable Files [dict create]
     variable Kits [dict create]
     variable Values [dict create]
     variable Fonts {}
@@ -89,6 +91,7 @@ namespace eval ::rcsettings::model {
         variable Screens
         variable Groups
         variable Descriptions
+        variable Files
         variable Kits
         variable Values
         variable Fonts
@@ -103,12 +106,18 @@ namespace eval ::rcsettings::model {
         }
         set Groups {}
         set Descriptions [dict create]
+        set Files [dict create]
         foreach entry [dict get $parsed arrays screen_groups] {
             set names [string_array [dict get $entry screens]]
             lappend Groups [::tomledit::plain [dict get $entry name]] $names
             if {[dict exists $entry descriptions]} {
                 foreach n $names d [string_array [dict get $entry descriptions]] {
                     dict set Descriptions $n $d
+                }
+            }
+            if {[dict exists $entry files]} {
+                foreach n $names f [string_array [dict get $entry files]] {
+                    dict set Files $n $f
                 }
             }
         }
@@ -191,6 +200,14 @@ namespace eval ::rcsettings::model {
     proc screen_description {name} {
         variable Descriptions
         if {[dict exists $Descriptions $name]} { return [dict get $Descriptions $name] }
+        return ""
+    }
+
+    # The name of the file a screen comes from, which its picture shares,
+    # or "" for a name the dump gives none (an older binary's dump).
+    proc screen_file {name} {
+        variable Files
+        if {[dict exists $Files $name]} { return [dict get $Files $name] }
         return ""
     }
 

@@ -62,6 +62,13 @@ test schema-1.1a {a screen's description comes from the dump; an unknown name ha
         [::rcsettings::model::screen_description {No Such Screen}]
 } -result {1 {}}
 
+test schema-1.1b {every screen's file name comes from the dump; an unknown name has none} -constraints realBinary -body {
+    list [lsearch [lmap n [::rcsettings::model::screen_names] {
+            ::rcsettings::model::screen_file $n
+        }] {}] \
+        [::rcsettings::model::screen_file {No Such Screen}]
+} -result {-1 {}}
+
 test schema-1.2 {fonts are catalogue key and display name} -constraints realBinary -body {
     lsearch -inline -index 0 [::rcsettings::model::fonts] COZETTE_SCALED
 } -result {COZETTE_SCALED Cozette 13 true 13}

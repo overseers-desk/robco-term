@@ -119,9 +119,14 @@ up when the window regains focus.
 The Screen picker offers the built-in screens as radio buttons under the
 group headings `--dump-settings` names, one row per group,
 its screens running along the row and wrapping when the window is narrow,
-with the screen the file stands on checked. A column to the right of the
-rows, titled with the checked screen's name, gives that screen's description
-from the dump. Choosing a
+with the screen the file stands on checked. To the right of the rows, a
+box shows a picture of what the checked screen emulates or was inspired
+by, `settings/ui/screens/<file>.png` where `<file>` is the screen file's
+name from the dump; a screen with no picture shows its description there
+instead. Each picture is made from its full-size source,
+`assets/screens/<file>.jpeg`, which no package carries: scaled to 480×270
+and reduced to 256 colours with `pngquant 256`, because Tk reads PNG but
+not JPEG. Choosing a
 built-in screen shows it whole: the pinned screen keys go and `[screen]
 name` moves, in one write, with no question asked, and the chassis stays
 exactly as it stands.
