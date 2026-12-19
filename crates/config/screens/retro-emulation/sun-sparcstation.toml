@@ -4,6 +4,7 @@
 # at 1152x900 on a nearly flat Trinitron. Nothing moves: no
 # flicker, no noise, no jitter, and no scanlines at that resolution.
 name = "Sun SPARCstation"
+weight = 60
 description = "A Sun SPARCstation's OpenBoot console: black on white in Gallant, on a nearly flat, still monitor."
 background_color = "#ffffff"
 font_color = "#000000"

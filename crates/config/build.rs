@@ -2,12 +2,12 @@
 //!
 //! `screens/base.toml` holds the values every screen is written against.
 //! Each folder there is a group: its `group.toml` names the heading, and
-//! each other `.toml` in it is one screen. A folder's or file's leading
-//! number sets its place, compared as a number, so the list is in the
-//! same order on every system whatever order it reads the directory in.
-//! A screen is embedded with its file name less the number and `.toml`,
-//! the name the settings window finds its picture by.
-//! Nothing here parses TOML; `src/presets.rs` reads what this embeds.
+//! each other `.toml` in it is one screen, embedded with its file name less
+//! `.toml`, the name the settings window finds its picture by. The order
+//! the screens are offered in is each file's `weight`, which
+//! `src/presets.rs` reads; nothing here parses TOML, and the files are
+//! listed in name order only so the generated code is the same on every
+//! system.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -21,15 +21,15 @@ fn main() {
         path_str(&root.join("base.toml"))
     );
     out.push_str("pub const GROUPS: &[(&str, &[(&str, &str)])] = &[\n");
-    for group in numbered(&root, true) {
+    for group in listed(&root, true) {
         out.push_str(&format!(
             "    (include_str!({:?}), &[\n",
             path_str(&group.join("group.toml"))
         ));
-        for screen in numbered(&group, false) {
+        for screen in listed(&group, false) {
+            let name = screen.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
             out.push_str(&format!(
-                "        ({:?}, include_str!({:?})),\n",
-                file_name(&screen),
+                "        ({name:?}, include_str!({:?})),\n",
                 path_str(&screen)
             ));
         }
@@ -42,46 +42,21 @@ fn main() {
     fs::write(dest, out).expect("write screens.rs");
 }
 
-/// The numbered folders (or `.toml` files) directly under `dir`, in number
-/// order. A name with no leading number, or a number used twice, stops the
-/// build.
-fn numbered(dir: &Path, folders: bool) -> Vec<PathBuf> {
-    let mut entries: Vec<(u32, PathBuf)> = Vec::new();
-    for entry in fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
-        let path = entry.expect("read screens/").path();
-        let name = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or_default()
-            .to_string();
-        let wanted = if folders {
-            path.is_dir()
-        } else {
-            name.ends_with(".toml") && name != "group.toml"
-        };
-        if !wanted {
-            continue;
-        }
-        let number = name
-            .split('-')
-            .next()
-            .and_then(|n| n.parse().ok())
-            .unwrap_or_else(|| {
-                panic!("{}: no leading number and '-'", path.display())
-            });
-        if let Some((_, twin)) = entries.iter().find(|(n, _)| *n == number) {
-            panic!("{} and {} share number {number}", twin.display(), path.display());
-        }
-        entries.push((number, path));
-    }
+/// The folders (or screen `.toml` files) directly under `dir`, by name.
+fn listed(dir: &Path, folders: bool) -> Vec<PathBuf> {
+    let mut entries: Vec<PathBuf> = fs::read_dir(dir)
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+        .map(|entry| entry.expect("read screens/").path())
+        .filter(|path| {
+            if folders {
+                path.is_dir()
+            } else {
+                path.extension().is_some_and(|e| e == "toml") && !path.ends_with("group.toml")
+            }
+        })
+        .collect();
     entries.sort();
-    entries.into_iter().map(|(_, path)| path).collect()
-}
-
-/// `3-apple-ii.toml` -> `apple-ii`.
-fn file_name(path: &Path) -> &str {
-    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
-    stem.split_once('-').map_or(stem, |(_, rest)| rest)
+    entries
 }
 
 fn path_str(path: &Path) -> &str {

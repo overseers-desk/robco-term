@@ -1,4 +1,5 @@
 name = "Dark Mode"
+weight = 10
 description = "A modern terminal: the program's colours on black, flat and still, with a light glow."
 font_color = "#ffffff"
 flickering = 0.0

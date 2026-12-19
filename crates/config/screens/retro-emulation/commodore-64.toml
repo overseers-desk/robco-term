@@ -1,4 +1,5 @@
 name = "Commodore 64"
+weight = 10
 description = "The Commodore 64 of 1982: light blue type on dark blue in its own character set."
 background_color = "#3b3b8f"
 font_color = "#a9a7ff"

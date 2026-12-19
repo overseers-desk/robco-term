@@ -1,4 +1,5 @@
 name = "Commodore PET"
+weight = 20
 description = "Commodore's all-in-one PET of 1977: white on black, characters drawn wide, on a strongly curved, restless tube."
 font_color = "#ffffff"
 flickering = 0.2

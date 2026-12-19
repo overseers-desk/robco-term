@@ -8,8 +8,10 @@
 //!
 //! The screens are the files under `screens/`, embedded by `build.rs`: one
 //! folder per group, its `group.toml` naming the heading, and one file per
-//! screen, each folder and file numbered for its place. A screen file holds
-//! its `name` and what it changes from `screens/base.toml`: moving a value
+//! screen. A group and a screen each state a `weight`, and the lighter
+//! comes first; two that share a weight stop the tests, which load every
+//! file. A screen file holds its `name`, its `weight`, its `description`
+//! and what it changes from `screens/base.toml`: moving a value
 //! in the base moves it in every screen that does not restate it,
 //! deliberately, so a screen pins a value by stating it. The first screen
 //! of the first group is the default screen, the one a file with no
@@ -62,8 +64,8 @@ pub struct ScreenGroup {
     /// window shows for a checked screen it has no picture of. Not a
     /// setting, so it is no field of [`ScreenSettings`].
     pub descriptions: Vec<String>,
-    /// Each screen's file name less its number and `.toml`, in the same
-    /// order: the name the settings window finds its picture by.
+    /// Each screen's file name less `.toml`, in the same order: the name
+    /// the settings window finds its picture by.
     pub files: Vec<String>,
 }
 
@@ -81,30 +83,62 @@ fn groups() -> &'static [ScreenGroup] {
     static GROUPS: OnceLock<Vec<ScreenGroup>> = OnceLock::new();
     GROUPS.get_or_init(|| {
         let base = parse(embedded::BASE);
-        embedded::GROUPS
+        let mut groups: Vec<(i64, ScreenGroup)> = embedded::GROUPS
             .iter()
             .map(|(group, files)| {
-                let (screens, descriptions) =
-                    files.iter().map(|(_, text)| screen(text, &base)).unzip();
-                ScreenGroup {
-                    name: parse(group)["name"]
-                        .as_str()
-                        .expect("a group.toml names its heading")
-                        .to_string(),
-                    screens,
-                    descriptions,
-                    files: files.iter().map(|(file, _)| file.to_string()).collect(),
+                let mut entries: Vec<(i64, &str, ScreenSettings, String)> = files
+                    .iter()
+                    .map(|(file, text)| {
+                        let (weight, settings, description) = screen(text, &base);
+                        (weight, *file, settings, description)
+                    })
+                    .collect();
+                in_weight_order(&mut entries, |(weight, file, ..)| (*weight, file.to_string()));
+                let mut doc = parse(group);
+                let weight = weight(&mut doc, group);
+                let name = doc["name"]
+                    .as_str()
+                    .expect("a group.toml names its heading")
+                    .to_string();
+                let mut screens = Vec::new();
+                let mut descriptions = Vec::new();
+                let mut files = Vec::new();
+                for (_, file, settings, description) in entries {
+                    screens.push(settings);
+                    descriptions.push(description);
+                    files.push(file.to_string());
                 }
+                (weight, ScreenGroup { name, screens, descriptions, files })
             })
-            .collect()
+            .collect();
+        in_weight_order(&mut groups, |(weight, group)| (*weight, group.name.clone()));
+        groups.into_iter().map(|(_, group)| group).collect()
     })
 }
 
-/// One screen file, completed from the base, and its description. The
-/// files are this crate's own and its tests load every one, so a fault
-/// here fails the tests before it can reach a launch.
-fn screen(text: &str, base: &DocumentMut) -> (ScreenSettings, String) {
+/// Sorts by weight. Two that share one would be offered in an order
+/// nobody chose, so that stops, naming both.
+fn in_weight_order<T>(items: &mut [T], key: impl Fn(&T) -> (i64, String)) {
+    items.sort_by_key(|item| key(item).0);
+    for pair in items.windows(2) {
+        let (a, b) = (key(&pair[0]), key(&pair[1]));
+        assert!(a.0 != b.0, "{} and {} share weight {}", a.1, b.1, a.0);
+    }
+}
+
+/// A built-in file's `weight`, taken out so the schema never sees it.
+fn weight(doc: &mut DocumentMut, text: &str) -> i64 {
+    doc.remove("weight")
+        .and_then(|item| item.as_integer())
+        .unwrap_or_else(|| panic!("a built-in screen file states its weight:\n{text}"))
+}
+
+/// One screen file's weight, its settings completed from the base, and
+/// its description. The files are this crate's own and its tests load
+/// every one, so a fault here fails the tests before it can reach a launch.
+fn screen(text: &str, base: &DocumentMut) -> (i64, ScreenSettings, String) {
     let mut doc = parse(text);
+    let weight = weight(&mut doc, text);
     let description = doc
         .remove("description")
         .and_then(|item| item.as_str().map(str::to_string))
@@ -112,7 +146,7 @@ fn screen(text: &str, base: &DocumentMut) -> (ScreenSettings, String) {
     crate::toml::fill_missing(doc.as_table_mut(), base.as_table());
     let settings =
         crate::toml::deserialize(doc).unwrap_or_else(|e| panic!("built-in screen: {e}\n{text}"));
-    (settings, description)
+    (weight, settings, description)
 }
 
 fn parse(text: &str) -> DocumentMut {
@@ -193,15 +227,18 @@ mod tests {
         {
             for (key, _) in parse(text).iter() {
                 assert!(
-                    key == "name" || key == "description" || base.contains_key(key),
+                    key == "name"
+                        || key == "weight"
+                        || key == "description"
+                        || base.contains_key(key),
                     "{key}:\n{text}"
                 );
             }
         }
     }
 
-    /// `build.rs` embeds only numbered `.toml` files, so a misnamed screen
-    /// file would be left out silently; this catches it.
+    /// `build.rs` embeds only `.toml` files, so a screen file with another
+    /// ending would be left out silently; this catches it.
     #[test]
     fn every_screen_file_is_built_in() {
         let listing = |dir: &Path| std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path());

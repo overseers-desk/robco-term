@@ -1,4 +1,5 @@
 name = "Deep Blue"
+weight = 30
 description = "The IBM PC's character set, recut as a modern font, in a soft blue."
 font_color = "#7fb4ff"
 chroma_color = 1.0
