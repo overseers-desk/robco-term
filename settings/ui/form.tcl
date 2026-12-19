@@ -658,8 +658,9 @@ proc ::rcsettings::ui::form::row_kind {id} {
 
 # Which list the screen's Font row shows: the one the radio was last moved
 # to, while the face and source it was moved against still stand and no
-# face has been chosen since, and otherwise the config's own answer,
-# font_source first and then the face.
+# face has been chosen since, and otherwise the list holding the config's
+# face. A bundled face under font_source = system_fonts is on its bundled
+# list, which is where it can be seen chosen.
 proc ::rcsettings::ui::form::font_kind {} {
     variable KindPick
     set font [::rcsettings::model::effective screen font_name]
@@ -668,7 +669,6 @@ proc ::rcsettings::ui::form::font_kind {} {
         return [lindex $KindPick 0]
     }
     set KindPick {}
-    if {$source eq "system_fonts"} { return system }
     return [::rcsettings::model::face_kind $font]
 }
 
