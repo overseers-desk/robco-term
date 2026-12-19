@@ -66,6 +66,12 @@ test schema-1.2 {fonts are catalogue key and display name} -constraints realBina
     lsearch -inline -index 0 [::rcsettings::model::fonts] COZETTE_SCALED
 } -result {COZETTE_SCALED Cozette 13 true 13}
 
+test schema-1.2a {a face is offered on the bitmap, outline or system list} -constraints realBinary -body {
+    lmap name {TERMINESS_SCALED TERMINESS IOSEVKA COZETTE_SCALED {DejaVu Sans Mono}} {
+        ::rcsettings::model::face_kind $name
+    }
+} -result {bitmap outline outline bitmap system}
+
 test schema-1.3 {the value lists} -constraints realBinary -body {
     list [::rcsettings::model::enum shell] \
         [::rcsettings::model::enum channel_display]

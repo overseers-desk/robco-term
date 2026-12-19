@@ -28,6 +28,11 @@ test fonts-2.1 {a fonts document parses to name and label pairs} -body {
         "\[\[fonts\]\]\nname = \"Hack\"\ntext = \"Hack\"\npixel_size = 32\nlow_resolution = false\n\n\[\[fonts\]\]\nname = 'DejaVu \"Sans\" Mono'\ntext = \"DejaVu Sans Mono\"\npixel_size = 32\nlow_resolution = false\n"
 } -result {{Hack Hack 32 false {}} {{DejaVu "Sans" Mono} {DejaVu Sans Mono} 32 false {}}}
 
+test fonts-2.1a {a family's strike sizes parse as a bundled face's drawn sizes do} -body {
+    ::rcsettings::model::system_fonts_text \
+        "\[\[fonts\]\]\nname = \"Pix\"\ntext = \"Pix\"\npixel_size = 32\nlow_resolution = false\npixel_sizes = \[10, 20\]\n"
+} -result {{Pix Pix 32 false {10 20}}}
+
 test fonts-2.2 {a machine with nothing installed is an empty list, not an error} -body {
     ::rcsettings::model::system_fonts_text ""
 } -result {}
@@ -37,6 +42,20 @@ test fonts-2.3 {the real binary's font walk answers} -constraints realBinary -bo
     # parse hold together, not that fonts exist.
     expr {[llength [::rcsettings::model::system_fonts $::binpath]] >= 0}
 } -result 1
+
+test fonts-2.4 {each listed family's strike sizes are what face_size answers for it} -constraints realBinary -body {
+    set wrong {}
+    foreach f [::rcsettings::model::system_fonts $::binpath] {
+        lassign $f name - design low sizes
+        foreach s $sizes {
+            if {![string is integer -strict $s]} { lappend wrong "$name lists $s" }
+        }
+        if {[::rcsettings::model::face_size $name] ne [list $design $low $sizes]} {
+            lappend wrong "$name: [::rcsettings::model::face_size $name]"
+        }
+    }
+    set wrong
+} -result {}
 
 test locate-3.0 {the sibling is looked for under the platform's own name} -body {
     # Windows resolves an executable by extension; looking for the bare

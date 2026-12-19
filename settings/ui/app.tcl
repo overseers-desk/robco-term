@@ -126,7 +126,7 @@ proc ::rcsettings::ui::app::build {} {
         .nb add [::rcsettings::ui::form::page .nb $tab] -text $title
     }
 
-    # Landing on Screen or Chassis is one of the three gates the system font
+    # Landing on Screen is one of the three gates the system font
     # fetch is behind, so every tab change is a chance for it to run; the
     # proc itself is the one that decides whether the other two gates hold.
     bind .nb <<NotebookTabChanged>> [list ::rcsettings::ui::app::on_tab_changed]

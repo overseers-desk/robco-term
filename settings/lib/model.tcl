@@ -33,7 +33,8 @@ namespace eval ::rcsettings::model {
         remove_ssh_host set_ssh_host \
         load_schema shipped has_default table_keys screen_names has_screen \
         screen_groups \
-        kit enum enum_names fonts face_size twin system_fonts system_fonts_text
+        kit enum enum_names fonts face_size face_kind twin system_fonts \
+        system_fonts_text installed
 
     # The whole model is one document: the GUI edits a single config
     # file, so there is nothing to instantiate.
@@ -214,12 +215,28 @@ namespace eval ::rcsettings::model {
         return $Fonts
     }
 
-    # {pixel_size low_resolution pixel_sizes}; a face the listing lacks is a
-    # system face, scalable and drawn at any size.
+    # {pixel_size low_resolution pixel_sizes}. A system face is scalable and
+    # drawn at any size; its pixel_sizes are the sizes its bitmap strikes
+    # draw it at, known once the machine's faces have been read, and empty
+    # before that or for a name nothing lists.
     proc face_size {name} {
         variable Fonts
+        variable Installed
+        foreach list [list $Fonts $Installed] {
+            set f [lsearch -inline -index 0 -exact $list $name]
+            if {$f ne ""} { return [lrange $f 2 4] }
+        }
+        return {32 false {}}
+    }
+
+    # Which of the Font row's three lists a face is offered in: `bitmap` for
+    # a bundled pixel face, `outline` for a bundled scalable one, `system`
+    # for any other name, which is a family off the machine.
+    proc face_kind {name} {
+        variable Fonts
         set f [lsearch -inline -index 0 -exact $Fonts $name]
-        expr {$f eq "" ? {32 false {}} : [lrange $f 2 4]}
+        if {$f eq ""} { return system }
+        expr {[lindex $f 3] eq "true" ? "bitmap" : "outline"}
     }
 
     # The other drawing of the same face: a bundled face listed twice under
@@ -327,11 +344,22 @@ namespace eval ::rcsettings::model {
         return $out
     }
 
-    # The installed system faces. An empty machine is a legal answer, not
-    # a broken one.
+    # The machine's faces once read, in the shape `fonts` gives the bundled
+    # ones; empty until system_fonts has run.
+    variable Installed {}
+
+    # The installed system faces, read off the binary and kept for
+    # face_size. An empty machine is a legal answer, not a broken one.
     proc system_fonts {{path ""}} {
+        variable Installed
         if {$path eq ""} { set path [locate] }
-        return [system_fonts_text [run_dump $path --list-renderable-fonts]]
+        set Installed [system_fonts_text [run_dump $path --list-renderable-fonts]]
+        return $Installed
+    }
+
+    proc installed {} {
+        variable Installed
+        return $Installed
     }
 
     # The parse step alone, so tests can feed a canned dump. {name text}

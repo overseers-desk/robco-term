@@ -41,6 +41,11 @@ namespace eval ::rcsettings::ui::form {
     # bank's width are the user's and no choice moves them; they sit where
     # people look for them.
     #
+    # A font row's argument is the lists it offers. The screen's Font row
+    # offers three behind a radio, which writes screen.font_source and,
+    # through the face chosen, screen.outline_only; the bank is lettered in
+    # dot matrix, so the Bank font row offers the bitmap faces alone.
+    #
     # `frame.` names the moulding around the glass, which is the chassis's
     # while one is drawn and the screen's own while none is: one group, whose
     # rows write whichever of the two is showing (`row_table`). The Shell
@@ -59,10 +64,8 @@ namespace eval ::rcsettings::ui::form {
                     screen.window_opacity   frac  "Window opacity"  {}
                 }
                 {Type} {
-                    screen.font_name    font  "Font"         {}
-                    general.font_size   size  "Font size"    {6 128}
-                    screen.font_source  bool  "Also offer installed system fonts"
-                        {system_fonts bundled_fonts}
+                    screen.font_name    font  "Font"         {bitmap outline system}
+                    general.font_size   size  "Size"         {6 128}
                     screen.font_width   named "Font width"
                         {1.0 "Standard" 1.25 "Wide, as the PET and Apple \]\[ drew it"}
                     screen.line_spacing frac  "Line spacing" {}
@@ -90,7 +93,7 @@ namespace eval ::rcsettings::ui::form {
                     chassis.shell             shell "Shell"             {}
                     chassis.channel_indicator enum  "Channel indicator" {}
                     chassis.channel_display   enum  "Channel display"   {}
-                    chassis.bank_font_name    font  "Bank font"         {}
+                    chassis.bank_font_name    font  "Bank font"         {bitmap}
                     general.led_characters    int   "LED characters"    {1 40}
                 }
             }
@@ -206,15 +209,22 @@ namespace eval ::rcsettings::ui::form {
     variable StatusCmd ""
     variable WroteCmd ""
 
-    # The installed-system-fonts catalogue: empty and unfetched until the
-    # user asks for it (screen.font_source set to system_fonts) on a tab
-    # whose picker would show it. Fetched is what tells "nothing installed"
-    # apart from "never asked"; Fetching guards the one blocking exec against
-    # a second tab visit landing while the first is still running, and is the
-    # thing an error resets so the next visit tries again.
-    variable SystemFonts {}
+    # The machine's installed faces (::rcsettings::model::installed) are
+    # unfetched until the Font row's System list is the one showing on the
+    # Screen tab. Fetched is what tells "nothing installed" apart from "never
+    # asked"; Fetching guards the one blocking exec against a second tab
+    # visit landing while the first is still running, and is the thing an
+    # error resets so the next visit tries again.
     variable SystemFontsFetched 0
     variable SystemFontsFetching 0
+
+    # The Font row's radio: which of bitmap, outline and system it lists.
+    # It is the config's own answer (font_kind) except straight after the
+    # radio is moved to a list the face in use is not on: KindPick holds that
+    # choice with the font_name and font_source it was made against, and
+    # stands until either moves.
+    variable FontKind ""
+    variable KindPick {}
 }
 
 # $statuscmd is called with a message and a boolean saying whether it is an
@@ -316,8 +326,7 @@ proc ::rcsettings::ui::form::page {parent tab} {
             foreach {key kind label arg} $rows {
                 set rowtable ""
                 regexp {^(\w+)\.(.+)$} $key - rowtable key
-                build_row $g $r $rowtable $key $kind $label $arg $tab
-                incr r
+                incr r [build_row $g $r $rowtable $key $kind $label $arg $tab]
             }
         }
     }
@@ -376,7 +385,9 @@ proc ::rcsettings::ui::form::wheel {canvas delta} {
 
 # One row: the pinned dot, the label, the control, a readout where the control
 # has no number of its own, and the reset arrow. Five columns for every row of
-# every group, so the controls line up down the page.
+# every group, so the controls line up down the page. Returns the number of
+# grid lines the row took, which is two for a font row with a choice of lists
+# and one for every other.
 proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
     variable Rows
     variable Order
@@ -386,13 +397,13 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
         ttk::label $g.note_$r -text $label -justify left -wraplength \
             [expr {24 * [font metrics TkDefaultFont -linespace]}]
         grid $g.note_$r -row $r -column 0 -columnspan 5 -sticky w -pady {4 0}
-        return
+        return 1
     }
     if {$kind eq "ssh"} {
         set list $g.ssh
         ::rcsettings::ui::ssh_page::build $list
         grid $list -row $r -column 0 -columnspan 5 -sticky ew
-        return
+        return 1
     }
 
     set pin $g.pin_$key
@@ -440,21 +451,29 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
             dict set row painted ""
         }
         size {
-            # The font size is two controls in one row. A scalable face takes
-            # a number of pixels, general.font_size. A pixel face takes one
-            # of the sizes it is drawn at and a magnification of 1 or 2,
+            # The font size follows the Font row's lists. A bitmap face takes
+            # one of the sizes it is drawn at and a magnification of 1 or 2,
             # screen.pixel_size and screen.pixel_scale, the radio buttons
-            # standing where the scalable arm's readout stands. Both arms are
-            # built once; refresh_row shows the chosen face's.
+            # standing where the readout stands. An outline or system face
+            # takes a number of pixels, general.font_size, and a system face
+            # whose file carries bitmap strikes takes it in a box that also
+            # drops down those strikes' sizes. Every arm is built once;
+            # refresh_row shows the one in use.
             lassign $arg from to
             set w $g.ctl_$key
             ttk::frame $w
             ttk::spinbox $w.n -from $from -to $to -increment 1 -width 6 \
                 -textvariable ::rcsettings::ui::form::Value($id) \
                 -command [list ::rcsettings::ui::form::on_spin $id]
-            bind $w.n <Return>   [list ::rcsettings::ui::form::on_spin $id]
-            bind $w.n <FocusOut> [list ::rcsettings::ui::form::on_spin $id]
-            ttk::combobox $w.px -state readonly -width 7 -exportselection 0
+            ttk::combobox $w.sys -width 6 -exportselection 0 \
+                -textvariable ::rcsettings::ui::form::Value($id)
+            foreach box [list $w.n $w.sys] {
+                bind $box <Return>   [list ::rcsettings::ui::form::on_spin $id]
+                bind $box <FocusOut> [list ::rcsettings::ui::form::on_spin $id]
+            }
+            bind $w.sys <<ComboboxSelected>> \
+                [list ::rcsettings::ui::form::on_spin $id]
+            ttk::combobox $w.px -state readonly -width 6 -exportselection 0
             bind $w.px <<ComboboxSelected>> \
                 [list ::rcsettings::ui::form::on_pixel_size $id]
             set scale $g.scale_$key
@@ -465,54 +484,18 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
                     -command [list ::rcsettings::ui::form::on_pixel_scale $id]
                 pack $scale.x$m -side left -padx {8 0}
             }
-            # A face drawn twice, as Terminess is, shows both arms at once,
-            # one line each, behind a choice of drawing that writes
-            # screen.font_name; the drawing not in use is greyed and keeps
-            # its values.
-            set twin $g.twin_$key
-            ttk::frame $twin
-            grid columnconfigure $twin 2 -weight 1
-            foreach {mode text} {bitmap Bitmap outline Outline} {
-                ttk::radiobutton $twin.$mode -text $text -value $mode \
-                    -variable ::rcsettings::ui::form::Value(drawing) \
-                    -command [list ::rcsettings::ui::form::on_drawing $id]
-            }
-            ttk::combobox $twin.px -state readonly -width 7 -exportselection 0
-            bind $twin.px <<ComboboxSelected>> \
-                [list ::rcsettings::ui::form::on_pixel_size $id %W]
-            ttk::frame $twin.scale
-            foreach m {1 2} {
-                ttk::radiobutton $twin.scale.x$m -text "×$m" -value $m \
-                    -variable ::rcsettings::ui::form::Value(screen.pixel_scale) \
-                    -command [list ::rcsettings::ui::form::on_pixel_scale $id]
-                pack $twin.scale.x$m -side left -padx {8 0}
-            }
-            ttk::spinbox $twin.n -from $from -to $to -increment 1 -width 6 \
-                -textvariable ::rcsettings::ui::form::Value($id) \
-                -command [list ::rcsettings::ui::form::on_spin $id]
-            bind $twin.n <Return>   [list ::rcsettings::ui::form::on_spin $id]
-            bind $twin.n <FocusOut> [list ::rcsettings::ui::form::on_spin $id]
-            ttk::label $twin.readout -anchor e
-            grid $twin.bitmap  -row 0 -column 0 -sticky w -padx {0 8}
-            grid $twin.px      -row 0 -column 1 -sticky w -pady 1
-            grid $twin.scale   -row 0 -column 3 -sticky e
-            grid $twin.outline -row 1 -column 0 -sticky w -padx {0 8}
-            grid $twin.n       -row 1 -column 1 -sticky w -pady 1
-            grid $twin.readout -row 1 -column 3 -sticky e
             dict set row from $from
             dict set row to $to
             dict set row painted ""
             dict set row scale $scale
-            dict set row twin $twin
         }
         bool {
             # arg is empty for a plain TOML boolean, whose two states this
             # checkbutton carries as 1/0 and refresh_row translates against
             # true/false. A two-element arg is a key the dump writes as a
-            # string enum of two names rather than a boolean (screen's
-            # font_source is one, telling apart which flag printed the font
-            # catalogue), and those two names are the on/off values verbatim,
-            # with no translation on refresh.
+            # string enum of two names rather than a boolean (general's
+            # selection_model is one), and those two names are the on/off
+            # values verbatim, with no translation on refresh.
             lassign [expr {$arg eq "" ? "1 0" : $arg}] on off
             set w $g.ctl_$key
             ttk::checkbutton $w -variable ::rcsettings::ui::form::Value($id) \
@@ -549,10 +532,23 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
             # A menu rather than a combobox, so that it tears off: its dashed
             # line makes it a window of its own that stays open while face
             # after face is tried on the running terminal. fill_font_menu
-            # puts the faces in once the row is registered.
+            # puts the faces in once the row is registered, and again
+            # whenever the radio above it changes list; a torn-off copy is a
+            # clone Tk keeps in step with the menu, so it follows.
             set w $g.ctl_$key
             ttk::menubutton $w -menu $w.menu
             menu $w.menu -tearoff 1 -title $label
+            if {[llength $arg] > 1} {
+                set kinds $g.kinds_$key
+                ttk::frame $kinds
+                foreach k $arg {
+                    ttk::radiobutton $kinds.$k -text [string totitle $k] \
+                        -value $k -variable ::rcsettings::ui::form::FontKind \
+                        -command [list ::rcsettings::ui::form::on_font_kind $id]
+                    pack $kinds.$k -side left -padx {0 12}
+                }
+                dict set row kinds $kinds
+            }
         }
         color {
             # A swatch is the colour, so it is a canvas filled with it rather
@@ -594,7 +590,15 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
             grid $w -row $r -column 1 -columnspan 3 -sticky w -pady 1
         }
         enum - shell - named - font {
-            grid $w -row $r -column 2 -columnspan 2 -sticky ew -pady 1 \
+            # A font row with a choice of lists has the choice on the
+            # label's line and the menu on the line below.
+            set line $r
+            if {[dict exists $row kinds]} {
+                grid [dict get $row kinds] -row $r -column 2 -columnspan 2 \
+                    -sticky w -pady 1
+                incr line
+            }
+            grid $w -row $line -column 2 -columnspan 2 -sticky ew -pady 1 \
                 -padx {0 4}
         }
         choice {
@@ -607,15 +611,12 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
         }
         size {
             # The readout and the magnification share the control's cell
-            # from the far side, one of them showing at a time; a face drawn
-            # twice takes the whole of it with its two lines.
+            # from the far side, one of them showing at a time.
             grid $w -row $r -column 2 -sticky w -pady 1
             grid $readout -row $r -column 2 -columnspan 2 -sticky e \
                 -padx {8 4}
             grid [dict get $row scale] -row $r -column 2 -columnspan 2 \
                 -sticky e -padx {8 4}
-            grid [dict get $row twin] -row $r -column 2 -columnspan 2 \
-                -sticky ew -padx {0 4}
         }
         color {
             grid $w -row $r -column 2 -pady 1 -sticky w
@@ -631,57 +632,88 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
     dict set Rows $id $row
     dict lappend Order $page $id
     if {$kind eq "font"} { fill_font_menu $id }
+    expr {[dict exists $row kinds] ? 2 : 1}
 }
 
-# The font catalogue, as the dump lists it, in the groups a font menu shows:
-# {key label} pairs for the bundled faces, then, once fetched and while the
-# box offering them is ticked, for the installed system faces. The key is
-# what the file persists and the label what the terminal shows for it, which
-# are not the same string for the bundled faces (TERMINESS_SCALED prints as
-# "Terminess"). A face drawn twice is one entry, its pixel drawing's key; the
-# Font size row chooses between the drawings.
-proc ::rcsettings::ui::form::font_groups {} {
-    variable SystemFonts
-    set bundled {}
+# The list a font row shows: its one list, or for the screen's Font row the
+# one its radio has chosen.
+proc ::rcsettings::ui::form::row_kind {id} {
+    variable Rows
+    set kinds [dict get $Rows $id arg]
+    expr {[llength $kinds] > 1 ? [font_kind] : [lindex $kinds 0]}
+}
+
+# Which list the screen's Font row shows: the one the radio was last moved
+# to, while the face and source it was moved against still stand, and
+# otherwise the config's own answer, font_source first and then the face.
+proc ::rcsettings::ui::form::font_kind {} {
+    variable KindPick
+    set font [::rcsettings::model::effective screen font_name]
+    set source [::rcsettings::model::effective screen font_source]
+    if {[llength $KindPick] && [lrange $KindPick 1 2] eq [list $font $source]} {
+        return [lindex $KindPick 0]
+    }
+    set KindPick {}
+    if {$source eq "system_fonts"} { return system }
+    return [::rcsettings::model::face_kind $font]
+}
+
+# A list's faces, as {key label} pairs. The key is what the file persists and
+# the label what the terminal shows for it, which are not the same string for
+# the bundled faces (TERMINESS_SCALED prints as "Terminess"). Terminess is on
+# both bundled lists, one catalogue row on each: TERMINESS_SCALED on Bitmap,
+# TERMINESS on Outline.
+proc ::rcsettings::ui::form::font_list {kind} {
+    if {$kind eq "system"} {
+        return [lmap f [::rcsettings::model::installed] { lrange $f 0 1 }]
+    }
+    set want [expr {$kind eq "bitmap" ? "true" : "false"}]
+    set out {}
     foreach f [::rcsettings::model::fonts] {
         lassign $f key label - low
-        if {$low ne "true" && [::rcsettings::model::twin $key] ne ""} { continue }
-        lappend bundled [list $key $label]
+        if {$low eq $want} { lappend out [list $key $label] }
     }
-    set groups [list $bundled]
-    if {[::rcsettings::model::effective screen font_source] eq "system_fonts"
-            && [llength $SystemFonts]} {
-        lappend groups [lmap f $SystemFonts { lrange $f 0 1 }]
-    }
-    return $groups
+    return $out
 }
 
-# Refill $id's menu from the catalogue, a separator between its groups. Each
-# entry is a radiobutton carrying its catalogue key, so the face the file
-# names is the one marked, and the bundled JetBrains Mono and a system
-# install of it, which print the same words, are still two keys. A copy torn
-# off the menu is a clone Tk keeps in step with it.
+# What a font row shows for a face its list does not carry: the face's label
+# where anything lists it, else the name the file gives. A name nothing lists
+# is what the file says, and the terminal falls back to its default face
+# without rewriting the file; showing it is more honest than showing the face
+# that will actually be drawn.
+proc ::rcsettings::ui::form::face_label {name} {
+    foreach list [list [::rcsettings::model::fonts] [::rcsettings::model::installed]] {
+        set f [lsearch -inline -index 0 -exact $list $name]
+        if {$f ne ""} { return [lindex $f 1] }
+    }
+    return $name
+}
+
+# Refill $id's menu from the list it shows. Each entry is a radiobutton
+# carrying its catalogue key, so the face the file names is the one marked,
+# and the bundled JetBrains Mono and a system install of it, which print the
+# same words, are still two keys. A copy torn off the menu is a clone Tk keeps
+# in step with it, so a torn-off menu shows the new list too.
 proc ::rcsettings::ui::form::fill_font_menu {id} {
     variable Rows
+    set kind [row_kind $id]
     set row [dict get $Rows $id]
     set m [[dict get $row control] cget -menu]
     $m delete 0 end
     set names {}
     set labels {}
-    foreach group [font_groups] {
-        if {[llength $names]} { $m add separator }
-        foreach pair $group {
-            lassign $pair key label
-            $m add radiobutton -label $label -value $key \
-                -variable ::rcsettings::ui::form::Value($id) \
-                -command [list ::rcsettings::ui::form::on_font $id]
-            lappend names $key
-            lappend labels $label
-        }
+    foreach pair [font_list $kind] {
+        lassign $pair key label
+        $m add radiobutton -label $label -value $key \
+            -variable ::rcsettings::ui::form::Value($id) \
+            -command [list ::rcsettings::ui::form::on_font $id]
+        lappend names $key
+        lappend labels $label
     }
     fit_menu $m
     dict set row names $names
     dict set row labels $labels
+    dict set row filled $kind
     dict set Rows $id $row
 }
 
@@ -702,20 +734,17 @@ proc ::rcsettings::ui::form::fit_menu {m} {
 # ----------------------------------------------------- system font fetch --
 
 # Called on a notebook tab change (with the newly-selected tab) and from
-# the checkbox's own toggle. A no-op unless all three hold:
-# nobody has fetched yet, the box is actually checked, and the page looking
-# at a font picker is the one now showing. The exec is blocking, like every
-# other write in this file, so the status line is what tells the user
-# something is happening before it lands.
+# the Font row's radio. A no-op unless all three hold: nobody has fetched
+# yet, the Font row's radio is on System, and the Screen tab, where that row
+# is, is the one now showing. The exec is blocking, like every other write
+# in this file, so the status line is what tells the user something is
+# happening before it lands.
 proc ::rcsettings::ui::form::maybe_fetch_system_fonts {tab} {
-    variable SystemFonts
     variable SystemFontsFetched
     variable SystemFontsFetching
     if {$SystemFontsFetched || $SystemFontsFetching} { return }
-    if {[::rcsettings::model::effective screen font_source] ne "system_fonts"} {
-        return
-    }
-    if {$tab ni {screen chassis}} { return }
+    if {[font_kind] ne "system"} { return }
+    if {$tab ne "screen"} { return }
     set SystemFontsFetching 1
     say "reading installed fonts…"
     if {[catch {::rcsettings::model::system_fonts} fonts]} {
@@ -723,23 +752,22 @@ proc ::rcsettings::ui::form::maybe_fetch_system_fonts {tab} {
         set SystemFontsFetching 0
         return
     }
-    set SystemFonts $fonts
     set SystemFontsFetched 1
     set SystemFontsFetching 0
     update_font_menus
 }
 
-# The two pickers whose menu is the catalogue: screen.font_name and
-# chassis.bank_font_name. Each is refilled and re-resolved against what is
-# now offered, which is how a persisted system face, shown by its bare name
-# while the installed faces are not offered, gets its entry back once they are.
+# The rows the installed faces reach: the Font row's System list, re-resolved
+# against what is now offered, which is how a persisted system face, shown by
+# its bare name until the faces are read, gets its entry back; and the size
+# row, which offers a system face's strike sizes.
 proc ::rcsettings::ui::form::update_font_menus {} {
     variable Rows
-    foreach id {screen.font_name chassis.bank_font_name} {
-        if {![dict exists $Rows $id]} { continue }
-        fill_font_menu $id
-        refresh_row $id
+    if {[dict exists $Rows screen.font_name]} {
+        fill_font_menu screen.font_name
+        refresh_row screen.font_name
     }
+    if {[dict exists $Rows general.font_size]} { refresh_row general.font_size }
 }
 
 # ------------------------------------------------------------ what a row does --
@@ -796,7 +824,7 @@ proc ::rcsettings::ui::form::on_reset {id} {
     set row [dict get $Rows $id]
     set table [row_table $row]
     set key [dict get $row key]
-    if {[dict get $row kind] eq "size" && [pixel_face]} {
+    if {[dict get $row kind] eq "size" && [font_kind] eq "bitmap"} {
         set keys [lmap k {pixel_size pixel_scale} {
             if {![::rcsettings::model::pinned screen $k]} { continue }
             set k
@@ -895,18 +923,11 @@ proc ::rcsettings::ui::form::on_hex {id} {
     set_value $id [string tolower $v]
 }
 
-# Whether the face the screen names is a pixel face, which the font size row
-# sizes by screen.pixel_size and screen.pixel_scale.
-proc ::rcsettings::ui::form::pixel_face {} {
-    expr {[lindex [::rcsettings::model::face_size \
-        [::rcsettings::model::effective screen font_name]] 1] eq "true"}
-}
-
-proc ::rcsettings::ui::form::on_pixel_size {id {box ""}} {
+proc ::rcsettings::ui::form::on_pixel_size {id} {
     variable Repainting
     variable Rows
     if {$Repainting} { return }
-    if {$box eq ""} { set box [dict get $Rows $id control].px }
+    set box [dict get $Rows $id control].px
     if {[scan [$box get] %d n] != 1} { return }
     write $id [list ::rcsettings::model::set_value screen pixel_size $n]
 }
@@ -919,32 +940,48 @@ proc ::rcsettings::ui::form::on_pixel_scale {id} {
         $Value(screen.pixel_scale)]
 }
 
-# The row's dot, label and reset arrow, on its first line when it has two.
-proc ::rcsettings::ui::form::top_line {row sticky pady} {
-    set label [string map {.ctl_ .lbl_} [dict get $row control]]
-    foreach w [list [dict get $row pin] $label [dict get $row reset]] {
-        grid configure $w -sticky [expr {$w eq [dict get $row reset]
-            ? [string map {w e} $sticky] : $sticky}] -pady $pady
+# The Font row's radio moved. System is screen.font_source's system_fonts and
+# the other two its bundled_fonts. A face drawn twice, as Terminess is,
+# moves to its drawing on the list chosen, with the outline_only choosing it
+# from that list writes; any other face stays until one is chosen from the
+# list, and the radio holds the list until then.
+proc ::rcsettings::ui::form::on_font_kind {id} {
+    variable Repainting
+    variable FontKind
+    variable KindPick
+    variable Rows
+    if {$Repainting} { return }
+    set kind $FontKind
+    set source [expr {$kind eq "system" ? "system_fonts" : "bundled_fonts"}]
+    if {[::rcsettings::model::effective screen font_source] ne $source} {
+        if {![write $id [list ::rcsettings::model::set_value \
+                screen font_source $source]]} {
+            return
+        }
     }
+    set other [::rcsettings::model::twin \
+        [::rcsettings::model::effective screen font_name]]
+    if {$other ne "" && [::rcsettings::model::face_kind $other] eq $kind} {
+        if {![write $id [list ::rcsettings::model::set_value \
+                screen font_name $other]]} {
+            return
+        }
+        write_outline_only $id $kind
+    }
+    set KindPick [list $kind [::rcsettings::model::effective screen font_name] \
+        [::rcsettings::model::effective screen font_source]]
+    maybe_fetch_system_fonts screen
+    refresh_row $id
+    if {[dict exists $Rows general.font_size]} { refresh_row general.font_size }
 }
 
-# Bitmap or Outline chosen for a face drawn twice: the screen's font becomes
-# that drawing's catalogue key.
-proc ::rcsettings::ui::form::on_drawing {id} {
-    variable Repainting
-    variable Rows
-    variable Value
-    if {$Repainting} { return }
-    set font [::rcsettings::model::effective screen font_name]
-    set pixel [expr {[lindex [::rcsettings::model::face_size $font] 1] eq "true"}]
-    if {($Value(drawing) eq "bitmap") == $pixel} { return }
-    set other [::rcsettings::model::twin $font]
-    if {[dict exists $Rows screen.font_name]} {
-        set_value screen.font_name $other
-    } else {
-        write $id [list ::rcsettings::model::set_value screen font_name $other]
-    }
-    refresh_row $id
+# A face chosen from the Outline list is drawn from its outlines and never
+# from the bitmap strikes it embeds, and one chosen from the Bitmap list is
+# not; the System list leaves the key as it stands.
+proc ::rcsettings::ui::form::write_outline_only {id kind} {
+    if {$kind ni {bitmap outline}} { return 1 }
+    write $id [list ::rcsettings::model::set_value screen outline_only \
+        [expr {$kind eq "outline"}]]
 }
 
 proc ::rcsettings::ui::form::on_toggle {id} {
@@ -952,10 +989,6 @@ proc ::rcsettings::ui::form::on_toggle {id} {
     variable Value
     if {$Repainting} { return }
     set_value $id $Value($id)
-    # The checkbox only ever sits on the Screen tab, so opting in while
-    # looking at it is opting in while the tab the fetch is gated on is
-    # already the one showing: no need to ask the notebook which tab this is.
-    if {$id eq "screen.font_source"} { maybe_fetch_system_fonts screen; update_font_menus }
 }
 
 proc ::rcsettings::ui::form::on_pick {id} {
@@ -969,24 +1002,19 @@ proc ::rcsettings::ui::form::on_pick {id} {
 }
 
 # A font menu's entry chosen, its radiobutton having put its key in the row's
-# variable already.
+# variable already. The list it was chosen from decides outline_only.
 proc ::rcsettings::ui::form::on_font {id} {
     variable Repainting
     variable Rows
     variable Value
     if {$Repainting} { return }
-    set table [row_table [dict get $Rows $id]]
-    set key [dict get $Rows $id key]
-    # The face's entry stands for both its drawings, so choosing it while its
-    # other drawing is in use keeps that drawing.
-    if {[::rcsettings::model::twin $Value($id)] eq
-            [::rcsettings::model::effective $table $key]} {
-        refresh_row $id
-        return
-    }
-    set_value $id $Value($id)
-    if {$id eq "screen.font_name" && [dict exists $Rows general.font_size]} {
-        refresh_row general.font_size
+    set row [dict get $Rows $id]
+    if {![set_value $id $Value($id)]} { return }
+    if {[dict exists $row kinds]} {
+        write_outline_only $id [dict get $row filled]
+        if {[dict exists $Rows general.font_size]} {
+            refresh_row general.font_size
+        }
     }
 }
 
@@ -1031,6 +1059,13 @@ proc ::rcsettings::ui::form::refresh_row {id} {
     variable Rows
     variable Repainting
     variable Value
+    variable FontKind
+    # A font row whose list has moved under it, the file having changed its
+    # face or source, is refilled before it is painted.
+    if {[dict get $Rows $id kind] eq "font"
+            && [row_kind $id] ne [dict get $Rows $id filled]} {
+        fill_font_menu $id
+    }
     set row [dict get $Rows $id]
     set table [row_table $row]
     set key [dict get $row key]
@@ -1059,52 +1094,20 @@ proc ::rcsettings::ui::form::refresh_row {id} {
                 [dict get $row readout] configure -text ""
             }
             size {
-                set font [::rcsettings::model::effective screen font_name]
-                lassign [::rcsettings::model::face_size $font] design low sizes
+                lassign [::rcsettings::model::face_size \
+                    [::rcsettings::model::effective screen font_name]] design - sizes
+                set kind [font_kind]
                 set readout [dict get $row readout]
                 set scale [dict get $row scale]
-                set twin [dict get $row twin]
-                set other [::rcsettings::model::twin $font]
-                if {$other ne ""} {
-                    # Both drawings, the one not in use greyed. The pixel
-                    # drawing's sizes are listed whichever is in use.
-                    set pixel [expr {$low eq "true" ? $font : $other}]
-                    lassign [::rcsettings::model::face_size $pixel] pdesign - psizes
-                    set size [::rcsettings::model::effective screen pixel_size]
-                    if {$size ni $psizes} { set size $pdesign }
-                    $twin.px configure -values [lmap s $psizes { string cat $s " px" }]
-                    $twin.px set "$size px"
-                    set Value(screen.pixel_scale) \
-                        [::rcsettings::model::effective screen pixel_scale]
-                    set Value($id) $value
-                    dict set Rows $id painted $value
-                    $twin.readout configure -text "$value px"
-                    set Value(drawing) [expr {$low eq "true" ? "bitmap" : "outline"}]
-                    set on [expr {$low eq "true" ? "!disabled" : "disabled"}]
-                    set off [expr {$low eq "true" ? "disabled" : "!disabled"}]
-                    foreach c [list $twin.px $twin.scale.x1 $twin.scale.x2] { $c state $on }
-                    foreach c [list $twin.n $twin.readout] { $c state $off }
-                    grid remove $w
-                    grid remove $readout
-                    grid remove $scale
-                    grid $twin
-                    top_line $row nw {6 0}
-                    if {$low eq "true"} {
-                        set pinned [expr {[::rcsettings::model::pinned screen pixel_size]
-                            || [::rcsettings::model::pinned screen pixel_scale]}]
-                    }
-                } elseif {$low eq "true"} {
-                    grid remove $twin
-                    grid $w
-                    top_line $row w 0
+                pack forget $w.n $w.sys $w.px
+                if {$kind eq "bitmap"} {
                     # A size the face is not drawn at is its design size,
                     # which is what the terminal draws.
                     set size [::rcsettings::model::effective screen pixel_size]
                     if {$size ni $sizes} { set size $design }
-                    pack forget $w.n
                     pack $w.px -side left
-                    $w.px configure -values [lmap s $sizes { string cat $s " px" }]
-                    $w.px set "$size px"
+                    $w.px configure -values $sizes
+                    $w.px set $size
                     set Value(screen.pixel_scale) \
                         [::rcsettings::model::effective screen pixel_scale]
                     grid remove $readout
@@ -1112,11 +1115,12 @@ proc ::rcsettings::ui::form::refresh_row {id} {
                     set pinned [expr {[::rcsettings::model::pinned screen pixel_size]
                         || [::rcsettings::model::pinned screen pixel_scale]}]
                 } else {
-                    grid remove $twin
-                    grid $w
-                    top_line $row w 0
-                    pack forget $w.px
-                    pack $w.n -side left
+                    if {$kind eq "system" && [llength $sizes]} {
+                        $w.sys configure -values $sizes
+                        pack $w.sys -side left
+                    } else {
+                        pack $w.n -side left
+                    }
                     set Value($id) $value
                     dict set Rows $id painted $value
                     $readout configure -text "$value px"
@@ -1148,19 +1152,12 @@ proc ::rcsettings::ui::form::refresh_row {id} {
                 # the face that will actually be drawn.
                 set i [lsearch -exact [dict get $row names] $value]
                 if {[dict get $row kind] eq "font"} {
-                    # The scalable drawing of a twin has no entry of its own;
-                    # its pixel drawing's entry is the face's.
-                    if {$i < 0} {
-                        set twin [::rcsettings::model::twin $value]
-                        set j [lsearch -exact [dict get $row names] $twin]
-                        if {$j >= 0} {
-                            set i $j
-                            set value $twin
-                        }
-                    }
                     set Value($id) $value
                     $w configure -text [expr {$i >= 0
-                        ? [lindex [dict get $row labels] $i] : $value}]
+                        ? [lindex [dict get $row labels] $i] : [face_label $value]}]
+                    if {[dict exists $row kinds]} {
+                        set FontKind [dict get $row filled]
+                    }
                 } elseif {$i >= 0} {
                     $w current $i
                 } else {
