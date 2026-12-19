@@ -14,7 +14,7 @@ neither choice touches the other.
 The **Screen** tab is everything behind the glass. The Screen picker heads
 it and governs every group on it: Picture and Type on the left, Effects on
 the right. One row there is the user's own and moves with no choice: the
-font size, under Font.
+font size, the Size row under Font.
 
 The **Chassis** tab is what the screen stands in. Its first group, Chassis
 Style and bank, is headed by the **Shell** row. Choosing a shell shows its
@@ -64,28 +64,37 @@ gives the reason. The rate is a picker over an ordinary integer key, so a
 figure the list does not offer can still be written by hand and the window
 will show it.
 
-The **Font** and **Bank font** rows are menus of the faces the terminal
-ships. Ticking **Also offer installed system fonts** adds the machine's
-installed faces below a separator. The dashed line at the top of a menu
-tears it off into a window that stays open, so face after face can be tried
-on the running terminal; on macOS, where menus cannot be torn off, the menu
-closes after each pick.
+The **Font** row is a menu of faces behind a choice of three lists.
+**Bitmap** lists the pixel faces the terminal ships, **Outline** the
+scalable faces it ships, and **System** the machine's installed monospace
+families, which the window reads off the terminal only once System is
+chosen. System is `font_source = "system_fonts"`, and Bitmap and Outline
+take that key back out. The choice opens on the list the file's face is
+on, or on System while the file says `system_fonts`. A face chosen from
+Outline also writes `outline_only = true`, drawing its text from outlines
+and never from bitmaps the file embeds, and a face chosen from Bitmap
+writes `outline_only = false`; one chosen from System leaves the key as it
+stands. The **Bank font** row is the Bitmap list alone, the bank being
+lettered in dot matrix. The dashed line at the top of either menu tears it
+off into a window that stays open, so face after face can be tried on the
+running terminal, and a torn-off Font menu follows the choice of list; on
+macOS, where menus cannot be torn off, the menu closes after each pick.
 
-The **Font size** row sits under Font, and takes the shape of the face
-chosen. For a scalable face it is a number typed in pixels, the `[general]`
-key `font_size`, which choosing a screen leaves alone. For a pixel face it
-is a list of the sizes the face was drawn at, which for most faces is one
-and for Terminess nine, beside a choice of ×1 or ×2: the screen's own
-`pixel_size` and `pixel_scale`, which come with the screen like the face
-does.
+The **Size** row sits under Font, and takes the shape of the list. On
+Bitmap it is a list of the sizes the face was drawn at, which for most
+faces is one and for Terminess nine, beside a choice of ×1 or ×2: the
+screen's own `pixel_size` and `pixel_scale`, which come with the screen
+like the face does. On Outline and System it is a number typed in pixels,
+the `[general]` key `font_size`, which choosing a screen leaves alone; a
+system family whose file carries bitmaps also drops down the sizes they
+draw it at, so an installed pixel font offers its own sizes.
 
 Terminess is drawn twice in one file: as Terminus's hand-drawn bitmaps, and
-as an outline traced from them that scales to any size with grey edges
-(still using a bitmap where the size lands on one, unless the screen says
-`outline_only`, which draws the outline at every size). The Font menu lists it
-once, and its Font size row shows both on two lines, **Bitmap** with the size
-list and ×1 or ×2, **Outline** with the number, the one not in use greyed.
-Choosing one sets `font_name` to `TERMINESS_SCALED` or `TERMINESS`.
+as an outline traced from them that scales to any size with grey edges.
+It is on both lists, as `TERMINESS_SCALED` on Bitmap and `TERMINESS` on
+Outline, and moving the choice between Bitmap and Outline while it is the
+face carries it across, writing `outline_only` as choosing it from that
+list would.
 
 ## How it behaves
 
@@ -146,9 +155,10 @@ sibling executable under the name the platform gives it
 `$PATH`, and where the window is embedded in the terminal's own
 executable the terminal is this process and needs no finding. The
 machine's installed faces are a second ask over `robco-term
---list-renderable-fonts`, made when the user opts into system fonts
-rather than at open, because that answer costs a walk of the platform's
-font directories.
+--list-renderable-fonts`, each family with the sizes its embedded bitmaps
+draw it at, made when the Font row's System list is chosen rather than
+at open, because that answer costs a walk of the platform's font
+directories and a read of each family's file.
 
 ## Why Tcl/Tk and not a second Rust binary
 
