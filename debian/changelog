@@ -1,3 +1,19 @@
+robco-term (0.4.3) unstable; urgency=medium
+
+  * Chiba City is set in Terminess, drawn from its outline, and Ocean
+    Drive in Martian Mono Condensed ExtraLight with Regular for bold: the
+    two neon screens glare less and no longer look alike. Maple Mono is
+    no longer bundled.
+  * A screen can say outline_only to draw its font from the outline at
+    every size, never from bitmaps the font file embeds.
+  * The settings window's Font row chooses from three lists, Bitmap,
+    Outline and System, the installed fonts read only once System is
+    chosen; a torn-off Font menu follows the list. The Size row follows
+    it too, and an installed pixel font offers the sizes it was drawn at.
+    The Bank font row lists bitmap faces only.
+
+ -- Weiwu Zhang <a@colourful.land>  Sat, 19 Dec 2026 11:04:10 +1000
+
 robco-term (0.4.2) unstable; urgency=medium
 
   * A channel whose shell sends no title, as zsh does by default, shows
