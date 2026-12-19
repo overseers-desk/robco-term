@@ -3606,7 +3606,6 @@ dependencies = [
  "robco-core",
  "robco-gpu",
  "robco-shader-oracle",
- "wgpu",
 ]
 
 [[package]]
@@ -3654,7 +3653,6 @@ dependencies = [
 name = "robco-crt-render"
 version = "0.4.3"
 dependencies = [
- "anyhow",
  "librashader",
  "robco-chassis",
  "robco-config",

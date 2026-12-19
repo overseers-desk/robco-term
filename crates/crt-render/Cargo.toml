@@ -50,4 +50,3 @@ robco-shader-oracle = { path = "../shader-oracle" }
 # same way `robco-chassis` and `robco-app` do rather than through a second door
 # only this crate has.
 robco-crt-render = { path = ".", features = ["harness"] }
-anyhow = "1"
