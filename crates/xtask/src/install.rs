@@ -262,30 +262,7 @@ fn lay_out_settings_scripts(root: &Path) -> Result<Vec<PathBuf>> {
     let share = root.join("share").join(NAME).join("settings");
 
     for dir in ["lib", "ui"] {
-        let dest = share.join(dir);
-        std::fs::create_dir_all(&dest).with_context(|| format!("creating {}", dest.display()))?;
-        let from = source.join(dir);
-        for entry in
-            std::fs::read_dir(&from).with_context(|| format!("reading {}", from.display()))?
-        {
-            let path = entry?.path();
-            // Every regular file in these two directories, whatever it is
-            // named. They hold the settings program's runtime and nothing
-            // else, and a copy that names the extensions it knows ships a
-            // launcher that cannot start the day one arrives it has not
-            // heard of: `lib/tomledit-1.0.tm` was left out of 0.1.4 that
-            // way, and the installed launcher died on the line that sources
-            // it.
-            if !path.is_file() {
-                continue;
-            }
-            let target = dest.join(path.file_name().expect("a read_dir entry has a name"));
-            std::fs::copy(&path, &target).with_context(|| {
-                format!("copying {} to {}", path.display(), target.display())
-            })?;
-            set_mode(&target, 0o644)?;
-            written.push(target);
-        }
+        copy_settings_tree(&source.join(dir), &share.join(dir), &mut written)?;
     }
 
     let launcher_source = source.join(SETTINGS_NAME);
@@ -301,6 +278,30 @@ fn lay_out_settings_scripts(root: &Path) -> Result<Vec<PathBuf>> {
     written.push(installed_launcher);
 
     Ok(written)
+}
+
+/// Every regular file under `from`, at any depth, whatever it is named,
+/// copied to the same place under `dest`. These folders hold the settings
+/// program's runtime and nothing else, and a copy that names the extensions
+/// it knows ships a launcher that cannot start the day one arrives it has
+/// not heard of: `lib/tomledit-1.0.tm` was left out of 0.1.4 that way, and
+/// the installed launcher died on the line that sources it.
+fn copy_settings_tree(from: &Path, dest: &Path, written: &mut Vec<PathBuf>) -> Result<()> {
+    std::fs::create_dir_all(dest).with_context(|| format!("creating {}", dest.display()))?;
+    for entry in std::fs::read_dir(from).with_context(|| format!("reading {}", from.display()))? {
+        let path = entry?.path();
+        let target = dest.join(path.file_name().expect("a read_dir entry has a name"));
+        if path.is_dir() {
+            copy_settings_tree(&path, &target, written)?;
+        } else if path.is_file() {
+            std::fs::copy(&path, &target).with_context(|| {
+                format!("copying {} to {}", path.display(), target.display())
+            })?;
+            set_mode(&target, 0o644)?;
+            written.push(target);
+        }
+    }
+    Ok(())
 }
 
 /// Rewrite the launcher's `set ROOT ...` line to the installed location.
@@ -869,6 +870,32 @@ mod tests {
         assert!(patched.contains("set ROOT /usr/share/robco-term/settings\n"));
         assert!(!patched.contains("info script"), "{patched}");
         assert!(point_root_at("#!/usr/bin/env tclsh9.0\n", "/usr/share/x").is_err());
+    }
+
+    /// The package carries every file the checkout's settings folders hold,
+    /// a subfolder's included: the screen pictures sit in `ui/screens/`.
+    #[test]
+    fn the_deb_settings_carry_every_file_at_any_depth() {
+        let root = tempfile::tempdir().unwrap();
+        lay_out_settings_scripts(root.path()).unwrap();
+        let settings = workspace_root().join("settings");
+        let share = root.path().join("share").join(NAME).join("settings");
+        let mut checked = 0;
+        let mut pending = vec![settings.join("lib"), settings.join("ui")];
+        while let Some(dir) = pending.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    pending.push(path);
+                } else {
+                    let staged = share.join(path.strip_prefix(&settings).unwrap());
+                    assert!(staged.is_file(), "{} is not staged", staged.display());
+                    checked += 1;
+                }
+            }
+        }
+        assert!(share.join("ui").join("screens").read_dir().unwrap().next().is_some());
+        assert!(checked > 0);
     }
 
     /// The timestamp `dist` stamps into the archive is a real commit time
