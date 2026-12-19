@@ -976,10 +976,10 @@ proc ::rcsettings::ui::form::on_font_kind {id} {
 }
 
 # A face chosen from the Outline list is drawn from its outlines and never
-# from the bitmap strikes it embeds, and one chosen from the Bitmap list is
-# not; the System list leaves the key as it stands.
+# from the bitmap strikes it embeds. One chosen from Bitmap or System is
+# drawn as its file draws it, strikes at their own sizes, which are the
+# sizes the System list's size box offers.
 proc ::rcsettings::ui::form::write_outline_only {id kind} {
-    if {$kind ni {bitmap outline}} { return 1 }
     write $id [list ::rcsettings::model::set_value screen outline_only \
         [expr {$kind eq "outline"}]]
 }

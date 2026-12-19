@@ -73,8 +73,8 @@ take that key back out. The choice opens on the list the file's face is
 on, or on System while the file says `system_fonts`. A face chosen from
 Outline also writes `outline_only = true`, drawing its text from outlines
 and never from bitmaps the file embeds, and a face chosen from Bitmap
-writes `outline_only = false`; one chosen from System leaves the key as it
-stands. The **Bank font** row is the Bitmap list alone, the bank being
+or System writes `outline_only = false`, drawing it as its file does.
+The **Bank font** row is the Bitmap list alone, the bank being
 lettered in dot matrix. The dashed line at the top of either menu tears it
 off into a window that stays open, so face after face can be tried on the
 running terminal, and a torn-off Font menu follows the choice of list; on

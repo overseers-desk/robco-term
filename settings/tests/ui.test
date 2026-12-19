@@ -36,11 +36,10 @@ testConstraint menuColumns [expr {[testConstraint tk] && [tk windowingsystem] ne
 # The keys the form deliberately does not show, and why. The first four are
 # what docs/config.md marks as read by nothing in this build;
 # `screen.name` is the screen picker rather than a row of its own;
-# `screen.outline_only` comes with the screen that says it and has no row;
 # and `chassis.shown` is the Shell row's `none`.
 set ::unshown {
     general {show_menubar use_custom_command custom_command}
-    screen  {blinking_cursor name outline_only}
+    screen  {blinking_cursor name}
     chassis {shown}
     critters {}
     serial   {}
@@ -324,7 +323,7 @@ test colour-1.1 {a colour is narrowed to the file's three bytes} -constraints {
 # bundled pixel faces, Outline the bundled scalable ones, System the
 # machine's families. What has to hold: the radio opens where the config
 # stands, moves screen.font_source with it, carries Terminess between its
-# two catalogue rows, and a face chosen from Bitmap or Outline writes
+# two catalogue rows, and a face chosen from any list writes
 # screen.outline_only to match; the System list is read off the binary only
 # once that list is the one showing on the Screen tab, and never a second
 # time.
