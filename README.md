@@ -84,6 +84,8 @@ and reports which one it chose in the first lines of its log. `WGPU_BACKEND`
 overrides the choice if the automatic one misbehaves, which on Mesa is worth
 trying with `vulkan` before anything else.
 
+The tube animates only while someone is at it: a window without the keyboard, or untouched for a few minutes, holds its picture and draws only when its program prints, so one left open in the background does not keep the GPU awake or run down a laptop's battery.
+
 The window never goes under an 80 by 24 terminal. The floor is the room that
 grid takes at the font and screen margin you have configured, plus the
 channel bank beside it, so a larger face raises it: on the shipped profile it
