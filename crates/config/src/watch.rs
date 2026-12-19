@@ -1,27 +1,24 @@
 //! Live-reloading the config file.
 //!
-//! [`ConfigWatcher`] watches the *directory* containing the config file,
-//! not the file itself. Every writer in this design (this crate's own
-//! [`crate::toml::write_document`], the Tk settings editor, `$EDITOR`, or any
-//! third-party tool honoring the machine-write contract) writes atomically
-//! via write-temp-then-rename. On several platforms a watch held on a
-//! file's inode does not follow a rename that replaces it, so a watch on
-//! the file itself can silently go dead the first time it is edited.
-//! Watching the parent directory and filtering events by file name survives
-//! the rename-replace pattern unconditionally.
+//! [`ConfigWatcher`] watches the *folder* holding the config file, not the
+//! file: writers replace the file by write-temp-then-rename, and on several
+//! platforms a watch on the file's inode does not follow the rename. The
+//! folder is watched recursively, so the user's screen files in
+//! `screens/` ([`crate::presets::USER_SCREENS`]) reload the config too,
+//! whether or not that folder exists yet; events are filtered by name.
 //!
 //! An event whose reload parses to the value already held fires nothing:
-//! the backend delivers one rename-replace as more than one qualifying
-//! event, and a writer may touch the file without changing it, so `on_reload`
-//! (and whatever logging a caller hangs on it) means "the value changed",
-//! never "the file was touched".
+//! one rename-replace arrives as several events, and a writer may touch a
+//! file without changing it, so `on_reload` means "the value changed".
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::de::DeserializeOwned;
 
+use crate::presets::USER_SCREENS;
 use crate::toml;
 
 /// A live handle onto a typed config value that is kept up to date from the
@@ -72,15 +69,9 @@ where
     }
 
     /// Like [`spawn_with`](Self::spawn_with), but every reload goes through
-    /// `loader` instead of a plain [`crate::toml::load`].
-    ///
-    /// This exists because reading the config file is not always just
-    /// deserializing it: [`crate::Config::load`] resolves each table's base
-    /// first, and a `--profile` run overlays what the command line named on
-    /// top. Both are part of what the file *means*, so both
-    /// have to happen on every reload and not only at startup -- otherwise
-    /// the first live edit of a profile file would drop the resolution and
-    /// the look would jump to the defaults mid-session.
+    /// `loader` instead of a plain [`crate::toml::load`]: reading the config
+    /// also resolves each table's base and, under `--profile`, overlays the
+    /// named look, and both have to happen on every reload.
     pub fn spawn_with_loader(
         path: impl AsRef<Path>,
         initial: T,
@@ -122,7 +113,7 @@ where
             reload_into(&watch_path, &watch_state, &*watch_loader, &mut *on_reload);
         })?;
 
-        watcher.watch(&dir, RecursiveMode::NonRecursive)?;
+        watcher.watch(&dir, RecursiveMode::Recursive)?;
 
         Ok(Self {
             path,
@@ -167,9 +158,9 @@ where
     }
 }
 
-/// Does this event concern the file we care about, and is it a kind we act
-/// on? Directory watches deliver events for every entry in the directory,
-/// so most events are filtered out here.
+/// Does this event concern the config file, the `screens/` folder or a
+/// `.toml` in it, and is it a kind we act on? Paths are compared by their
+/// last components, since a backend may report them canonicalised.
 fn event_touches(event: &Event, path: &Path) -> bool {
     if !matches!(
         event.kind,
@@ -177,8 +168,16 @@ fn event_touches(event: &Event, path: &Path) -> bool {
     ) {
         return false;
     }
-    let target_name = path.file_name();
-    event.paths.iter().any(|p| p.file_name() == target_name)
+    let screens = Some(OsStr::new(USER_SCREENS));
+    let dir_name = path.parent().and_then(Path::file_name);
+    let in_dir = |p: &Path| p.parent().and_then(Path::file_name) == dir_name;
+    event.paths.iter().any(|p| {
+        let in_screens = p
+            .parent()
+            .is_some_and(|folder| folder.file_name() == screens && in_dir(folder));
+        (in_dir(p) && (p.file_name() == path.file_name() || p.file_name() == screens))
+            || (in_screens && p.extension().is_some_and(|e| e == "toml"))
+    })
 }
 
 /// Re-read and re-parse `path`, updating `state` on success and logging
@@ -442,5 +441,53 @@ mod tests {
             Ok(0.6),
             "the change was not reported by the time force_reload returned"
         );
+    }
+
+    fn touches(path: &str) -> bool {
+        let event = Event::new(EventKind::Create(notify::event::CreateKind::Any))
+            .add_path(Path::new("cfg").join("robco-term").join(path));
+        event_touches(&event, &Path::new("cfg").join("robco-term").join("config.toml"))
+    }
+
+    #[test]
+    fn the_config_file_and_the_user_screens_are_watched_and_nothing_else() {
+        assert!(touches("config.toml"));
+        assert!(touches("screens"));
+        assert!(touches("screens/mine.toml"));
+        assert!(!touches("screens/mine.png"));
+        assert!(!touches("screens/old/mine.toml"));
+        assert!(!touches("other/mine.toml"));
+        assert!(!touches("config.deep-blue.toml"));
+    }
+
+    /// A `screens/` folder made while the terminal runs is seen, and the
+    /// screen in it is the one `[screen] name` then wears.
+    #[test]
+    fn a_screen_file_in_a_new_screens_folder_reloads_the_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        fs::write(&path, "[screen]\nname = \"Mine\"\n").unwrap();
+        let (tx, rx) = mpsc::channel();
+        let initial = crate::Config::load(&path).unwrap();
+        let _watcher = ConfigWatcher::spawn_with_loader(
+            &path,
+            initial,
+            crate::Config::load,
+            move |c: &crate::Config| {
+                let _ = tx.send(c.screen.font_color.clone());
+            },
+        )
+        .expect("watcher should start");
+
+        let screens = dir.path().join(USER_SCREENS);
+        fs::create_dir(&screens).unwrap();
+        let text = "[screen]\nname = \"Mine\"\ndescription = \"x\"\nfont_color = \"#123456\"\n";
+        fs::write(screens.join("mine.toml"), text).unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let mut seen = false;
+        while !seen && std::time::Instant::now() < deadline {
+            seen = rx.recv_timeout(Duration::from_millis(500)).is_ok_and(|c| c == "#123456");
+        }
+        assert!(seen, "the new screen file never reached the config");
     }
 }
