@@ -13,7 +13,17 @@ brightness = 0.6
 contrast = 0.9
 ambient_light = 0.1
 window_opacity = 0.8
-font_name = "MAPLE_MONO"
+# The face is chosen for lightness and coldness: the cyan neon glared
+# with a regular-weight face. Considered were Maple Mono, which glared
+# and looked too close to Ocean Drive's Martian Mono Condensed; light
+# weights of JetBrains Mono, Monaspace Krypton, IBM Plex Mono and
+# Geist Mono, each of which would add a font file; and the faces
+# already bundled. Terminess lights less of each cell than the other
+# candidates, and its square letters are traced from Terminus's pixel
+# bitmaps. It is drawn as outline because its bitmaps appear only at
+# certain sizes.
+font_name = "TERMINESS"
+outline_only = true
 margin = 0.1
 frame_size = 0.0
 screen_radius = 0.0
