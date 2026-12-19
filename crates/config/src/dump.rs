@@ -18,7 +18,8 @@
 //! diff-against-default resolution `presets.rs` states them in),
 //! `[[screen_groups]]` the headings the built-in screens are offered under,
 //! each naming its screens in the order offered and giving a `descriptions`
-//! list in the same order, `[[fonts]]`
+//! list and a `files` list (each screen's file name, which names its
+//! picture) in the same order, `[[fonts]]`
 //! the bundled font catalogue, and `[values]` the admissible strings for
 //! each enum key.
 //!
@@ -54,6 +55,7 @@ struct ScreenGroupListing {
     name: String,
     screens: Vec<String>,
     descriptions: Vec<String>,
+    files: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -105,6 +107,7 @@ pub fn dump(fonts: Vec<FontListing>) -> String {
                 name: group.name,
                 screens: group.screens.into_iter().map(|s| s.name).collect(),
                 descriptions: group.descriptions,
+                files: group.files,
             })
             .collect(),
         chassis_kits: crate::presets::chassis_kits(),
@@ -219,11 +222,12 @@ mod tests {
         assert!(deep_blue.contains_key("font_name"));
 
         // Every built-in screen is offered under exactly one heading, with
-        // one description each.
+        // one description and one file name each.
         let groups = doc["screen_groups"].as_array_of_tables().unwrap();
         for g in groups.iter() {
             let count = |key: &str| g[key].as_array().unwrap().len();
             assert_eq!(count("descriptions"), count("screens"));
+            assert_eq!(count("files"), count("screens"));
         }
         let mut offered: Vec<&str> = groups
             .iter()

@@ -5,6 +5,8 @@
 //! each other `.toml` in it is one screen. A folder's or file's leading
 //! number sets its place, compared as a number, so the list is in the
 //! same order on every system whatever order it reads the directory in.
+//! A screen is embedded with its file name less the number and `.toml`,
+//! the name the settings window finds its picture by.
 //! Nothing here parses TOML; `src/presets.rs` reads what this embeds.
 
 use std::fs;
@@ -18,14 +20,18 @@ fn main() {
         "pub const BASE: &str = include_str!({:?});\n",
         path_str(&root.join("base.toml"))
     );
-    out.push_str("pub const GROUPS: &[(&str, &[&str])] = &[\n");
+    out.push_str("pub const GROUPS: &[(&str, &[(&str, &str)])] = &[\n");
     for group in numbered(&root, true) {
         out.push_str(&format!(
             "    (include_str!({:?}), &[\n",
             path_str(&group.join("group.toml"))
         ));
         for screen in numbered(&group, false) {
-            out.push_str(&format!("        include_str!({:?}),\n", path_str(&screen)));
+            out.push_str(&format!(
+                "        ({:?}, include_str!({:?})),\n",
+                file_name(&screen),
+                path_str(&screen)
+            ));
         }
         out.push_str("    ]),\n");
     }
@@ -70,6 +76,12 @@ fn numbered(dir: &Path, folders: bool) -> Vec<PathBuf> {
     }
     entries.sort();
     entries.into_iter().map(|(_, path)| path).collect()
+}
+
+/// `3-apple-ii.toml` -> `apple-ii`.
+fn file_name(path: &Path) -> &str {
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+    stem.split_once('-').map_or(stem, |(_, rest)| rest)
 }
 
 fn path_str(path: &Path) -> &str {

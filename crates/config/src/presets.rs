@@ -59,9 +59,12 @@ pub struct ScreenGroup {
     pub name: String,
     pub screens: Vec<ScreenSettings>,
     /// Each screen's `description`, in the same order: what the settings
-    /// window says about the screen it has checked. Not a setting, so it
-    /// is no field of [`ScreenSettings`].
+    /// window shows for a checked screen it has no picture of. Not a
+    /// setting, so it is no field of [`ScreenSettings`].
     pub descriptions: Vec<String>,
+    /// Each screen's file name less its number and `.toml`, in the same
+    /// order: the name the settings window finds its picture by.
+    pub files: Vec<String>,
 }
 
 /// The built-in screens, in list order, the default screen first.
@@ -80,9 +83,9 @@ fn groups() -> &'static [ScreenGroup] {
         let base = parse(embedded::BASE);
         embedded::GROUPS
             .iter()
-            .map(|(group, screens)| {
+            .map(|(group, files)| {
                 let (screens, descriptions) =
-                    screens.iter().map(|text| screen(text, &base)).unzip();
+                    files.iter().map(|(_, text)| screen(text, &base)).unzip();
                 ScreenGroup {
                     name: parse(group)["name"]
                         .as_str()
@@ -90,6 +93,7 @@ fn groups() -> &'static [ScreenGroup] {
                         .to_string(),
                     screens,
                     descriptions,
+                    files: files.iter().map(|(file, _)| file.to_string()).collect(),
                 }
             })
             .collect()
@@ -172,6 +176,7 @@ mod tests {
         );
         assert!(screen_groups().iter().all(|g| !g.screens.is_empty()
             && g.descriptions.len() == g.screens.len()
+            && g.files.len() == g.screens.len()
             && g.descriptions.iter().all(|d| !d.is_empty())));
         assert_eq!(screen_presets()[0], default_screen());
     }
@@ -182,7 +187,10 @@ mod tests {
     #[test]
     fn a_screen_file_states_only_screen_keys() {
         let base = parse(embedded::BASE);
-        for text in embedded::GROUPS.iter().flat_map(|(_, screens)| *screens) {
+        for text in embedded::GROUPS
+            .iter()
+            .flat_map(|(_, files)| files.iter().map(|(_, text)| text))
+        {
             for (key, _) in parse(text).iter() {
                 assert!(
                     key == "name" || key == "description" || base.contains_key(key),
