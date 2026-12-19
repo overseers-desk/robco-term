@@ -64,21 +64,24 @@ gives the reason. The rate is a picker over an ordinary integer key, so a
 figure the list does not offer can still be written by hand and the window
 will show it.
 
-The **Font** row is a menu of faces behind a choice of three lists.
-**Bitmap** lists the pixel faces the terminal ships, **Outline** the
+The **Font** row is three menus of faces behind a choice of which one
+shows. **Bitmap** lists the pixel faces the terminal ships, **Outline** the
 scalable faces it ships, and **System** the machine's installed monospace
 families, which the window reads off the terminal only once System is
-chosen. System is `font_source = "system_fonts"`, and Bitmap and Outline
-take that key back out. The choice opens on the list the file's face is
-on, or on System while the file says `system_fonts`. A face chosen from
-Outline also writes `outline_only = true`, drawing its text from outlines
-and never from bitmaps the file embeds, and a face chosen from Bitmap
-or System writes `outline_only = false`, drawing it as its file does.
+chosen. The choice opens on the list the file's face is on, or on System
+while the file says `system_fonts`, and moving it writes nothing: the face
+stays until one is chosen. Each menu names the face only when its own list
+carries it, and is empty otherwise. A face chosen from System also writes
+`font_source = "system_fonts"`, and one from Bitmap or Outline takes that
+key back out. A face chosen from Outline writes `outline_only = true`,
+drawing its text from outlines and never from bitmaps the file embeds, and
+a face chosen from Bitmap or System writes `outline_only = false`, drawing
+it as its file does.
 The **Bank font** row is the Bitmap list alone, the bank being
-lettered in dot matrix. The dashed line at the top of either menu tears it
-off into a window that stays open, so face after face can be tried on the
-running terminal, and a torn-off Font menu follows the choice of list; on
-macOS, where menus cannot be torn off, the menu closes after each pick.
+lettered in dot matrix. The dashed line at the top of any of these menus
+tears it off into a window of its own that stays open, so face after face
+can be tried on the running terminal with a click each; on macOS, where
+menus cannot be torn off, the menu closes after each pick.
 
 The **Size** row sits under Font, and takes the shape of the list. On
 Bitmap it is a list of the sizes the face was drawn at, which for most
@@ -92,9 +95,9 @@ draw it at, so an installed pixel font offers its own sizes.
 Terminess is drawn twice in one file: as Terminus's hand-drawn bitmaps, and
 as an outline traced from them that scales to any size with grey edges.
 It is on both lists, as `TERMINESS_SCALED` on Bitmap and `TERMINESS` on
-Outline, and moving the choice between Bitmap and Outline while it is the
-face carries it across, writing `outline_only` as choosing it from that
-list would.
+Outline, and is the face in a menu only when the file names that list's
+row: moving the choice to the other list leaves its menu empty until
+Terminess is chosen from it.
 
 ## How it behaves
 

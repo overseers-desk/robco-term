@@ -30,8 +30,10 @@ if {[testConstraint tk]} {
     source [file join $::uidir app.tcl]
 }
 # Tk ignores -columnbreak on Aqua, so a long menu there is not broken into
-# columns and the test that it is has nothing to measure.
+# columns and the test that it is has nothing to measure. Aqua does not tear
+# a menu off either.
 testConstraint menuColumns [expr {[testConstraint tk] && [tk windowingsystem] ne "aqua"}]
+testConstraint tearOff [testConstraint menuColumns]
 
 # The keys the form deliberately does not show, and why. The first four are
 # what docs/config.md marks as read by nothing in this build;
@@ -71,7 +73,7 @@ proc layout_rows {} {
 # The keys a table's rows write. The font size row writes general.font_size
 # for an outline or system face and screen.pixel_size and screen.pixel_scale
 # for a bitmap one; a font row with a choice of lists writes
-# screen.font_source with the choice and screen.outline_only with the face.
+# screen.font_source and screen.outline_only with the face.
 proc layout_keys {table} {
     set keys {}
     foreach row [layout_rows] {
@@ -319,14 +321,15 @@ test colour-1.1 {a colour is narrowed to the file's three bytes} -constraints {
 
 # ------------------------------------------ the Font row and its lists --
 #
-# The screen's Font row is a radio of three lists over one menu: Bitmap the
-# bundled pixel faces, Outline the bundled scalable ones, System the
+# The screen's Font row is a radio over three menus, one per list: Bitmap
+# the bundled pixel faces, Outline the bundled scalable ones, System the
 # machine's families. What has to hold: the radio opens where the config
-# stands, moves screen.font_source with it, carries Terminess between its
-# two catalogue rows, and a face chosen from any list writes
-# screen.outline_only to match; the System list is read off the binary only
-# once that list is the one showing on the Screen tab, and never a second
-# time.
+# stands and shows one menu, writing nothing; a menu marks the face only
+# when its own list carries it, so Terminess is marked on one list at a
+# time; a face chosen from any menu, torn off or not, writes
+# screen.font_source and screen.outline_only to match; the System list is
+# read off the binary only once that list is the one showing on the Screen
+# tab, and never a second time.
 #
 # The exec itself is not run here: what these tests are about is the
 # gating around the call, not the call. So ::rcsettings::model::
@@ -374,10 +377,45 @@ proc sf_build_pages {name} {
     ::rcsettings::ui::form::page $name chassis
 }
 
+# A font row's menu for one list, by default the list its radio shows.
+proc font_menu {id {kind ""}} {
+    [::rcsettings::ui::form::font_button $id $kind] cget -menu
+}
+
+# What a font row's box names for one list, by default the shown one.
+proc font_text {{id screen.font_name} {kind ""}} {
+    [::rcsettings::ui::form::font_button $id $kind] cget -text
+}
+
+# The entry a font menu marks, by label: the one whose key its variable holds.
+proc marked {id kind} {
+    set m [font_menu $id $kind]
+    for {set i 0} {$i <= [$m index end]} {incr i} {
+        if {[$m type $i] ne "radiobutton"} { continue }
+        if {[$m entrycget $i -value] eq [set [$m entrycget $i -variable]]} {
+            return [$m entrycget $i -label]
+        }
+    }
+    return ""
+}
+
+# The config file's writes during $script, counted where the model commits.
+proc writes_during {script} {
+    set ::commits 0
+    set cmd {apply {args { incr ::commits }}}
+    trace add execution ::rcsettings::model::commit enter $cmd
+    try {
+        uplevel 1 $script
+    } finally {
+        trace remove execution ::rcsettings::model::commit enter $cmd
+    }
+    return $::commits
+}
+
 # A font row's menu, entry by entry: a radiobutton by its label, the tear-off
 # line left out.
-proc menu_entries {id} {
-    set m [[dict get $::rcsettings::ui::form::Rows $id control] cget -menu]
+proc menu_entries {id {kind ""}} {
+    set m [font_menu $id $kind]
     set out {}
     for {set i 0} {$i <= [$m index end]} {incr i} {
         if {[$m type $i] eq "radiobutton"} { lappend out [$m entrycget $i -label] }
@@ -403,8 +441,8 @@ proc pick_kind {kind} {
 # Choose a face the way a click does: invoke its menu entry, which sets the
 # row's variable and runs the entry's command. What the size row then shows
 # comes back.
-proc pick_face {text {id screen.font_name}} {
-    set m [[dict get $::rcsettings::ui::form::Rows $id control] cget -menu]
+proc pick_face {text {id screen.font_name} {kind ""}} {
+    set m [font_menu $id $kind]
     for {set i 0} {$i <= [$m index end]} {incr i} {
         if {[$m type $i] eq "radiobutton" && [$m entrycget $i -label] eq $text} {
             $m invoke $i
@@ -451,70 +489,80 @@ test fontkind-6.1 {the radio opens where the config stands} -constraints {
     set out
 } -result {bitmap outline system system}
 
-test fontkind-6.2 {the menu lists what the radio chooses} -constraints {
+test fontkind-6.2 {each list has a menu of its own} -constraints {
     tk realBinary
 } -body {
     sf_init "\[screen\]\n"
     sf_reset_state
     sf_build_pages .t62
-    set out {}
     with_stub_system_fonts {{SysFace {A System Face} 32 false {}}} {
-        foreach kind {bitmap outline system} {
-            pick_kind $kind
-            lappend out [menu_entries screen.font_name]
-        }
+        pick_kind system
     }
+    set out [lmap kind {bitmap outline system} { menu_entries screen.font_name $kind }]
     list [expr {[lindex $out 0] eq [bundled_labels true]}] \
         [expr {[lindex $out 1] eq [bundled_labels false]}] \
         [lindex $out 2] \
-        [expr {"Terminess" in [lindex $out 0] && "Terminess" in [lindex $out 1]}]
-} -cleanup {destroy .t62} -result {1 1 {{A System Face}} 1}
+        [expr {"Terminess" in [lindex $out 0] && "Terminess" in [lindex $out 1]}] \
+        [llength [lsort -unique [lmap kind {bitmap outline system} {
+            font_menu screen.font_name $kind }]]]
+} -cleanup {destroy .t62} -result {1 1 {{A System Face}} 1 3}
 
-test fontkind-6.3 {System writes system_fonts; Bitmap and Outline take the key back out} -constraints {
+test fontkind-6.3 {moving the radio writes nothing} -constraints {
     tk realBinary
 } -body {
-    sf_init "\[screen\]\n"
+    sf_init "\[screen\]\nfont_name = \"TERMINESS_SCALED\"\n"
     sf_reset_state
     sf_build_pages .t63
-    with_stub_system_fonts {} { pick_kind system }
-    set out [list [::rcsettings::model::effective screen font_source] \
-        [::rcsettings::model::pinned screen font_source]]
-    pick_kind bitmap
-    lappend out [::rcsettings::model::effective screen font_source] \
-        [::rcsettings::model::pinned screen font_source]
-} -cleanup {destroy .t63} -result {system_fonts 1 bundled_fonts 0}
+    set before [::tomledit::read_file $::sfpath]
+    set n [writes_during {
+        with_stub_system_fonts {{SysFace {A System Face} 32 false {}}} {
+            foreach kind {outline system bitmap outline} { pick_kind $kind }
+        }
+    }]
+    list $n [expr {[::tomledit::read_file $::sfpath] eq $before}] \
+        $::rcsettings::ui::form::FontKind
+} -cleanup {destroy .t63} -result {0 1 outline}
 
-test fontkind-6.4 {the radio carries Terminess between its two rows, with outline_only} -constraints {
+test fontkind-6.4 {the radio moved to a list without the face shows an empty box} -constraints {
     tk realBinary
 } -body {
     sf_init "\[screen\]\nfont_name = \"TERMINESS_SCALED\"\n"
     sf_reset_state
     sf_build_pages .t64
-    set font [dict get $::rcsettings::ui::form::Rows screen.font_name control]
+    set out [list [font_text] [marked screen.font_name bitmap]]
+    # Terminess is on Outline too, as TERMINESS, which is not the face.
     pick_kind outline
-    set out [list [::rcsettings::model::effective screen font_name] \
-        [::rcsettings::model::effective screen outline_only] \
-        [$font cget -text] [size_row]]
+    lappend out [font_text] [marked screen.font_name outline] [size_row]
+    with_stub_system_fonts {{SysFace {A System Face} 32 false {}}} {
+        pick_kind system
+    }
+    lappend out [font_text] [marked screen.font_name system]
     pick_kind bitmap
-    lappend out [::rcsettings::model::effective screen font_name] \
-        [::rcsettings::model::effective screen outline_only] [lindex [size_row] 1]
-} -cleanup {destroy .t64} -result {TERMINESS true Terminess {24 {24 px} {}} TERMINESS_SCALED false 12}
+    lappend out [font_text] [marked screen.font_name bitmap] \
+        [lmap kind {bitmap outline system} {
+            winfo manager [::rcsettings::ui::form::font_button screen.font_name $kind]
+        }]
+} -cleanup {destroy .t64} -result {Terminess Terminess {} {} {24 {24 px} {}} {} {} Terminess Terminess {pack {} {}}}
 
-test fontkind-6.5 {a face chosen from Outline writes outline_only true, from Bitmap false} -constraints {
+test fontkind-6.5 {a face chosen writes font_name, font_source and outline_only, in one write} -constraints {
     tk realBinary
 } -body {
     sf_init "\[screen\]\n"
     sf_reset_state
     sf_build_pages .t65
-    pick_kind outline
-    pick_face Hack
-    set out [list [::rcsettings::model::effective screen font_name] \
-        [::rcsettings::model::effective screen outline_only]]
-    pick_kind bitmap
-    pick_face Terminess
-    lappend out [::rcsettings::model::effective screen font_name] \
-        [::rcsettings::model::effective screen outline_only]
-} -cleanup {destroy .t65} -result {HACK true TERMINESS_SCALED false}
+    set out {}
+    with_stub_system_fonts {{SysFace {A System Face} 32 false {}}} {
+        foreach {kind face} {outline Hack system {A System Face} bitmap Terminess} {
+            pick_kind $kind
+            lappend out [writes_during { pick_face $face }] \
+                [::rcsettings::model::effective screen font_name] \
+                [::rcsettings::model::effective screen outline_only] \
+                [::rcsettings::model::effective screen font_source] \
+                [::rcsettings::model::pinned screen font_source]
+        }
+    }
+    set out
+} -cleanup {destroy .t65} -result {1 HACK true bundled_fonts 0 1 SysFace false system_fonts 1 1 TERMINESS_SCALED false bundled_fonts 0}
 
 test fontkind-6.6 {a list the face is not on holds until a face is chosen from it} -constraints {
     tk realBinary
@@ -522,19 +570,45 @@ test fontkind-6.6 {a list the face is not on holds until a face is chosen from i
     sf_init "\[screen\]\nfont_name = \"EXCELSIOR_SCALED\"\n"
     sf_reset_state
     sf_build_pages .t66
-    set font [dict get $::rcsettings::ui::form::Rows screen.font_name control]
     pick_kind outline
     # A repaint, as a focus-in brings, keeps the radio where it was moved.
     ::rcsettings::ui::form::refresh_all
     set out [list $::rcsettings::ui::form::FontKind \
-        [::rcsettings::model::effective screen font_name] [$font cget -text] \
+        [::rcsettings::model::effective screen font_name] [font_text] \
         [lindex [size_row] end]]
     # The file moving the face under the window gives the radio back to it.
     ::tomledit::atomic_write $::sfpath "\[screen\]\nfont_name = \"COZETTE_SCALED\"\n"
     ::rcsettings::model::reload
     ::rcsettings::ui::form::refresh_all
-    lappend out $::rcsettings::ui::form::FontKind
-} -cleanup {destroy .t66} -result {outline EXCELSIOR_SCALED {Fixedsys Excelsior} {} bitmap}
+    lappend out $::rcsettings::ui::form::FontKind [font_text]
+} -cleanup {destroy .t66} -result {outline EXCELSIOR_SCALED {} {} bitmap Cozette}
+
+test fontkind-6.8 {each list tears off on its own, and a torn-off menu picks with one click} -constraints {
+    tearOff realBinary
+} -body {
+    sf_init "\[screen\]\nfont_name = \"TERMINESS_SCALED\"\n"
+    sf_reset_state
+    sf_build_pages .t68
+    set out [lmap kind {bitmap outline system} {
+        set m [font_menu screen.font_name $kind]
+        list [$m cget -tearoff] [$m type 0]
+    }]
+    # Torn off while the radio is on Bitmap, the Outline menu still writes
+    # its own list's face, and the radio follows to it.
+    set torn [tk::TearOffMenu [font_menu screen.font_name outline]]
+    for {set i 0} {$i <= [$torn index end]} {incr i} {
+        if {[$torn type $i] eq "radiobutton" && [$torn entrycget $i -label] eq "Hack"} {
+            $torn invoke $i
+        }
+    }
+    lappend out [::rcsettings::model::effective screen font_name] \
+        [::rcsettings::model::effective screen outline_only] \
+        $::rcsettings::ui::form::FontKind [font_text] \
+        [font_text screen.font_name bitmap] [winfo exists $torn]
+} -cleanup {
+    catch {destroy [winfo toplevel $torn]}
+    destroy .t68
+} -result {{1 tearoff} {1 tearoff} {1 tearoff} HACK true outline Hack {} 1}
 
 test bankfont-6.7 {the Bank font row is the bitmap list, with no radio} -constraints {
     tk realBinary
@@ -628,14 +702,12 @@ test fetch-7.5 {a persisted system face gets its entry once the faces are read} 
     sf_init "\[screen\]\nfont_name = \"SysFace\"\nfont_source = \"system_fonts\"\n"
     sf_reset_state
     sf_build_pages .t75
-    set font [dict get $::rcsettings::ui::form::Rows screen.font_name control]
-    set before [$font cget -text]
+    set before [font_text]
     with_stub_system_fonts {{SysFace {A System Face} 32 false {}}} {
         ::rcsettings::ui::form::maybe_fetch_system_fonts screen
     }
-    list $before [$font cget -text] \
-        $::rcsettings::ui::form::Value(screen.font_name)
-} -cleanup {destroy .t75} -result {SysFace {A System Face} SysFace}
+    list $before [font_text] [marked screen.font_name system]
+} -cleanup {destroy .t75} -result {{} {A System Face} {A System Face}}
 
 test fetch-7.7 {a menu taller than the screen is broken into columns} -constraints {
     menuColumns realBinary
@@ -649,7 +721,7 @@ test fetch-7.7 {a menu taller than the screen is broken into columns} -constrain
     with_stub_system_fonts $many {
         ::rcsettings::ui::form::maybe_fetch_system_fonts screen
     }
-    set m [[dict get $::rcsettings::ui::form::Rows screen.font_name control] cget -menu]
+    set m [font_menu screen.font_name system]
     update idletasks
     set fits [expr {[winfo reqheight $m] <= [winfo screenheight $m]}]
     destroy .t77

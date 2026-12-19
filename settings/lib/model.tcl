@@ -28,12 +28,12 @@ source [file join [file dirname [info script]] tomledit-1.1.tm]
 namespace eval ::rcsettings::model {
     namespace export init load path set_path text reload \
         effective effective_raw base base_raw pinned screen_name \
-        set_value reset switch_screen shell set_shell default_config_path \
+        set_value set_values reset switch_screen shell set_shell default_config_path \
         ssh_default ssh_hosts row_spec set_ssh_default add_ssh_host \
         remove_ssh_host set_ssh_host \
         load_schema shipped has_default table_keys screen_names has_screen \
         screen_groups \
-        kit enum enum_names fonts face_size face_kind twin system_fonts \
+        kit enum enum_names fonts face_size face_kind system_fonts \
         system_fonts_text installed
 
     # The whole model is one document: the GUI edits a single config
@@ -237,22 +237,6 @@ namespace eval ::rcsettings::model {
         set f [lsearch -inline -index 0 -exact $Fonts $name]
         if {$f eq ""} { return system }
         expr {[lindex $f 3] eq "true" ? "bitmap" : "outline"}
-    }
-
-    # The other drawing of the same face: a bundled face listed twice under
-    # one label, once as a pixel face and once as a scalable one, as
-    # Terminess is (TERMINESS_SCALED and TERMINESS, one file). Empty for
-    # every other face.
-    proc twin {name} {
-        variable Fonts
-        set f [lsearch -inline -index 0 -exact $Fonts $name]
-        if {$f eq ""} { return "" }
-        lassign $f - label - low
-        foreach g $Fonts {
-            lassign $g key l - gl
-            if {$key ne $name && $l eq $label && $gl ne $low} { return $key }
-        }
-        return ""
     }
 
     proc enum_names {} {
@@ -539,13 +523,22 @@ namespace eval ::rcsettings::model {
     # after the type of the shipped default, which is the only place the
     # key's type is stated.
     proc set_value {table key value} {
-        set type [::tomledit::type_of [shipped $table $key]]
-        set raw [::tomledit::format_value $type $value]
+        return [set_values $table $key $value]
+    }
+
+    # set_value for several keys of one table, landing in one write, so a
+    # choice that spans keys reaches the watching terminal whole rather than
+    # key by key.
+    proc set_values {table args} {
         set text [edit_base]
-        if {[same_value $type $raw [base_raw $table $key]]} {
-            set text [::tomledit::del $text $table.$key]
-        } else {
-            set text [::tomledit::put $text $table.$key $raw]
+        foreach {key value} $args {
+            set type [::tomledit::type_of [shipped $table $key]]
+            set raw [::tomledit::format_value $type $value]
+            if {[same_value $type $raw [base_raw $table $key]]} {
+                set text [::tomledit::del $text $table.$key]
+            } else {
+                set text [::tomledit::put $text $table.$key $raw]
+            }
         }
         return [commit $text]
     }

@@ -41,10 +41,12 @@ namespace eval ::rcsettings::ui::form {
     # bank's width are the user's and no choice moves them; they sit where
     # people look for them.
     #
-    # A font row's argument is the lists it offers. The screen's Font row
-    # offers three behind a radio, which writes screen.font_source and,
-    # through the face chosen, screen.outline_only; the bank is lettered in
-    # dot matrix, so the Bank font row offers the bitmap faces alone.
+    # A font row's argument is the lists it offers, a menu each. The
+    # screen's Font row offers three behind a radio that shows one of them
+    # and writes nothing; a face chosen from a list writes it with the
+    # screen.font_source and screen.outline_only that list stands for. The
+    # bank is lettered in dot matrix, so the Bank font row offers the bitmap
+    # faces alone.
     #
     # `frame.` names the moulding around the glass, which is the chassis's
     # while one is drawn and the screen's own while none is: one group, whose
@@ -218,11 +220,11 @@ namespace eval ::rcsettings::ui::form {
     variable SystemFontsFetched 0
     variable SystemFontsFetching 0
 
-    # The Font row's radio: which of bitmap, outline and system it lists.
-    # It is the config's own answer (font_kind) except straight after the
-    # radio is moved to a list the face in use is not on: KindPick holds that
-    # choice with the font_name and font_source it was made against, and
-    # stands until either moves.
+    # The Font row's radio: which of the bitmap, outline and system menus it
+    # shows. It is the config's own answer (font_kind) except after the
+    # radio is moved, which writes nothing: KindPick holds that choice with
+    # the font_name and font_source it was made against, and stands until
+    # either moves or a face is chosen.
     variable FontKind ""
     variable KindPick {}
 }
@@ -531,14 +533,23 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
         font {
             # A menu rather than a combobox, so that it tears off: its dashed
             # line makes it a window of its own that stays open while face
-            # after face is tried on the running terminal. fill_font_menu
-            # puts the faces in once the row is registered, and again
-            # whenever the radio above it changes list; a torn-off copy is a
-            # clone Tk keeps in step with the menu, so it follows.
+            # after face is tried on the running terminal. A row with a
+            # choice of lists has a menu per list, each torn off on its own,
+            # and the radio above them shows one; fill_font_menu puts each
+            # list's faces in once the row is registered.
             set w $g.ctl_$key
-            ttk::menubutton $w -menu $w.menu
-            menu $w.menu -tearoff 1 -title $label
-            if {[llength $arg] > 1} {
+            if {[llength $arg] == 1} {
+                ttk::menubutton $w -menu $w.menu
+                menu $w.menu -tearoff 1 -title $label
+                dict set row menus [lindex $arg 0] $w
+            } else {
+                ttk::frame $w
+                foreach k $arg {
+                    ttk::menubutton $w.$k -menu $w.$k.menu
+                    menu $w.$k.menu -tearoff 1 \
+                        -title "$label: [string totitle $k]"
+                    dict set row menus $k $w.$k
+                }
                 set kinds $g.kinds_$key
                 ttk::frame $kinds
                 foreach k $arg {
@@ -631,7 +642,9 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
 
     dict set Rows $id $row
     dict lappend Order $page $id
-    if {$kind eq "font"} { fill_font_menu $id }
+    if {$kind eq "font"} {
+        foreach k $arg { fill_font_menu $id $k }
+    }
     expr {[dict exists $row kinds] ? 2 : 1}
 }
 
@@ -644,8 +657,9 @@ proc ::rcsettings::ui::form::row_kind {id} {
 }
 
 # Which list the screen's Font row shows: the one the radio was last moved
-# to, while the face and source it was moved against still stand, and
-# otherwise the config's own answer, font_source first and then the face.
+# to, while the face and source it was moved against still stand and no
+# face has been chosen since, and otherwise the config's own answer,
+# font_source first and then the face.
 proc ::rcsettings::ui::form::font_kind {} {
     variable KindPick
     set font [::rcsettings::model::effective screen font_name]
@@ -676,11 +690,12 @@ proc ::rcsettings::ui::form::font_list {kind} {
     return $out
 }
 
-# What a font row shows for a face its list does not carry: the face's label
-# where anything lists it, else the name the file gives. A name nothing lists
-# is what the file says, and the terminal falls back to its default face
-# without rewriting the file; showing it is more honest than showing the face
-# that will actually be drawn.
+# What the Bank font row shows for a face its list does not carry: the face's
+# label where anything lists it, else the name the file gives. A name nothing
+# lists is what the file says, and the terminal falls back to its default
+# face without rewriting the file; showing it is more honest than showing the
+# face that will actually be drawn. The screen's Font row shows a face only
+# in a list that carries it, and its other menus' boxes stand empty.
 proc ::rcsettings::ui::form::face_label {name} {
     foreach list [list [::rcsettings::model::fonts] [::rcsettings::model::installed]] {
         set f [lsearch -inline -index 0 -exact $list $name]
@@ -689,32 +704,36 @@ proc ::rcsettings::ui::form::face_label {name} {
     return $name
 }
 
-# Refill $id's menu from the list it shows. Each entry is a radiobutton
-# carrying its catalogue key, so the face the file names is the one marked,
-# and the bundled JetBrains Mono and a system install of it, which print the
-# same words, are still two keys. A copy torn off the menu is a clone Tk keeps
-# in step with it, so a torn-off menu shows the new list too.
-proc ::rcsettings::ui::form::fill_font_menu {id} {
+# The menubutton of $id's $kind list, by default the one its radio shows.
+proc ::rcsettings::ui::form::font_button {id {kind ""}} {
     variable Rows
-    set kind [row_kind $id]
-    set row [dict get $Rows $id]
-    set m [[dict get $row control] cget -menu]
+    if {$kind eq ""} { set kind [row_kind $id] }
+    dict get $Rows $id menus $kind
+}
+
+# Fill $id's $kind menu from that list. Each entry is a radiobutton carrying
+# its catalogue key on the menu's own variable, which holds the face the file
+# names only while this list carries it, so a face is marked in its own list
+# and in no other; and the bundled JetBrains Mono and a system install of it,
+# which print the same words, are still two keys. A copy torn off the menu is
+# a clone Tk keeps in step with it, so a torn-off System menu gains the
+# machine's faces once they are read.
+proc ::rcsettings::ui::form::fill_font_menu {id kind} {
+    variable Rows
+    set m [[font_button $id $kind] cget -menu]
     $m delete 0 end
     set names {}
     set labels {}
     foreach pair [font_list $kind] {
         lassign $pair key label
         $m add radiobutton -label $label -value $key \
-            -variable ::rcsettings::ui::form::Value($id) \
-            -command [list ::rcsettings::ui::form::on_font $id]
+            -variable ::rcsettings::ui::form::Value($id/$kind) \
+            -command [list ::rcsettings::ui::form::on_font $id $kind]
         lappend names $key
         lappend labels $label
     }
     fit_menu $m
-    dict set row names $names
-    dict set row labels $labels
-    dict set row filled $kind
-    dict set Rows $id $row
+    dict set Rows $id lists $kind [list $names $labels]
 }
 
 # X11 does not scroll a menu taller than the screen: it is posted at the top
@@ -764,7 +783,7 @@ proc ::rcsettings::ui::form::maybe_fetch_system_fonts {tab} {
 proc ::rcsettings::ui::form::update_font_menus {} {
     variable Rows
     if {[dict exists $Rows screen.font_name]} {
-        fill_font_menu screen.font_name
+        fill_font_menu screen.font_name system
         refresh_row screen.font_name
     }
     if {[dict exists $Rows general.font_size]} { refresh_row general.font_size }
@@ -940,48 +959,21 @@ proc ::rcsettings::ui::form::on_pixel_scale {id} {
         $Value(screen.pixel_scale)]
 }
 
-# The Font row's radio moved. System is screen.font_source's system_fonts and
-# the other two its bundled_fonts. A face drawn twice, as Terminess is,
-# moves to its drawing on the list chosen, with the outline_only choosing it
-# from that list writes; any other face stays until one is chosen from the
-# list, and the radio holds the list until then.
+# The Font row's radio moved: it shows another list's menu and writes
+# nothing, the face on the glass staying until one is chosen from a list.
+# The radio holds the list until then.
 proc ::rcsettings::ui::form::on_font_kind {id} {
     variable Repainting
     variable FontKind
     variable KindPick
     variable Rows
     if {$Repainting} { return }
-    set kind $FontKind
-    set source [expr {$kind eq "system" ? "system_fonts" : "bundled_fonts"}]
-    if {[::rcsettings::model::effective screen font_source] ne $source} {
-        if {![write $id [list ::rcsettings::model::set_value \
-                screen font_source $source]]} {
-            return
-        }
-    }
-    set other [::rcsettings::model::twin \
-        [::rcsettings::model::effective screen font_name]]
-    if {$other ne "" && [::rcsettings::model::face_kind $other] eq $kind} {
-        if {![write $id [list ::rcsettings::model::set_value \
-                screen font_name $other]]} {
-            return
-        }
-        write_outline_only $id $kind
-    }
-    set KindPick [list $kind [::rcsettings::model::effective screen font_name] \
+    set KindPick [list $FontKind \
+        [::rcsettings::model::effective screen font_name] \
         [::rcsettings::model::effective screen font_source]]
     maybe_fetch_system_fonts screen
     refresh_row $id
     if {[dict exists $Rows general.font_size]} { refresh_row general.font_size }
-}
-
-# A face chosen from the Outline list is drawn from its outlines and never
-# from the bitmap strikes it embeds. One chosen from Bitmap or System is
-# drawn as its file draws it, strikes at their own sizes, which are the
-# sizes the System list's size box offers.
-proc ::rcsettings::ui::form::write_outline_only {id kind} {
-    write $id [list ::rcsettings::model::set_value screen outline_only \
-        [expr {$kind eq "outline"}]]
 }
 
 proc ::rcsettings::ui::form::on_toggle {id} {
@@ -1001,21 +993,31 @@ proc ::rcsettings::ui::form::on_pick {id} {
     set_value $id [lindex [dict get $row names] $i]
 }
 
-# A font menu's entry chosen, its radiobutton having put its key in the row's
-# variable already. The list it was chosen from decides outline_only.
-proc ::rcsettings::ui::form::on_font {id} {
+# A face chosen from $id's $kind menu, its radiobutton having put its key in
+# the menu's variable already. On the screen's Font row the list it was
+# chosen from is written with it, in one write: System is font_source's
+# system_fonts and the other two its bundled_fonts; a face from Outline is
+# drawn from its outlines and never from the bitmap strikes it embeds,
+# outline_only true, and one from Bitmap or System as its file draws it,
+# strikes at their own sizes, which are the sizes the System list's size box
+# offers. The radio then shows the list the face was chosen from, which a
+# torn-off menu can be other than the one it showed.
+proc ::rcsettings::ui::form::on_font {id kind} {
     variable Repainting
     variable Rows
     variable Value
+    variable KindPick
     if {$Repainting} { return }
-    set row [dict get $Rows $id]
-    if {![set_value $id $Value($id)]} { return }
-    if {[dict exists $row kinds]} {
-        write_outline_only $id [dict get $row filled]
-        if {[dict exists $Rows general.font_size]} {
-            refresh_row general.font_size
-        }
+    set face $Value($id/$kind)
+    if {![dict exists $Rows $id kinds]} {
+        set_value $id $face
+        return
     }
+    set KindPick {}
+    write $id [list ::rcsettings::model::set_values screen font_name $face \
+        font_source [expr {$kind eq "system" ? "system_fonts" : "bundled_fonts"}] \
+        outline_only [expr {$kind eq "outline"}]]
+    if {[dict exists $Rows general.font_size]} { refresh_row general.font_size }
 }
 
 proc ::rcsettings::ui::form::on_colour {id} {
@@ -1060,12 +1062,6 @@ proc ::rcsettings::ui::form::refresh_row {id} {
     variable Repainting
     variable Value
     variable FontKind
-    # A font row whose list has moved under it, the file having changed its
-    # face or source, is refilled before it is painted.
-    if {[dict get $Rows $id kind] eq "font"
-            && [row_kind $id] ne [dict get $Rows $id filled]} {
-        fill_font_menu $id
-    }
     set row [dict get $Rows $id]
     set table [row_table $row]
     set key [dict get $row key]
@@ -1145,20 +1141,41 @@ proc ::rcsettings::ui::form::refresh_row {id} {
                 if {$i >= 0} { $w current $i } else { $w set $value }
                 [dict get $row readout] configure -text ""
             }
-            enum - choice - shell - font {
-                # A name the list does not carry is what the file says, and
-                # the terminal falls back to its default face without
-                # rewriting the file. Showing it is more honest than showing
-                # the face that will actually be drawn.
-                set i [lsearch -exact [dict get $row names] $value]
-                if {[dict get $row kind] eq "font"} {
-                    set Value($id) $value
-                    $w configure -text [expr {$i >= 0
-                        ? [lindex [dict get $row labels] $i] : [face_label $value]}]
-                    if {[dict exists $row kinds]} {
-                        set FontKind [dict get $row filled]
+            font {
+                # Each menu marks the face, and its box names it, only when
+                # its own list carries it. The Bank font row, with one list,
+                # names a face it does not carry as face_label says; the
+                # Font row leaves the box of every list but the face's own
+                # empty, and shows the menu of the list its radio is on.
+                set multi [dict exists $row kinds]
+                dict for {k button} [dict get $row menus] {
+                    lassign [dict get $row lists $k] names labels
+                    set i [lsearch -exact $names $value]
+                    if {$i >= 0} {
+                        set Value($id/$k) $value
+                        $button configure -text [lindex $labels $i]
+                    } elseif {$multi} {
+                        set Value($id/$k) ""
+                        $button configure -text ""
+                    } else {
+                        set Value($id/$k) $value
+                        $button configure -text [face_label $value]
                     }
-                } elseif {$i >= 0} {
+                }
+                if {$multi} {
+                    set FontKind [row_kind $id]
+                    foreach button [dict values [dict get $row menus]] {
+                        pack forget $button
+                    }
+                    pack [font_button $id $FontKind] -fill x
+                }
+                [dict get $row readout] configure -text ""
+            }
+            enum - choice - shell {
+                # A name the list does not carry is what the file says, and
+                # is shown as it is.
+                set i [lsearch -exact [dict get $row names] $value]
+                if {$i >= 0} {
                     $w current $i
                 } else {
                     $w set $value
