@@ -1,5 +1,5 @@
 //! The OSD bank: the bank raised over the glass when no bank is drawn, worked
-//! by keys and gone once a choice is made.
+//! by keys and, once a choice is made, left to fade.
 //!
 //! It is the second way of showing the bank, beside the chassis's drawn one,
 //! and holds no pages of its own: the pages are [`BankPager`]'s, settled with
@@ -26,7 +26,7 @@ use crate::overlay::hold_then_fade;
 pub const FACE: &str = "UNIFONT";
 
 /// How many of the window's logical pixels each of Unifont's own pixels
-/// takes: a whole multiple, so the bitmap stays on the pixel lattice.
+/// takes: a whole multiple, so each of its pixels stays a whole number of device pixels.
 pub const TYPE_SCALE: u32 = 2;
 
 /// The whole multiple Unifont is drawn at in a window of `scale_factor`.
@@ -60,9 +60,8 @@ pub fn rows_held(height: u32, row_height: u32) -> i32 {
 }
 
 /// How strongly the OSD bank is drawn while up, plate and lines as one.
-/// Stronger than a notice's 0.8: a notice is one line on a plate twice its
-/// size, but the column is a column of text laid over the session's, and at
-/// a notice's strength the text under it reads through and tangles with
+/// Stronger than a notice's: the column is text laid over the session's, and
+/// at a notice's strength the text under it reads through and tangles with
 /// its own.
 pub const OPACITY: f32 = 0.92;
 
@@ -185,7 +184,7 @@ const NUMBER_CELLS: usize = 2;
 /// The cells between a row's number and its title.
 const GAP_CELLS: usize = 2;
 
-/// One line of the OSD bank's column, in cells of the screen's type.
+/// One line of the OSD bank's column, in cells of the OSD bank's type.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Line {
     pub text: String,
@@ -253,7 +252,7 @@ fn cut(text: &str, cells: usize) -> String {
 /// the page count.
 ///
 /// `page` is [`BankPager::page`], the value a drawn bank's strips are built
-/// from too, and the window builds both afresh on every frame: a title the
+/// from too, and the window builds it afresh on every frame: a title the
 /// model takes is in the next column as it is in the next strip.
 pub fn column(page: &Page, selection: Option<(BankId, u32)>, title_cells: usize) -> Column {
     let foot = format!("{}/{}", page.index + 1, page.count);
@@ -398,7 +397,7 @@ mod tests {
         column.lines.iter().map(|line| line.text.as_str()).collect()
     }
 
-    /// The sketch the owner approved: each row its number then its title,
+    /// Each row its number then its title,
     /// an empty slot its number alone, the channel on screen strong, the
     /// border round the selection, and the foot reading the page and the
     /// page count at the right.
@@ -488,12 +487,10 @@ mod tests {
         }
     }
 
-    /// The owner's worry, that the OSD bank would not follow a channel's
-    /// title as live as the chassis does. Both are built from the pager's
-    /// page as the model stands, and the window builds both each frame: a
-    /// title the model takes while the OSD bank is up is in the next column
-    /// with nothing called between but the build itself, which is the call
-    /// the chassis's strips are built from too.
+    /// The OSD bank follows a channel's title as live as the chassis does:
+    /// both are built from the pager's page as the model stands, each frame,
+    /// so a title the model takes while the OSD bank is up is in the next
+    /// column with nothing called between but the build itself.
     #[test]
     fn a_title_set_while_up_is_in_the_next_column() {
         let (mut set, pager) = bank(13);

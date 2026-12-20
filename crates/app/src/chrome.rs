@@ -1280,7 +1280,7 @@ fn badge_instances(
 
 /// The OSD bank's instances, appended to the frame's buffers: a badge's
 /// plate a cell wider than the column on each side and as tall as its rows,
-/// its lines struck from the badges' atlas at two strengths, and the
+/// its lines struck from its own type's atlas at two strengths, and the
 /// selection's border, a rounded rectangle with no fill laid over its line's
 /// own row.
 fn osd_instances(

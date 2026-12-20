@@ -159,7 +159,7 @@ impl TerminalSurface {
     }
 
     /// The stay's own clock, which nothing else wakes for: through the fade
-    /// a frame is owed at each turn, and once it is over the OSD bank is down
+    /// a frame is owed each time it is asked, and once it is over the OSD bank is down
     /// and one more takes it off the glass. Answers when to wake next while
     /// it stays.
     pub(super) fn osd_stay(&mut self, now: Instant) -> Option<Instant> {
