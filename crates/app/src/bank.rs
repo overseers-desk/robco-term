@@ -95,6 +95,18 @@ impl BankPager {
         true
     }
 
+    /// No bank stands, hidden or folded: every slot is one page again, as
+    /// before any bank was measured, so a chord names the channel it says.
+    /// Returns whether the count moved.
+    pub fn settle_without_bank<S>(&mut self, channels: &Channels<S>) -> bool {
+        if self.rows_visible == CHANNEL_CAP as i32 {
+            return false;
+        }
+        self.rows_visible = CHANNEL_CAP as i32;
+        self.ensure_visible(channels);
+        true
+    }
+
     /// Resolves the flattened index against the model as it stands.
     pub fn view<S>(&self, channels: &Channels<S>) -> BankView {
         let table = channels.view_pages(self.rows_visible);
@@ -409,6 +421,23 @@ mod tests {
         assert_eq!(bank.view(&set).rows_on_page, 2);
         set.collapse_bank(attachment, None);
         assert!(bank.refresh(&set), "the band changed under the numerals");
+    }
+
+    /// A bank that stops being drawn takes its pages with it: the numerals
+    /// it engraved name nothing, and a chord names the channel itself.
+    #[test]
+    fn a_bank_no_longer_drawn_leaves_the_chord_naming_the_channel() {
+        let mut set = model();
+        for slot in 2..=15 {
+            set.open_channel(0, slot, || Some(slot));
+        }
+        set.select_channel(0, 15);
+        let mut bank = pager(13, &set);
+        assert_eq!(bank.absolute_slot(&set, 2), 15, "the second key of page two");
+        assert!(bank.settle_without_bank(&set));
+        assert_eq!(bank.absolute_slot(&set, 2), 2);
+        assert_eq!(bank.absolute_slot(&set, 15), 15);
+        assert!(!bank.settle_without_bank(&set), "already one page");
     }
 
     #[test]

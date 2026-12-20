@@ -1672,7 +1672,7 @@ impl TerminalSurface {
     }
 
     /// How many rows the bank shows, measured off the window it now stands
-    /// in.
+    /// in; with no bank standing, every slot is one page.
     ///
     /// This runs on every resize with no debounce: it is arithmetic over a
     /// `Vec`, and running it on the spot costs nothing. The pager's
@@ -1681,6 +1681,8 @@ impl TerminalSurface {
     /// what the bank column actually stands in.
     fn settle_rows(&mut self) {
         let Some(chassis) = self.chassis.as_ref().filter(|c| c.is_shown()) else {
+            self.pager.settle_without_bank(&self.channels);
+            self.settle_bank();
             return;
         };
         let geometry = *chassis.geometry();
