@@ -29,7 +29,8 @@ Choose amber phosphor, Commodore blue, neon at midnight, or flat E-Ink. Tune the
 Grab the `.deb` or tarball on Linux, run the `.exe` on Windows, or open the `.dmg` on Apple Silicon. RobCo Terminal requires a GPU. The macOS build is unsigned. [macOS first launch](docs/release.md#macos-first-launch) · [Build from source](BUILD.md)
 
 - `Ctrl`+`Shift`+`T` opens a channel. `Ctrl`+`Shift`+`F` searches its scrollback.
-- Right-click the terminal (`Cmd`+`,` on macOS) to try themes live. You can also edit `config.toml` and see changes on save. [Settings](docs/settings-gui.md) · [Custom screens](docs/config.md#your-own-screens)
+- `Ctrl`+`Shift`+`B` switches on and off the list of channels (tabs) on the left side.
+- Right-click the terminal (`Cmd`+`,` on macOS) to try themes live. You can also edit config and see changes on save. [Settings](docs/settings-gui.md) · [Custom screens](docs/config.md#your-own-screens)
 
 [Controls](docs/controls.md) · [Configuration](docs/config.md) · [MIT license](LICENSE)
 
