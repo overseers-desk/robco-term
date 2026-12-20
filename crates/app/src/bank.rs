@@ -423,6 +423,35 @@ mod tests {
         assert!(bank.refresh(&set), "the band changed under the numerals");
     }
 
+    /// With every slot one page and no bank drawn, nothing shows which bank
+    /// the pager views; a collapse elsewhere moves it off the one on the air
+    /// until it is made to follow.
+    #[test]
+    fn a_collapse_leaves_the_view_off_the_air_until_it_follows() {
+        let mut set = model();
+        let mut attached = Vec::new();
+        for (slot, name) in [(1, "a"), (2, "b"), (3, "c")] {
+            set.open_channel(0, slot, || Some(slot));
+            set.select_channel(0, slot);
+            let bank = set.attach(0, slot, name).unwrap();
+            let window = tmux_cc::WindowId::parse(&format!("@{slot}")).unwrap();
+            let pane = tmux_cc::PaneId::parse(&format!("%{slot}")).unwrap();
+            set.open_tmux_window(bank, &window, &pane, "vim", None, None, || Some(slot));
+            attached.push(bank);
+        }
+        let (a, b) = (attached[0], attached[1]);
+        set.select_bank(b);
+        let mut bank = BankPager::new();
+        assert!(!bank.settle_without_bank(&set), "one page already");
+        bank.ensure_visible(&set);
+        assert_eq!(bank.view(&set).bank, b);
+        set.collapse_bank(a, None);
+        assert_eq!(set.current_bank(), b, "the air did not move");
+        assert_ne!(bank.view(&set).bank, b, "the view slid onto a neighbour");
+        bank.ensure_visible(&set);
+        assert_eq!(bank.view(&set).bank, b);
+    }
+
     /// A bank that stops being drawn takes its pages with it: the numerals
     /// it engraved name nothing, and a chord names the channel itself.
     #[test]

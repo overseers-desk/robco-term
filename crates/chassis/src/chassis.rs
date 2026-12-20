@@ -290,8 +290,13 @@ impl Chassis {
 
     /// Fold the bank away, or bring it back at its configured count.
     /// Returns the bank width to hand `Shell::set_bank_width`, as a settings
-    /// reload does.
+    /// reload does. With the chassis hidden there is no bank to fold, and
+    /// the fold stays as it was, so a chassis shown later is not found
+    /// folded by a key that showed nothing.
     pub fn set_folded(&mut self, folded: bool) -> u32 {
+        if !self.cfg.chassis.shown {
+            return self.bank_width();
+        }
         self.folded = folded;
         self.remeasure();
         self.bank_width()
@@ -338,11 +343,12 @@ impl Chassis {
     /// `crt.right()` is the window's own right edge whatever the bank is
     /// doing, since the two rectangles are cut from it and meet at the seam.
     fn remeasure(&mut self) {
-        // A bank that no longer stands has no seam to hold, so a drag under
-        // way as it folds or hides ends here: the hand's later motions are
-        // the grid's, and write no count for a bank nobody can see.
+        // A bank that no longer stands has no seam to hold or to hover, so a
+        // drag under way as it folds or hides ends here, and the cursor it
+        // claimed is let go: the hand's later motions are the grid's, and
+        // write no count for a bank nobody can see.
         if !self.bank_stands() {
-            self.seam.pointer_released();
+            self.seam.bank_gone();
         }
         let window_width = self.layout.crt.right();
         self.geometry = Self::measure(
@@ -653,6 +659,39 @@ mod tests {
         assert_eq!(c.cursor(), SeamCursor::Unclaimed);
         c.apply_settings(&Config::default(), Display::Led(LedMetrics::default()));
         assert_eq!(c.cursor_moved(300.0), None);
+    }
+
+    #[test]
+    fn a_bank_that_stops_standing_lets_go_of_the_seam_cursor() {
+        let mut c = stock();
+        assert_eq!(c.cursor_moved(184.0), None);
+        assert_eq!(c.cursor(), SeamCursor::ResizeHorizontal);
+        c.set_folded(true);
+        assert_eq!(c.cursor(), SeamCursor::Unclaimed);
+        c.set_folded(false);
+        assert_eq!(c.cursor(), SeamCursor::Unclaimed, "not claimed again unasked");
+
+        let mut c = stock();
+        c.cursor_moved(184.0);
+        let mut hidden = Config::default();
+        hidden.chassis.shown = false;
+        c.apply_settings(&hidden, Display::Led(LedMetrics::default()));
+        assert_eq!(c.cursor(), SeamCursor::Unclaimed);
+    }
+
+    #[test]
+    fn folding_a_hidden_chassis_changes_nothing() {
+        let mut hidden = Config::default();
+        hidden.chassis.shown = false;
+        let mut c = Chassis::new(&hidden, Display::Led(LedMetrics::default()), 1024.0, 768.0);
+        assert_eq!(c.set_folded(true), 0);
+        assert!(!c.is_folded());
+        // Shown by a reload, the bank comes up standing.
+        assert_eq!(
+            c.apply_settings(&Config::default(), Display::Led(LedMetrics::default())),
+            184
+        );
+        assert!(c.is_shown());
     }
 
     #[test]

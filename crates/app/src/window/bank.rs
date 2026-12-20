@@ -219,7 +219,8 @@ impl TerminalSurface {
     /// The bank folds away and the well takes the whole window, or it
     /// comes back at its configured count. This window's runtime state,
     /// like fullscreen: no setting is written, and a reload leaves it as it
-    /// stands. Answers whether there was a chassis to fold.
+    /// stands. With the chassis hidden the key is taken and nothing folds.
+    /// Answers whether there was a chassis to fold.
     pub fn toggle_bank_fold(&mut self) -> bool {
         let Some(chassis) = self.chassis.as_mut() else {
             return false;
@@ -364,6 +365,13 @@ impl TerminalSurface {
     /// and the strip held or hovered, a window of the page that left. The
     /// next motion finds the hovered one again.
     pub(super) fn settle_bank(&mut self) {
+        // Nothing shows the view when no bank is drawn, so it stays on the
+        // channel on screen: a bank collapsing shortens the flattened space
+        // and would otherwise leave it on a neighbour's stretch, which
+        // `Ctrl+Shift+T`, `Alt+Shift+D` and the digit chord all act on.
+        if !self.has_bank() {
+            self.pager.ensure_visible(&self.channels);
+        }
         if self.pager.refresh(&self.channels) {
             self.chord.cancel();
             self.drop_strip();

@@ -1682,6 +1682,11 @@ impl TerminalSurface {
     fn settle_rows(&mut self) {
         let Some(chassis) = self.chassis.as_ref().filter(|c| c.is_shown()) else {
             self.pager.settle_without_bank(&self.channels);
+            // What belonged to a drawn bank goes with it: the cursor the
+            // seam claimed, and the strip hovered or held.
+            self.set_seam_cursor(false);
+            self.strip_hover = None;
+            self.drop_strip();
             self.settle_bank();
             return;
         };

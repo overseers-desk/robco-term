@@ -259,7 +259,7 @@ impl TerminalSurface {
 
     /// The shape is the only thing that says the seam is there, so it
     /// changes on hover and not only while dragging.
-    fn set_seam_cursor(&mut self, claimed: bool) {
+    pub(super) fn set_seam_cursor(&mut self, claimed: bool) {
         if claimed == self.seam_cursor {
             return;
         }

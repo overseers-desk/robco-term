@@ -254,6 +254,14 @@ impl SeamDrag {
     pub fn pointer_released(&mut self) {
         self.held = false;
     }
+
+    /// The bank stopped standing: no strip is left for the pointer to be
+    /// over or to hold, so the cursor goes with it, and the next motion
+    /// finds nothing there either.
+    pub fn bank_gone(&mut self) {
+        self.over = false;
+        self.held = false;
+    }
 }
 
 #[cfg(test)]
