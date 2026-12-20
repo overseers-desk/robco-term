@@ -6,7 +6,7 @@
 //! no bank drawn to slot numbers and to [`rows_held`]'s cap, and the channels
 //! are [`Channels`]'. What is here is its state, the row its border is round,
 //! and how the keys that move that row move it, and its picture as a column of
-//! lines in cells of the screen's type ([`column`]). The window's half, which
+//! lines in cells of its own type ([`column`], [`FACE`]). The window's half, which
 //! keys reach it, what a choice does and where the column stands on the glass,
 //! is `crate::window`'s; painting the column is `crate::chrome`'s.
 
@@ -18,20 +18,45 @@ use crate::bank::{BankPager, Page};
 use crate::channels::{BankId, Channels};
 use crate::overlay::hold_then_fade;
 
+/// The OSD bank's face: Unifont, a 16-pixel bitmap that carries Japanese
+/// among much else, with `UNIFONT_UPPER` behind it as the catalogue chains
+/// them. Its own and not the screen's, whose size is the user's to make
+/// too small or too large for a column of titles, as the LED's lettering is
+/// its own.
+pub const FACE: &str = "UNIFONT";
+
+/// How many of the window's logical pixels each of Unifont's own pixels
+/// takes: a whole multiple, so the bitmap stays on the pixel lattice.
+pub const TYPE_SCALE: u32 = 2;
+
+/// The whole multiple Unifont is drawn at in a window of `scale_factor`.
+pub fn type_scale(scale_factor: f64) -> u32 {
+    (f64::from(TYPE_SCALE) * scale_factor).round().max(1.0) as u32
+}
+
+/// The height of a row of the OSD bank's type in a window of
+/// `scale_factor`, in physical pixels.
+pub fn row_height(scale_factor: f64) -> u32 {
+    let face = term::font_by_name(FACE, term::FontSource::Bundled);
+    face.map_or(16, |face| face.pixel_size) * type_scale(scale_factor)
+}
+
 /// The rows of the glass the foot takes.
 const FOOT_ROWS: usize = 1;
-/// The plate's padding, in rows of the glass: half a row above its first
-/// line and half below its last.
+/// The plate's padding, in rows of the OSD bank's type: half a row above its
+/// first line and half below its last.
 pub const PADDING_ROWS: usize = 1;
-/// The rows of the glass kept clear above the plate, and as many below.
+/// The rows kept clear above the plate, and as many below.
 const MARGIN_ROWS: usize = 1;
 
-/// How many rows of a page a glass `grid_rows` rows of text tall holds: what
-/// is left once the foot, the plate's padding and the margin above and below
-/// are taken, and one row however short the glass.
-pub fn rows_held(grid_rows: usize) -> i32 {
+/// How many rows of a page a glass `height` physical pixels tall holds, in
+/// rows `row_height` pixels tall ([`row_height`]): what is left once the
+/// foot, the plate's padding and the margin above and below are taken, and
+/// one row however short the glass.
+pub fn rows_held(height: u32, row_height: u32) -> i32 {
+    let rows = (height / row_height.max(1)) as usize;
     let taken = FOOT_ROWS + PADDING_ROWS + 2 * MARGIN_ROWS;
-    (i32::try_from(grid_rows.saturating_sub(taken)).unwrap_or(i32::MAX)).max(1)
+    (i32::try_from(rows.saturating_sub(taken)).unwrap_or(i32::MAX)).max(1)
 }
 
 /// How strongly the OSD bank is drawn while up, plate and lines as one.
@@ -291,9 +316,12 @@ mod tests {
 
     #[test]
     fn a_glass_holds_its_rows_less_four_and_never_less_than_one() {
-        assert_eq!(rows_held(29), 25);
-        assert_eq!(rows_held(5), 1);
-        assert_eq!(rows_held(0), 1);
+        assert_eq!(rows_held(29 * 32, 32), 25);
+        assert_eq!(rows_held(29 * 32 + 31, 32), 25, "a part row holds nothing");
+        assert_eq!(rows_held(5 * 32, 32), 1);
+        assert_eq!(rows_held(0, 32), 1);
+        assert_eq!(row_height(1.0), 16 * TYPE_SCALE, "Unifont is 16 pixels tall");
+        assert_eq!(type_scale(1.5), (1.5 * TYPE_SCALE as f64).round() as u32);
     }
 
     #[test]
@@ -441,11 +469,12 @@ mod tests {
 
     /// The cap and the column are one rule: a page of as many rows as a
     /// glass holds, under a band, lays out to a plate that leaves a row of
-    /// the glass clear above and below.
+    /// its type clear above and below.
     #[test]
     fn a_page_of_the_rows_held_fits_its_glass() {
-        for grid_rows in [5, 12, 29, 60] {
-            let held = rows_held(grid_rows) as u32;
+        let line = row_height(1.0);
+        for height in [5 * line, 12 * line + 7, 29 * line, 900] {
+            let held = rows_held(height, line) as u32;
             let page = Page {
                 bank: 1,
                 rows: (1..held).map(|slot| row(slot, "sh", slot == 1)).collect(),
@@ -454,7 +483,8 @@ mod tests {
                 count: 1,
             };
             let column = column(&page, None, 12);
-            assert_eq!(column.rows() + 2 * MARGIN_ROWS, grid_rows, "{grid_rows} rows");
+            let taken = (column.rows() + 2 * MARGIN_ROWS) as u32 * line;
+            assert!(taken <= height && height - taken < line, "{height} pixels");
         }
     }
 

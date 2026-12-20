@@ -852,15 +852,14 @@ impl Chrome {
         // over the glass under a scissor of its own. The badges are appended
         // to the kept records and cut away again below, so a settled bank
         // reaches this point without allocating.
+        // The OSD bank's instances go first, under the badges, and end at
+        // `osd_end`: they read an atlas of their own, so they are a draw of
+        // their own.
+        let mut osd_end = chassis_count;
         if let Some(badges) = badges.as_ref() {
             if let Some(osd) = badges.osd.as_ref() {
-                osd_instances(
-                    osd,
-                    badges,
-                    scale_factor,
-                    &mut draw.vectors,
-                    &mut draw.instances,
-                );
+                osd_instances(osd, scale_factor, &mut draw.vectors, &mut draw.instances);
+                osd_end = draw.instances.len();
             }
             rects = badge_instances(
                 badges,
@@ -965,10 +964,32 @@ impl Chrome {
             pass.set_scissor_rect(0, 0, w, h);
             pass.draw(0..6, 0..chassis_count as u32);
         }
-        // The badges are over the glass, so their clip is the whole target.
-        if instances.len() > chassis_count {
-            pass.set_scissor_rect(0, 0, target.0, target.1);
-            pass.draw(0..6, chassis_count as u32..instances.len() as u32);
+        // The OSD bank and the badges are over the glass, so their clip is
+        // the whole target. The OSD bank's glyphs are read from its own
+        // atlas, bound for its draw alone.
+        pass.set_scissor_rect(0, 0, target.0, target.1);
+        if let Some(osd) = badges.as_ref().and_then(|b| b.osd.as_ref()) {
+            if osd_end > chassis_count {
+                let own = make_bind(
+                    device,
+                    &self.layout,
+                    &self.uniforms,
+                    &self.records,
+                    &self.atlas,
+                    &self.sampler,
+                    Some(&osd.atlas.view),
+                );
+                pass.set_bind_group(0, Some(&own), &[]);
+                pass.draw(0..6, chassis_count as u32..osd_end as u32);
+                pass.set_bind_group(
+                    0,
+                    Some(with_glyphs.as_ref().unwrap_or(&self.bind_group)),
+                    &[],
+                );
+            }
+        }
+        if instances.len() > osd_end {
+            pass.draw(0..6, osd_end as u32..instances.len() as u32);
         }
         drop(pass);
         draw.instances = instances;
@@ -1102,12 +1123,16 @@ pub struct Badges<'a> {
 }
 
 /// The OSD bank as a frame carries it: its column ([`crate::osd::column`]),
-/// where its plate's top-left stands on the target in physical pixels, and
-/// how strongly it is drawn.
+/// where its plate's top-left stands on the target in physical pixels, how
+/// strongly it is drawn, and the type it is struck in.
 pub struct BankOsd<'a> {
     pub column: &'a crate::osd::Column,
     pub origin: (i32, i32),
     pub opacity: f32,
+    /// The OSD bank's own type, struck at its own pixels, and the whole
+    /// multiple it is drawn at ([`crate::osd::type_scale`]).
+    pub atlas: &'a GlyphAtlas,
+    pub scale: u32,
 }
 
 /// The strength of a line of the OSD bank's that is not the channel on
@@ -1260,14 +1285,13 @@ fn badge_instances(
 /// own row.
 fn osd_instances(
     osd: &BankOsd,
-    badges: &Badges,
     scale_factor: f64,
     vectors: &mut Vec<VectorRecord>,
     instances: &mut Vec<Instance>,
 ) {
     let alpha = osd.opacity.clamp(0.0, 1.0);
-    let scale = badges.scale.max(1) as i32;
-    let cell = badges.atlas.cell;
+    let scale = osd.scale.max(1) as i32;
+    let cell = osd.atlas.cell;
     if alpha <= 0.0 || cell.width == 0 || cell.height == 0 {
         return;
     }
@@ -1326,7 +1350,7 @@ fn osd_instances(
         }
         let grey = if line.strong { 1.0 } else { OSD_DIM };
         for (at, c) in line.glyphs() {
-            let Some(glyph) = badges.atlas.slot(c) else {
+            let Some(glyph) = osd.atlas.slot(c) else {
                 continue;
             };
             if glyph.width == 0 || glyph.height == 0 {

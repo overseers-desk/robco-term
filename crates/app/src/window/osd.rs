@@ -16,13 +16,60 @@ use std::time::Instant;
 
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
-use term::distortion;
+use term::{distortion, FontContext, GlyphAtlas};
 
 use crate::bindings::{Action, Bound};
 use crate::osd::{Column, OsdBank};
 use crate::overlay::{NOTICE_FADE, NOTICE_HOLD};
 
 use super::TerminalSurface;
+
+/// The OSD bank's own type in one window: the atlas its column is struck
+/// from, in [`crate::osd::FACE`], and the context that strikes it. The
+/// terminal's atlas holds one drawing per character in the screen's face,
+/// so the column keeps its own. Built the first time the OSD bank is drawn
+/// in the window, and kept with its glass after.
+pub(super) struct OsdType {
+    font: FontContext,
+    pub(super) atlas: GlyphAtlas,
+}
+
+impl OsdType {
+    /// The OSD bank's type in `slot`, holding every one of `chars`: built
+    /// if the window has none yet, and given each character it does not
+    /// hold. `None` where the catalogue has no such face.
+    pub(super) fn ready<'a>(
+        slot: &'a mut Option<OsdType>,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        chars: &[char],
+    ) -> Option<&'a OsdType> {
+        if slot.is_none() {
+            let face = term::font_by_name(crate::osd::FACE, term::FontSource::Bundled)?;
+            // Struck at its own pixels; the painter magnifies by the whole
+            // multiple [`crate::osd::type_scale`] gives.
+            let request = term::SizingRequest {
+                pixel_scale: 1,
+                device_pixel_ratio: 1.0,
+                line_spacing: 0.0,
+                ..term::SizingRequest::default()
+            };
+            let (_, font, atlas) = term::build_font(device, queue, face, &request);
+            log::info!(
+                "OSD bank type: {} in a {}x{} atlas",
+                face.name,
+                atlas.width,
+                atlas.height
+            );
+            *slot = Some(OsdType { font, atlas });
+        }
+        let held = slot.as_mut()?;
+        for &c in chars {
+            held.atlas.glyph_for(device, queue, &mut held.font, c, false);
+        }
+        slot.as_ref()
+    }
+}
 
 impl TerminalSurface {
     /// Raise the OSD bank on the page of the channel on screen, the
@@ -81,7 +128,8 @@ impl TerminalSurface {
     pub(super) fn osd_origin(&self, column: &Column) -> (i32, i32) {
         let size = self.on_air_size().unwrap_or_else(|| self.well.term_size());
         let params = self.distortion_params(size);
-        let plate_h = column.rows() as f64 * f64::from(size.cell_height);
+        let row_height = crate::osd::row_height(self.well.scale_factor());
+        let plate_h = column.rows() as f64 * f64::from(row_height);
         let top = ((f64::from(self.well.height) - plate_h) / 2.0).max(0.0);
         let rows = column.rows().max(1);
         let left = (0..=rows)

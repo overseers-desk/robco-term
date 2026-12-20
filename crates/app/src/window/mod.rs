@@ -495,6 +495,9 @@ struct Glass {
     /// Target size and grid size as last logged, so the one line that says
     /// where the picture is appears when it moves and not once a frame.
     logged_geometry: Option<(u32, u32, u32, u32)>,
+    /// The OSD bank's own type, built the first time the OSD bank is drawn
+    /// here.
+    osd_type: Option<osd::OsdType>,
 }
 
 /// What a bank runs on, outside the rows the channel model holds: the
@@ -818,6 +821,7 @@ impl Glass {
             pacing: Pacing::new(Instant::now()),
             applied: cfg.clone(),
             logged_geometry: None,
+            osd_type: None,
         })
     }
 
@@ -1716,11 +1720,13 @@ impl TerminalSurface {
     /// The page length with no bank drawn, in a window `height` logical
     /// pixels tall: about as many rows as a standing bank would show here,
     /// so a page turns as far with the chassis off as with it on, capped by
-    /// the rows the glass holds ([`crate::osd::rows_held`]). A surface with
-    /// no chassis to measure takes the cap alone. `None` on the pre-load
-    /// beat, as [`Chassis::standing_rows`] gives it.
+    /// the rows of the OSD bank's type the glass holds
+    /// ([`crate::osd::rows_held`]). A surface with no chassis to measure
+    /// takes the cap alone. `None` on the pre-load beat, as
+    /// [`Chassis::standing_rows`] gives it.
     fn unshown_rows(&self, height: i32) -> Option<i32> {
-        let held = crate::osd::rows_held(self.well.term_size().rows());
+        let row_height = crate::osd::row_height(self.well.scale_factor());
+        let held = crate::osd::rows_held(self.well.height, row_height);
         match self.chassis.as_ref() {
             Some(chassis) => chassis.standing_rows(height).map(|rows| rows.min(held)),
             None => Some(held),
@@ -1942,11 +1948,7 @@ impl TerminalSurface {
             .flat_map(|(column, _, _)| &column.lines)
             .flat_map(|line| line.text.chars())
             .collect();
-        let bank_osd = osd.as_ref().map(|(column, origin, opacity)| crate::chrome::BankOsd {
-            column,
-            origin: *origin,
-            opacity: *opacity,
-        });
+        let scale = crate::osd::type_scale(self.well.scale_factor());
 
         let Some(gpu) = self.gpu.as_mut() else { return };
         let Some(mut frame) = gpu.acquire() else {
@@ -1970,10 +1972,24 @@ impl TerminalSurface {
                         text,
                         opacity: crate::overlay::NOTICE_OPACITY,
                     });
-                    let chars = entries.iter().flat_map(|e| e.text.chars());
-                    for c in chars.chain(osd_chars.iter().copied()) {
+                    for c in entries.iter().flat_map(|e| e.text.chars()) {
                         glass.renderer.admit_glyph(&gpu.device, &gpu.queue, &mut glass.font, c, false);
                     }
+                    let bank_osd = osd.as_ref().and_then(|(column, origin, opacity)| {
+                        let face = osd::OsdType::ready(
+                            &mut glass.osd_type,
+                            &gpu.device,
+                            &gpu.queue,
+                            &osd_chars,
+                        )?;
+                        Some(crate::chrome::BankOsd {
+                            column,
+                            origin: *origin,
+                            opacity: *opacity,
+                            atlas: &face.atlas,
+                            scale,
+                        })
+                    });
                     glass.chrome.render(
                         &gpu.device,
                         &gpu.queue,
@@ -2209,12 +2225,27 @@ impl TerminalSurface {
         }));
         // The badges strike their words from the terminal's atlas, which
         // holds only what the grid has drawn: a letter no screen has shown
-        // yet is brought in here, or the badge would draw a gap for it. The
-        // OSD bank's column is struck from the same atlas.
-        let chars = entries.iter().filter(|e| e.opacity > 0.0).flat_map(|e| e.text.chars());
-        for c in chars.chain(osd_chars.iter().copied()) {
+        // yet is brought in here, or the badge would draw a gap for it.
+        for c in entries.iter().filter(|e| e.opacity > 0.0).flat_map(|e| e.text.chars()) {
             glass.renderer.admit_glyph(&gpu.device, &gpu.queue, &mut glass.font, c, false);
         }
+        // The OSD bank's column is struck from its own type's atlas, which
+        // takes what it does not hold the same way.
+        let bank_osd = osd.as_ref().and_then(|(column, origin, opacity)| {
+            let face = osd::OsdType::ready(
+                &mut glass.osd_type,
+                &gpu.device,
+                &gpu.queue,
+                &osd_chars,
+            )?;
+            Some(crate::chrome::BankOsd {
+                column,
+                origin: *origin,
+                opacity: *opacity,
+                atlas: &face.atlas,
+                scale,
+            })
+        });
         glass.chrome.render(
             &gpu.device,
             &gpu.queue,
