@@ -261,7 +261,8 @@ fn the_size_badge_counts_the_grid_the_session_is_given() {
     let mut surface = surface();
     surface.set_chassis(chassis(&Config::default()));
     // 1440 less the 205 px bank and 9 px of margin a side is 1217, which is
-    // 135 columns of 9; 768 less the margin is 750, which is 41 rows of 18.
+    // 135 columns of this rig's 9 px cell; 768 less the margin is 750, which
+    // is 41 rows of its 18.
     // The whole window divided by the cell would say 160x42.
     assert_eq!(
         surface.grid_size(window),

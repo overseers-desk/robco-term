@@ -29,9 +29,9 @@
 //! [`SeamDrag::pointer_pressed`] answers whether it took the press; a press it
 //! took is the seam's and must not also reach the grid. When
 //! [`SeamDrag::pointer_moved`] returns a count, write it to the settings'
-//! `general.led_characters`, rebuild the [`BankGeometry`], and hand the new
-//! [`BankGeometry::implicit_width`] to `app::shell::Shell::set_bank_width` so
-//! the window's minimum-size hint follows the seam.
+//! `general.led_characters`, rebuild the [`BankGeometry`], and hand
+//! [`crate::chassis::Chassis::opening_bank`] to `app::shell::Shell::set_bank_width`
+//! so a window opened next is sized for the bank.
 
 use crate::bank::BankGeometry;
 

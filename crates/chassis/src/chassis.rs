@@ -20,7 +20,8 @@
 //!         let x = position.x / self.scale_factor;
 //!         if let Some(update) = self.chassis.cursor_moved(x) {
 //!             self.settings.set_led_characters(update.led_characters);
-//!             self.shell.set_bank_width(update.bank_width);
+//!             let (width, minimum) = self.chassis.opening_bank();
+//!             self.shell.set_bank_width(width, minimum);
 //!             self.window.set_cursor(CursorIcon::EwResize);
 //!             return;
 //!         }
@@ -145,11 +146,9 @@ impl DisplayMetrics for Display {
 pub struct SeamUpdate {
     /// The new `general.led_characters`, for the settings.
     pub led_characters: i32,
-    /// The new bank width in logical pixels, which is what
-    /// `app::shell::Shell::set_bank_width` takes: the shell holds several
-    /// windows and they need not share a scale factor, so the conversion
-    /// happens per window at the hint site
-    /// (`chassis::layout::min_inner_size_physical`). Use
+    /// The new bank width in logical pixels, which sizes a window opened next
+    /// (`app::shell::Shell::set_bank_width`); the shell's windows need not
+    /// share a scale factor, so each converts it for itself. Use
     /// [`Chassis::bank_width_physical`] for the other question: the bank's
     /// own footprint in device pixels, for drawing it.
     pub bank_width: u32,

@@ -241,9 +241,8 @@ pub enum ShellEvent {
     SetBankWidth {
         /// The bank standing at its fit, which sizes a window opened next.
         width: u32,
-        /// The bank at its narrowest, which is the floor that window opens
-        /// at: a bank fitted to a window cannot set the floor that window is
-        /// held to.
+        /// The bank at its narrowest, which with the well's floor is the
+        /// least size that window opens at.
         minimum: u32,
     },
     /// Open the settings window: a right-click on a surface's glass, or the
@@ -299,7 +298,7 @@ pub struct ShellConfig {
     pub bank_width: u32,
     /// The channel bank at its narrowest, in *logical* pixels: its footprint
     /// at the display's least strip, which is the floor a window opened next
-    /// opens at (`chassis::Chassis::min_bank_width`, for a bank that stands).
+    /// opens at (`chassis::Chassis::opening_bank`).
     ///
     /// Apart from [`ShellConfig::bank_width`] because the two answer different
     /// questions. The bank's width says how much room the appliance uses and
@@ -365,8 +364,7 @@ struct WindowState {
     /// The minimum-size hint as this window last carried it. Winit does not
     /// read one back, and both halves of it move at runtime, so the last one
     /// set is kept to tell a hint that moved from a hint asked for again.
-    /// Kept here and nowhere above, because both halves are this window's:
-    /// its bank and its well.
+    /// Both halves are this window's own, so the shell keeps no copy.
     hint: (u32, u32),
     /// Set as the window leaves fullscreen and spent on the next `Resized`,
     /// which carries the size the window manager restored: see
