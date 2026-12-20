@@ -95,8 +95,8 @@ impl BankPager {
         true
     }
 
-    /// No bank stands, hidden or folded: every slot is one page again, as
-    /// before any bank was measured, so a chord names the channel it says.
+    /// No bank stands, hidden or folded: every slot is one page, so a chord
+    /// names the channel it says.
     /// Returns whether the count moved.
     pub fn settle_without_bank<S>(&mut self, channels: &Channels<S>) -> bool {
         if self.rows_visible == CHANNEL_CAP as i32 {

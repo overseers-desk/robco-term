@@ -270,9 +270,9 @@ fn font_entry(cfg: &Config) -> &'static FontEntry {
     if let Some(entry) = term::font_by_name(&cfg.screen.font_name, source) {
         return entry;
     }
-    // The settings window reads the machine's fonts afresh each time it
-    // opens, so it can offer a family installed after this process read
-    // them. One more read finds it.
+    // The settings window lists the machine's fonts by running
+    // `--list-renderable-fonts`, a process of its own, so it can offer a
+    // family installed after this process read them. One more read finds it.
     if source == term::FontSource::System {
         term::fonts::rescan_system_fonts();
         if let Some(entry) = term::font_by_name(&cfg.screen.font_name, source) {
