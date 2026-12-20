@@ -853,6 +853,15 @@ impl Chrome {
         // to the kept records and cut away again below, so a settled bank
         // reaches this point without allocating.
         if let Some(badges) = badges.as_ref() {
+            if let Some(osd) = badges.osd.as_ref() {
+                osd_instances(
+                    osd,
+                    badges,
+                    scale_factor,
+                    &mut draw.vectors,
+                    &mut draw.instances,
+                );
+            }
             rects = badge_instances(
                 badges,
                 (column.0 as i32, 0, well.0, well.1),
@@ -1088,7 +1097,22 @@ pub struct Badges<'a> {
     pub scale: u32,
     /// Top first.
     pub entries: &'a [Entry<'a>],
+    /// The OSD bank, under the stack.
+    pub osd: Option<BankOsd<'a>>,
 }
+
+/// The OSD bank as a frame carries it: its column ([`crate::osd::column`]),
+/// where its plate's top-left stands on the target in physical pixels, and
+/// how strongly it is drawn.
+pub struct BankOsd<'a> {
+    pub column: &'a crate::osd::Column,
+    pub origin: (i32, i32),
+    pub opacity: f32,
+}
+
+/// The strength of a line of the OSD bank's that is not the channel on
+/// screen, as a grey on its black plate.
+const OSD_DIM: f32 = 0.55;
 
 /// Where a badge went, in physical pixels: origin and size. Returned so a
 /// test can assert on the rectangle the mount chose rather than re-deriving
@@ -1227,6 +1251,106 @@ fn badge_instances(
         });
     }
     rects
+}
+
+/// The OSD bank's instances, appended to the frame's buffers: a badge's
+/// plate a cell wider than the column on each side and as tall as its rows,
+/// its lines struck from the badges' atlas at two strengths, and the
+/// selection's border, a rounded rectangle with no fill laid over its line's
+/// own row.
+fn osd_instances(
+    osd: &BankOsd,
+    badges: &Badges,
+    scale_factor: f64,
+    vectors: &mut Vec<VectorRecord>,
+    instances: &mut Vec<Instance>,
+) {
+    let alpha = osd.opacity.clamp(0.0, 1.0);
+    let scale = badges.scale.max(1) as i32;
+    let cell = badges.atlas.cell;
+    if alpha <= 0.0 || cell.width == 0 || cell.height == 0 {
+        return;
+    }
+    let (cell_w, cell_h) = (cell.width as i32 * scale, cell.height as i32 * scale);
+    let (x, y) = osd.origin;
+    let plate = [
+        x as f32,
+        y as f32,
+        ((osd.column.width as i32 + 2) * cell_w) as f32,
+        (osd.column.rows() as i32 * cell_h) as f32,
+    ];
+    let radius = CORNER_RADIUS * scale_factor.max(f64::EPSILON) as f32;
+    let mut push = |rect: [f32; 4], kind: u32, record: VectorRecord| {
+        vectors.push(record);
+        instances.push(Instance {
+            rect,
+            kind,
+            index: (vectors.len() - 1) as u32,
+            _pad: [0, 0],
+        });
+    };
+    push(
+        plate,
+        KIND_RRECT,
+        VectorRecord {
+            rect: plate,
+            color: [0.0, 0.0, 0.0, alpha],
+            radius,
+            opacity: 1.0,
+            ..VectorRecord::default()
+        },
+    );
+
+    let top = y + crate::osd::PADDING_ROWS as i32 * cell_h / 2;
+    for (i, line) in osd.column.lines.iter().enumerate() {
+        let line_y = top + i as i32 * cell_h;
+        if line.selected {
+            let ring = [
+                x as f32 + cell_w as f32 / 2.0,
+                line_y as f32,
+                plate[2] - cell_w as f32,
+                cell_h as f32,
+            ];
+            push(
+                ring,
+                KIND_RRECT,
+                VectorRecord {
+                    rect: ring,
+                    border_width: scale_factor.max(1.0).round() as f32,
+                    border_color: [1.0, 1.0, 1.0, alpha],
+                    radius,
+                    opacity: 1.0,
+                    ..VectorRecord::default()
+                },
+            );
+        }
+        let grey = if line.strong { 1.0 } else { OSD_DIM };
+        for (at, c) in line.glyphs() {
+            let Some(glyph) = badges.atlas.slot(c) else {
+                continue;
+            };
+            if glyph.width == 0 || glyph.height == 0 {
+                continue;
+            }
+            let quad = [
+                (x + cell_w + at as i32 * cell_w + glyph.left * scale) as f32,
+                (line_y + (cell.baseline - glyph.top) * scale) as f32,
+                (glyph.width * scale as u32) as f32,
+                (glyph.height * scale as u32) as f32,
+            ];
+            push(
+                quad,
+                KIND_GLYPH,
+                VectorRecord {
+                    rect: quad,
+                    color: [grey, grey, grey, alpha],
+                    g0: [glyph.atlas_x as f32, glyph.atlas_y as f32, scale as f32, 0.0],
+                    opacity: 1.0,
+                    ..VectorRecord::default()
+                },
+            );
+        }
+    }
 }
 
 /// What the chassis's half of a frame was built from. A frame whose key

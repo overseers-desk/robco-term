@@ -9,7 +9,7 @@
 //! the pages are eleven slot-numbered rows. Nothing here draws; the OSD
 //! bank's state and the pager's page are read through the surface.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use app::osd::OsdBank;
 use app::overlay::{NOTICE_FADE, NOTICE_HOLD};
@@ -18,7 +18,8 @@ use app::window::TerminalSurface;
 use chassis::Chassis;
 use config::Config;
 use term::{CellSize, Well};
-use winit::event::Ime;
+use winit::dpi::PhysicalPosition;
+use winit::event::{Ime, MouseButton, MouseScrollDelta};
 use winit::keyboard::{ModifiersState, NamedKey};
 
 use crate::channel_bank::{
@@ -383,6 +384,169 @@ fn a_press_and_a_store_land_alike_on_a_strip_and_by_enter() {
     named(&mut osd, NamedKey::Enter, SHIFT);
     assert_eq!(model(&osd), (vec![1, 2, 3, 5], (0, 2)));
     assert_eq!(model(&drawn), model(&osd));
+}
+
+/// The chord, with the chassis off: `Ctrl+Shift+B` raises it on the channel
+/// on screen and takes it down again, and during the stay raises it again
+/// with its border.
+#[test]
+fn the_chord_raises_it_with_the_chassis_off_and_takes_it_down() {
+    let mut surface = fifteen();
+    character(&mut surface, "b", CTRL_SHIFT);
+    assert_eq!(selection(&surface), Some((0, 15)));
+    character(&mut surface, "b", CTRL_SHIFT);
+    assert_eq!(surface.osd_bank(), OsdBank::Down);
+    assert!(!surface.chassis().unwrap().is_folded(), "nothing folds");
+
+    character(&mut surface, "b", CTRL_SHIFT);
+    named(&mut surface, NamedKey::ArrowUp, NONE);
+    named(&mut surface, NamedKey::Enter, NONE);
+    assert!(matches!(surface.osd_bank(), OsdBank::Staying { .. }));
+    character(&mut surface, "b", CTRL_SHIFT);
+    assert_eq!(selection(&surface), Some((0, 14)), "raised again on the channel chosen");
+}
+
+/// The chord, with the chassis on: it folds the bank and unfolds it as it
+/// always has, and raises nothing; nor does anything else raise the OSD bank
+/// while the bank is folded.
+#[test]
+fn the_chord_with_the_chassis_on_folds_and_raises_nothing() {
+    let mut surface = crate::channel_bank::surface();
+    character(&mut surface, "b", CTRL_SHIFT);
+    assert!(surface.chassis().unwrap().is_folded());
+    assert_eq!(surface.osd_bank(), OsdBank::Down);
+    surface.raise_osd_bank();
+    assert_eq!(surface.osd_bank(), OsdBank::Down, "a folded bank is still a chassis");
+    character(&mut surface, "b", CTRL_SHIFT);
+    assert!(!surface.chassis().unwrap().is_folded());
+    assert_eq!(surface.osd_bank(), OsdBank::Down);
+}
+
+/// A surface with no chassis, a flat glass and a child running `script`.
+fn bare(script: &str) -> TerminalSurface {
+    let session = term::SessionConfig {
+        program: Some("/bin/sh".to_string()),
+        args: vec!["-c".to_string(), script.to_string()],
+        working_directory: None,
+        env: vec![
+            ("TERM".to_string(), "xterm-256color".to_string()),
+            ("ENV".to_string(), String::new()),
+        ],
+        scrollback: 200,
+        grapheme_clustering: false,
+        rate: None,
+    };
+    let well = Well::new(80 * 9, 24 * 18, 1.0, CellSize::new(9.0, 18.0));
+    let mut surface = TerminalSurface::headless(&session, well);
+    surface.set_config(crate::flat_glass());
+    surface
+}
+
+/// The middle of a cell of [`bare`]'s grid, in window pixels.
+fn cell(column: u32, row: u32) -> PhysicalPosition<f64> {
+    PhysicalPosition::new(f64::from(column) * 9.0 + 4.5, f64::from(row) * 18.0 + 9.0)
+}
+
+fn pump_for(surface: &mut TerminalSurface, ms: u64) {
+    let until = Instant::now() + Duration::from_millis(ms);
+    while Instant::now() < until {
+        surface.pump();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn wait_for_screen(surface: &mut TerminalSurface, text: &str) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        surface.pump();
+        if surface.viewport_text().iter().any(|l| l.contains(text)) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!("timed out waiting for {text:?}\n{}", surface.viewport_text().join("\n"));
+}
+
+/// Every road into the session while it is up -- a key, a composition, a
+/// press, a drag and its release, a middle-click paste, the wheel -- writes
+/// nothing to it, and none moves the mark or the find line.
+#[test]
+fn while_up_no_input_reaches_the_session_the_mark_or_the_find_line() {
+    let mut surface = bare("printf 'hello world\\n'; while IFS= read -r l; do echo \"[$l]\"; done");
+    wait_for_screen(&mut surface, "hello world");
+    surface.mouse_pressed(MouseButton::Left, cell(0, 0), NONE);
+    surface.cursor_moved(cell(5, 0), NONE);
+    surface.mouse_released(MouseButton::Left, cell(5, 0), NONE);
+    assert_eq!(surface.last_selection(), Some("hello"));
+    character(&mut surface, "f", CTRL_SHIFT);
+    character(&mut surface, "w", NONE);
+    assert_eq!(surface.find_query(), Some("w"));
+
+    surface.raise_osd_bank();
+    assert!(surface.osd_bank().is_up());
+    character(&mut surface, "x", NONE);
+    surface.ime_input(&Ime::Commit("zz".into()));
+    surface.mouse_pressed(MouseButton::Left, cell(6, 0), NONE);
+    surface.cursor_moved(cell(11, 0), NONE);
+    surface.mouse_released(MouseButton::Left, cell(11, 0), NONE);
+    surface.mouse_pressed(MouseButton::Left, cell(6, 0), NONE);
+    surface.mouse_released(MouseButton::Left, cell(6, 0), NONE);
+    surface.mouse_pressed(MouseButton::Middle, cell(0, 2), NONE);
+    surface.mouse_released(MouseButton::Middle, cell(0, 2), NONE);
+    surface.mouse_wheel(MouseScrollDelta::LineDelta(0.0, 1.0), NONE);
+    assert_eq!(surface.last_selection(), Some("hello"), "the mark stands");
+    assert_eq!(surface.find_query(), Some("w"), "the find line stands");
+
+    named(&mut surface, NamedKey::Escape, NONE);
+    assert_eq!(surface.osd_bank(), OsdBank::Down);
+    named(&mut surface, NamedKey::Escape, NONE);
+    assert_eq!(surface.find_query(), None);
+    named(&mut surface, NamedKey::Enter, NONE);
+    wait_for_screen(&mut surface, "[]");
+    let glass = surface.viewport_text().join("\n");
+    assert!(!glass.contains("x") && !glass.contains("zz") && !glass.contains("[hello"), "{glass}");
+}
+
+/// A program that asked for the mouse hears no press, release or wheel
+/// notch while it is up, and hears the wheel again once it is down.
+#[test]
+fn while_up_a_program_hears_no_pointer_report() {
+    let mut surface = bare("printf '\\033[?1000h\\033[?1006h'; sleep 10");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline && !surface.terminal_uses_mouse() {
+        surface.pump();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(surface.terminal_uses_mouse());
+    surface.raise_osd_bank();
+    surface.mouse_pressed(MouseButton::Left, cell(4, 2), NONE);
+    surface.cursor_moved(cell(6, 2), NONE);
+    surface.mouse_released(MouseButton::Left, cell(6, 2), NONE);
+    surface.mouse_wheel(MouseScrollDelta::LineDelta(0.0, 1.0), NONE);
+    pump_for(&mut surface, 300);
+    let glass = surface.viewport_text().join("\n");
+    assert!(!glass.contains("[<"), "{glass}");
+
+    named(&mut surface, NamedKey::Escape, NONE);
+    surface.mouse_wheel(MouseScrollDelta::LineDelta(0.0, 1.0), NONE);
+    wait_for_screen(&mut surface, "[<64;");
+}
+
+/// On the alternate screen the wheel is arrow keys to the program, which
+/// it holds as it holds the keys.
+#[test]
+fn while_up_the_wheel_sends_no_arrows() {
+    let mut surface = bare("printf '\\033[?1049hready'; sleep 10");
+    wait_for_screen(&mut surface, "ready");
+    surface.raise_osd_bank();
+    surface.mouse_wheel(MouseScrollDelta::LineDelta(0.0, 1.0), NONE);
+    pump_for(&mut surface, 300);
+    let glass = surface.viewport_text().join("\n");
+    assert!(!glass.contains("^["), "{glass}");
+
+    named(&mut surface, NamedKey::Escape, NONE);
+    surface.mouse_wheel(MouseScrollDelta::LineDelta(0.0, 1.0), NONE);
+    wait_for_screen(&mut surface, "^[");
 }
 
 /// Two banks under a live tmux: home, with the carrier on slot 2, and the

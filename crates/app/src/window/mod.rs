@@ -1033,6 +1033,9 @@ impl TerminalSurface {
         let mut surface = Self::assemble(None, None, None, session, well, window_size, None);
         let size = surface.well.term_size();
         surface.channels.start(|| spawn(session, size));
+        // Its pages are measured now, as a surface standing in a chassis has
+        // its measured when the chassis is set.
+        surface.settle_rows();
         surface
     }
 
@@ -1928,6 +1931,22 @@ impl TerminalSurface {
         let marked = self.marked_range();
         // And the link under the pointer, on the same terms.
         let link = self.hover.as_ref().map(|(range, _)| *range);
+        // The OSD bank's column off the model as this frame finds it, and
+        // where it stands on the glass.
+        let osd = self.osd_column(Instant::now()).map(|(column, opacity)| {
+            let origin = self.osd_origin(&column);
+            (column, origin, opacity)
+        });
+        let osd_chars: Vec<char> = osd
+            .iter()
+            .flat_map(|(column, _, _)| &column.lines)
+            .flat_map(|line| line.text.chars())
+            .collect();
+        let bank_osd = osd.as_ref().map(|(column, origin, opacity)| crate::chrome::BankOsd {
+            column,
+            origin: *origin,
+            opacity: *opacity,
+        });
 
         let Some(gpu) = self.gpu.as_mut() else { return };
         let Some(mut frame) = gpu.acquire() else {
@@ -1951,6 +1970,10 @@ impl TerminalSurface {
                         text,
                         opacity: crate::overlay::NOTICE_OPACITY,
                     });
+                    let chars = entries.iter().flat_map(|e| e.text.chars());
+                    for c in chars.chain(osd_chars.iter().copied()) {
+                        glass.renderer.admit_glyph(&gpu.device, &gpu.queue, &mut glass.font, c, false);
+                    }
                     glass.chrome.render(
                         &gpu.device,
                         &gpu.queue,
@@ -1966,6 +1989,7 @@ impl TerminalSurface {
                             atlas: glass.renderer.atlas(),
                             scale: glass.resolved.integer_scale,
                             entries: &entries,
+                            osd: bank_osd,
                         }),
                     );
                 }
@@ -2185,8 +2209,10 @@ impl TerminalSurface {
         }));
         // The badges strike their words from the terminal's atlas, which
         // holds only what the grid has drawn: a letter no screen has shown
-        // yet is brought in here, or the badge would draw a gap for it.
-        for c in entries.iter().filter(|e| e.opacity > 0.0).flat_map(|e| e.text.chars()) {
+        // yet is brought in here, or the badge would draw a gap for it. The
+        // OSD bank's column is struck from the same atlas.
+        let chars = entries.iter().filter(|e| e.opacity > 0.0).flat_map(|e| e.text.chars());
+        for c in chars.chain(osd_chars.iter().copied()) {
             glass.renderer.admit_glyph(&gpu.device, &gpu.queue, &mut glass.font, c, false);
         }
         glass.chrome.render(
@@ -2204,6 +2230,7 @@ impl TerminalSurface {
                 atlas: glass.renderer.atlas(),
                 scale: glass.resolved.integer_scale,
                 entries: &entries,
+                osd: bank_osd,
             }),
         );
         frame.mark(Mark::ChromeEnd);
@@ -2421,6 +2448,11 @@ impl TerminalSurface {
     /// `force_bracketed` is the pointer's Ctrl asking for brackets the
     /// terminal's own mode did not.
     fn paste_from(&mut self, target: clipboard::Target, force_bracketed: bool) {
+        // The OSD bank holds a paste as it holds the keys, a question's line
+        // included.
+        if self.osd.is_up() {
+            return;
+        }
         let text = self.clipboard.get(target);
         // An empty selection is nothing to type, and typing it would still
         // send a pair of paste brackets to a program waiting for a command.
@@ -2668,6 +2700,10 @@ impl Surface for TerminalSurface {
                     None => {}
                 }
             }
+        }
+
+        if let Some(at) = self.osd_stay(now) {
+            wake_at = wake_at.min(at);
         }
 
         // The output governor (see [`Self::next_output_frame`]): output asks

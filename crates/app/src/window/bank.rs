@@ -267,11 +267,20 @@ impl TerminalSurface {
     /// The bank folds away and the well takes the whole window, or it
     /// comes back at its configured count. This window's runtime state,
     /// like fullscreen: no setting is written, and a reload leaves it as it
-    /// stands. With the chassis hidden the chord is consumed and nothing folds.
-    /// Answers whether there was a chassis to fold.
+    /// stands. With the chassis turned off, or none to turn on, nothing folds
+    /// and the OSD bank is raised instead, or taken down while it is up.
+    /// Answers whether the chord was taken, which it always is.
     pub fn toggle_bank_fold(&mut self) -> bool {
+        if self.osd.is_up() {
+            self.lower_osd_bank();
+            return true;
+        }
+        if !self.chassis_turned_on() {
+            self.raise_osd_bank();
+            return true;
+        }
         let Some(chassis) = self.chassis.as_mut() else {
-            return false;
+            return true;
         };
         let folded = !chassis.is_folded();
         chassis.set_folded(folded);

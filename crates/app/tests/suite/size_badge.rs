@@ -125,6 +125,7 @@ fn frame_with_badge(
             atlas: &fx.atlas,
             scale: fx.scale,
             entries: &[Entry { text, opacity }],
+            osd: None,
         }),
     )[0];
 
@@ -326,6 +327,7 @@ fn two_badges_stack_and_neither_is_drawn_with_the_others_uniforms() {
                     opacity: 0.8,
                 },
             ],
+            osd: None,
         }),
     );
     let index = fx.gpu.queue.submit([encoder.finish()]);

@@ -320,10 +320,14 @@ fn a_fold_mid_drag_ends_the_drag_where_the_hand_left_it() {
     assert_eq!(surface.chassis().unwrap().bank_width(), 403);
 }
 
+/// With no chassis there is nothing to fold, and the chord raises the OSD
+/// bank in its place.
 #[test]
-fn a_fold_with_no_chassis_declines() {
+fn a_fold_with_no_chassis_raises_the_osd_bank() {
     let mut surface = surface();
-    assert!(!surface.toggle_bank_fold());
+    assert!(surface.toggle_bank_fold());
+    assert!(surface.osd_bank().is_up());
+    assert!(surface.chassis().is_none());
 }
 
 #[test]

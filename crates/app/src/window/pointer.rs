@@ -387,6 +387,11 @@ impl TerminalSurface {
             None
         };
         let action = on_press(self.pointer_context(), button, mods, link.is_some());
+        // The OSD bank holds the glass's own presses as it holds the keys,
+        // letting through only the right press that opens the settings.
+        if self.osd.is_up() && action != PointerAction::OpenSettings {
+            return;
+        }
         log::debug!("{button:?} press at {position:?}, cell {cell:?} {side:?}: {action:?}");
         match action {
             PointerAction::Mark | PointerAction::MarkAndActivateHotSpot => {
