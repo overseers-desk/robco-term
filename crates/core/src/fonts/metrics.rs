@@ -143,8 +143,7 @@ pub struct Strike {
 /// A strike counts when `M` sits in one of its index subtables of format 2
 /// or 5, whose glyphs all share one set of metrics: that is where the
 /// advance is read. Every strike in the bundled faces that draws the
-/// alphabet is stored that way. Fixedsys Excelsior's 12 and 16 px strikes
-/// carry none of the alphabet, so they are not offered as sizes.
+/// alphabet is stored that way.
 pub fn strikes(data: &[u8]) -> Vec<Strike> {
     strikes_at(data, 0)
 }

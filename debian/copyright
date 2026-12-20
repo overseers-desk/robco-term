@@ -2,8 +2,8 @@ Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: robco-term
 Source: https://github.com/overseers-desk/RobCo-Terminal
 Comment: The bundled font faces keep their own licences, joined in
- FONT-LICENSES beside this file. Two (atari-400-800, fixedsys-excelsior) carry no licence record in the tree yet; recording
- their terms is tracked as issue #16 and gates any wider distribution of
+ FONT-LICENSES beside this file. One (atari-400-800) carries no licence record in the tree yet; recording
+ its terms is tracked as issue #16 and gates any wider distribution of
  this package.
 
 Files: *

@@ -555,13 +555,11 @@ mod tests {
     }
 
     /// A pixel face offers its design size and each strike that draws the
-    /// alphabet; Fixedsys Excelsior's strikes draw none of it, and a scalable
-    /// face offers no list at all.
+    /// alphabet, and a scalable face offers no list at all.
     #[test]
     fn a_pixel_face_lists_the_sizes_it_is_drawn_at() {
         let sizes = |name| font_by_name(name, FontSource::Bundled).unwrap().pixel_sizes.clone();
         assert_eq!(sizes("TERMINESS_SCALED"), [12, 14, 16, 18, 20, 22, 24, 28, 32]);
-        assert_eq!(sizes("EXCELSIOR_SCALED"), [16]);
         assert_eq!(sizes("COMMODORE_64_SCALED"), [8]);
         assert!(sizes("CASCADIA_MONO").is_empty());
         let terminess = font_by_name("TERMINESS_SCALED", FontSource::Bundled).unwrap();

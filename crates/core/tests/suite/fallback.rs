@@ -250,15 +250,15 @@ fn appending_past_the_allocated_height_grows_the_texture_and_says_so() {
 /// A face whose catalogue row names a fallback reaches it without reading the
 /// machine, and reaches through it to the face that one names in turn.
 ///
-/// Fixedsys Excelsior carries neither 中 nor 🔥. Unifont covers the first and
+/// Fixedsys Smooth carries neither 中 nor 🔥. Unifont covers the first and
 /// its plane-1 companion the second, so both are answers this binary carries,
 /// identical on a bare container and a loaded desktop. `system_fonts_loaded`
 /// staying false is the whole assertion: it is the evidence that the machine
 /// was never asked.
 #[test]
 fn a_bundled_fallback_answers_before_the_machine_is_asked() {
-    let entry = font_by_name("EXCELSIOR_SCALED", FontSource::Bundled)
-        .expect("EXCELSIOR_SCALED in the catalogue");
+    let entry = font_by_name("FIXEDSYS_SMOOTH", FontSource::Bundled)
+        .expect("FIXEDSYS_SMOOTH in the catalogue");
     let px = pixel_size(entry);
     let mut font = FontContext::new(entry);
 

@@ -2777,7 +2777,7 @@ mod tests {
     #[test]
     fn a_scale_change_the_face_rounds_the_same_at_divides_by_the_drawn_cell() {
         let mut cfg = Config::default();
-        cfg.screen.font_name = "EXCELSIOR_SCALED".into();
+        cfg.screen.font_name = "IBM_VGA_8x16".into();
         cfg.screen.pixel_scale = 1;
         let entry = font_entry(&cfg);
         let at = |scale_factor: f64| {

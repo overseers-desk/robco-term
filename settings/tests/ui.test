@@ -567,7 +567,7 @@ test fontkind-6.5 {a face chosen writes font_name, font_source and outline_only,
 test fontkind-6.6 {a list the face is not on holds until a face is chosen from it} -constraints {
     tk realBinary
 } -body {
-    sf_init "\[screen\]\nfont_name = \"EXCELSIOR_SCALED\"\n"
+    sf_init "\[screen\]\nfont_name = \"IBM_VGA_8x16\"\n"
     sf_reset_state
     sf_build_pages .t66
     pick_kind outline
@@ -581,7 +581,7 @@ test fontkind-6.6 {a list the face is not on holds until a face is chosen from i
     ::rcsettings::model::reload
     ::rcsettings::ui::form::refresh_all
     lappend out $::rcsettings::ui::form::FontKind [font_text]
-} -cleanup {destroy .t66} -result {outline EXCELSIOR_SCALED {} {} bitmap Cozette}
+} -cleanup {destroy .t66} -result {outline IBM_VGA_8x16 {} {} bitmap Cozette}
 
 test fontkind-6.8 {each list tears off on its own, and a torn-off menu picks with one click} -constraints {
     tearOff realBinary
@@ -770,7 +770,7 @@ test size-8.1 {a bitmap face offers the sizes it is drawn at; an outline one a n
     sf_reset_state
     sf_build_pages .t81
     pick_kind bitmap
-    set out [lmap f {Terminess {Fixedsys Excelsior}} { pick_face $f }]
+    set out [lmap f {Terminess {IBM VGA 8x16}} { pick_face $f }]
     pick_kind outline
     lappend out [pick_face Hack] [pick_face Terminess]
 } -cleanup {destroy .t81} -result {{{12 14 16 18 20 22 24 28 32} 12 2 grid {}} {16 16 2 grid {}} {24 {24 px} {}} {24 {24 px} {}}}
