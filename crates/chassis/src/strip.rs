@@ -1,20 +1,13 @@
-//! The data seam between the channel model and the bank's furniture: what one
-//! row of the bank shows, and what the whole visible page of rows shows.
+//! What the bank's furniture is fed: what one strip shows, and what the
+//! whole page of strips shows.
 //!
-//! A row's whole contract with the model: the row reads nothing from the
-//! model; the bank feeds it and takes the press back. The types here are
-//! that feed, written down.
+//! A strip reads nothing from the channel model. The app builds these from
+//! the page its pager has on view and takes the press back; the furniture
+//! (the shells' numerals, mouldings and the LED/tape strips) draws from
+//! them. This module is **only** the shape, with the laws a strip's lamp and
+//! stamp follow.
 //!
-//! # Who owns which half
-//!
-//! This module is **only** the shape. Nothing here reads a session, a page or a
-//! channel: the channel model (`app::channels`, and the pager in `app::bank`)
-//! fills these in, and the furniture (the shells' numerals, mouldings and the
-//! LED/tape strips) draws from them. Neither side needs the other's code, which
-//! is the point of putting the struct here: `chassis` is the crate both already
-//! depend on.
-//!
-//! The measures a row is drawn at are *not* here either; they are
+//! The measures a row is drawn at are not here; they are
 //! [`crate::BankGeometry`], which the same drawing code already has. A
 //! [`StripRow`] carries what changes when a channel changes, and nothing that
 //! changes when the window is resized.

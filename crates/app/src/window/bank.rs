@@ -20,6 +20,9 @@
 
 use std::time::Instant;
 
+use chassis::ChannelIndicator;
+
+use crate::bank::Page;
 use crate::channels::{BankId, Close, Manager};
 use crate::chord::Chord;
 
@@ -379,8 +382,9 @@ impl TerminalSurface {
     }
 
     /// What the bank's furniture draws: one strip per engraved key of the page
-    /// on view -- the reason
-    /// [`chassis::strip`] is a type and not a private struct.
+    /// on view, built from the pager's page ([`strips_of`]) with what only a
+    /// drawn bank has, the title rolling under the pointer and the ghost of
+    /// a drop.
     /// Every frame draws this, so it reads the one setting it needs rather
     /// than taking a snapshot to get at it: `handle.current()` clones the
     /// whole `Config` under the settings mutex, and `redraw` has already
@@ -396,7 +400,8 @@ impl TerminalSurface {
             Some(handle) => handle.with(chassis::channel_indicator),
             None => chassis::channel_indicator(&self.base),
         };
-        let mut strips = self.pager.strips(&self.channels, indicator);
+        let on_screen = self.channels.current_bank();
+        let mut strips = strips_of(self.pager.page(&self.channels), indicator, on_screen);
         if let Some((channel, _)) = self.strip_hover {
             let (rolled, _) = self.strip_roll(Instant::now());
             if let Some(row) = strips.rows.iter_mut().find(|row| row.channel == channel) {
@@ -426,5 +431,96 @@ impl TerminalSurface {
             row.title = title.map(String::from).unwrap_or_default();
             row.bright = false;
         }
+    }
+}
+
+/// A page of the bank as the chassis's furniture is fed it: each row's
+/// number as the stamp engraved beside it, its window lit by the indicator's
+/// law, and the selector beside the channel on screen. `on_screen` is the
+/// bank that channel belongs to.
+fn strips_of(page: Page, indicator: ChannelIndicator, on_screen: BankId) -> chassis::BankStrips {
+    let current_row = page.rows.iter().position(|row| row.current).map(|i| i as i32);
+    let rows = page
+        .rows
+        .into_iter()
+        .map(|row| chassis::StripRow {
+            channel: row.channel,
+            label: row.number,
+            numeral: chassis::StripRow::numeral_text(row.number),
+            title: row.title,
+            open: row.open,
+            current: row.current,
+            // The brightness rule has one home: `chassis::strip`.
+            bright: chassis::strip::bright(row.current, indicator),
+            ghost: false,
+            marquee: 0,
+        })
+        .collect();
+    chassis::BankStrips {
+        rows,
+        band: page.band,
+        page_index: page.index,
+        page_count: page.count,
+        indicator,
+        current_row,
+        pointer_shown: page.bank == on_screen,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bank::PageRow;
+
+    fn page() -> Page {
+        let row = |channel: u32, title: &str, current: bool| PageRow {
+            channel,
+            number: channel - 5,
+            title: title.to_string(),
+            open: !title.is_empty(),
+            current,
+        };
+        Page {
+            bank: 0,
+            rows: vec![row(6, "vim", false), row(7, "bash", true), row(8, "", false)],
+            band: None,
+            index: 1,
+            count: 3,
+        }
+    }
+
+    #[test]
+    fn a_strip_wears_the_rows_number_as_its_stamp() {
+        let strips = strips_of(page(), ChannelIndicator::Glow, 0);
+        assert_eq!(strips.rows[0].channel, 6);
+        assert_eq!(strips.rows[0].label, 1);
+        assert_eq!(strips.rows[0].numeral, "01");
+        assert_eq!((strips.page_index, strips.page_count), (1, 3));
+        assert!(strips.rows[0].open && !strips.rows[2].open);
+    }
+
+    #[test]
+    fn the_glow_law_marks_the_channel_on_screen_by_light_alone() {
+        let strips = strips_of(page(), ChannelIndicator::Glow, 0);
+        assert_eq!(strips.current_row, Some(1));
+        assert!(strips.rows[1].current && strips.rows[1].bright);
+        assert!(!strips.rows[0].bright);
+    }
+
+    #[test]
+    fn the_other_two_laws_drive_every_window_at_full() {
+        for law in [ChannelIndicator::Pointer, ChannelIndicator::Switch] {
+            let strips = strips_of(page(), law, 0);
+            assert!(strips.rows.iter().all(|row| row.bright), "{law:?}");
+        }
+    }
+
+    #[test]
+    fn the_selector_leaves_the_rail_when_another_bank_is_on_screen() {
+        let mut page = page();
+        page.rows[1].current = false;
+        let strips = strips_of(page, ChannelIndicator::Pointer, 4);
+        assert_eq!(strips.current_row, None);
+        assert!(!strips.pointer_shown);
     }
 }

@@ -1,22 +1,21 @@
-//! The bank's state half: which slots the engraved numerals name right now.
+//! The bank: the channels, paginated.
 //!
-//! The measures are `chassis::bank`'s and the strips' shape is
-//! `chassis::strip`'s; what is here is the paging, which is channel state and
-//! belongs with the channel state machines, exactly as `chassis::bank`'s
-//! module doc says.
+//! [`crate::channels::Channels`] holds the collection and this holds its
+//! pages: how many rows a page has, how the rows are numbered, which page is
+//! on view and what each of its rows reads. Neither draws anything. Whatever
+//! shows the bank hands the pager a row count and a numbering
+//! ([`BankPager::settle`]), draws [`BankPager::page`], and brings back the
+//! slot that was pressed.
 //!
-//! The rows are a fixed-size window onto the slot space, paged: the numerals
-//! read 1..N on every page, the way a car stereo reuses its preset keys across
-//! FM1/FM2/FM3. The pager walks one flattened space over every bank the model
-//! holds, home's slots first and then each attachment's, so the same two keys
-//! are the band switch and the preset scroll. Stepping within one bank's own
-//! screenfuls views a page without stealing the air: the channel on screen
-//! stays put until a switch is pressed. The arithmetic here never moves the
-//! air at all -- crossing into another bank's stretch is a band switch, and
-//! what that means for the channel on the air is
+//! The rows are a fixed-size window onto the slot space, paged. The pager
+//! walks one flattened space over every bank the model holds, home's slots
+//! first and then each attachment's, so the same two keys are the band switch
+//! and the preset scroll. Stepping within one bank's own screenfuls views a
+//! page without stealing the air: the channel on screen stays put until a
+//! switch is pressed. The arithmetic here never moves the air at all --
+//! crossing into another bank's stretch is a band switch, and what that
+//! means for the channel on the air is
 //! [`crate::window::TerminalSurface::step_bank`]'s.
-
-use chassis::{BankStrips, ChannelIndicator, StripRow};
 
 use crate::channels::{BankId, Channels, CHANNEL_CAP};
 
@@ -35,10 +34,40 @@ pub struct BankView {
 /// names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Numbering {
-    /// 1..N on every page, as numerals engraved beside the rows read.
+    /// 1..N on every page, as numerals engraved beside the rows read: the
+    /// way a car stereo reuses its preset keys across FM1/FM2/FM3.
     PerPage,
     /// The slot's own number, whichever page holds it.
     Slot,
+}
+
+/// One slot of the page on view.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PageRow {
+    pub channel: u32,
+    /// The number the row shows, and so the number a chord types to name
+    /// it.
+    pub number: u32,
+    /// Empty on a dark slot.
+    pub title: String,
+    /// A session stands here. A dark slot's press starts one.
+    pub open: bool,
+    /// This is the channel on screen.
+    pub current: bool,
+}
+
+/// The page on view, as whatever shows the bank draws it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Page {
+    pub bank: BankId,
+    /// Top to bottom. Fewer than the row count under a band, which takes a
+    /// row, and on the last page, which stops at the channel cap.
+    pub rows: Vec<PageRow>,
+    /// The bank's identity, heading each of its pages; `None` on the home
+    /// bank.
+    pub band: Option<String>,
+    pub index: i32,
+    pub count: i32,
 }
 
 /// The bank's own state: how many rows fit, how they are numbered, and which
@@ -207,44 +236,30 @@ impl BankPager {
         moved
     }
 
-    /// The rows the furniture draws, and where the selector rides.
-    pub fn strips<S>(&self, channels: &Channels<S>, indicator: ChannelIndicator) -> BankStrips {
+    /// The page on view: its rows, its bank's band, and where it stands
+    /// among the pages.
+    pub fn page<S>(&self, channels: &Channels<S>) -> Page {
         let view = self.view(channels);
         let on_view = view.bank == channels.current_bank();
         let rows = (1..=view.rows_on_page)
             .map(|row| {
                 let channel = view.base + row;
-                let label = self.number_of(channels, &view, channel);
                 let title = channels.slot_title(view.bank, channel);
-                let current = on_view && channels.current_channel() == channel;
-                StripRow {
+                PageRow {
                     channel,
-                    label,
-                    numeral: StripRow::numeral_text(label),
+                    number: self.number_of(channels, &view, channel),
                     open: title.is_some(),
                     title: title.map(String::from).unwrap_or_default(),
-                    // The brightness rule has one home: `chassis::strip`.
-                    bright: chassis::strip::bright(current, indicator),
-                    current,
-                    ghost: false,
-                    marquee: 0,
+                    current: on_view && channels.current_channel() == channel,
                 }
             })
             .collect();
-        // The selector stands beside the row of the channel on screen, when
-        // that row is one of these.
-        let current = channels.current_channel();
-        let current_row =
-            (on_view && current > view.base && current <= view.base + view.rows_on_page)
-                .then(|| (current - view.base - 1) as i32);
-        BankStrips {
+        Page {
+            bank: view.bank,
             rows,
             band: channels.bank_identity(view.bank),
-            page_index: self.page_index.clamp(0, view.page_count - 1),
-            page_count: view.page_count,
-            indicator,
-            current_row,
-            pointer_shown: on_view,
+            index: self.page_index.clamp(0, view.page_count - 1),
+            count: view.page_count,
         }
     }
 
@@ -318,18 +333,17 @@ mod tests {
         }
         let mut bank = pager(5, &set);
         bank.page_index = 0;
-        let first = bank.strips(&set, ChannelIndicator::Glow);
-        assert_eq!(first.rows[0].label, 1);
+        let first = bank.page(&set);
+        assert_eq!(first.rows[0].number, 1);
         assert_eq!(first.rows[0].channel, 1);
         assert_eq!(first.rows[4].channel, 5);
 
         bank.step(1, &set);
-        let second = bank.strips(&set, ChannelIndicator::Glow);
-        assert_eq!(second.rows[0].label, 1, "the keys are reused");
+        let second = bank.page(&set);
+        assert_eq!(second.rows[0].number, 1, "the keys are reused");
         assert_eq!(second.rows[0].channel, 6, "the slot behind them is not");
-        assert_eq!(second.rows[0].numeral, "01");
         // Twelve open slots fill three pages of five, and one page follows them.
-        assert_eq!(second.page_count, 4);
+        assert_eq!(second.count, 4);
     }
 
     #[test]
@@ -343,7 +357,7 @@ mod tests {
         let view = bank.view(&set);
         assert_eq!(view.base, 80);
         assert_eq!(view.rows_on_page, 19);
-        assert_eq!(bank.strips(&set, ChannelIndicator::Glow).rows.len(), 19);
+        assert_eq!(bank.page(&set).rows.len(), 19);
         assert_eq!(bank.absolute_slot(&set, 19), 99);
         assert_eq!(bank.absolute_slot(&set, 20), 0);
     }
@@ -362,9 +376,7 @@ mod tests {
         assert_eq!(bank.view(&set).bank, before.0);
         assert_eq!((set.current_bank(), set.current_channel()), before);
         // ...and the marked row leaves with it.
-        let strips = bank.strips(&set, ChannelIndicator::Glow);
-        assert!(strips.rows.iter().all(|r| !r.current));
-        assert_eq!(strips.current_row, None);
+        assert!(bank.page(&set).rows.iter().all(|r| !r.current));
     }
 
     #[test]
@@ -375,23 +387,17 @@ mod tests {
         // Slot 8 is on the third page of three rows: (8-1)/3 = 2.
         assert_eq!(bank.page_index(), 2);
         assert_eq!(bank.view(&set).base, 6);
-        let strips = bank.strips(&set, ChannelIndicator::Glow);
-        assert_eq!(strips.current_row, Some(1));
-        assert!(strips.rows[1].current && strips.rows[1].bright);
-        assert!(!strips.rows[0].bright, "the glow law marks by light alone");
+        let page = bank.page(&set);
+        assert!(page.rows[1].current && !page.rows[0].current);
     }
 
     #[test]
-    fn the_other_two_laws_drive_every_open_window_at_full_a_carrier_included() {
+    fn a_carrier_reads_its_attachment_on_the_page() {
         let mut set = model();
         set.open_channel(0, 2, || Some(2));
         set.attach(0, 1, "prime");
         let bank = pager(4, &set);
-        for law in [ChannelIndicator::Pointer, ChannelIndicator::Switch] {
-            let strips = bank.strips(&set, law);
-            assert!(strips.rows.iter().all(|r| r.bright), "{law:?}");
-            assert_eq!(strips.rows[0].title, "tmux -CC # @prime", "{law:?}");
-        }
+        assert_eq!(bank.page(&set).rows[0].title, "tmux -CC # @prime");
     }
 
     #[test]
@@ -434,7 +440,7 @@ mod tests {
             "the first look establishes the baseline"
         );
         assert!(!bank.refresh(&set));
-        assert_eq!(bank.strips(&set, ChannelIndicator::Glow).band, None);
+        assert_eq!(bank.page(&set).band, None);
         assert_eq!(bank.view(&set).rows_on_page, 3);
         bank.step(-1, &set);
         assert!(bank.refresh(&set), "the pager flipped");
@@ -450,7 +456,7 @@ mod tests {
         bank.refresh(&set);
         assert_eq!(bank.view(&set).bank, attachment);
         // A managed bank's band costs its page a row; home carries none.
-        assert_eq!(bank.strips(&set, ChannelIndicator::Glow).band, set.bank_identity(attachment));
+        assert_eq!(bank.page(&set).band, set.bank_identity(attachment));
         assert_eq!(bank.view(&set).rows_on_page, 2);
         set.collapse_bank(attachment, None);
         assert!(bank.refresh(&set), "the band changed under the numerals");
@@ -537,9 +543,9 @@ mod tests {
             bank.settle(Some(13), numbering, &set);
             for page in 0..2 {
                 bank.page_index = page;
-                for row in bank.strips(&set, ChannelIndicator::Glow).rows {
+                for row in bank.page(&set).rows {
                     assert_eq!(
-                        bank.absolute_slot(&set, row.label),
+                        bank.absolute_slot(&set, row.number),
                         row.channel,
                         "{numbering:?}, page {page}"
                     );

@@ -1,9 +1,9 @@
-//! The channel bank's geometry: the column of furniture set into the chassis,
-//! left of the screen well.
+//! The geometry of the bank as the chassis shows it: the column of furniture
+//! set into the chassis, left of the screen well.
 //!
-//! Only the measures are here. The bank's other half (paging, the chord
-//! input, which slot the press lands on) is channel state and belongs with
-//! the channel state machines, not with the chassis.
+//! Only the measures are here. The bank itself (the channels, their pages,
+//! the chord input, which slot a press lands on) is the app's, and this
+//! column is one way of showing it.
 //!
 //! The one fact the rest of the window turns on is [`BankGeometry::implicit_width`]:
 //! the bank's width follows the LED strip settings, fitted by
