@@ -25,7 +25,7 @@ so the same bindings are typed there by pressing `Esc` and then the key.
 | `Ctrl`+`PageUp` / `PageDown` | Previous / next channel |
 | `Ctrl`+`Shift`+`Left` / `Right` | Move the channel on screen one slot |
 | `Alt`+`PageUp` / `PageDown` | Page the bank |
-| `Ctrl`+`Shift`+`B` | Fold the bank away, or bring it back |
+| `Ctrl`+`Shift`+`B` | Fold the bank away, or bring it back. With the chassis off, raise the OSD bank, or take it down |
 | `Ctrl`+`Shift`+`O` | On a tmux window, step to its next pane |
 | `Alt`+`Shift`+`D` | Let the bank on view go: detach a tmux attachment, close an SSH connection |
 
@@ -35,8 +35,8 @@ you have typed. Let go of the chord modifier to fire it early. So on a bank
 of nine, `Alt` then `3` switches immediately, while on a bank of thirty it
 waits to see whether a second digit is coming. The digit chords name the
 numerals engraved on the bank while one is drawn, and the channel itself
-where none is. Only the pager keys need the bank on show, having nothing to
-step without it.
+where none is. Only the pager keys need a bank on show, the drawn bank or
+the OSD bank, having nothing to step without one.
 
 Paging over another screenful of the same bank leaves the channel on screen
 alone, so a bank of more slots than the window fits can be read through
@@ -95,6 +95,83 @@ slot on the page on view, and the channel lands there.
 
 No store, by key or by drag, moves the channel the destination picker or a
 connection's question stands on, or lands on that channel's slot.
+
+## The OSD bank
+
+With the chassis turned off (`chassis.shown = false` in
+[config.md](config.md), or the Shell row's `none` in the settings window),
+no bank stands beside the glass. `Ctrl`+`Shift`+`B` raises one page of it
+over the glass instead, as an on-screen display: a column on a dark plate,
+against the left edge of the text. The glass keeps its full size, and the
+session's text stays where it is under the column.
+
+Each row is a slot: its number, then its channel's title, cut to
+`general.led_characters` cells as a strip's window cuts it. An empty slot
+shows its number alone. The channel on screen is set brighter than the
+other rows. A border round one row marks the selection, which the keys
+below act on. A tmux or SSH bank's title row heads each of its pages, and
+the selection skips it. The foot reads the page on view and the page count,
+counted across every bank.
+
+The rows carry their slot numbers, 1 to 99, so with 13 rows to a page the
+second page reads 14 to 26. These are the numbers `Alt`+digit and
+`Alt`+`Shift`+digit name with no bank drawn, whether the OSD bank is up or
+not. A page holds as many rows as the configured chassis's bank would show
+in the same window, and fewer where the glass is too short for them. The
+column is lettered in a face of its own, Unifont, which carries Japanese
+and most other scripts. Its size follows the display's scale and not the
+screen's font.
+
+It comes up on the page that holds the channel on screen, with the
+selection on that channel. While it is up it takes these keys:
+
+| Key | What it does |
+|---|---|
+| `Up` / `Down` | Move the selection one row. At the page's edge the page turns with it. The first slot and the last row of the bank's last page are walls |
+| `PageUp` / `PageDown`, alone or with `Alt` | Turn the page, and move the selection a page with it. Turning past a bank's last page, or back past its first, brings the neighbouring bank on view, with the selection on the channel that bank last showed |
+| `Enter` | Bring the selected channel to the screen. On an empty slot, start a channel in it, as pressing an empty slot does |
+| `Shift`+`Enter` | Move the channel on screen to the selected slot. An occupied slot swaps the two |
+| `Alt`+digit | Bring the channel of that number to the screen, whichever page is on view |
+| `Alt`+`Shift`+digit | Move the channel on screen to the slot of that number |
+| `Esc`, or `Ctrl`+`Shift`+`B` | Take the OSD bank down. Nothing has changed |
+
+Every other key does nothing while it is up, the terminal's own chords
+included. Nothing reaches the program: no key, no paste, no composed text,
+and no press, drag or wheel on the glass. A selection and the find line
+stay as they were. The right button still opens the settings window. Raised
+over the find line, a connection's question or the destination picker's
+page, the OSD bank takes the keys ahead of them and leaves them standing,
+and they have the keys again once it is down. The OSD bank is not worked
+by the pointer.
+
+Turning the page changes only what the OSD bank shows. The channel on
+screen stays until a choice is made, also when the page on view belongs to
+another bank, so `Esc` leaves everything as it was. A drawn bank switches
+banks the moment it pages onto one; the OSD bank waits for `Enter`.
+
+`Enter`, `Shift`+`Enter` and the two digit chords are choices, and `Enter`
+on the channel already on screen counts as one. When a choice lands, the
+glass shows what was chosen, the border goes, and the next key is the
+program's. The column stays for three seconds, as a card does, to show the
+result, a moved channel in its new slot or a chosen one at full brightness,
+and then fades. `Ctrl`+`Shift`+`B` before it has gone raises it again, with
+its border.
+
+A choice that cannot land leaves the OSD bank up as it was. `Alt`+digit
+cannot land on a number with no channel. `Shift`+`Enter` and
+`Alt`+`Shift`+digit cannot land on another bank's page, because a channel
+does not leave its bank.
+
+The column follows the channels while it is up: one that opens, exits
+or takes a new title shows there at once. A resized window measures the
+page again and keeps the selection on view. If the bank on view goes, by a
+detach or a closed connection, the view returns to the bank on screen.
+Turning the chassis on takes the OSD bank down, and the drawn bank stands.
+
+Only the chord raises it; the terminal never does so of its own accord. It
+is drawn over the glass and never into the grid, so a copy of the screen
+holds only what the session sent. With the chassis on, `Ctrl`+`Shift`+`B`
+folds the bank and nothing raises the OSD bank, folded or not.
 
 ## Windows
 
@@ -305,7 +382,8 @@ window, the chassis standing around it; the same chord brings the bank back
 at its configured width. It is this window's state and not a setting: a
 reload leaves a folded bank folded, and a new window opens with its bank.
 The digit chords keep naming channels while the bank is folded, as they do
-with no chassis drawn.
+with the chassis off. With the chassis off there is no bank to fold, and the
+chord raises the [OSD bank](#the-osd-bank) instead.
 
 ## Not bound
 

@@ -1,5 +1,6 @@
 //! The OSD bank end to end through the surface the binary runs: one test for
-//! each row of issue #51's key table and for each of its edges, and drift guards
+//! each row of the key table under "The OSD bank" in `docs/controls.md` and
+//! for each case the passages after it name, and drift guards
 //! that drive the same choice through the drawn bank and through the OSD bank and
 //! compare what the model holds after, so the two ways of showing the bank
 //! cannot drift apart unseen.
