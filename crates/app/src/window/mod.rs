@@ -1188,8 +1188,8 @@ impl TerminalSurface {
             if let Some(carried) = self.channels.carried_bank(bank, channel) {
                 self.collapse_bank(carried, true, None);
             }
-            let rows_visible = self.pager.rows_visible();
-            if self.channels.session_died(bank, channel, rows_visible) == Close::CloseWindow {
+            let rows = self.rows_on_show();
+            if self.channels.session_died(bank, channel, rows) == Close::CloseWindow {
                 self.eof = true;
             }
         }
@@ -1674,15 +1674,27 @@ impl TerminalSurface {
 
     /// How many rows the bank shows and how they are numbered: a drawn
     /// bank's count off the window it now stands in, under its engraved
-    /// numerals; with no bank standing, every slot is one page.
+    /// numerals. With no bank standing, hidden or folded, the pages keep the
+    /// count a standing bank would show here and each row is numbered as its
+    /// slot; a surface with no chassis to measure has every slot on one page.
     ///
     /// This runs on every resize with no debounce: it is arithmetic over a
     /// `Vec`, and running it on the spot costs nothing. The height the
     /// chassis divides is the window's, in logical pixels, because that is
     /// what the bank column actually stands in.
     fn settle_rows(&mut self) {
+        let height = (f64::from(self.window_size.1) / self.well.scale_factor().max(f64::EPSILON))
+            .round() as i32;
         let Some(chassis) = self.chassis.as_ref().filter(|c| c.is_shown()) else {
-            self.pager.settle_without_bank(&self.channels);
+            match self.chassis.as_ref() {
+                Some(chassis) => {
+                    let rows = chassis.standing_rows(height);
+                    self.pager.settle(rows, crate::bank::Numbering::Slot, &self.channels);
+                }
+                None => {
+                    self.pager.settle_without_bank(&self.channels);
+                }
+            }
             // What belonged to a drawn bank goes with it: the cursor the
             // seam claimed, and the strip hovered or held.
             self.set_seam_cursor(false);
@@ -1691,8 +1703,6 @@ impl TerminalSurface {
             self.settle_bank();
             return;
         };
-        let height = (f64::from(self.window_size.1) / self.well.scale_factor().max(f64::EPSILON))
-            .round() as i32;
         let rows = chassis.standing_rows(height);
         self.pager
             .settle(rows, crate::bank::Numbering::PerPage, &self.channels);

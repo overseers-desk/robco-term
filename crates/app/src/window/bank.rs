@@ -23,7 +23,7 @@ use std::time::Instant;
 use chassis::ChannelIndicator;
 
 use crate::bank::Page;
-use crate::channels::{BankId, Close, Manager};
+use crate::channels::{BankId, Close, Manager, CHANNEL_CAP};
 use crate::chord::Chord;
 
 use super::TerminalSurface;
@@ -104,7 +104,7 @@ impl TerminalSurface {
     /// `Ctrl+Shift+W`.
     pub fn close_channel(&mut self) {
         let (bank, channel) = self.channels.on_air();
-        match self.channels.close_channel(bank, channel, self.pager.rows_visible()) {
+        match self.channels.close_channel(bank, channel, self.rows_on_show()) {
             // The last channel anywhere switches the appliance off, which
             // for this surface is the same end its child's exit has.
             Close::CloseWindow => self.eof = true,
@@ -217,6 +217,18 @@ impl TerminalSurface {
     /// with or without it, the digit chord included.
     fn has_bank(&self) -> bool {
         self.chassis.as_ref().is_some_and(|c| c.is_shown())
+    }
+
+    /// The page length a close reads to find the channel the air lands on
+    /// ([`crate::channels::Channels::close_channel`]): the pager's while a
+    /// drawn bank shows its pages, and the whole bank while nothing shows a
+    /// page, so the next channel up takes the air wherever a page would end.
+    pub(super) fn rows_on_show(&self) -> i32 {
+        if self.has_bank() {
+            self.pager.rows_visible()
+        } else {
+            CHANNEL_CAP as i32
+        }
     }
 
     /// The bank folds away and the well takes the whole window, or it

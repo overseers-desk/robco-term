@@ -136,9 +136,8 @@ impl BankPager {
         true
     }
 
-    /// No bank stands, hidden or folded: every slot is one page, numbered as
-    /// itself.
-    /// Returns whether the count moved.
+    /// Nothing measures the bank: every slot is one page, numbered as
+    /// itself. Returns whether the count moved.
     pub fn settle_without_bank<S>(&mut self, channels: &Channels<S>) -> bool {
         self.settle(Some(CHANNEL_CAP as i32), Numbering::Slot, channels)
     }
@@ -491,8 +490,9 @@ mod tests {
         assert_eq!(bank.view(&set).bank, b);
     }
 
-    /// A bank that stops being drawn takes its pages with it: the numerals
-    /// it engraved name nothing, and a chord names the channel itself.
+    /// A bank that stops being drawn takes its engraved numerals with it:
+    /// the pages keep the count it stood at, and a chord names the channel
+    /// itself from either of them.
     #[test]
     fn a_bank_no_longer_drawn_leaves_the_chord_naming_the_channel() {
         let mut set = model();
@@ -502,10 +502,16 @@ mod tests {
         set.select_channel(0, 15);
         let mut bank = pager(13, &set);
         assert_eq!(bank.absolute_slot(&set, 2), 15, "the second key of page two");
-        assert!(bank.settle_without_bank(&set));
-        assert_eq!(bank.absolute_slot(&set, 2), 2);
-        assert_eq!(bank.absolute_slot(&set, 15), 15);
-        assert!(!bank.settle_without_bank(&set), "already one page");
+        assert!(!bank.settle(Some(13), Numbering::Slot, &set), "the count stands");
+        for page in 0..2 {
+            bank.page_index = page;
+            assert_eq!(bank.absolute_slot(&set, 2), 2, "page {page}");
+            assert_eq!(bank.absolute_slot(&set, 14), 14, "page {page}");
+        }
+        // Fifteen channels reach three pages; a store names a slot past them.
+        assert_eq!(bank.view(&set).page_count, 3);
+        assert_eq!(bank.absolute_slot(&set, 40), 40);
+        assert!(bank.slot_prefix_exists(&set, "4", true));
     }
 
     #[test]

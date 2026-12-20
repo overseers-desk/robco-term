@@ -240,6 +240,32 @@ fn ctrl_shift_w_closes_the_channel_on_the_air() {
     assert!(!surface.bank_strips().rows[1].open);
 }
 
+/// With the chassis hidden no page is on show, so a close sends the air to
+/// the next channel up even where a standing bank's page would end: the
+/// eleventh of fifteen gives way to the twelfth, not the tenth.
+#[test]
+fn a_close_with_the_chassis_hidden_lands_past_where_a_page_would_end() {
+    let well = Well::new(WINDOW_W, WINDOW_H, 1.0, CellSize::new(CELL_W, CELL_H));
+    let mut surface = TerminalSurface::headless(&scripted(), well);
+    let mut cfg = Config::default();
+    cfg.chassis.shown = false;
+    let chassis = Chassis::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H));
+    assert_eq!(chassis.standing_rows(WINDOW_H as i32), Some(ROWS_ON_PAGE as i32));
+    surface.set_chassis(chassis);
+    wait_for_prompt(&mut surface);
+    for _ in 2..=15 {
+        character(&mut surface, "t", CTRL_SHIFT);
+    }
+    assert_eq!(surface.channels().len(), 15);
+
+    character(&mut surface, "1", CHORD);
+    character(&mut surface, "1", CHORD);
+    release_chord(&mut surface);
+    assert_eq!(surface.channels().on_air(), (0, 11));
+    character(&mut surface, "w", CTRL_SHIFT);
+    assert_eq!(surface.channels().on_air(), (0, 12));
+}
+
 /// The picker's page knows its row by slot, so it goes with its row: a shell
 /// opened later on the slot the page held takes its own keys rather than
 /// answering them as the page would. While the page stands, no store moves

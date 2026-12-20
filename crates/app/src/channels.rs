@@ -713,9 +713,9 @@ impl<S> Channels<S> {
     /// What the user's close asks for, by what the row is. A carrier's is
     /// nothing: `Alt+Shift+D` is the way out of an attachment.
     ///
-    /// `rows_visible` is the pager's, and names the page the air may land on
-    /// when the row going has it ([`Channels::remove_row`]); so does every
-    /// other removal's.
+    /// `rows_visible` is the length of a page as the bank is shown, and
+    /// names the page the air may land on when the row going has it
+    /// ([`Channels::remove_row`]); so does every other removal's.
     pub fn close_channel(&mut self, bank: BankId, channel: u32, rows_visible: i32) -> Close {
         let Some(index) = self.row_of(bank, channel) else {
             return Close::Nothing;
@@ -765,8 +765,10 @@ impl<S> Channels<S> {
     /// one there, and only off a page left with nothing open to the nearest
     /// surviving row of the same bank. The page is the one holding the
     /// removed slot, by the pager's own arithmetic over `rows_visible`,
-    /// whichever bank the pager has on view. An SSH bank whose last row goes
-    /// goes with it: there is nothing for an empty one to stand for.
+    /// whichever bank the pager has on view; with nothing showing a page the
+    /// caller passes the whole bank, and the page is all of it. An SSH bank
+    /// whose last row goes goes with it: there is nothing for an empty one
+    /// to stand for.
     fn remove_row(&mut self, bank: BankId, channel: u32, rows_visible: i32) {
         let Some(index) = self.row_of(bank, channel) else {
             return;
