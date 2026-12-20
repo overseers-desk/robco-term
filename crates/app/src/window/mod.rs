@@ -1672,13 +1672,13 @@ impl TerminalSurface {
         }
     }
 
-    /// How many rows the bank shows, measured off the window it now stands
-    /// in; with no bank standing, every slot is one page.
+    /// How many rows the bank shows and how they are numbered: a drawn
+    /// bank's count off the window it now stands in, under its engraved
+    /// numerals; with no bank standing, every slot is one page.
     ///
     /// This runs on every resize with no debounce: it is arithmetic over a
-    /// `Vec`, and running it on the spot costs nothing. The pager's
-    /// footprint comes off the foot first (`Chassis::pager_height`); the
-    /// height it divides is the window's, in logical pixels, because that is
+    /// `Vec`, and running it on the spot costs nothing. The height the
+    /// chassis divides is the window's, in logical pixels, because that is
     /// what the bank column actually stands in.
     fn settle_rows(&mut self) {
         let Some(chassis) = self.chassis.as_ref().filter(|c| c.is_shown()) else {
@@ -1691,12 +1691,11 @@ impl TerminalSurface {
             self.settle_bank();
             return;
         };
-        let geometry = *chassis.geometry();
-        let pager_height = chassis.pager_height();
         let height = (f64::from(self.window_size.1) / self.well.scale_factor().max(f64::EPSILON))
             .round() as i32;
+        let rows = chassis.standing_rows(height);
         self.pager
-            .settle(&geometry, height, pager_height, &self.channels);
+            .settle(rows, crate::bank::Numbering::PerPage, &self.channels);
         self.settle_bank();
     }
 

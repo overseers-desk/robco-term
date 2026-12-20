@@ -463,7 +463,7 @@ impl<S> Channels<S> {
 
     /// How many slots one page of `bank` holds when the bank shows
     /// `rows_visible` rows: a bank that wears an identity gives a row to it.
-    fn page_rows(&self, bank: BankId, rows_visible: i32) -> i32 {
+    pub(crate) fn page_rows(&self, bank: BankId, rows_visible: i32) -> i32 {
         (rows_visible - i32::from(self.bank_identity(bank).is_some())).max(1)
     }
 

@@ -16,7 +16,7 @@
 //! what that means for the channel on the air is
 //! [`crate::window::TerminalSurface::step_bank`]'s.
 
-use chassis::{BankGeometry, BankStrips, ChannelIndicator, StripRow};
+use chassis::{BankStrips, ChannelIndicator, StripRow};
 
 use crate::channels::{BankId, Channels, CHANNEL_CAP};
 
@@ -31,13 +31,24 @@ pub struct BankView {
     pub rows_on_page: u32,
 }
 
-/// The bank's own state: how many rows fit, and which page of the flattened
-/// slot space is showing.
+/// How the rows of a page are numbered, and so which slot a digit chord
+/// names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Numbering {
+    /// 1..N on every page, as numerals engraved beside the rows read.
+    PerPage,
+    /// The slot's own number, whichever page holds it.
+    Slot,
+}
+
+/// The bank's own state: how many rows fit, how they are numbered, and which
+/// page of the flattened slot space is showing.
 #[derive(Clone, Debug)]
 pub struct BankPager {
     /// Measured rather than bound: a live count would reflow the bank on
     /// every frame of a window drag.
     rows_visible: i32,
+    numbering: Numbering,
     page_index: i32,
     /// The view as it stood when [`BankPager::refresh`] last looked, so a view
     /// that moved for any reason can be noticed once, in one place.
@@ -57,6 +68,7 @@ impl BankPager {
             // of them fit, so a chord typed at a set with no bank on show
             // names the channel it says rather than a key on a page.
             rows_visible: CHANNEL_CAP as i32,
+            numbering: Numbering::Slot,
             page_index: 0,
             last_view: None,
         }
@@ -70,41 +82,36 @@ impl BankPager {
         self.page_index
     }
 
-    /// A reflow that leaves the row count where it was leaves the page there
-    /// too, so a hand-picked page survives the window being nudged. Returns
+    /// Takes the row count and the numbering of whatever shows the bank. A
+    /// reflow that leaves the count where it was leaves the page there too,
+    /// so a hand-picked page survives the window being nudged. Returns
     /// whether the count moved.
     ///
-    /// `height` and `pager_height` are the bank item's own and its pager's, in
-    /// the logical pixels [`BankGeometry`] is measured in. `None` from
-    /// [`BankGeometry::rows_visible`] is the pre-load beat, and settles nothing.
+    /// `rows` is `None` on the pre-load beat, before there is anything to
+    /// measure, and that settles nothing.
     pub fn settle<S>(
         &mut self,
-        geometry: &BankGeometry,
-        height: i32,
-        pager_height: i32,
+        rows: Option<i32>,
+        numbering: Numbering,
         channels: &Channels<S>,
     ) -> bool {
-        let Some(measured) = geometry.rows_visible(height, pager_height) else {
+        let Some(rows) = rows else {
             return false;
         };
-        if measured == self.rows_visible {
+        self.numbering = numbering;
+        if rows == self.rows_visible {
             return false;
         }
-        self.rows_visible = measured;
+        self.rows_visible = rows;
         self.ensure_visible(channels);
         true
     }
 
-    /// No bank stands, hidden or folded: every slot is one page, so a chord
-    /// names the channel it says.
+    /// No bank stands, hidden or folded: every slot is one page, numbered as
+    /// itself.
     /// Returns whether the count moved.
     pub fn settle_without_bank<S>(&mut self, channels: &Channels<S>) -> bool {
-        if self.rows_visible == CHANNEL_CAP as i32 {
-            return false;
-        }
-        self.rows_visible = CHANNEL_CAP as i32;
-        self.ensure_visible(channels);
-        true
+        self.settle(Some(CHANNEL_CAP as i32), Numbering::Slot, channels)
     }
 
     /// Resolves the flattened index against the model as it stands.
@@ -139,20 +146,42 @@ impl BankPager {
         self.page_index = (self.page_index + direction).clamp(0, count - 1);
     }
 
-    /// The bank turns to the channel on the air: its bank's stretch of the
-    /// flattened space, then the page of its slot.
-    pub fn ensure_visible<S>(&mut self, channels: &Channels<S>) {
+    /// The bank turns to the page holding `slot` of `bank`: that bank's
+    /// stretch of the flattened space, then the page of the slot.
+    pub fn turn_to<S>(&mut self, bank: BankId, slot: u32, channels: &Channels<S>) {
         let table = channels.view_pages(self.rows_visible);
         let mut flat = 0;
         for view in &table {
-            if view.bank == channels.current_bank() {
-                let local = (channels.current_channel().saturating_sub(1) as i32)
-                    .div_euclid(view.rows);
+            if view.bank == bank {
+                let local = (slot.saturating_sub(1) as i32).div_euclid(view.rows);
                 self.page_index = flat + local.clamp(0, view.count - 1);
                 return;
             }
             flat += view.count;
         }
+    }
+
+    /// The bank turns to the channel on the air.
+    pub fn ensure_visible<S>(&mut self, channels: &Channels<S>) {
+        self.turn_to(channels.current_bank(), channels.current_channel(), channels);
+    }
+
+    /// The slots the numbers on show name, as where they begin and how many
+    /// there are. Engraved numerals name the page on view. A slot's own
+    /// number names it from any page, so the stretch is the bank's: the
+    /// whole of it and not the pages its channels have reached, a store
+    /// being free to land on a slot no page shows yet.
+    fn named<S>(&self, channels: &Channels<S>, view: &BankView) -> (u32, u32) {
+        match self.numbering {
+            Numbering::PerPage => (view.base, view.rows_on_page),
+            Numbering::Slot => (0, channels.page_rows(view.bank, CHANNEL_CAP as i32) as u32),
+        }
+    }
+
+    /// The number a row shows for `slot`, and so the number a chord types
+    /// to name it: [`BankPager::absolute_slot`] run the other way.
+    fn number_of<S>(&self, channels: &Channels<S>, view: &BankView, slot: u32) -> u32 {
+        slot - self.named(channels, view).0
     }
 
     /// Whether the stretch of slots on view has moved since this was last
@@ -172,7 +201,7 @@ impl BankPager {
     /// true.
     pub fn refresh<S>(&mut self, channels: &Channels<S>) -> bool {
         let view = self.view(channels);
-        let now = (view.bank, view.base);
+        let now = (view.bank, self.named(channels, &view).0);
         let moved = self.last_view.is_some_and(|was| was != now);
         self.last_view = Some(now);
         moved
@@ -183,8 +212,9 @@ impl BankPager {
         let view = self.view(channels);
         let on_view = view.bank == channels.current_bank();
         let rows = (1..=view.rows_on_page)
-            .map(|label| {
-                let channel = view.base + label;
+            .map(|row| {
+                let channel = view.base + row;
+                let label = self.number_of(channels, &view, channel);
                 let title = channels.slot_title(view.bank, channel);
                 let current = on_view && channels.current_channel() == channel;
                 StripRow {
@@ -218,25 +248,27 @@ impl BankPager {
         }
     }
 
-    /// A store targets any slot on the page, dark included; a select waits
-    /// only on open ones.
+    /// A store targets any slot the numbers name, dark included; a select
+    /// waits only on open ones.
     pub fn slot_prefix_exists<S>(&self, channels: &Channels<S>, buf: &str, store: bool) -> bool {
         let view = self.view(channels);
+        let (base, count) = self.named(channels, &view);
         if store {
-            return (1..=view.rows_on_page).any(|n| {
+            return (1..=count).any(|n| {
                 let s = n.to_string();
                 s.len() > buf.len() && s.starts_with(buf)
             });
         }
-        channels.page_slot_prefix_exists(view.bank, buf, view.base, view.rows_on_page)
+        channels.page_slot_prefix_exists(view.bank, buf, base, count)
     }
 
-    /// A page slot as the chord and the numerals read it, to its absolute
-    /// slot; 0 where this page has no such row.
-    pub fn absolute_slot<S>(&self, channels: &Channels<S>, page_slot: u32) -> u32 {
+    /// A number as the chord types it and the rows show it, to its absolute
+    /// slot; 0 where the number names none.
+    pub fn absolute_slot<S>(&self, channels: &Channels<S>, number: u32) -> u32 {
         let view = self.view(channels);
-        if page_slot >= 1 && page_slot <= view.rows_on_page {
-            view.base + page_slot
+        let (base, count) = self.named(channels, &view);
+        if number >= 1 && number <= count {
+            base + number
         } else {
             0
         }
@@ -270,9 +302,10 @@ mod tests {
         set
     }
 
+    /// A pager as a drawn bank of `rows` rows settles it.
     fn pager(rows: i32, channels: &Channels<u32>) -> BankPager {
         let mut pager = BankPager::new();
-        pager.rows_visible = rows;
+        pager.settle(Some(rows), Numbering::PerPage, channels);
         pager.ensure_visible(channels);
         pager
     }
@@ -475,23 +508,58 @@ mod tests {
         for slot in 2..=9 {
             set.open_channel(0, slot, || Some(slot));
         }
-        let geometry = BankGeometry::new(
-            &chassis::metrics::shells::annunciator(),
-            &chassis::LedMetrics::default(),
-            12,
-            ChannelIndicator::Glow,
-        );
         let mut bank = BankPager::new();
-        // 43px rows on a 2px pitch: 240px of bank holds three of them.
-        assert!(bank.settle(&geometry, 240, 0, &set));
-        let rows = bank.rows_visible();
+        assert!(bank.settle(Some(3), Numbering::PerPage, &set));
         bank.page_index = 1;
         // A nudge too small to change the count leaves the page alone.
-        assert!(!bank.settle(&geometry, 244, 0, &set));
-        assert_eq!(bank.rows_visible(), rows);
+        assert!(!bank.settle(Some(3), Numbering::PerPage, &set));
+        assert_eq!(bank.rows_visible(), 3);
         assert_eq!(bank.page_index(), 1);
         // A drag that does change it turns the bank back to the air.
-        assert!(bank.settle(&geometry, 768, 0, &set));
+        assert!(bank.settle(Some(15), Numbering::PerPage, &set));
         assert_eq!(bank.page_index(), 0);
+        // The beat before there is anything to measure settles nothing.
+        assert!(!bank.settle(None, Numbering::Slot, &set));
+        assert_eq!(bank.absolute_slot(&set, 1), 1);
+        assert_eq!(bank.rows_visible(), 15);
+    }
+
+    /// The number a row shows is the number that names it, on every page
+    /// and under both numberings.
+    #[test]
+    fn the_number_a_row_shows_names_that_row() {
+        let mut set = model();
+        for slot in 2..=15 {
+            set.open_channel(0, slot, || Some(slot));
+        }
+        for numbering in [Numbering::PerPage, Numbering::Slot] {
+            let mut bank = BankPager::new();
+            bank.settle(Some(13), numbering, &set);
+            for page in 0..2 {
+                bank.page_index = page;
+                for row in bank.strips(&set, ChannelIndicator::Glow).rows {
+                    assert_eq!(
+                        bank.absolute_slot(&set, row.label),
+                        row.channel,
+                        "{numbering:?}, page {page}"
+                    );
+                }
+            }
+        }
+        // Engraved numerals name the page on view and nothing off it.
+        let mut bank = pager(13, &set);
+        bank.page_index = 1;
+        assert_eq!(bank.absolute_slot(&set, 2), 15);
+        assert_eq!(bank.absolute_slot(&set, 14), 0);
+        // A slot's own number names it from either page, a dark slot no
+        // page has reached included.
+        bank.settle(Some(13), Numbering::Slot, &set);
+        for page in 0..2 {
+            bank.page_index = page;
+            assert_eq!(bank.absolute_slot(&set, 2), 2);
+            assert_eq!(bank.absolute_slot(&set, 14), 14);
+            assert_eq!(bank.absolute_slot(&set, 99), 99);
+            assert!(bank.slot_prefix_exists(&set, "9", true));
+        }
     }
 }

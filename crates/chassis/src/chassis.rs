@@ -488,8 +488,25 @@ impl Chassis {
     /// channel model the count feeds), which hands this and the window's own
     /// height to [`BankGeometry::rows_visible`].
     pub fn pager_height(&self) -> i32 {
-        let content_width = self.geometry.content_width(self.bank_width() as i32);
-        self.shell.pager_height(content_width)
+        self.pager_height_at(self.bank_width() as i32)
+    }
+
+    /// The pager's footprint on a bank `width` wide.
+    fn pager_height_at(&self, width: i32) -> i32 {
+        self.shell.pager_height(self.geometry.content_width(width))
+    }
+
+    /// How many rows a standing bank shows in a window `height` tall, in
+    /// logical pixels: this one's count while it stands, and with the bank
+    /// folded or the chassis hidden the count it would stand at. `None` on
+    /// the pre-load beat, as [`BankGeometry::rows_visible`] gives it.
+    pub fn standing_rows(&self, height: i32) -> Option<i32> {
+        let width = if self.bank_stands() {
+            self.bank_width() as i32
+        } else {
+            self.geometry.implicit_width
+        };
+        self.geometry.rows_visible(height, self.pager_height_at(width))
     }
 
     /// What stands on the casting: the shell's plate and one channel display
