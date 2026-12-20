@@ -523,27 +523,34 @@ impl<S> Channels<S> {
         }
     }
 
-    /// The air lands on the channel the bank was left showing, or on its
-    /// first open row when that slot has gone dark since. False only for a
-    /// bank this set does not hold: one with no open row takes the air too,
-    /// on the slot it remembers, the strip the user paged to and the glass
-    /// having to agree (`window::TerminalSurface::no_signal` draws the
-    /// rest).
+    /// The air lands on the channel the bank comes back on
+    /// ([`Channels::remembered_channel`]). False only for a bank this set
+    /// does not hold: one with no open row takes the air too, on the slot it
+    /// remembers, the strip the user paged to and the glass having to agree
+    /// (`window::TerminalSurface::no_signal` draws the rest).
     pub fn select_bank(&mut self, bank: BankId) -> bool {
-        let Some(i) = self.bank_of(bank) else {
+        let Some(channel) = self.remembered_channel(bank) else {
             return false;
-        };
-        let remembered = self.banks[i].channel;
-        let channel = if self.row_of(bank, remembered).is_some() {
-            remembered
-        } else {
-            self.rows
-                .iter()
-                .find(|r| r.bank == bank)
-                .map_or(remembered, |row| row.channel)
         };
         self.set_current(bank, channel);
         true
+    }
+
+    /// The channel a bank comes back on: the one it was left showing, or
+    /// its first open row when that slot has gone dark since, and the slot
+    /// it remembers when it has no open row. `None` for a bank this set
+    /// does not hold.
+    pub fn remembered_channel(&self, bank: BankId) -> Option<u32> {
+        let remembered = self.banks[self.bank_of(bank)?].channel;
+        if self.row_of(bank, remembered).is_some() {
+            return Some(remembered);
+        }
+        Some(
+            self.rows
+                .iter()
+                .find(|r| r.bank == bank)
+                .map_or(remembered, |row| row.channel),
+        )
     }
 
     // ---- opening -----------------------------------------------------

@@ -119,6 +119,7 @@ use crate::{clipboard, paths};
 
 mod bank;
 mod keys;
+mod osd;
 mod picker;
 mod pointer;
 mod prompt;
@@ -562,6 +563,10 @@ pub struct TerminalSurface {
     /// Where the bank's numerals stand (`crate::bank`), which is what the
     /// chord's slots and a press on a strip are resolved against.
     pager: BankPager,
+    /// The bank raised over the glass while no bank is drawn
+    /// (`crate::osd`): down, up with its selection, or staying after a
+    /// choice.
+    osd: crate::osd::OsdBank,
     /// The digits typed against those numerals (`crate::chord`).
     chord: ChordInput,
     /// Whether the chord modifier is down, so its release can commit -- Alt
@@ -1060,6 +1065,7 @@ impl TerminalSurface {
             on_air,
             session_config: session.clone(),
             pager: BankPager::new(),
+            osd: crate::osd::OsdBank::Down,
             chord: ChordInput::new(),
             chord_modifier: false,
             degauss: Degauss::new(),
@@ -1674,9 +1680,10 @@ impl TerminalSurface {
 
     /// How many rows the bank shows and how they are numbered: a drawn
     /// bank's count off the window it now stands in, under its engraved
-    /// numerals. With no bank standing, hidden or folded, the pages keep the
-    /// count a standing bank would show here and each row is numbered as its
-    /// slot; a surface with no chassis to measure has every slot on one page.
+    /// numerals. With no bank standing, hidden or folded, the pages are the
+    /// OSD bank's ([`Self::unshown_rows`]) and each row is numbered as its
+    /// slot, whether the OSD bank is up or not, so raising and lowering it
+    /// re-settle nothing. A drawn bank standing takes the OSD bank down.
     ///
     /// This runs on every resize with no debounce: it is arithmetic over a
     /// `Vec`, and running it on the spot costs nothing. The height the
@@ -1686,15 +1693,8 @@ impl TerminalSurface {
         let height = (f64::from(self.window_size.1) / self.well.scale_factor().max(f64::EPSILON))
             .round() as i32;
         let Some(chassis) = self.chassis.as_ref().filter(|c| c.is_shown()) else {
-            match self.chassis.as_ref() {
-                Some(chassis) => {
-                    let rows = chassis.standing_rows(height);
-                    self.pager.settle(rows, crate::bank::Numbering::Slot, &self.channels);
-                }
-                None => {
-                    self.pager.settle_without_bank(&self.channels);
-                }
-            }
+            let rows = self.unshown_rows(height);
+            self.pager.settle(rows, crate::bank::Numbering::Slot, &self.channels);
             // What belonged to a drawn bank goes with it: the cursor the
             // seam claimed, and the strip hovered or held.
             self.set_seam_cursor(false);
@@ -1704,9 +1704,24 @@ impl TerminalSurface {
             return;
         };
         let rows = chassis.standing_rows(height);
+        self.osd = crate::osd::OsdBank::Down;
         self.pager
             .settle(rows, crate::bank::Numbering::PerPage, &self.channels);
         self.settle_bank();
+    }
+
+    /// The page length with no bank drawn, in a window `height` logical
+    /// pixels tall: about as many rows as a standing bank would show here,
+    /// so a page turns as far with the chassis off as with it on, capped by
+    /// the rows the glass holds ([`crate::osd::rows_held`]). A surface with
+    /// no chassis to measure takes the cap alone. `None` on the pre-load
+    /// beat, as [`Chassis::standing_rows`] gives it.
+    fn unshown_rows(&self, height: i32) -> Option<i32> {
+        let held = crate::osd::rows_held(self.well.term_size().rows());
+        match self.chassis.as_ref() {
+            Some(chassis) => chassis.standing_rows(height).map(|rows| rows.min(held)),
+            None => Some(held),
+        }
     }
 
     /// Tell the shell the bank a window opened next stands with: its width,

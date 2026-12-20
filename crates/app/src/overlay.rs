@@ -178,23 +178,30 @@ impl Notice {
         if self.text.is_empty() {
             return 0.0;
         }
-        // A clock that went backwards (an `Instant` from before the raise, which
-        // a test can hand over and a frame cannot) reads as freshly raised
-        // rather than as a fade already over.
-        let since = now.saturating_duration_since(raised);
-        if since < NOTICE_HOLD {
-            NOTICE_OPACITY
-        } else if since < NOTICE_HOLD + NOTICE_FADE {
-            let into_fade = (since - NOTICE_HOLD).as_secs_f32() / NOTICE_FADE.as_secs_f32();
-            NOTICE_OPACITY * (1.0 - into_fade)
-        } else {
-            0.0
-        }
+        NOTICE_OPACITY * hold_then_fade(raised, now)
     }
 
     /// Whether the renderer needs to draw it at all this frame.
     pub fn visible_at(&self, now: Instant) -> bool {
         self.opacity_at(now) > 0.0
+    }
+}
+
+/// How much of a plate raised at `raised` is left at `now`: all of it for
+/// [`NOTICE_HOLD`], then falling linearly to nothing over [`NOTICE_FADE`].
+/// A notice stands this long, and so does the OSD bank after a choice
+/// ([`crate::osd::OsdBank::Staying`]).
+pub fn hold_then_fade(raised: Instant, now: Instant) -> f32 {
+    // A clock that went backwards (an `Instant` from before the raise, which
+    // a test can hand over and a frame cannot) reads as freshly raised
+    // rather than as a fade already over.
+    let since = now.saturating_duration_since(raised);
+    if since < NOTICE_HOLD {
+        1.0
+    } else if since < NOTICE_HOLD + NOTICE_FADE {
+        1.0 - (since - NOTICE_HOLD).as_secs_f32() / NOTICE_FADE.as_secs_f32()
+    } else {
+        0.0
     }
 }
 

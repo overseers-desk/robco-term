@@ -272,7 +272,9 @@ impl TerminalSurface {
     }
 
     /// Report a button or wheel event to the program, in whichever of the
-    /// two wire formats it asked for.
+    /// two wire formats it asked for. Nothing is reported while the OSD bank
+    /// is up, which holds the pointer back from the program as it holds the
+    /// keys.
     fn report_mouse(
         &mut self,
         button: mouse::MouseButton,
@@ -280,6 +282,9 @@ impl TerminalSurface {
         modifiers: Modifiers,
         pressed: bool,
     ) {
+        if self.osd.is_up() {
+            return;
+        }
         let column = cell.0.min(u16::MAX as usize) as u16;
         let on_air = self.channels.current();
         let row = on_air.map_or(0, |r| r.scroll.program_row(r.session.term(), cell.1));
@@ -608,7 +613,8 @@ impl TerminalSurface {
         // so one notch covers the same ground on either screen.
         if !mods.shift && self.mode_contains(Mode::ALT_SCREEN | Mode::ALTERNATE_SCROLL) {
             let notches = self.wheel_notches(delta, cell_height);
-            if notches == 0 {
+            // The arrows are keys, which the OSD bank holds while it is up.
+            if notches == 0 || self.osd.is_up() {
                 return;
             }
             let arrow = if notches > 0 {

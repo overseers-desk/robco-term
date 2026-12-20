@@ -14,9 +14,10 @@
 //! clears; `find`, which comes down with the switch and ahead of a store;
 //! `picker` and the question on `banks`, whose slots a store may not move;
 //! `strip_held`, `strip_target` and `strip_hover`, the bank window held or
-//! rested on, which a switch, a store or a page turn lets go; and `chassis`,
+//! rested on, which a switch, a store or a page turn lets go; `chassis`,
 //! which the pager keys ask about because a page nobody can see is not
-//! worth turning.
+//! worth turning; and `osd`, whose selection the view follows while it is
+//! up and which a choice that lands sends to its stay.
 
 use std::time::Instant;
 
@@ -208,23 +209,55 @@ impl TerminalSurface {
         if self.channels.move_current_to(bank, channel) {
             // The window under a still pointer now shows another title.
             self.strip_hover = None;
+            self.landed();
         }
+    }
+
+    /// The press of a slot, whatever showed it: a strip of the drawn bank
+    /// pressed, or `Enter` on the OSD bank's selection. The `channel` is the
+    /// absolute slot on the bank on view, so the caller never has to know
+    /// where the pager stands. A dark slot starts a session on it -- a shell
+    /// at home, a window of the session on a tmux bank, a channel of the
+    /// connection on an SSH one -- and an open one comes to the screen.
+    pub fn press_slot(&mut self, channel: u32) {
+        let view = self.pager.view(&self.channels).bank;
+        let landed = if self.channels.slot_title(view, channel).is_none()
+            && self.open_managed_slot(view, channel)
+        {
+            true
+        } else {
+            let (config, size) = (self.session_now(), self.well.term_size());
+            let pager = self.pager.clone();
+            let mut refused = false;
+            let landed = pager.press(&mut self.channels, channel, || {
+                super::spawn_or_note(&config, size, &mut refused)
+            });
+            if refused {
+                self.notice.raise(super::NO_SHELL, Instant::now());
+            }
+            landed
+        };
+        if landed {
+            self.landed();
+        }
+        self.channel_changed();
     }
 
     /// Whether a bank stands in this window: the chassis shown and the bank
     /// unfolded. The two pager shortcuts are the only keys that need one: a
     /// page nobody can see is not worth turning. Every other shortcut stands
     /// with or without it, the digit chord included.
-    fn has_bank(&self) -> bool {
+    pub(super) fn has_bank(&self) -> bool {
         self.chassis.as_ref().is_some_and(|c| c.is_shown())
     }
 
     /// The page length a close reads to find the channel the air lands on
     /// ([`crate::channels::Channels::close_channel`]): the pager's while a
-    /// drawn bank shows its pages, and the whole bank while nothing shows a
-    /// page, so the next channel up takes the air wherever a page would end.
+    /// drawn bank or the OSD bank shows its pages, and the whole bank while
+    /// nothing shows a page, so the next channel up takes the air wherever
+    /// a page would end.
     pub(super) fn rows_on_show(&self) -> i32 {
-        if self.has_bank() {
+        if self.has_bank() || self.osd.shown_at(Instant::now()) {
             self.pager.rows_visible()
         } else {
             CHANNEL_CAP as i32
@@ -302,7 +335,9 @@ impl TerminalSurface {
         let slot = self.pager.absolute_slot(&self.channels, chord.slot());
         match chord {
             Chord::Select(_) => {
-                self.channels.select_channel(view.bank, slot);
+                if self.channels.select_channel(view.bank, slot) {
+                    self.landed();
+                }
             }
             Chord::Store(_) => self.store(view.bank, slot),
         }
@@ -379,12 +414,14 @@ impl TerminalSurface {
     /// and the strip held or hovered, a window of the page that left. The
     /// next motion finds the hovered one again.
     pub(super) fn settle_bank(&mut self) {
-        // Nothing shows the view when no bank is drawn, so it stays on the
-        // channel on screen: a bank collapsing shortens the flattened space
-        // and would otherwise leave it on a neighbour's stretch, which
-        // `Ctrl+Shift+T`, `Alt+Shift+D` and the digit chord all act on.
+        // With no bank drawn the view stands where the OSD bank anchors it:
+        // on its selection while it is up, and otherwise on the channel on
+        // screen. A bank collapsing shortens the flattened space and would
+        // otherwise leave it on a neighbour's stretch, which `Ctrl+Shift+T`,
+        // `Alt+Shift+D` and the digit chord all act on.
         if !self.has_bank() {
-            self.pager.ensure_visible(&self.channels);
+            let (bank, slot) = self.osd.anchor(&self.pager, &self.channels);
+            self.pager.turn_to(bank, slot, &self.channels);
         }
         if self.pager.refresh(&self.channels) {
             self.chord.cancel();

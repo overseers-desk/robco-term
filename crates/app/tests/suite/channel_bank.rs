@@ -25,26 +25,26 @@ use winit::dpi::PhysicalPosition;
 use winit::event::MouseButton;
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
-const CELL_W: f32 = 9.0;
-const CELL_H: f32 = 18.0;
+pub(crate) const CELL_W: f32 = 9.0;
+pub(crate) const CELL_H: f32 = 18.0;
 /// Tall enough that the stock bank shows eleven rows, so two-digit keys (10 and
 /// 11) exist on the page and a chord can actually be made to wait for a second
 /// digit. `BankGeometry::rows_visible(673, 73)` on the annunciator over LED:
 /// the 73 is the shell's own pager off the bank's foot
 /// (`Chassis::pager_height`), which is why the window is 73 px taller than
 /// the row arithmetic alone would ask for.
-const WINDOW_W: u32 = 720;
-const WINDOW_H: u32 = 673;
-const ROWS_ON_PAGE: u32 = 11;
+pub(crate) const WINDOW_W: u32 = 720;
+pub(crate) const WINDOW_H: u32 = 673;
+pub(crate) const ROWS_ON_PAGE: u32 = 11;
 
 /// The chord modifier, forked per platform.
 #[cfg(target_os = "macos")]
-const CHORD: ModifiersState = ModifiersState::SUPER;
+pub(crate) const CHORD: ModifiersState = ModifiersState::SUPER;
 #[cfg(not(target_os = "macos"))]
-const CHORD: ModifiersState = ModifiersState::ALT;
+pub(crate) const CHORD: ModifiersState = ModifiersState::ALT;
 
 const CTRL: ModifiersState = ModifiersState::CONTROL;
-const CTRL_SHIFT: ModifiersState = ModifiersState::CONTROL.union(ModifiersState::SHIFT);
+pub(crate) const CTRL_SHIFT: ModifiersState = ModifiersState::CONTROL.union(ModifiersState::SHIFT);
 
 /// A shell that prints one line naming itself and then waits, so a channel can
 /// be told from its neighbours by what is on its glass. `$$` is the shell's own
@@ -55,7 +55,7 @@ const CTRL_SHIFT: ModifiersState = ModifiersState::CONTROL.union(ModifiersState:
 /// is how [`the_window_title_is_the_channel_on_the_airs`] makes one channel
 /// emit an OSC 0 without the others emitting one too. A channel nothing is
 /// written to simply blocks in `read` for the life of the test.
-fn scripted() -> SessionConfig {
+pub(crate) fn scripted() -> SessionConfig {
     SessionConfig {
         program: Some("/bin/sh".to_string()),
         args: vec![
@@ -87,7 +87,7 @@ fn surface_of_height(height: u32) -> TerminalSurface {
     surface
 }
 
-fn surface() -> TerminalSurface {
+pub(crate) fn surface() -> TerminalSurface {
     let surface = surface_of_height(WINDOW_H);
     assert_eq!(
         surface.bank_strips().rows.len() as u32,
@@ -98,7 +98,7 @@ fn surface() -> TerminalSurface {
 }
 
 /// Pump until the visible channel has printed its line, and answer it.
-fn wait_for_prompt(surface: &mut TerminalSurface) -> String {
+pub(crate) fn wait_for_prompt(surface: &mut TerminalSurface) -> String {
     let deadline = Instant::now() + Duration::from_secs(10);
     while Instant::now() < deadline {
         surface.pump();
@@ -117,20 +117,20 @@ fn wait_for_prompt(surface: &mut TerminalSurface) -> String {
     );
 }
 
-fn character(surface: &mut TerminalSurface, c: &str, modifiers: ModifiersState) {
+pub(crate) fn character(surface: &mut TerminalSurface, c: &str, modifiers: ModifiersState) {
     surface.key_input(&Key::Character(c.into()), Some(c), modifiers);
 }
 
-fn named(surface: &mut TerminalSurface, key: NamedKey, modifiers: ModifiersState) {
+pub(crate) fn named(surface: &mut TerminalSurface, key: NamedKey, modifiers: ModifiersState) {
     surface.key_input(&Key::Named(key), None, modifiers);
 }
 
 /// The chord modifier coming up: what commits a waiting chord.
-fn release_chord(surface: &mut TerminalSurface) {
+pub(crate) fn release_chord(surface: &mut TerminalSurface) {
     app::shell::Surface::modifiers_changed(surface, ModifiersState::empty());
 }
 
-fn title(surface: &TerminalSurface) -> Option<String> {
+pub(crate) fn title(surface: &TerminalSurface) -> Option<String> {
     app::shell::Surface::title(surface)
 }
 
@@ -161,7 +161,7 @@ fn pager_keys(surface: &TerminalSurface) -> (PhysicalPosition<f64>, PhysicalPosi
 
 /// The button going down, which is the whole gesture as far as the bank's
 /// keys are concerned: the strips and the pager both act on the press.
-fn press(surface: &mut TerminalSurface, at: PhysicalPosition<f64>) {
+pub(crate) fn press(surface: &mut TerminalSurface, at: PhysicalPosition<f64>) {
     app::shell::Surface::mouse_pressed(surface, MouseButton::Left, at, ModifiersState::empty());
 }
 
@@ -585,14 +585,14 @@ fn a_press_on_a_strip_opens_a_dark_slot_and_selects_an_open_one() {
     // The fifth key is dark; pressing it starts a shell there.
     let dark = surface.bank_strips().rows[4].clone();
     assert!(!dark.open);
-    surface.press_strip(dark.channel);
+    surface.press_slot(dark.channel);
     assert_eq!(surface.channels().current_channel(), 5);
     let fifth = wait_for_prompt(&mut surface);
     assert_ne!(fifth, first);
     assert!(surface.bank_strips().rows[4].open);
 
     // The first is open now, so pressing it selects rather than reopens.
-    surface.press_strip(1);
+    surface.press_slot(1);
     assert_eq!(surface.channels().current_channel(), 1);
     assert_eq!(surface.channels().len(), 2);
     assert_eq!(wait_for_prompt(&mut surface), first);
@@ -600,18 +600,18 @@ fn a_press_on_a_strip_opens_a_dark_slot_and_selects_an_open_one() {
 
 /// The middle of the page's `row`th window, counted from 0, on the surface's
 /// own chassis, in physical pixels at the harness's scale of 1.
-fn strip_key(surface: &TerminalSurface, row: usize) -> PhysicalPosition<f64> {
+pub(crate) fn strip_key(surface: &TerminalSurface, row: usize) -> PhysicalPosition<f64> {
     let chassis = surface.chassis().expect("the harness gave it a chassis");
     let shell = chassis::shell_metrics(&Config::default());
     let strip = chassis::furniture::strip_rect(chassis.geometry(), &shell, row);
     PhysicalPosition::new(strip.x + strip.width / 2.0, strip.y + strip.height / 2.0)
 }
 
-fn drag(surface: &mut TerminalSurface, to: PhysicalPosition<f64>) {
+pub(crate) fn drag(surface: &mut TerminalSurface, to: PhysicalPosition<f64>) {
     app::shell::Surface::cursor_moved(surface, to, ModifiersState::empty());
 }
 
-fn release(surface: &mut TerminalSurface, at: PhysicalPosition<f64>) {
+pub(crate) fn release(surface: &mut TerminalSurface, at: PhysicalPosition<f64>) {
     app::shell::Surface::mouse_released(surface, MouseButton::Left, at, ModifiersState::empty());
 }
 
@@ -669,7 +669,7 @@ fn a_window_dropped_on_another_swaps_and_one_dropped_elsewhere_does_not() {
 
 /// End the shell on the air, an EOF at its read loop, and pump until its slot
 /// has gone dark.
-fn end_shell(surface: &mut TerminalSurface) {
+pub(crate) fn end_shell(surface: &mut TerminalSurface) {
     let slot = surface.channels().current_channel();
     surface.write(b"\x04");
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -851,7 +851,7 @@ fn next_turns_past_a_page_that_is_not_full() {
 
 /// Pumps until the window's title reads `want`, which for a program's name
 /// can trail the prompt by a refresh.
-fn wait_for_title(surface: &mut TerminalSurface, want: &str) {
+pub(crate) fn wait_for_title(surface: &mut TerminalSurface, want: &str) {
     let deadline = Instant::now() + Duration::from_secs(10);
     while title(surface).as_deref() != Some(want) {
         surface.pump();

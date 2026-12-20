@@ -50,10 +50,10 @@ impl TerminalSurface {
     /// drawn windows is that key going down.
     ///
     /// Returns whether it took the press. The hit test is the furniture's
-    /// ([`chassis::Chassis::strip_at`], over the same rectangles it drew) and
-    /// what to do about it is the bank's ([`crate::bank::BankPager::press`],
-    /// through [`TerminalSurface::press_strip`]): a dark slot starts a session
-    /// and an open one comes to the screen.
+    /// ([`chassis::Chassis::strip_at`], over the same rectangles it drew):
+    /// the window *is* the key, and only whoever drew it knows where it is.
+    /// What to do about it is the bank's ([`TerminalSurface::press_slot`]):
+    /// a dark slot starts a session and an open one comes to the screen.
     pub(super) fn strip_pressed(&mut self, button: MouseButton, position: PhysicalPosition<f64>) -> bool {
         if button != MouseButton::Left {
             return false;
@@ -69,7 +69,7 @@ impl TerminalSurface {
         // A dark slot's press starts a session and carries nothing. The
         // hold is taken after the press, whose own move of the air would
         // otherwise drop it.
-        self.press_strip(row.channel);
+        self.press_slot(row.channel);
         self.strip_held = row.open;
         true
     }
@@ -251,34 +251,5 @@ impl TerminalSurface {
         }
         self.seam_cursor = claimed;
         self.set_pointer_shape();
-    }
-
-    /// A press on one of the bank's strips. The `channel` is
-    /// [`chassis::StripRow::channel`], the absolute slot behind
-    /// the engraved numeral, so the caller never has to know where the pager
-    /// stands. A dark slot starts a session on it -- a shell at home, a window
-    /// of the session on a tmux bank, a channel of the connection on an SSH
-    /// one -- and an open one comes to the screen; either way the shell gets
-    /// the keyboard back, which here it never gave up.
-    ///
-    /// The hit test is the furniture's: the window *is* the key, and
-    /// only whoever drew it knows where it is.
-    pub fn press_strip(&mut self, channel: u32) {
-        let view = self.pager.view(&self.channels).bank;
-        if self.channels.slot_title(view, channel).is_none()
-            && self.open_managed_slot(view, channel)
-        {
-            return;
-        }
-        let (config, size) = (self.session_now(), self.well.term_size());
-        let pager = self.pager.clone();
-        let mut refused = false;
-        pager.press(&mut self.channels, channel, || {
-            super::spawn_or_note(&config, size, &mut refused)
-        });
-        if refused {
-            self.notice.raise(super::NO_SHELL, Instant::now());
-        }
-        self.channel_changed();
     }
 }

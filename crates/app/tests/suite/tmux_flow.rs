@@ -35,7 +35,7 @@ use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 const TMUX: &str = "/usr/bin/tmux";
 
-fn have_tmux() -> bool {
+pub(crate) fn have_tmux() -> bool {
     let ok = Path::new(TMUX).exists();
     if !ok {
         eprintln!("skipping: no {TMUX}");
@@ -44,7 +44,7 @@ fn have_tmux() -> bool {
 }
 
 /// A private tmux server, its socket under a scratch, killed on drop.
-struct Server {
+pub(crate) struct Server {
     socket: PathBuf,
     _dir: tempfile::TempDir,
 }
@@ -53,7 +53,7 @@ impl Server {
     /// One detached session named `one`, every pane running `/bin/cat`: it
     /// echoes, it never prints a prompt, and automatic renaming is off so
     /// every name in an assertion is one somebody asked for.
-    fn start() -> Server {
+    pub(crate) fn start() -> Server {
         let dir = tempfile::tempdir().expect("scratch dir");
         let server = Server {
             socket: dir.path().join("socket"),
@@ -77,7 +77,7 @@ impl Server {
 
     /// The other hand: make things happen on the server that the client must
     /// then hear about.
-    fn run(&self, args: &[&str]) -> String {
+    pub(crate) fn run(&self, args: &[&str]) -> String {
         let out = OsCommand::new(TMUX)
             .arg("-S")
             .arg(&self.socket)
@@ -150,7 +150,7 @@ impl Drop for Server {
 /// The channel's shell: an interactive bash the test types the attach into,
 /// exactly the flow script's posture. `--norc` so the developer's prompt
 /// hooks stay out of the transcript.
-fn shell() -> SessionConfig {
+pub(crate) fn shell() -> SessionConfig {
     SessionConfig {
         program: Some("/bin/bash".to_string()),
         args: vec!["--norc".to_string(), "--noprofile".to_string()],
@@ -194,7 +194,7 @@ fn rows_of(surface: &TerminalSurface) -> String {
 
 /// Pump until the model satisfies `pred`; a timeout is a failure that says
 /// what the model held instead.
-fn pump_until(surface: &mut TerminalSurface, what: &str, pred: impl Fn(&TerminalSurface) -> bool) {
+pub(crate) fn pump_until(surface: &mut TerminalSurface, what: &str, pred: impl Fn(&TerminalSurface) -> bool) {
     let deadline = Instant::now() + Duration::from_secs(20);
     while Instant::now() < deadline {
         surface.pump();
@@ -212,7 +212,7 @@ fn pump_until(surface: &mut TerminalSurface, what: &str, pred: impl Fn(&Terminal
 
 /// Attach and wait until the bank stands with a channel per existing window.
 /// Answers the tmux bank's id.
-fn attach(surface: &mut TerminalSurface, server: &Server) -> u32 {
+pub(crate) fn attach(surface: &mut TerminalSurface, server: &Server) -> u32 {
     let windows = server.windows().len();
     attach_expecting(surface, server, 2, windows)
 }
@@ -1148,7 +1148,7 @@ fn phase_17_paging_across_banks_brings_each_one_back_to_the_channel_it_was_left_
 
     // Leave the attachment standing on its second window. Its band is a
     // label naming the key that detaches.
-    surface.press_strip(2);
+    surface.press_slot(2);
     assert_eq!(surface.channels().on_air(), (bank, 2));
     let shell = chassis::shell_metrics(&config::Config::default());
     let band = chassis::furniture::strip_rect(surface.chassis().unwrap().geometry(), &shell, 0);

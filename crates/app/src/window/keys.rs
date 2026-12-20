@@ -1,8 +1,10 @@
 //! The keyboard: what a key press means before the emulation ever sees it.
 //!
-//! One order, and it is not a matter of taste. The window's own shortcuts run
-//! first, because they are the window's; then whatever is standing on the
-//! glass and holding the keyboard (the picker, a question, the find line);
+//! One order, and it is not a matter of taste. The OSD bank, while it is up,
+//! takes every key first, the window's own shortcuts included. Then the
+//! window's own shortcuts run, because they are the window's; then whatever
+//! is standing on the glass and holding the keyboard (the picker, a
+//! question, the find line);
 //! then the keytab, which is the authority on every key it binds;
 //! and only then the plain text the platform decoded.
 //!
@@ -59,7 +61,13 @@ impl TerminalSurface {
         text: Option<&str>,
         modifiers: ModifiersState,
     ) {
-        // The shortcut layer first: these are window-level keys that run
+        // The OSD bank while it is up, ahead of the window's own shortcuts:
+        // it takes every key, and the few it runs as shortcuts it runs
+        // itself.
+        if self.osd_key(chord_key, logical, modifiers) {
+            return;
+        }
+        // The shortcut layer next: these are window-level keys that run
         // before the emulation ever sees the event, so the keytab is not the
         // authority on them.
         if self.shortcut_key(chord_key, logical, modifiers) {
@@ -139,7 +147,14 @@ impl TerminalSurface {
     ///
     /// Typing at a row is also the user having read why its attachment
     /// ended: the record goes, and the session's own title comes back.
+    ///
+    /// Nothing is typed while the OSD bank is up: a composition committed
+    /// or a middle-click paste is held here as a key is held ahead of the
+    /// keytab.
     pub(super) fn type_bytes(&mut self, bytes: &[u8]) {
+        if self.osd.is_up() {
+            return;
+        }
         self.gesture.wheel_pixels = 0.0;
         if let Some(row) = self.channels.current_mut() {
             row.attachment_ended = None;
@@ -195,21 +210,14 @@ impl TerminalSurface {
     /// `docs/controls.md`, and the config file's `[bindings]` rows lay over
     /// it. `F11` alone is the shell's (a window, not a channel), read off
     /// the physical key whatever is held, and never reaches here.
-    ///
-    /// A row naming what the layout produced is asked first; the number-row
-    /// digit (`chord_key`) only when none does.
     fn shortcut_key(
         &mut self,
         chord_key: &winit::keyboard::Key,
         logical: &winit::keyboard::Key,
         modifiers: ModifiersState,
     ) -> bool {
-        let (key, bound) = match self.bindings.lookup(logical, modifiers) {
-            Some(bound) => (logical, bound.clone()),
-            None => match self.bindings.lookup(chord_key, modifiers) {
-                Some(bound) => (chord_key, bound.clone()),
-                None => return false,
-            },
+        let Some((key, bound)) = self.binding(chord_key, logical, modifiers) else {
+            return false;
         };
         match bound {
             Bound::Pass => false,
@@ -222,13 +230,28 @@ impl TerminalSurface {
         }
     }
 
+    /// The row bound to a key press, and which of the two keys it names. A
+    /// row naming what the layout produced is asked first; the number-row
+    /// digit (`chord_key`) only when none does.
+    pub(super) fn binding<'k>(
+        &self,
+        chord_key: &'k winit::keyboard::Key,
+        logical: &'k winit::keyboard::Key,
+        modifiers: ModifiersState,
+    ) -> Option<(&'k winit::keyboard::Key, Bound)> {
+        match self.bindings.lookup(logical, modifiers) {
+            Some(bound) => Some((logical, bound.clone())),
+            None => Some((chord_key, self.bindings.lookup(chord_key, modifiers)?.clone())),
+        }
+    }
+
     /// Answers whether the action took the key. An action may decline, and
     /// a declined action is as if the key were unbound: the press continues
     /// down the chain to the keytab, so `Alt+PageUp` with no bank drawn
     /// still reaches the program as its own escape, and a window key with
     /// no shell to send it to reaches the program the same way. The digit
     /// chords keep `chord_digit`'s side effect of arming the release edge.
-    fn run_action(&mut self, action: Action, logical: &winit::keyboard::Key) -> bool {
+    pub(super) fn run_action(&mut self, action: Action, logical: &winit::keyboard::Key) -> bool {
         match action {
             Action::SelectChannel | Action::StoreChannel => {
                 let Key::Character(c) = logical else {

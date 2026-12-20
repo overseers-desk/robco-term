@@ -16,6 +16,7 @@ mod key_bindings;
 mod keyboard_scroll;
 mod meta_keys;
 mod one_instance;
+mod osd_bank;
 mod pointer;
 mod pointer_live_settings;
 mod profile_cli;

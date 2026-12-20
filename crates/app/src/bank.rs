@@ -136,12 +136,6 @@ impl BankPager {
         true
     }
 
-    /// Nothing measures the bank: every slot is one page, numbered as
-    /// itself. Returns whether the count moved.
-    pub fn settle_without_bank<S>(&mut self, channels: &Channels<S>) -> bool {
-        self.settle(Some(CHANNEL_CAP as i32), Numbering::Slot, channels)
-    }
-
     /// Resolves the flattened index against the model as it stands.
     pub fn view<S>(&self, channels: &Channels<S>) -> BankView {
         let table = channels.view_pages(self.rows_visible);
@@ -172,6 +166,17 @@ impl BankPager {
     pub fn step<S>(&mut self, direction: i32, channels: &Channels<S>) {
         let count = self.view(channels).page_count;
         self.page_index = (self.page_index + direction).clamp(0, count - 1);
+    }
+
+    /// The last slot `bank`'s pages reach, which is as far as a row can be
+    /// walked to. Under slot numbers a chord names slots past it, the whole
+    /// bank being its range, so a store can land beyond the pages.
+    pub fn stretch<S>(&self, bank: BankId, channels: &Channels<S>) -> u32 {
+        channels
+            .view_pages(self.rows_visible)
+            .iter()
+            .find(|view| view.bank == bank)
+            .map_or(0, |view| ((view.count * view.rows).max(0) as u32).min(CHANNEL_CAP))
     }
 
     /// The bank turns to the page holding `slot` of `bank`: that bank's
@@ -290,18 +295,18 @@ impl BankPager {
 
     /// The press of a preset: a dark slot starts a session on it, an open one
     /// comes to the screen. The press lands on the bank on view, so this is
-    /// where a viewed bank takes the air.
+    /// where a viewed bank takes the air. Answers whether it landed.
     pub fn press<S>(
         &self,
         channels: &mut Channels<S>,
         channel: u32,
         session: impl FnOnce() -> Option<S>,
-    ) {
+    ) -> bool {
         let bank = self.view(channels).bank;
         if channels.slot_title(bank, channel).is_none() {
-            channels.open_channel(bank, channel, session);
+            channels.open_channel(bank, channel, session)
         } else {
-            channels.select_channel(bank, channel);
+            channels.select_channel(bank, channel)
         }
     }
 }
@@ -480,7 +485,7 @@ mod tests {
         let (a, b) = (attached[0], attached[1]);
         set.select_bank(b);
         let mut bank = BankPager::new();
-        assert!(!bank.settle_without_bank(&set), "one page already");
+        assert_eq!(bank.rows_visible(), CHANNEL_CAP as i32, "every slot one page");
         bank.ensure_visible(&set);
         assert_eq!(bank.view(&set).bank, b);
         set.collapse_bank(a, None);
