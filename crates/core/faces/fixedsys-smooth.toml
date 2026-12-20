@@ -1,0 +1,6 @@
+name = "FIXEDSYS_SMOOTH"
+text = "Fixedsys Smooth"
+file = "consoleet-fixedsys/consoleet_fxv.otf"
+pixel_size = 32
+low_resolution = false
+fallback_name = "UNIFONT"
