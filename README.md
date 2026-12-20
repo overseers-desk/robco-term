@@ -28,18 +28,18 @@ one is a starting point you adjust rather than a fixed skin.
 
 The type is real work rather than a font pick. Bitmap faces are drawn from
 their embedded strikes at integer scale, so an 8-pixel face renders as
-8-pixel pixels and not as a blurred outline pretending to be one.
-
-**The line.** Ask for it and the terminal reads a local shell no faster than
-a wire would have delivered it, at a baud rate you pick. Off unless you turn
-it on.
+8-pixel pixels and not as a blurred outline pretending to be one. That
+holds on a flat screen with no frame. Curvature and a frame both resample
+the picture to fit it on the glass.
 
 **The chassis.** Three ship: `Annunciator`, `Slide Rule` and
 `Switchboard`. Each has its own casting, bezel, furniture and channel bank,
 and each marks the live channel its own way (a glow, a pointer, a thrown
 switch). The chassis is drawn outside the CRT chain, so it stays
-straight while the picture behind the glass bulges. Turn it off and the tube
-stands bare in its own moulding.
+straight while the picture behind the glass bulges. Its glass always sits
+inside a frame, so even a flat screen loses exact pixels in it: the picture
+is shrunk slightly to clear the bezel. Turn it off and the tube stands bare
+in its own moulding.
 
 **Channels.** Every session gets a numbered slot on the bank. `Alt`+digit
 brings a slot to the screen; `Alt`+`Shift`+digit moves what is on screen onto
@@ -71,6 +71,10 @@ fingerprint and asks yes or no, a typed `yes` recording it in your
 `known_hosts`; a changed key is refused, always. `docs/ssh.md` has the
 whole contract, including how `~/.ssh/config` is read whole, or refused
 by the name of the directive it cannot honour.
+
+**Serial line speed.** Ask for it and the terminal reads a local shell no
+faster than a wire would have delivered it, at a baud rate you pick. Off
+unless you turn it on.
 
 ## Will it run here
 
