@@ -24,9 +24,20 @@ git tag v<VERSION> && git push origin refs/tags/v<VERSION>
 gh release create v<VERSION> --title "RobCo Terminal <VERSION>" -F <notes file>
 ```
 
-The release is created empty: the tag push above triggers `.github/workflows/release.yml`, which carries all three platforms and waits for the release to exist before uploading, so run `gh release create` promptly after the push rather than long after it. Its `windows` job builds the embedded-settings exe, proves the payload with `--settings-selftest`, and uploads `robco-term-<VERSION>-windows-x86_64.exe`. Its `macos` job builds the terminal and the self-contained settings image on `macos-latest`, runs the image's own `--selftest`, bundles both into `RobCo Terminal.app` via `packaging/macos/bundle.sh`, and uploads `robco-term-<VERSION>-macos-arm64.dmg` (Apple Silicon; an Intel or universal build is unbuilt). Its `linux` job uploads `robco-term-<VERSION>-linux-x86_64.tar.gz` and `robco-term_<VERSION>_amd64.deb`. The Windows exe and the disk image are unsigned: Windows meets SmartScreen once, and macOS calls the app damaged and refuses it until the user clears the quarantine attribute (`xattr -dr com.apple.quarantine`, as the README's Installing section shows), which the notes have to say. Nothing to fetch or stamp by hand for any of them; check the workflow run finished before moving on to Verify below.
+The release is created empty: the tag push above triggers `.github/workflows/release.yml`, which carries all three platforms and waits for the release to exist before uploading, so run `gh release create` promptly after the push rather than long after it. Its `windows` job builds the embedded-settings exe, proves the payload with `--settings-selftest`, and uploads `robco-term-<VERSION>-windows-x86_64.exe`. Its `macos` job builds the terminal and the self-contained settings image on `macos-latest`, runs the image's own `--selftest`, bundles both into `RobCo Terminal.app` via `packaging/macos/bundle.sh`, and uploads `robco-term-<VERSION>-macos-arm64.dmg` (Apple Silicon; an Intel or universal build is unbuilt). Its `linux` job uploads `robco-term-<VERSION>-linux-x86_64.tar.gz` and `robco-term_<VERSION>_amd64.deb`. The Windows exe and the disk image are unsigned. Mention SmartScreen and link to [macOS first launch](#macos-first-launch) in the release notes. Nothing to fetch or stamp by hand for any of them; check the workflow run finished before moving on to Verify below.
 
 Write the notes for the stranger on the releases page: what each asset is, what it needs, and what is honestly untested. A recut (assets or notes corrected after publish) keeps the version number: `gh release upload`/`delete-asset`/`edit` against the same tag.
+
+## macOS first launch
+
+Open the Apple Silicon `.dmg` and drag RobCo Terminal into Applications. The
+app is unsigned, so macOS can report that it “is damaged and can’t be opened.”
+For a copy downloaded from the project's releases page, use this first-launch
+command.
+
+```console
+xattr -dr com.apple.quarantine "/Applications/RobCo Terminal.app"
+```
 
 ## Verify
 

@@ -263,6 +263,9 @@ digit only says so.
 
 ## On an attachment
 
+Control mode needs tmux 3.3 or later on the machine running the server.
+Hyperlinks in a tmux window need tmux 3.4 or later.
+
 The channel you type `tmux -CC` in stays on its own bank as the
 attachment's carrier. Its pty carries the control-mode protocol itself, so
 while the attachment lasts it takes no key, but it takes the air like any
