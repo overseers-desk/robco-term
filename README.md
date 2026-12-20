@@ -33,4 +33,4 @@ Grab the `.deb` or tarball on Linux, run the `.exe` on Windows, or open the `.dm
 
 [Controls](docs/controls.md) · [Configuration](docs/config.md) · [MIT license](LICENSE)
 
-CRT visuals inspired by [cool-retro-term](https://github.com/Swordfish90/cool-retro-term). Terminal emulation powered by [Rio](https://github.com/raphamorim/rio).
+CRT visuals inspired by [cool-retro-term](https://github.com/Swordfish90/cool-retro-term). Terminal emulation powered by [Rio](https://github.com/raphamorim/rio). Visuals borrowed from [Cool-Retro-Term](https://github.com/swordfish90/cool-retro-term)
