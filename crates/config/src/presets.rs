@@ -18,7 +18,9 @@
 //! name. The first screen of the first group is the default screen.
 //!
 //! A chassis kit is everything one shell comes with: its channel indicator,
-//! its channel display, its bezel and its bank face.
+//! its channel display, its bezel and its bank face. Each shell, and the
+//! OSD that `shown = false` is, has a one-line description, which the
+//! settings window shows where its Shell row offers it.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -284,6 +286,29 @@ pub fn chassis_kits() -> Vec<ChassisSettings> {
         },
     ]
 }
+
+/// What the settings window says of a shell where its Shell row offers it.
+pub fn shell_description(shell: Shell) -> &'static str {
+    match shell {
+        Shell::Annunciator => {
+            "A patinated plate of LED windows; the channel on screen glows hotter than the rest."
+        }
+        Shell::SlideRule => {
+            "Bare gunmetal with LED windows; a selector rides a rail to the channel on screen."
+        }
+        Shell::Switchboard => {
+            "Dark gunmetal with a toggle switch and a tape title per channel; the channel on screen has its switch thrown."
+        }
+    }
+}
+
+/// The name the settings window's Shell row gives `shown = false`: no
+/// chassis drawn, and the bank raised over the glass as the OSD bank.
+pub const OSD: &str = "OSD";
+
+/// What the settings window says of the OSD. `Ctrl+Shift+B` is the shipped
+/// `fold_bank` chord on every platform.
+pub const OSD_DESCRIPTION: &str = "Ctrl+Shift+B to see OSD menu";
 
 #[cfg(test)]
 mod tests {

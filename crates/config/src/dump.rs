@@ -20,7 +20,8 @@
 //! user's own last, each naming its screens in the order offered and giving
 //! a `descriptions` list and a `files` list (each screen's file name, which
 //! names its picture; for a user's screen its full path) in the same order,
-//! `[[fonts]]`
+//! `[chassis_descriptions]` a line for each name the settings window's
+//! Shell row offers, the shells and `OSD`, `[[fonts]]`
 //! the bundled font catalogue, and `[values]` the admissible strings for
 //! each enum key.
 //!
@@ -85,6 +86,7 @@ struct Dump {
     screen_presets: Vec<ScreenSettings>,
     screen_groups: Vec<ScreenGroupListing>,
     chassis_kits: Vec<ChassisSettings>,
+    chassis_descriptions: std::collections::BTreeMap<String, &'static str>,
     fonts: Vec<FontListing>,
     values: Values,
 }
@@ -115,6 +117,17 @@ pub fn dump(fonts: Vec<FontListing>, config_dir: Option<&std::path::Path>) -> St
             })
             .collect(),
         chassis_kits: crate::presets::chassis_kits(),
+        chassis_descriptions: SHELLS
+            .iter()
+            .map(|&shell| {
+                let name = serde_json::to_value(shell).expect("a shell serializes");
+                (
+                    name.as_str().expect("a shell is a string").to_string(),
+                    crate::presets::shell_description(shell),
+                )
+            })
+            .chain([(crate::presets::OSD.to_string(), crate::presets::OSD_DESCRIPTION)])
+            .collect(),
         fonts,
         values: Values {
             rasterization: RASTERIZATIONS.to_vec(),
@@ -260,6 +273,18 @@ mod tests {
 
         let kits = doc["chassis_kits"].as_array_of_tables().unwrap();
         assert_eq!(kits.len(), crate::presets::chassis_kits().len());
+
+        // A description for each shell and for the OSD, under the name the
+        // Shell row offers it by.
+        let described = doc["chassis_descriptions"].as_table().unwrap();
+        let mut names: Vec<&str> = described.iter().map(|(name, _)| name).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["OSD", "annunciator", "slide-rule", "switchboard"]);
+        assert!(described.iter().all(|(_, d)| !d.as_str().unwrap().is_empty()));
+        assert_eq!(
+            described["OSD"].as_str(),
+            Some(crate::presets::OSD_DESCRIPTION)
+        );
 
         assert_eq!(doc["screen"]["name"].as_str(), Some(shipped.as_str()));
         assert_eq!(

@@ -113,6 +113,11 @@ file names it.
 
 Shells: `annunciator`, `slide-rule`, `switchboard`.
 
+The settings window's Shell row offers the three shells and `OSD`. The
+OSD chassis is `shown = false`: no chassis is drawn, and `Ctrl`+`Shift`+`B`
+raises the bank over the glass. Under the row stands one line on the
+chassis chosen.
+
 ## Profiles
 
 A **profile** is a whole appliance kept under a name of your own: a screen
@@ -281,7 +286,7 @@ is on air.
 
 | Key | Default | What it does |
 |---|---|---|
-| `shown` | `true` | Whether the chassis is drawn around the tube at all. With it off, the tube stands bare in its own moulding, and the `[screen]` table's frame keys govern rather than `[chassis]`'s (see `[screen]`). No bank stands beside the tube; `Ctrl`+`Shift`+`B` raises it over the glass instead, as the OSD bank ([controls.md](controls.md#the-osd-bank)). The settings window offers it as the Shell row's `none`. |
+| `shown` | `true` | Whether the chassis is drawn around the tube at all. With it off, the tube stands bare in its own moulding, and the `[screen]` table's frame keys govern rather than `[chassis]`'s (see `[screen]`). No bank stands beside the tube; `Ctrl`+`Shift`+`B` raises it over the glass instead, as the OSD bank ([controls.md](controls.md#the-osd-bank)). The settings window lists this as a chassis of its own, `OSD`, in the Shell row beside the shells; `shown = false` is how this file spells that choice. |
 | `shell` | `"annunciator"` | Which kit paints the body: `annunciator`, `slide-rule`, or `switchboard`. Note the hyphen. It also selects the kit the rest of the table is measured against. See above. |
 | `channel_indicator` | `"glow"` | How the bank marks the live channel: `glow`, `pointer`, or `switch`. |
 | `channel_display` | `"led"` | What the bank's channel windows are made of: `led` or `tape`. |

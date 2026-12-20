@@ -32,7 +32,7 @@ namespace eval ::rcsettings::model {
         ssh_default ssh_hosts row_spec set_ssh_default add_ssh_host \
         remove_ssh_host set_ssh_host \
         load_schema shipped has_default table_keys screen_names has_screen \
-        screen_groups \
+        screen_groups chassis_description \
         kit enum enum_names fonts face_size face_kind system_fonts \
         system_fonts_text installed
 
@@ -68,6 +68,8 @@ namespace eval ::rcsettings::model {
     # screen name -> its file's name, from each group's parallel `files`.
     variable Files [dict create]
     variable Kits [dict create]
+    # Shell row entry -> description: each shell, and `OSD`.
+    variable ChassisDescriptions [dict create]
     variable Values [dict create]
     variable Fonts {}
 
@@ -93,6 +95,7 @@ namespace eval ::rcsettings::model {
         variable Descriptions
         variable Files
         variable Kits
+        variable ChassisDescriptions
         variable Values
         variable Fonts
         set parsed [::tomledit::parse $text]
@@ -124,6 +127,12 @@ namespace eval ::rcsettings::model {
         set Kits [dict create]
         foreach entry [dict get $parsed arrays chassis_kits] {
             dict set Kits [::tomledit::plain [dict get $entry shell]] $entry
+        }
+        set ChassisDescriptions [dict create]
+        if {[dict exists $parsed tables chassis_descriptions]} {
+            dict for {name raw} [dict get $parsed tables chassis_descriptions] {
+                dict set ChassisDescriptions $name [::tomledit::plain $raw]
+            }
         }
         set Values [dict create]
         dict for {name raw} [dict get $parsed tables values] {
@@ -208,6 +217,16 @@ namespace eval ::rcsettings::model {
     proc screen_file {name} {
         variable Files
         if {[dict exists $Files $name]} { return [dict get $Files $name] }
+        return ""
+    }
+
+    # What the dump says of a Shell row entry, or "" for one it says nothing
+    # of (an older binary's dump carries no descriptions).
+    proc chassis_description {name} {
+        variable ChassisDescriptions
+        if {[dict exists $ChassisDescriptions $name]} {
+            return [dict get $ChassisDescriptions $name]
+        }
         return ""
     }
 
@@ -587,19 +606,19 @@ namespace eval ::rcsettings::model {
         return [commit $text]
     }
 
-    # The Shell row's value: the shell, or `none` while no chassis is drawn.
+    # The Shell row's value: the shell, or `OSD` while no chassis is drawn.
     proc shell {} {
         expr {[effective chassis shown] eq "true"
-            ? [effective chassis shell] : "none"}
+            ? [effective chassis shell] : "OSD"}
     }
 
     # Choosing a shell shows its kit whole: `[chassis]` loses every key
-    # this tool knows and the shell moves, in one write. `none` takes the
+    # this tool knows and the shell moves, in one write. `OSD` takes the
     # chassis away and leaves the rest of the table as it is, so choosing a
     # shell again is what brings a kit back.
     proc set_shell {shell} {
         set text [edit_base]
-        if {$shell eq "none"} {
+        if {$shell eq "OSD"} {
             return [commit [::tomledit::put $text chassis.shown false]]
         }
         kit $shell

@@ -69,6 +69,13 @@ test schema-1.1b {every screen's file name comes from the dump; an unknown name 
         [::rcsettings::model::screen_file {No Such Screen}]
 } -result {-1 {}}
 
+test schema-1.1c {every entry of the Shell row has a description from the dump; an unknown name has none} -constraints realBinary -body {
+    list [lmap name [list {*}[::rcsettings::model::enum shell] OSD] {
+            expr {[::rcsettings::model::chassis_description $name] ne ""}
+        }] \
+        [::rcsettings::model::chassis_description none]
+} -result {{1 1 1 1} {}}
+
 test schema-1.2 {fonts are catalogue key and display name} -constraints realBinary -body {
     lsearch -inline -index 0 [::rcsettings::model::fonts] COZETTE_SCALED
 } -result {COZETTE_SCALED Cozette 13 true 13}
@@ -269,14 +276,14 @@ test shell-7.2 {choosing a shell drops what was tuned on the last one} -constrai
         [::rcsettings::model::effective chassis frame_color]
 } -result {{#a77d37} {} #001735}
 
-test shell-7.3 {none takes the chassis away and keeps its table} -constraints realBinary -setup {
+test shell-7.3 {OSD takes the chassis away and keeps its table} -constraints realBinary -setup {
     with_config "\[chassis\]\nshell = \"switchboard\"\nframe_color = \"#123456\"\n"
 } -body {
-    ::rcsettings::model::set_shell none
+    ::rcsettings::model::set_shell OSD
     list [::rcsettings::model::shell] \
         [::rcsettings::model::effective chassis shell] \
         [::rcsettings::model::effective chassis frame_color]
-} -result {none switchboard #123456}
+} -result {OSD switchboard #123456}
 
 # The rows as the tab draws them: the host of each, and which one the
 # file's `default` puts the check on.

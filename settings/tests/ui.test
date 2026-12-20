@@ -38,7 +38,7 @@ testConstraint tearOff [testConstraint menuColumns]
 # The keys the form deliberately does not show, and why. The first four are
 # what docs/config.md marks as read by nothing in this build;
 # `screen.name` is the screen picker rather than a row of its own;
-# and `chassis.shown` is the Shell row's `none`.
+# and `chassis.shown` is the Shell row's `OSD`.
 set ::unshown {
     general {show_menubar use_custom_command custom_command}
     screen  {blinking_cursor name}
@@ -850,6 +850,25 @@ test shell-9.1 {the shell row brings its kit, repaints the chassis rows and leav
         [::rcsettings::model::effective screen bloom]
 } -cleanup {destroy .t91} -result {tape tape {Deep Blue} 0.9}
 
+test shell-9.2 {under the Shell row, the chosen chassis's description in a frame titled with its name} -constraints {tk realBinary} -body {
+    sf_init ""
+    sf_reset_state
+    sf_build_pages .t92a
+    set about [dict get $::rcsettings::ui::form::Rows chassis.shell about]
+    set seen {}
+    foreach name {annunciator OSD switchboard} {
+        if {$name ne "annunciator"} {
+            ::rcsettings::ui::form::set_value chassis.shell $name
+        }
+        lappend seen [list [$about cget -text] \
+            [expr {[$about.text cget -text]
+                eq [::rcsettings::model::chassis_description $name]}]]
+    }
+    list [[dict get $::rcsettings::ui::form::Rows chassis.shell control] cget -values] \
+        $seen [winfo class $about] \
+        [::rcsettings::model::chassis_description OSD]
+} -cleanup {destroy .t92a} -result {{annunciator slide-rule switchboard OSD} {{annunciator 1} {OSD 1} {switchboard 1}} TLabelframe {Ctrl+Shift+B to see OSD menu}}
+
 test screen-9.3 {choosing a screen leaves the chassis as it stands} -constraints {tk realBinary} -body {
     sf_init "\[chassis\]\nshell = \"slide-rule\"\nframe_color = \"#123456\"\n"
     sf_reset_state
@@ -978,7 +997,7 @@ test moulding-9.2 {the moulding rows write whichever frame is showing} -constrai
     sf_init ""
     sf_reset_state
     sf_build_pages .t92
-    ::rcsettings::ui::form::set_value chassis.shell none
+    ::rcsettings::ui::form::set_value chassis.shell OSD
     ::rcsettings::ui::form::set_value frame.frame_size 0.55
     set bare [::tomledit::get [::tomledit::read_file $::sfpath] screen.frame_size]
     set greyed [[dict get $::rcsettings::ui::form::Rows chassis.channel_display control] instate disabled]

@@ -51,7 +51,8 @@ namespace eval ::rcsettings::ui::form {
     # `frame.` names the moulding around the glass, which is the chassis's
     # while one is drawn and the screen's own while none is: one group, whose
     # rows write whichever of the two is showing (`row_table`). The Shell
-    # row offers `none` beside the shells, which is `chassis.shown`.
+    # row offers `OSD` beside the shells, which is `chassis.shown`, and
+    # under it the chosen one's description.
     variable Layout {
         screen {
             {
@@ -395,7 +396,7 @@ proc ::rcsettings::ui::form::wheel {canvas delta} {
 # has no number of its own, and the reset arrow. Five columns for every row of
 # every group, so the controls line up down the page. Returns the number of
 # grid lines the row took, which is two for a font row with a choice of lists
-# and one for every other.
+# and for the Shell row with its description, and one for every other.
 proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
     variable Rows
     variable Order
@@ -529,7 +530,7 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
             # take any value of.
             set names [expr {$kind eq "choice" ? $arg
                 : [::rcsettings::model::enum $key]}]
-            if {$kind eq "shell"} { lappend names none }
+            if {$kind eq "shell"} { lappend names OSD }
             set w $g.ctl_$key
             ttk::combobox $w -state readonly -values $names -exportselection 0
             bind $w <<ComboboxSelected>> \
@@ -645,13 +646,34 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
         }
     }
     grid $reset -row $r -column 4 -sticky e
+    set lines [expr {[dict exists $row kinds] ? 2 : 1}]
+
+    if {$kind eq "shell"} {
+        # The chosen chassis's description in a frame titled with its name,
+        # as the screen picker shows a screen that has no picture, wrapped
+        # to the width the row's columns give it.
+        set about $g.about_$key
+        ttk::labelframe $about -text ""
+        ttk::label $about.text -justify left -anchor nw
+        pack $about.text -fill both -expand 1 -padx 6 -pady 4
+        bind $about <Configure> \
+            [list ::rcsettings::ui::form::wrap_about $about %w]
+        grid $about -row [expr {$r + $lines}] -column 1 -columnspan 3 \
+            -sticky ew -pady {2 4} -padx {0 4}
+        dict set row about $about
+        incr lines
+    }
 
     dict set Rows $id $row
     dict lappend Order $page $id
     if {$kind eq "font"} {
         foreach k $arg { fill_font_menu $id $k }
     }
-    expr {[dict exists $row kinds] ? 2 : 1}
+    return $lines
+}
+
+proc ::rcsettings::ui::form::wrap_about {about width} {
+    $about.text configure -wraplength [expr {max($width - 24, 1)}]
 }
 
 # The list a font row shows: its one list, or for the screen's Font row the
@@ -865,7 +887,7 @@ proc ::rcsettings::ui::form::on_reset {id} {
     if {[dict get $row kind] eq "shell"} {
         if {![shell_pinned]} { return }
         set_value $id [expr {[::rcsettings::model::base chassis shown] eq "true"
-            ? [::rcsettings::model::base chassis shell] : "none"}]
+            ? [::rcsettings::model::base chassis shell] : "OSD"}]
     } elseif {![::rcsettings::model::pinned $table $key]} {
         return
     } elseif {![write $id [list ::rcsettings::model::reset $table $key]]} {
@@ -1200,6 +1222,12 @@ proc ::rcsettings::ui::form::refresh_row {id} {
                     $w set $value
                 }
                 [dict get $row readout] configure -text ""
+                if {[dict exists $row about]} {
+                    set about [dict get $row about]
+                    $about configure -text $value
+                    $about.text configure \
+                        -text [::rcsettings::model::chassis_description $value]
+                }
             }
             color {
                 if {[valid_colour $value]} {
@@ -1221,7 +1249,7 @@ proc ::rcsettings::ui::form::refresh_row {id} {
     [dict get $row reset] state [expr {$pinned ? "!disabled" : "disabled"}]
     variable BankRows
     if {$id in $BankRows} {
-        $w state [expr {[::rcsettings::model::shell] eq "none"
+        $w state [expr {[::rcsettings::model::shell] eq "OSD"
             ? "disabled" : "!disabled"}]
     }
 }
