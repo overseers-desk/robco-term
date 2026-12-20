@@ -22,8 +22,6 @@ use config::toml::Scalar;
 use winit::dpi::PhysicalPosition;
 use winit::event::MouseButton;
 
-use crate::shell::ShellEvent;
-
 use super::TerminalSurface;
 
 impl TerminalSurface {
@@ -211,19 +209,7 @@ impl TerminalSurface {
         // here so a drag that ends outside the strip still writes what it left.
         self.pending_led_characters = Some(update.led_characters);
         self.relayout();
-        if let Some(proxy) = self.shell_events.as_ref() {
-            // The drag re-based the configured count, so the bank's least
-            // moved with it: dragging below the display's own floor takes the
-            // hint down too, since the fit does not widen what a hand set.
-            let minimum = self
-                .chassis
-                .as_ref()
-                .map_or(update.bank_width, |c| c.min_bank_width());
-            let _ = proxy.send_event(ShellEvent::SetBankWidth {
-                width: update.bank_width,
-                minimum,
-            });
-        }
+        self.announce_bank_width();
         if let Some(window) = self.window.as_ref() {
             window.request_redraw();
         }

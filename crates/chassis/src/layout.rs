@@ -125,9 +125,10 @@ impl WindowLayout {
 }
 
 /// The window's least inner size: a bank of this width beside a well of this
-/// floor. The hint has to follow the seam drag, which is what
-/// `app::shell::Shell::set_bank_width` exists to do, and it has to follow the
-/// font, which is what `Chassis::set_well_minimum` exists to do.
+/// floor. The hint has to follow the bank, which a seam drag, a fold and a
+/// settings reload move and each window answers for itself
+/// (`Chassis::min_bank_width`), and it has to follow the font, which is what
+/// `Chassis::set_well_minimum` exists to do.
 ///
 /// Both arguments are in the same unit and the answer comes back in it.
 pub fn min_inner_size(bank_width: i32, well_minimum: (i32, i32)) -> (i32, i32) {
@@ -141,8 +142,8 @@ pub fn min_inner_size(bank_width: i32, well_minimum: (i32, i32)) -> (i32, i32) {
 /// and X11's `WM_NORMAL_HINTS` are measured in.
 ///
 /// The two arguments arrive in different units, each in the one it is exact
-/// in. The bank is logical because a shell holds one bank width for several
-/// windows and they need not share a scale factor, so the conversion happens
+/// in. The bank is logical because the chassis is laid out in logical pixels
+/// and the shell's windows need not share a scale factor, so the conversion happens
 /// here, at the one point that knows which window is being hinted;
 /// [`Chassis::bank_width_physical`](crate::chassis::Chassis::bank_width_physical)
 /// is the same conversion for a caller that wants the bank's own footprint to

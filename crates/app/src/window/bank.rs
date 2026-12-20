@@ -228,7 +228,6 @@ impl TerminalSurface {
         let folded = !chassis.is_folded();
         chassis.set_folded(folded);
         self.relayout();
-        self.announce_bank_width();
         true
     }
 

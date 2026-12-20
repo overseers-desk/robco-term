@@ -71,13 +71,12 @@
 //!
 //! Neither is the chassis's to discharge. [`SeamUpdate::led_characters`] has
 //! to reach the settings, because the seam is a settings edit and the
-//! configuration file is the source of truth; and
-//! [`SeamUpdate::bank_width`] has to reach `Shell::set_bank_width`, because the
-//! appliance draws the bank at that width and a window standing open has to
-//! redraw it as the drag moves. The window's minimum-size hint answers a
-//! different question -- the bank at its narrowest, from
-//! [`Chassis::min_bank_width`], not the width a drag just landed -- and does
-//! not move with this update. The chassis updates its own copy of the
+//! configuration file is the source of truth; and the bank the drag leaves
+//! ([`Chassis::opening_bank`]) has to reach `Shell::set_bank_width`, because
+//! the shell sizes the window opened next by it. The window's minimum-size
+//! hint answers a different question -- the bank at its narrowest, from
+//! [`Chassis::min_bank_width`], not the width a drag just landed -- and the
+//! shell asks the window for it. The chassis updates its own copy of the
 //! character count as it goes, so a settings reload that arrives later
 //! carrying the same value is a no-op rather than a jump.
 
@@ -289,8 +288,8 @@ impl Chassis {
     }
 
     /// Fold the bank away, or bring it back at its configured count.
-    /// Returns the bank width to hand `Shell::set_bank_width`, as a settings
-    /// reload does. With the chassis hidden there is no bank to fold, and
+    /// Returns the bank's width as it now stands, as a settings reload
+    /// does. With the chassis hidden there is no bank to fold, and
     /// the fold stays as it was, so a chassis shown later is not found
     /// folded by a key that showed nothing.
     pub fn set_folded(&mut self, folded: bool) -> u32 {
@@ -307,7 +306,7 @@ impl Chassis {
     }
 
     /// A settings reload, or a display kit re-measured after a font change.
-    /// Returns the bank width to hand `Shell::set_bank_width`.
+    /// Returns the bank's width as it now stands.
     pub fn apply_settings(&mut self, cfg: &Config, display: Display) -> u32 {
         self.cfg = cfg.clone();
         self.display = display;
@@ -420,6 +419,30 @@ impl Chassis {
         if !self.bank_stands() {
             return 0;
         }
+        self.least_bank_width()
+    }
+
+    /// The bank a window opened next stands with, in logical pixels: its
+    /// width at this window's fit, and its least. A new window opens with its
+    /// bank whatever this one's fold, so the fold does not enter; with the
+    /// chassis hidden no window has a bank, and both are zero.
+    ///
+    /// This is what `app::shell::Shell::set_bank_width` takes. The window's
+    /// own minimum-size hint is [`Chassis::min_bank_width`], which a fold
+    /// does take down.
+    pub fn opening_bank(&self) -> (u32, u32) {
+        if !self.cfg.chassis.shown {
+            return (0, 0);
+        }
+        (
+            self.geometry.implicit_width.max(0) as u32,
+            self.least_bank_width(),
+        )
+    }
+
+    /// [`Chassis::min_bank_width`] for a bank that stands, whether or not
+    /// this one does.
+    fn least_bank_width(&self) -> u32 {
         let least = self
             .configured_characters()
             .min(self.geometry.min_units)
@@ -631,6 +654,25 @@ mod tests {
         assert!(c.is_shown());
         assert_eq!(c.layout().crt.width, 840.0);
         assert_eq!(c.min_inner_size(), (474, 240));
+    }
+
+    #[test]
+    fn a_window_opened_next_gets_a_standing_bank_whatever_this_ones_fold() {
+        // The fold is this window's: it takes this window's hint down, and
+        // leaves the bank a new window opens with where it was.
+        let mut c = stock();
+        assert_eq!(c.opening_bank(), (184, 154));
+        c.set_folded(true);
+        assert_eq!(c.min_bank_width(), 0);
+        assert_eq!(c.opening_bank(), (184, 154));
+        c.set_folded(false);
+        assert_eq!(c.opening_bank(), (184, 154));
+
+        // A hidden chassis has no bank for any window.
+        let mut hidden = Config::default();
+        hidden.chassis.shown = false;
+        c.apply_settings(&hidden, Display::Led(LedMetrics::default()));
+        assert_eq!(c.opening_bank(), (0, 0));
     }
 
     #[test]

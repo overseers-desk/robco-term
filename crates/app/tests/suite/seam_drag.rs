@@ -16,6 +16,7 @@ use std::fs;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use app::overlay::GridSize;
 use app::settings::SettingsHandle;
 use app::shell::Surface;
 use app::window::TerminalSurface;
@@ -232,6 +233,53 @@ fn a_fold_gives_the_well_the_whole_window_and_an_unfold_the_bank_back() {
     let bank = surface.chassis().unwrap();
     assert!(!bank.is_folded());
     assert_eq!(bank.bank_width(), STOCK_BANK);
+}
+
+#[test]
+fn a_fold_takes_this_windows_hint_down_and_leaves_the_next_windows_bank_standing() {
+    let mut surface = surface();
+    surface.set_chassis(chassis(&Config::default()));
+    let least = surface.chassis().unwrap().min_bank_width();
+    assert!(least > 0);
+    assert_eq!(surface.bank_minimum(), least);
+    let opening = surface.chassis().unwrap().opening_bank();
+    assert_eq!(opening, (STOCK_BANK, least));
+
+    // Folded, this window keeps no bank; a window opened next still opens
+    // with one, and the shell is told the same bank it was.
+    assert!(surface.toggle_bank_fold());
+    assert_eq!(surface.bank_minimum(), 0);
+    assert_eq!(surface.chassis().unwrap().opening_bank(), opening);
+
+    assert!(surface.toggle_bank_fold());
+    assert_eq!(surface.bank_minimum(), least);
+}
+
+#[test]
+fn the_size_badge_counts_the_grid_the_session_is_given() {
+    let window = winit::dpi::PhysicalSize::new(WINDOW_W, WINDOW_H);
+    let mut surface = surface();
+    surface.set_chassis(chassis(&Config::default()));
+    // 1440 less the 205 px bank and 9 px of margin a side is 1217, which is
+    // 135 columns of 9; 768 less the margin is 750, which is 41 rows of 18.
+    // The whole window divided by the cell would say 160x42.
+    assert_eq!(
+        surface.grid_size(window),
+        GridSize {
+            columns: 135,
+            rows: 41
+        }
+    );
+
+    // Folded, the well is the whole window less the margin: 158 columns.
+    assert!(surface.toggle_bank_fold());
+    assert_eq!(
+        surface.grid_size(window),
+        GridSize {
+            columns: 158,
+            rows: 41
+        }
+    );
 }
 
 #[test]

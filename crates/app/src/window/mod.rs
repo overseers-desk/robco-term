@@ -109,6 +109,7 @@ use crate::chrome::Chrome;
 use crate::frame_stats::Mark;
 use crate::gpu::Gpu;
 use crate::opener::Opener;
+use crate::overlay::GridSize;
 use crate::settings::{self, SettingsHandle};
 use crate::shell::{ShellEvent, Surface, Tick};
 use crate::ssh::SshRequest;
@@ -624,9 +625,9 @@ pub struct TerminalSurface {
     /// The shape the window was last told to wear, so it is told only when
     /// the shape changes.
     pointer_shape: CursorIcon,
-    /// How this surface reaches its shell. The bank's width is the window's
-    /// minimum-width hint and the shell owns every window, so a seam drag has
-    /// to cross back ([`ShellEvent::SetBankWidth`]).
+    /// How this surface reaches its shell. The bank's width sizes the window
+    /// opened next and the shell opens every window, so a seam drag or a
+    /// settings change has to cross back ([`ShellEvent::SetBankWidth`]).
     shell_events: Option<EventLoopProxy<ShellEvent>>,
     /// The chords in force, and the `[bindings]` rows they were built from,
     /// so a reload that moved no row rebuilds nothing.
@@ -1601,10 +1602,10 @@ impl TerminalSurface {
 
     /// How this surface reaches its shell.
     ///
-    /// One event travels this way today: the bank's width, which is the
-    /// window's minimum-width hint and therefore the shell's to apply. A
-    /// surface with no proxy (every headless one) still drags its seam; the
-    /// hint is simply not a thing it has.
+    /// Among what travels this way: the bank's width, which sizes the window
+    /// opened next and is therefore the shell's to keep. A surface with no
+    /// proxy (every headless one) still drags its seam; a next window is
+    /// simply not a thing it has.
     pub fn set_shell_events(&mut self, proxy: EventLoopProxy<ShellEvent>) {
         self.shell_events = Some(proxy);
     }
@@ -1699,19 +1700,18 @@ impl TerminalSurface {
         self.settle_bank();
     }
 
-    /// Tell the shell what the bank now measures, and what it measures at its
-    /// narrowest: the first sizes a window opened next, the second is the
-    /// minimum-size hint's own term.
+    /// Tell the shell the bank a window opened next stands with: its width,
+    /// which sizes that window, and its least, which floors it. This window's
+    /// fold is not in it; its own hint the shell asks it for
+    /// ([`Surface::bank_minimum`]).
     fn announce_bank_width(&self) {
         let (Some(proxy), Some(chassis)) = (self.shell_events.as_ref(), self.chassis.as_ref())
         else {
             return;
         };
+        let (width, minimum) = chassis.opening_bank();
         if proxy
-            .send_event(ShellEvent::SetBankWidth {
-                width: chassis.bank_width(),
-                minimum: chassis.min_bank_width(),
-            })
+            .send_event(ShellEvent::SetBankWidth { width, minimum })
             .is_err()
         {
             log::debug!("the shell is gone; the bank width has nowhere to go");
@@ -2447,10 +2447,24 @@ impl Surface for TerminalSurface {
     }
 
     fn cell_size(&self) -> winit::dpi::PhysicalSize<u32> {
-        // The same arithmetic the grid is divided by, so the overlay's cell
-        // count and the session's cannot disagree.
+        // The same arithmetic the grid is divided by.
         let (width, height) = self.well.physical_cell();
         winit::dpi::PhysicalSize::new(u32::from(width).max(1), u32::from(height).max(1))
+    }
+
+    fn grid_size(&self, _window: winit::dpi::PhysicalSize<u32>) -> GridSize {
+        // The well's grid, which `resized` has just divided off the window:
+        // the bank's column and the margin are not the glass's, and this is
+        // the size every session is given (`sync_geometry`).
+        let size = self.well.term_size();
+        GridSize {
+            columns: u32::try_from(size.cols()).unwrap_or(u32::MAX),
+            rows: u32::try_from(size.rows()).unwrap_or(u32::MAX),
+        }
+    }
+
+    fn bank_minimum(&self) -> u32 {
+        self.chassis.as_ref().map_or(0, Chassis::min_bank_width)
     }
 
     fn well_minimum(&self) -> winit::dpi::PhysicalSize<u32> {

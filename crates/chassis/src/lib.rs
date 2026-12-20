@@ -56,8 +56,10 @@
 //! 4. Draw: the chain's own uniforms over the well, completed by
 //!    [`frame::frame_params`] when the shell's bezel is its body, and
 //!    [`frame::chassis_params`] over the bank column.
-//! 5. Hand `implicit_width` to `app::shell::Shell::set_bank_width`, so the
-//!    window's minimum-size hint follows.
+//! 5. Hand [`chassis::Chassis::opening_bank`] to
+//!    `app::shell::Shell::set_bank_width`, so a window opened next is sized
+//!    for the bank, and answer the window's minimum-size hint with
+//!    [`chassis::Chassis::min_bank_width`].
 //!
 //! A seam drag re-enters at step 1 with a new character count. See [`seam`] for
 //! why that loop is stable rather than drifting.

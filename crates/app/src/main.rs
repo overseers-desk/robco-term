@@ -338,8 +338,8 @@ fn main() -> ExitCode {
         }
     };
 
-    // What the first window's minimum-size hint reserves for the channel bank,
-    // before any surface exists to measure one: the chassis the shipped or the
+    // The channel bank the first window opens with, before any surface
+    // exists to measure one: the chassis the shipped or the
     // user's profile asks for. The bank's width does not depend on the window's
     // size, so the default size is only there to build a chassis at all. Every
     // later change -- a settings reload, a seam drag -- reaches the shell as
@@ -397,7 +397,7 @@ fn main() -> ExitCode {
         f64::from(default_width),
         f64::from(default_height),
     );
-    let (bank_width, bank_minimum) = (bank.bank_width(), bank.min_bank_width());
+    let (bank_width, bank_minimum) = bank.opening_bank();
 
     let (event_loop, proxy) = match Shell::event_loop() {
         Ok(pair) => pair,

@@ -128,18 +128,37 @@ pub trait Surface {
     fn scale_factor_changed(&mut self, _scale_factor: f64) {}
     /// Draw one frame.
     fn redraw(&mut self) {}
-    /// The size of one character cell in physical pixels, which is what
-    /// turns a window size into the grid size the overlay prints. The
-    /// renderer answers this from the real font metrics; the default is the
-    /// 8x16 of a stock VGA text mode, so the shell has an answer before
-    /// there is a font.
+    /// The size of one character cell in physical pixels, which the
+    /// defaults of [`Surface::grid_size`] and [`Surface::well_minimum`]
+    /// divide and multiply by: the 8x16 of a stock VGA text mode, so a
+    /// surface with no font still has a grid.
     fn cell_size(&self) -> PhysicalSize<u32> {
         PhysicalSize::new(8, 16)
+    }
+    /// The grid the glass holds in a window of `window` physical pixels: the
+    /// columns and rows the session is given, which the size badge prints.
+    ///
+    /// The default divides the whole window by [`Surface::cell_size`], which
+    /// is the grid of a surface that is all well. A surface that stands its
+    /// screen beside a bank, or insets it by a margin, answers with the
+    /// grid it gives its session.
+    fn grid_size(&self, window: PhysicalSize<u32>) -> GridSize {
+        grid_size(window, self.cell_size())
+    }
+    /// The channel bank this window keeps at its narrowest, in logical
+    /// pixels: the bank term of its minimum-size hint, zero when no bank
+    /// stands in it.
+    ///
+    /// The window's own, like [`Surface::well_minimum`]: whether a bank
+    /// stands is this window's state, a fold in one window leaving another's
+    /// bank standing.
+    fn bank_minimum(&self) -> u32 {
+        0
     }
     /// The least screen well this surface will work in, in physical pixels:
     /// the room a `term::FLOOR_COLS` x `term::FLOOR_ROWS` grid takes at the
     /// font it is drawing with, which is what the window's minimum-size hint
-    /// reserves beside the channel bank.
+    /// reserves beside the channel bank ([`Surface::bank_minimum`]).
     ///
     /// The default answers it for the default cell, through the same
     /// arithmetic the real surface uses, so a shell whose windows are empty
@@ -206,21 +225,25 @@ impl Surface for EmptySurface {}
 pub enum ShellEvent {
     /// Another launch of this binary asked for a window.
     NewWindow(NewWindow),
-    /// A surface's seam drag re-fitted the channel bank, in logical pixels.
+    /// A surface re-measured the channel bank a window opened next stands
+    /// with, in logical pixels (`chassis::Chassis::opening_bank`): a seam
+    /// drag re-fitted it, or a settings change moved or hid it.
     ///
-    /// This is a surface reaching its shell, and it exists because the two
-    /// halves of one rule live on opposite sides of the seam: the bank's width
-    /// is the chassis's (`chassis::Chassis`), and the minimum-size hint that
-    /// stops the window being dragged under the well's floor from the other
-    /// side is the shell's, because the shell owns the windows. A surface holds
-    /// an `EventLoopProxy` rather than a `&mut Shell` for the ordinary reason:
-    /// the shell owns the surface, so the arrow cannot run the other way
-    /// directly.
+    /// This is a surface reaching its shell, because the bank's width is the
+    /// chassis's and the size a window opens at is the shell's, which opens
+    /// the windows. It names no window and needs none: the width is a setting
+    /// every window shares, and a new window opens with its bank whatever the
+    /// fold of the window that measured it. Each standing window's own
+    /// minimum-size hint is not carried here; the shell asks the window
+    /// ([`Surface::bank_minimum`]). A surface holds an `EventLoopProxy`
+    /// rather than a `&mut Shell` for the ordinary reason: the shell owns the
+    /// surface, so the arrow cannot run the other way directly.
     SetBankWidth {
-        /// The bank as it now stands, which sizes a window opened next.
+        /// The bank standing at its fit, which sizes a window opened next.
         width: u32,
-        /// The bank at its narrowest, which is the hint's own term: a bank
-        /// fitted to a window cannot set the floor that window is held to.
+        /// The bank at its narrowest, which is the floor that window opens
+        /// at: a bank fitted to a window cannot set the floor that window is
+        /// held to.
         minimum: u32,
     },
     /// Open the settings window: a right-click on a surface's glass, or the
@@ -258,34 +281,31 @@ pub struct ShellConfig {
     /// only: `--ssh`'s spelling, parsed. `None` leaves it to start where
     /// every other window starts ([`SurfaceFactory`]).
     pub ssh: Option<crate::ssh::SshRequest>,
-    /// The channel bank's width in *logical* pixels, which sets the
-    /// minimum-width hint. Zero when no bank stands, i.e. the chassis is
-    /// hidden; each window scales it by its own factor at the hint site
-    /// (`chassis::layout::min_inner_size_physical`).
+    /// The channel bank a window opened next stands with, in *logical*
+    /// pixels, which the size it opens at reserves beside the well. Zero when
+    /// the chassis is hidden: hiding the chassis takes the bank with it, so
+    /// that is no bank rather than a bank of no width. A fold is not in it,
+    /// because a new window opens with its bank.
     ///
-    /// Real now: a window standing in a chassis draws the bank column
-    /// (`app::chrome`), so the room the hint reserves is room the appliance
-    /// uses. On the shipped profile that is 247 px, which is the annunciator's
-    /// furniture around twelve characters of the measured lamp cell, and a
-    /// minimum width of 567. A shell whose windows are empty
-    /// ([`ShellConfig::empty`], the contract harness's shape) keeps it at zero,
-    /// and so does a profile with `chassis.shown = false`: hiding
-    /// the chassis takes the bank with it, so that is no bank rather than a
-    /// bank of no width.
+    /// On the shipped profile that is 247 px, which is the annunciator's
+    /// furniture around twelve characters of the measured lamp cell. A shell
+    /// whose windows are empty ([`ShellConfig::empty`], the contract
+    /// harness's shape) keeps it at zero.
     ///
-    /// It moves at runtime, because the seam drag re-fits the strips: a surface
-    /// sends [`ShellEvent::SetBankWidth`] and every window's hint follows.
+    /// It moves at runtime, because the seam drag re-fits the strips and the
+    /// settings move them: a surface sends [`ShellEvent::SetBankWidth`]. A
+    /// window standing open is held by its own bank instead
+    /// ([`Surface::bank_minimum`]).
     pub bank_width: u32,
     /// The channel bank at its narrowest, in *logical* pixels: its footprint
-    /// at the display's least strip, which is the term the minimum-size hint
-    /// reserves (`chassis::Chassis::min_bank_width`).
+    /// at the display's least strip, which is the floor a window opened next
+    /// opens at (`chassis::Chassis::min_bank_width`, for a bank that stands).
     ///
     /// Apart from [`ShellConfig::bank_width`] because the two answer different
-    /// questions. The bank's live width says how much room the appliance is
-    /// using and sizes the window opened next; its least says how much room a
-    /// window is obliged to keep, and holding still is the whole of its job:
-    /// a hint that rose as the bank widened would grow a window the user had
-    /// narrowed.
+    /// questions. The bank's width says how much room the appliance uses and
+    /// sizes the window; its least says how much room a window is obliged to
+    /// keep, and holding still is the whole of its job: a hint that rose as
+    /// the bank widened would grow a window the user had narrowed.
     pub bank_minimum: u32,
     /// The screen well's floor in physical pixels at the scale factor it is
     /// handed, asked for as each window opens --
@@ -345,6 +365,8 @@ struct WindowState {
     /// The minimum-size hint as this window last carried it. Winit does not
     /// read one back, and both halves of it move at runtime, so the last one
     /// set is kept to tell a hint that moved from a hint asked for again.
+    /// Kept here and nowhere above, because both halves are this window's:
+    /// its bank and its well.
     hint: (u32, u32),
     /// Set as the window leaves fullscreen and spent on the next `Resized`,
     /// which carries the size the window manager restored: see
@@ -354,17 +376,18 @@ struct WindowState {
 
 impl WindowState {
     /// Re-apply the window's minimum-size hint if either half of it has
-    /// moved: the bank's width, which the seam drag moves, or the well's
-    /// floor, which the font and the screen's margin move.
+    /// moved: this window's bank at its narrowest, which a seam drag, a fold
+    /// or a settings change moves, or the well's floor, which the font and
+    /// the screen's margin move. The surface answers both.
     ///
     /// A window already under the new hint is resized up to it. A window
     /// manager enforces a minimum size on the next drag, not on the hint
     /// arriving, so a font that grew mid-session would otherwise leave the
     /// window standing at a size the hint says is not allowed.
-    fn settle_min_inner_size(&mut self, bank_minimum: u32) {
+    fn settle_min_inner_size(&mut self) {
         let floor = self.surface.well_minimum();
         let (min_width, min_height) = chassis::layout::min_inner_size_physical(
-            bank_minimum,
+            self.surface.bank_minimum(),
             self.window.scale_factor(),
             (floor.width, floor.height),
         );
@@ -528,7 +551,7 @@ impl Shell {
 
         let surface = (self.config.surface_factory)(&window, ssh);
         let mut overlay = SizeOverlay::default();
-        overlay.resized(grid_size(window.inner_size(), surface.cell_size()));
+        overlay.resized(surface.grid_size(window.inner_size()));
 
         let id = window.id();
         let title = self.config.identity.clone();
@@ -547,22 +570,16 @@ impl Shell {
         // attributes: half of it is the surface's font, which is resolved
         // against this window's scale factor, and that exists only once the
         // window is on a monitor.
-        state.settle_min_inner_size(self.config.bank_minimum);
+        state.settle_min_inner_size();
         self.windows.insert(id, state);
     }
 
-    /// Re-applies the minimum-size hint to every window. The bank's width
-    /// changes at runtime as the user drags the seam, and the hint is
-    /// what contract item 4 measures, so it has to follow.
+    /// Takes the bank a window opened next stands with. Nothing standing
+    /// moves: each window's hint is its own bank's
+    /// ([`WindowState::settle_min_inner_size`]).
     pub fn set_bank_width(&mut self, width: u32, minimum: u32) {
-        if (self.config.bank_width, self.config.bank_minimum) == (width, minimum) {
-            return;
-        }
         self.config.bank_width = width;
         self.config.bank_minimum = minimum;
-        for state in self.windows.values_mut() {
-            state.settle_min_inner_size(minimum);
-        }
     }
 }
 
@@ -645,7 +662,7 @@ fn logical_ceil(physical: (u32, u32), scale_factor: f64) -> (u32, u32) {
     )
 }
 
-/// A window's size in character cells.
+/// A window's size in character cells, when the whole window is well.
 fn grid_size(size: PhysicalSize<u32>, cell: PhysicalSize<u32>) -> GridSize {
     GridSize {
         columns: size.width / cell.width.max(1),
@@ -738,8 +755,8 @@ impl ApplicationHandler<ShellEvent> for Shell {
                         state.lift_to_hint(size);
                     }
                     state.surface.resized(size);
-                    let cell = state.surface.cell_size();
-                    state.overlay.resized(grid_size(size, cell));
+                    let grid = state.surface.grid_size(size);
+                    state.overlay.resized(grid);
                     state.window.request_redraw();
                 }
             }
@@ -749,7 +766,7 @@ impl ApplicationHandler<ShellEvent> for Shell {
                     // Both halves of the hint are in device pixels and the
                     // factor converting them has just changed, so neither
                     // half is the number it was.
-                    state.settle_min_inner_size(self.config.bank_minimum);
+                    state.settle_min_inner_size();
                 }
             }
             WindowEvent::RedrawRequested => {
@@ -905,7 +922,6 @@ impl ApplicationHandler<ShellEvent> for Shell {
         // back to waiting exactly as it did before.
         let mut wake_at: Option<Instant> = None;
         let mut finished: Vec<WindowId> = Vec::new();
-        let bank_minimum = self.config.bank_minimum;
         for (id, state) in self.windows.iter_mut() {
             state.overlay.tick(delta);
             let opacity = state.overlay.opacity();
@@ -923,11 +939,11 @@ impl ApplicationHandler<ShellEvent> for Shell {
                 state.badge_shown = false;
             }
             // The well's floor moves with the font and with the screen's
-            // margin, both of which the user edits mid-session and neither of
-            // which reaches the shell as an event. The check is arithmetic
-            // over numbers the surface already holds, and the hint is only
-            // written when it moved.
-            state.settle_min_inner_size(bank_minimum);
+            // margin, and the bank with a drag, a fold and the settings, none
+            // of which reaches the shell as an event naming this window. The
+            // check is arithmetic over numbers the surface already holds, and
+            // the hint is only written when it moved.
+            state.settle_min_inner_size();
             let tick = state.surface.tick();
             if tick.redraw {
                 state.window.request_redraw();
@@ -1084,6 +1100,21 @@ mod tests {
                 rows: 37
             }
         );
+    }
+
+    /// A surface that is all well, as an empty one is, holds the grid the
+    /// whole window divides into.
+    #[test]
+    fn a_surface_with_no_bank_and_no_margin_counts_the_whole_window() {
+        let surface = EmptySurface;
+        assert_eq!(
+            surface.grid_size(PhysicalSize::new(800, 600)),
+            GridSize {
+                columns: 100,
+                rows: 37
+            }
+        );
+        assert_eq!(surface.bank_minimum(), 0);
     }
 
     /// A degenerate cell size must not divide by zero: a renderer that
