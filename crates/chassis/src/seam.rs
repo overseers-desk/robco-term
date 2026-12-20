@@ -249,15 +249,14 @@ impl SeamDrag {
         (chars != ctx.led_characters).then_some(chars)
     }
 
-    /// The button came up, the window lost focus with it still down, or the
-    /// bank stopped standing under it. Either way the seam is no longer held.
+    /// The button came up, or the window lost focus with it still down: the
+    /// seam is no longer held.
     pub fn pointer_released(&mut self) {
         self.held = false;
     }
 
-    /// The bank stopped standing: no strip is left for the pointer to be
-    /// over or to hold, so the cursor goes with it, and the next motion
-    /// finds nothing there either.
+    /// The bank stopped standing: no seam is left to hover or to hold, so
+    /// the resize cursor goes with it.
     pub fn bank_gone(&mut self) {
         self.over = false;
         self.held = false;

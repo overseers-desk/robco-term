@@ -208,10 +208,10 @@ impl TerminalSurface {
         }
     }
 
-    /// Whether this window has a bank at all. The two pager shortcuts are
-    /// the only keys that need one: a page nobody can see is not worth
-    /// turning. Every other shortcut stands whether the chassis is drawn or
-    /// not, the digit chord included.
+    /// Whether a bank stands in this window: the chassis shown and the bank
+    /// unfolded. The two pager shortcuts are the only keys that need one: a
+    /// page nobody can see is not worth turning. Every other shortcut stands
+    /// with or without it, the digit chord included.
     fn has_bank(&self) -> bool {
         self.chassis.as_ref().is_some_and(|c| c.is_shown())
     }
@@ -219,7 +219,7 @@ impl TerminalSurface {
     /// The bank folds away and the well takes the whole window, or it
     /// comes back at its configured count. This window's runtime state,
     /// like fullscreen: no setting is written, and a reload leaves it as it
-    /// stands. With the chassis hidden the key is taken and nothing folds.
+    /// stands. With the chassis hidden the chord is consumed and nothing folds.
     /// Answers whether there was a chassis to fold.
     pub fn toggle_bank_fold(&mut self) -> bool {
         let Some(chassis) = self.chassis.as_mut() else {
