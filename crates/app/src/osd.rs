@@ -16,7 +16,7 @@ use term::grid::char_width;
 
 use crate::bank::{BankPager, Page};
 use crate::channels::{BankId, Channels};
-use crate::overlay::{hold_then_fade, NOTICE_OPACITY};
+use crate::overlay::hold_then_fade;
 
 /// The rows of the glass the foot takes.
 const FOOT_ROWS: usize = 1;
@@ -33,6 +33,13 @@ pub fn rows_held(grid_rows: usize) -> i32 {
     let taken = FOOT_ROWS + PADDING_ROWS + 2 * MARGIN_ROWS;
     (i32::try_from(grid_rows.saturating_sub(taken)).unwrap_or(i32::MAX)).max(1)
 }
+
+/// How strongly the OSD bank is drawn while up, plate and lines as one.
+/// Stronger than a notice's 0.8: a notice is one line on a plate twice its
+/// size, but the column is a column of text laid over the session's, and at
+/// a notice's strength the text under it reads through and tangles with
+/// its own.
+pub const OPACITY: f32 = 0.92;
 
 /// The OSD bank's state in one window.
 ///
@@ -83,13 +90,13 @@ impl OsdBank {
         }
     }
 
-    /// How strongly it is drawn at `now`: a notice's strength while up, and
-    /// during the stay that strength held and faded as a notice's is.
+    /// How strongly it is drawn at `now`: [`OPACITY`] while up, and during
+    /// the stay that strength held and faded as a notice's is.
     pub fn opacity_at(&self, now: Instant) -> f32 {
         match *self {
             OsdBank::Down => 0.0,
-            OsdBank::Up { .. } => NOTICE_OPACITY,
-            OsdBank::Staying { since } => NOTICE_OPACITY * hold_then_fade(since, now),
+            OsdBank::Up { .. } => OPACITY,
+            OsdBank::Staying { since } => OPACITY * hold_then_fade(since, now),
         }
     }
 
@@ -345,7 +352,7 @@ mod tests {
         let mut down = OsdBank::Down;
         down.landed(at);
         assert_eq!(down, OsdBank::Down, "a choice made with it down raises nothing");
-        assert_eq!(osd.opacity_at(at), NOTICE_OPACITY);
+        assert_eq!(osd.opacity_at(at), OPACITY);
         assert_eq!(osd.opacity_at(at + NOTICE_HOLD + NOTICE_FADE), 0.0);
     }
 

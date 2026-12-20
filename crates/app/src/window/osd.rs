@@ -74,23 +74,25 @@ impl TerminalSurface {
     /// Where the OSD bank's plate stands in the window, its top-left in
     /// physical pixels. It is centred down the well. Its left edge is the
     /// grid's left edge where that stands furthest in over the plate's rows,
-    /// mapped onto the glass by `distortion::forward_distort` as the input
-    /// method's caret is ([`Self::ime_cursor_area`]), so the frame and the
-    /// curvature of the screen in use place it.
+    /// found on each row by bisection through
+    /// `distortion::correct_distortion`, the exact map the pointer is read
+    /// through, so the frame and the curvature of the screen in use place it
+    /// on the glass.
     pub(super) fn osd_origin(&self, column: &Column) -> (i32, i32) {
         let size = self.on_air_size().unwrap_or_else(|| self.well.term_size());
         let params = self.distortion_params(size);
-        let cell_h = f64::from(size.cell_height);
-        let plate_h = column.rows() as f64 * cell_h;
-        let grid_h = size.rows() as f64 * cell_h;
-        let top = (grid_h - plate_h) / 2.0;
-        let left = (0..=column.rows())
-            .map(|row| distortion::forward_distort(0.0, top + row as f64 * cell_h, &params).x)
+        let plate_h = column.rows() as f64 * f64::from(size.cell_height);
+        let top = ((f64::from(self.well.height) - plate_h) / 2.0).max(0.0);
+        let rows = column.rows().max(1);
+        let left = (0..=rows)
+            .map(|row| {
+                let y = top + plate_h * row as f64 / rows as f64;
+                grid_left_edge(y, &params)
+            })
             .fold(0.0, f64::max);
-        let well_top = (f64::from(self.well.height) - plate_h) / 2.0;
         (
             self.bank_physical() as i32 + left.ceil() as i32,
-            well_top.max(0.0).round() as i32,
+            top.round() as i32,
         )
     }
 
@@ -186,4 +188,24 @@ impl TerminalSurface {
         self.settle_bank();
         self.output_pending = true;
     }
+}
+
+/// The well's x at height `y` where the glass shows the grid's left edge:
+/// where [`distortion::correct_distortion`] turns to grid x = 0, which it
+/// reaches climbing from the well's left edge, found by bisection over the
+/// well's left half.
+fn grid_left_edge(y: f64, params: &distortion::DistortionParams) -> f64 {
+    let (mut outside, mut inside) = (0.0, params.width / 2.0);
+    if distortion::correct_distortion(outside, y, params).x >= 0.0 {
+        return outside;
+    }
+    for _ in 0..32 {
+        let mid = (outside + inside) / 2.0;
+        if distortion::correct_distortion(mid, y, params).x < 0.0 {
+            outside = mid;
+        } else {
+            inside = mid;
+        }
+    }
+    inside
 }
