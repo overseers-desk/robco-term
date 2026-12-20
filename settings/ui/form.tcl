@@ -188,11 +188,11 @@ namespace eval ::rcsettings::ui::form {
     variable Rows [dict create]
     # The order rows were built in, per tab, so a repaint follows the page.
     variable Order [dict create]
-    # The rows that describe a bank, which has nothing to describe while no
-    # chassis is drawn.
+    # The rows that describe the drawn bank, which has nothing to describe
+    # under the OSD chassis. LED characters is not one: the OSD bank cuts
+    # its titles to it too.
     variable BankRows {
         chassis.channel_indicator chassis.channel_display chassis.bank_font_name
-        general.led_characters
     }
 
     # The screen picker's frame, and the name its radio buttons share.
@@ -651,13 +651,20 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
     if {$kind eq "shell"} {
         # The chosen chassis's description in a frame titled with its name,
         # as the screen picker shows a screen that has no picture, wrapped
-        # to the width the row's columns give it.
+        # to the width the row's columns give it. The frame is as tall as
+        # the longest description needs whichever is chosen, so the rows
+        # below stay put as the choice moves; the probe, never shown, is
+        # what measures each one.
         set about $g.about_$key
         ttk::labelframe $about -text ""
+        ttk::frame $about.hold
+        pack propagate $about.hold 0
+        pack $about.hold -fill both -expand 1
         ttk::label $about.text -justify left -anchor nw
-        pack $about.text -fill both -expand 1 -padx 6 -pady 4
-        bind $about <Configure> \
-            [list ::rcsettings::ui::form::wrap_about $about %w]
+        pack $about.text -in $about.hold -fill both -expand 1 -padx 6 -pady 4
+        ttk::label $about.probe -justify left
+        bind $about <Configure> [list ::rcsettings::ui::form::wrap_about \
+            $about [dict get $row names] %w]
         grid $about -row [expr {$r + $lines}] -column 1 -columnspan 3 \
             -sticky ew -pady {2 4} -padx {0 4}
         dict set row about $about
@@ -672,8 +679,18 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
     return $lines
 }
 
-proc ::rcsettings::ui::form::wrap_about {about width} {
-    $about.text configure -wraplength [expr {max($width - 24, 1)}]
+proc ::rcsettings::ui::form::wrap_about {about names width} {
+    set wrap [expr {max($width - 24, 1)}]
+    if {[$about.text cget -wraplength] eq $wrap} { return }
+    $about.text configure -wraplength $wrap
+    $about.probe configure -wraplength $wrap
+    set tallest 0
+    foreach name $names {
+        $about.probe configure \
+            -text [::rcsettings::model::chassis_description $name]
+        set tallest [expr {max($tallest, [winfo reqheight $about.probe])}]
+    }
+    $about.hold configure -height [expr {$tallest + 8}]
 }
 
 # The list a font row shows: its one list, or for the screen's Font row the

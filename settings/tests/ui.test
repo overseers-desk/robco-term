@@ -850,24 +850,42 @@ test shell-9.1 {the shell row brings its kit, repaints the chassis rows and leav
         [::rcsettings::model::effective screen bloom]
 } -cleanup {destroy .t91} -result {tape tape {Deep Blue} 0.9}
 
-test shell-9.2 {under the Shell row, the chosen chassis's description in a frame titled with its name} -constraints {tk realBinary} -body {
+test shell-9.2 {under the Shell row, the chosen chassis's description in a frame titled with its name, as tall for each} -constraints {tk realBinary} -body {
     sf_init ""
     sf_reset_state
     sf_build_pages .t92a
+    wm deiconify .t92a
+    update
     set about [dict get $::rcsettings::ui::form::Rows chassis.shell about]
     set seen {}
+    set heights {}
     foreach name {annunciator OSD switchboard} {
         if {$name ne "annunciator"} {
             ::rcsettings::ui::form::set_value chassis.shell $name
+            update
         }
         lappend seen [list [$about cget -text] \
             [expr {[$about.text cget -text]
                 eq [::rcsettings::model::chassis_description $name]}]]
+        lappend heights [winfo height $about]
     }
     list [[dict get $::rcsettings::ui::form::Rows chassis.shell control] cget -values] \
         $seen [winfo class $about] \
-        [::rcsettings::model::chassis_description OSD]
-} -cleanup {destroy .t92a} -result {{annunciator slide-rule switchboard OSD} {{annunciator 1} {OSD 1} {switchboard 1}} TLabelframe {Ctrl+Shift+B to see OSD menu}}
+        [::rcsettings::model::chassis_description OSD] \
+        [llength [lsort -unique $heights]] \
+        [expr {[winfo height $about.text] >= [winfo reqheight $about.text]}]
+} -cleanup {destroy .t92a} -result {{annunciator slide-rule switchboard OSD} {{annunciator 1} {OSD 1} {switchboard 1}} TLabelframe {Ctrl+Shift+B to see OSD menu} 1 1}
+
+test shell-9.4 {under OSD the drawn bank's rows are greyed and LED characters, which the OSD bank cuts to, is not} -constraints {tk realBinary} -body {
+    sf_init ""
+    sf_reset_state
+    sf_build_pages .t94
+    ::rcsettings::ui::form::set_value chassis.shell OSD
+    lmap id {chassis.channel_indicator chassis.channel_display
+        chassis.bank_font_name general.led_characters} {
+        [dict get $::rcsettings::ui::form::Rows $id control] instate disabled
+    }
+} -cleanup {destroy .t94} -result {1 1 1 0}
 
 test screen-9.3 {choosing a screen leaves the chassis as it stands} -constraints {tk realBinary} -body {
     sf_init "\[chassis\]\nshell = \"slide-rule\"\nframe_color = \"#123456\"\n"
