@@ -29,7 +29,7 @@
 //! costs the directory walk, not tens of megabytes of resident font data.
 
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use cosmic_text::fontdb;
 
@@ -55,19 +55,36 @@ pub fn monospace_families(exclude: &[String]) -> Vec<SystemFace> {
     families_from(installed(), exclude)
 }
 
-/// The machine's fonts, walked at most once for the life of the process.
+/// The machine's fonts, walked on first use and again on each [`rescan`].
 ///
 /// One database, not one per question. The three things this module answers
 /// off the platform's font directories -- the monospace family list, the
 /// `sans-serif` generic, the `serif` generic -- are three readings of the
 /// same walk, and `load_system_fonts` is the expensive half of all three.
 fn installed() -> &'static fontdb::Database {
-    static DB: OnceLock<fontdb::Database> = OnceLock::new();
-    DB.get_or_init(|| {
-        let mut db = fontdb::Database::new();
-        db.load_system_fonts();
-        db
-    })
+    *INSTALLED
+        .lock()
+        .expect("the font database lock is never poisoned")
+        .get_or_insert_with(walk)
+}
+
+/// Walk the font directories again, so a face installed since the last walk
+/// is found. Each walk is leaked, as every reader holds `'static`; a rescan
+/// happens only when a configured family is missing, so the leak is bounded
+/// by how often the user names a font the machine did not have.
+pub fn rescan() {
+    let fresh = walk();
+    *INSTALLED
+        .lock()
+        .expect("the font database lock is never poisoned") = Some(fresh);
+}
+
+static INSTALLED: Mutex<Option<&'static fontdb::Database>> = Mutex::new(None);
+
+fn walk() -> &'static fontdb::Database {
+    let mut db = fontdb::Database::new();
+    db.load_system_fonts();
+    Box::leak(Box::new(db))
 }
 
 /// Whether the chassis lettering may be set in a face off the machine.
@@ -283,9 +300,10 @@ fn source_path(face: &fontdb::FaceInfo) -> Option<(PathBuf, u32)> {
 /// A file that cannot be read comes back empty rather than panicking: a font
 /// removed between enumeration and selection is an ordinary thing for a machine
 /// to do, and the caller ([`super::FontEntry::data`]) turns it into a fallback.
+/// The miss is not remembered, so a file still being installed is read once
+/// it is whole.
 pub fn face_data(path: &Path) -> &'static [u8] {
     use std::collections::HashMap;
-    use std::sync::Mutex;
 
     static CACHE: OnceLock<Mutex<HashMap<PathBuf, &'static [u8]>>> = OnceLock::new();
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
@@ -299,7 +317,7 @@ pub fn face_data(path: &Path) -> &'static [u8] {
         Ok(bytes) => Box::leak(bytes.into_boxed_slice()),
         Err(e) => {
             log::warn!("cannot read the system font {}: {e}", path.display());
-            &[]
+            return &[];
         }
     };
     cache.insert(path.to_path_buf(), data);
@@ -388,6 +406,23 @@ mod tests {
             .data();
         assert_eq!(default_sans(), Some(iosevka));
         assert_eq!(default_serif(), Some(iosevka));
+    }
+
+    /// A face read before its file is there reads whole once it is: the empty
+    /// answer for the miss is not what the path answers from then on.
+    #[test]
+    fn a_face_that_could_not_be_read_is_read_again() {
+        let dir = std::env::temp_dir().join("robco-system-fonts-reread");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("late.ttf");
+        assert!(face_data(&path).is_empty());
+        let hack = super::super::font_by_name("HACK", super::super::FontSource::Bundled)
+            .expect("the bundled catalogue carries Hack")
+            .data();
+        std::fs::write(&path, hack).expect("write the face");
+        assert_eq!(face_data(&path), hack);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The family name this module reports is the family name the *catalogue*

@@ -215,9 +215,9 @@ fn resolve_all() -> Vec<FontEntry> {
                 // rasterisation like the bundled scalable faces do.
                 //
                 // The name is leaked because every other entry's is `'static` and
-                // `resolve_font_name` hands one back: the catalogue is a process
-                // singleton built once, so its strings live as long as it does
-                // whether or not the allocator is told.
+                // `resolve_font_name` hands one back: the catalogue is leaked
+                // too, so its strings live as long as it does whether or not
+                // the allocator is told.
                 let name: &'static str = Box::leak(face.family.clone().into_boxed_str());
                 FontEntry {
                     name,
@@ -308,12 +308,31 @@ pub fn bundled_fonts() -> &'static [FontEntry] {
 }
 
 /// The bundled catalogue plus the machine's monospace families, in that
-/// order. Resolved once, and the resolution walks the platform's font
-/// directories: this is the only function in the crate that does.
+/// order. Resolved on first use and again on [`rescan_system_fonts`], and the
+/// resolution walks the platform's font directories: this and the rescan are
+/// the only functions in the crate that do.
 pub fn system_fonts() -> &'static [FontEntry] {
-    static SYSTEM_FONTS: OnceLock<Vec<FontEntry>> = OnceLock::new();
-    SYSTEM_FONTS.get_or_init(resolve_all)
+    *SYSTEM_FONTS
+        .lock()
+        .expect("the system catalogue lock is never poisoned")
+        .get_or_insert_with(|| resolve_all().leak())
 }
+
+/// Read the machine's fonts again and rebuild [`system_fonts`] from them, for
+/// a family installed while the process runs. The previous catalogue is
+/// leaked, as entries handed out from it are `'static`; the caller rescans
+/// only on a miss, so the cost is paid once per font the user names before
+/// the machine has it.
+pub fn rescan_system_fonts() {
+    system::rescan();
+    let fresh: &'static [FontEntry] = resolve_all().leak();
+    *SYSTEM_FONTS
+        .lock()
+        .expect("the system catalogue lock is never poisoned") = Some(fresh);
+}
+
+static SYSTEM_FONTS: std::sync::Mutex<Option<&'static [FontEntry]>> =
+    std::sync::Mutex::new(None);
 
 /// The catalogue a source names. The dispatch is the whole reason the two
 /// catalogues are separate functions: a caller states which one it wants and
