@@ -37,8 +37,8 @@
 //!
 //! A strip's content is channel state, and the channel state machines live in
 //! `app::{channels,bank}`. [`crate::BankStrips`] is the seam between them:
-//! the whole of what the furniture asks the channel model, built by
-//! `app::bank::BankPager::strips` from the real slots and read here. This
+//! the whole of what the furniture asks the channel model, built by the app
+//! window from the pager's page (`app::bank::BankPager::page`) and read here. This
 //! module reads channel state nowhere else, and holds none. Beside the rows
 //! it carries the page, the indicator, where the selector rides, and the band
 //! a managed bank heads its page with.

@@ -484,9 +484,9 @@ impl Chassis {
     /// What the shell's pager takes off the bank's foot before the rows
     /// divide what is left.
     ///
-    /// Public because the row-count settle lives in the app (it owns the
-    /// channel model the count feeds), which hands this and the window's own
-    /// height to [`BankGeometry::rows_visible`].
+    /// Public for a caller that divides a height itself with
+    /// [`BankGeometry::rows_visible`]; the app's row count comes from
+    /// [`Chassis::standing_rows`].
     pub fn pager_height(&self) -> i32 {
         self.pager_height_at(self.bank_width() as i32)
     }
@@ -497,7 +497,7 @@ impl Chassis {
     }
 
     /// How many rows a standing bank shows in a window `height` tall, in
-    /// logical pixels: this one's count while it stands, and with the bank
+    /// logical pixels: the bank's own count while it stands, and with it
     /// folded or the chassis hidden the count it would stand at. `None` on
     /// the pre-load beat, as [`BankGeometry::rows_visible`] gives it.
     pub fn standing_rows(&self, height: i32) -> Option<i32> {

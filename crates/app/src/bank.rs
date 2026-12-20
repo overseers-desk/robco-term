@@ -34,7 +34,7 @@ pub struct BankView {
 /// names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Numbering {
-    /// 1..N on every page, as numerals engraved beside the rows read: the
+    /// Every page's rows read 1..N, as numerals engraved beside them do: the
     /// way a car stereo reuses its preset keys across FM1/FM2/FM3.
     PerPage,
     /// The slot's own number, whichever page holds it.
