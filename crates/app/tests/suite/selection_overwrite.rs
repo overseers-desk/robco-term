@@ -57,7 +57,7 @@ impl Rig {
             &path,
             format!(
                 "[general]\nselection_model = \"{model}\"\n\
-                 [chassis]\nshown = false\n\
+                 [chassis]\nname = \"multisync\"\n\
                  [screen]\nmargin = 0.0\nscreen_curvature = 0.0\nscreen_radius = 0.0\nframe_size = 0.0\n"
             ),
         )

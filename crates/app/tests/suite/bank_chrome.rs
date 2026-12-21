@@ -159,7 +159,7 @@ fn frame_with_furniture(
 #[test]
 fn the_column_lands_on_the_frame_and_leaves_the_glass_untouched() {
     let cfg = Config::default();
-    let chassis = Chassis::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H));
+    let chassis = Chassis::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H)).unwrap();
     assert_eq!(chassis.bank_width(), BANK);
     let params = chassis.chassis_params();
 
@@ -238,7 +238,7 @@ fn the_column_lands_on_the_frame_and_leaves_the_glass_untouched() {
 #[test]
 fn the_castings_field_is_the_wells_logical_size_on_a_hidpi_display() {
     let cfg = Config::default();
-    let chassis = Chassis::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H));
+    let chassis = Chassis::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H)).unwrap();
     let params = chassis.chassis_params();
 
     let gpu = Locked::new().expect("headless wgpu device");
@@ -313,7 +313,7 @@ fn the_castings_field_is_the_wells_logical_size_on_a_hidpi_display() {
 #[test]
 fn the_furniture_lands_on_the_casting_and_still_leaves_the_glass_untouched() {
     let cfg = Config::default();
-    let chassis = Chassis::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H));
+    let chassis = Chassis::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H)).unwrap();
     let rows = chassis
         .geometry()
         .rows_visible(WINDOW_H as i32, chassis.pager_height())
@@ -611,7 +611,7 @@ fn the_tape_chassis_stamps_its_label_and_screws_on_no_plate() {
     cfg.chassis.name = config::ChassisName::Switchboard;
     cfg.chassis.channel_display = config::ChannelDisplay::Tape;
     cfg.chassis.channel_indicator = config::ChannelIndicator::Switch;
-    let chassis = Chassis::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H));
+    let chassis = Chassis::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H)).unwrap();
     let bank = chassis.bank_width();
     let pieces = chassis.furniture(&titled(4, "channel-1"));
     // The switchboard chassis has no plate region on the casting and no
@@ -721,13 +721,13 @@ fn the_tape_chassis_stamps_its_label_and_screws_on_no_plate() {
 }
 
 #[test]
-fn a_hidden_chassis_draws_no_column_at_all() {
-    // A hidden chassis takes the bank with it, so this is not a bank of zero
-    // width but no bank: the well takes the whole window and nothing is
-    // composited over it.
-    let mut cfg = Config::default();
-    cfg.chassis.shown = false;
-    let chassis = Chassis::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H));
+fn a_folded_bank_draws_no_column_at_all() {
+    // A fold takes the bank away, so this is not a bank of zero width but no
+    // bank: the well takes the whole window and nothing is composited over
+    // it.
+    let mut chassis = Chassis::from_config(&Config::default(), f64::from(WINDOW_W), f64::from(WINDOW_H))
+        .expect("the default chassis is drawn");
+    chassis.set_folded(true);
     assert_eq!(chassis.bank_width(), 0);
     assert!(!chassis.is_shown());
 
@@ -739,7 +739,7 @@ fn a_hidden_chassis_draws_no_column_at_all() {
         assert_eq!(
             frame[px_index(WINDOW_W, x, y)],
             SENTINEL,
-            "something was drawn at ({x},{y}) for a chassis that is not shown"
+            "something was drawn at ({x},{y}) for a bank folded away"
         );
     }
 }

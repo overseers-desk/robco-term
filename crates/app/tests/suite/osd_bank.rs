@@ -5,10 +5,10 @@
 //! compare what the model holds after, so the two ways of showing the bank
 //! cannot drift apart unseen.
 //!
-//! The harness is `channel_bank.rs`'s, on a chassis turned off: the window is
-//! 720 x 673, where a standing bank shows eleven rows, so with no bank drawn
-//! the pages are eleven slot-numbered rows. Nothing here draws; the OSD
-//! bank's state and the pager's page are read through the surface.
+//! The harness is `channel_bank.rs`'s, under the multisync chassis: the
+//! window is 720 x 673, whose glass holds more than the multisync's twelve
+//! rows, so the pages are twelve slot-numbered rows. Nothing here draws; the
+//! OSD bank's state and the pager's page are read through the surface.
 
 use std::time::{Duration, Instant};
 
@@ -25,35 +25,38 @@ use winit::keyboard::{ModifiersState, NamedKey};
 
 use crate::channel_bank::{
     character, drag, end_shell, named, press, release, release_chord, scripted, strip_key,
-    wait_for_prompt, wait_for_title, CELL_H, CELL_W, CHORD, CTRL_SHIFT, ROWS_ON_PAGE, WINDOW_H,
-    WINDOW_W,
+    wait_for_prompt, wait_for_title, CELL_H, CELL_W, CHORD, CTRL_SHIFT, WINDOW_H, WINDOW_W,
 };
+
+/// The multisync's page length, which this harness's glass holds whole.
+const OSD_ROWS: u32 = 12;
 
 const NONE: ModifiersState = ModifiersState::empty();
 const SHIFT: ModifiersState = ModifiersState::SHIFT;
 
-fn hidden() -> Config {
+fn multisync() -> Config {
     let mut cfg = Config::default();
-    cfg.chassis.shown = false;
+    cfg.chassis = config::presets::chassis_kit(config::ChassisName::Multisync);
     cfg
 }
 
-/// A surface `height` tall in a chassis turned off, its settings saying so,
-/// so a redraw that applies them changes nothing until a test changes them.
+/// A surface `height` tall under the multisync chassis, its settings saying
+/// so, so a redraw that applies them changes nothing until a test changes
+/// them.
 fn surface_of_height(height: u32) -> TerminalSurface {
     let well = Well::new(WINDOW_W, height, 1.0, CellSize::new(CELL_W, CELL_H));
     let mut surface = TerminalSurface::headless(&scripted(), well);
     surface.set_chassis(Chassis::from_config(
-        &hidden(),
+        &multisync(),
         f64::from(WINDOW_W),
         f64::from(height),
     ));
-    surface.set_config(hidden());
+    surface.set_config(multisync());
     surface.redraw();
     surface
 }
 
-/// Fifteen home channels, the fifteenth on screen: three pages of eleven,
+/// Fifteen home channels, the fifteenth on screen: three pages of twelve,
 /// the second holding the channel on screen.
 fn fifteen() -> TerminalSurface {
     let mut surface = surface_of_height(WINDOW_H);
@@ -62,7 +65,7 @@ fn fifteen() -> TerminalSurface {
         character(&mut surface, "t", CTRL_SHIFT);
     }
     assert_eq!(surface.channels().on_air(), (0, 15));
-    assert_eq!(surface.bank_strips().rows.len() as u32, ROWS_ON_PAGE);
+    assert_eq!(surface.bank_strips().rows.len() as u32, OSD_ROWS);
     surface
 }
 
@@ -99,8 +102,8 @@ fn it_is_raised_on_the_page_of_the_channel_on_screen() {
     let glass = surface.viewport_text();
     surface.raise_osd_bank();
     assert_eq!(selection(&surface), Some((0, 15)));
-    assert_eq!(page(&surface), (1, (12..=22).collect()));
-    assert_eq!(surface.bank_strips().rows[0].label, 12, "a row reads its slot's number");
+    assert_eq!(page(&surface), (1, (13..=24).collect()));
+    assert_eq!(surface.bank_strips().rows[0].label, 13, "a row reads its slot's number");
     assert_eq!(surface.viewport_text(), glass, "the glass holds only what the session sent");
 }
 
@@ -110,13 +113,13 @@ fn it_is_raised_on_the_page_of_the_channel_on_screen() {
 fn the_arrows_move_the_selection_and_turn_the_page_at_its_edge() {
     let mut surface = fifteen();
     surface.raise_osd_bank();
-    for _ in 0..4 {
+    for _ in 0..3 {
         named(&mut surface, NamedKey::ArrowUp, NONE);
     }
-    assert_eq!(selection(&surface), Some((0, 11)));
+    assert_eq!(selection(&surface), Some((0, 12)));
     assert_eq!(page(&surface).0, 0, "the page turned with the selection");
     named(&mut surface, NamedKey::ArrowDown, NONE);
-    assert_eq!(selection(&surface), Some((0, 12)));
+    assert_eq!(selection(&surface), Some((0, 13)));
     assert_eq!(page(&surface).0, 1);
     for _ in 0..20 {
         named(&mut surface, NamedKey::ArrowUp, NONE);
@@ -125,7 +128,7 @@ fn the_arrows_move_the_selection_and_turn_the_page_at_its_edge() {
     for _ in 0..50 {
         named(&mut surface, NamedKey::ArrowDown, NONE);
     }
-    assert_eq!(selection(&surface), Some((0, 33)), "the last row of the bank's pages");
+    assert_eq!(selection(&surface), Some((0, 36)), "the last row of the bank's pages");
     assert_eq!(page(&surface).0, 2);
     assert_eq!(surface.channels().on_air(), (0, 15), "moving chooses nothing");
     assert!(surface.osd_bank().is_up());
@@ -138,15 +141,15 @@ fn the_page_keys_turn_the_page_and_carry_the_selection() {
     let mut surface = fifteen();
     surface.raise_osd_bank();
     named(&mut surface, NamedKey::PageUp, NONE);
-    assert_eq!(selection(&surface), Some((0, 4)));
+    assert_eq!(selection(&surface), Some((0, 3)));
     assert_eq!(page(&surface).0, 0);
     named(&mut surface, NamedKey::PageDown, NONE);
     assert_eq!(selection(&surface), Some((0, 15)));
     named(&mut surface, NamedKey::PageDown, CHORD);
-    assert_eq!(selection(&surface), Some((0, 26)));
+    assert_eq!(selection(&surface), Some((0, 27)));
     assert_eq!(page(&surface).0, 2);
     named(&mut surface, NamedKey::PageDown, CHORD);
-    assert_eq!(selection(&surface), Some((0, 26)), "the last page holds it");
+    assert_eq!(selection(&surface), Some((0, 27)), "the last page holds it");
     named(&mut surface, NamedKey::PageUp, CHORD);
     assert_eq!(selection(&surface), Some((0, 15)));
     assert_eq!(surface.channels().on_air(), (0, 15), "turning a page chooses nothing");
@@ -215,7 +218,7 @@ fn alt_digit_brings_the_channel_of_that_number() {
     character(&mut surface, "6", CHORD);
     release_chord(&mut surface);
     assert_eq!(surface.channels().on_air(), (0, 15), "slot 16 is empty");
-    assert_eq!(selection(&surface), Some((0, 26)), "up as it was");
+    assert_eq!(selection(&surface), Some((0, 27)), "up as it was");
 
     character(&mut surface, "3", CHORD);
     assert_eq!(surface.channels().on_air(), (0, 3));
@@ -277,14 +280,15 @@ fn every_other_key_is_held_and_after_a_choice_the_next_is_the_programs() {
 }
 
 /// The window is resized while it is up: the page is measured again and
-/// turns to keep the selected slot on view.
+/// turns to keep the selected slot on view. A glass 313 px tall holds five
+/// rows of Unifont at twice its 16 px, fewer than the multisync's twelve.
 #[test]
 fn a_resize_while_up_keeps_the_selection_on_view() {
     let mut surface = fifteen();
     surface.raise_osd_bank();
     surface.resized(winit::dpi::PhysicalSize::new(WINDOW_W, 313));
     assert_eq!(selection(&surface), Some((0, 15)));
-    assert_eq!(page(&surface), (4, vec![13, 14, 15]));
+    assert_eq!(page(&surface), (2, (11..=15).collect()));
 }
 
 /// A channel exits while it is up: it stays up and its selection stands.
@@ -387,17 +391,17 @@ fn a_press_and_a_store_land_alike_on_a_strip_and_by_enter() {
     assert_eq!(model(&drawn), model(&osd));
 }
 
-/// The chord, with the chassis off: `Ctrl+Shift+B` raises it on the channel
-/// on screen and takes it down again, and during the stay raises it again
-/// with its border.
+/// The chord, under the multisync chassis: `Ctrl+Shift+B` raises it on the
+/// channel on screen and takes it down again, and during the stay raises it
+/// again with its border.
 #[test]
-fn the_chord_raises_it_with_the_chassis_off_and_takes_it_down() {
+fn the_chord_raises_it_under_the_multisync_and_takes_it_down() {
     let mut surface = fifteen();
     character(&mut surface, "b", CTRL_SHIFT);
     assert_eq!(selection(&surface), Some((0, 15)));
     character(&mut surface, "b", CTRL_SHIFT);
     assert_eq!(surface.osd_bank(), OsdBank::Down);
-    assert!(!surface.chassis().unwrap().is_folded(), "nothing folds");
+    assert!(surface.chassis().is_none(), "no chassis is drawn, so nothing folds");
 
     character(&mut surface, "b", CTRL_SHIFT);
     named(&mut surface, NamedKey::ArrowUp, NONE);
@@ -407,7 +411,7 @@ fn the_chord_raises_it_with_the_chassis_off_and_takes_it_down() {
     assert_eq!(selection(&surface), Some((0, 14)), "raised again on the channel chosen");
 }
 
-/// The chord, with the chassis on: it folds the bank and unfolds it as it
+/// The chord, with a chassis drawn: it folds the bank and unfolds it as it
 /// always has, and raises nothing; nor does anything else raise the OSD bank
 /// while the bank is folded.
 #[test]
@@ -423,7 +427,8 @@ fn the_chord_with_the_chassis_on_folds_and_raises_nothing() {
     assert_eq!(surface.osd_bank(), OsdBank::Down);
 }
 
-/// A surface with no chassis, a flat glass and a child running `script`.
+/// A surface under the multisync chassis, a flat glass and a child running
+/// `script`.
 fn bare(script: &str) -> TerminalSurface {
     let session = term::SessionConfig {
         program: Some("/bin/sh".to_string()),
@@ -439,13 +444,25 @@ fn bare(script: &str) -> TerminalSurface {
     };
     let well = Well::new(80 * 9, 24 * 18, 1.0, CellSize::new(9.0, 18.0));
     let mut surface = TerminalSurface::headless(&session, well);
-    surface.set_config(crate::flat_glass());
+    let cfg = crate::flat_glass();
+    surface.set_config(cfg.clone());
+    surface.set_chassis(Chassis::from_config(&cfg, 720.0, 432.0));
     surface
 }
 
-/// The middle of a cell of [`bare`]'s grid, in window pixels.
+/// The middle of a cell of [`bare`]'s grid, in window pixels. The grid is
+/// what is left of the well once the flat glass's margin is taken off every
+/// edge, centred at a whole pixel.
 fn cell(column: u32, row: u32) -> PhysicalPosition<f64> {
-    PhysicalPosition::new(f64::from(column) * 9.0 + 4.5, f64::from(row) * 18.0 + 9.0)
+    let mut well = Well::new(80 * 9, 24 * 18, 1.0, CellSize::new(9.0, 18.0));
+    well.margin = app::settings::distortion_margin(&crate::flat_glass());
+    let size = well.term_size();
+    let left = (well.width - size.cols() as u32 * 9) / 2;
+    let top = (well.height - size.rows() as u32 * 18) / 2;
+    PhysicalPosition::new(
+        f64::from(left + column * 9) + 4.5,
+        f64::from(top + row * 18) + 9.0,
+    )
 }
 
 fn pump_for(surface: &mut TerminalSurface, ms: u64) {
@@ -557,7 +574,8 @@ mod two_banks {
     use super::*;
     use crate::tmux_flow::{attach, have_tmux, pump_until, shell, Server};
 
-    /// Arranged on a drawn bank, which a test then hides if it wants none.
+    /// Arranged on a drawn bank, which a test then turns to the multisync if
+    /// it wants none.
     fn surface(server: &Server) -> (TerminalSurface, u32) {
         std::env::remove_var("TMUX");
         let well = Well::new(720, 730, 1.0, CellSize::new(9.0, 18.0));
@@ -573,9 +591,9 @@ mod two_banks {
     }
 
     fn hide(surface: &mut TerminalSurface) {
-        surface.set_config(hidden());
+        surface.set_config(multisync());
         surface.redraw();
-        assert!(!surface.chassis().unwrap().is_shown());
+        assert!(surface.chassis().is_none());
     }
 
     /// The drift guard for crossing banks: the drawn bank's step onto

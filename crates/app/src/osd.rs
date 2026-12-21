@@ -18,19 +18,19 @@ use crate::bank::{BankPager, Page};
 use crate::channels::{BankId, Channels};
 use crate::overlay::{hold_then_fade, NOTICE_FADE};
 
-/// The OSD bank's face: the chassis's `bank_font_name`, which the OSD
-/// chassis sets to [`config::presets::OSD_BANK_FONT`] where the file names
-/// none, looked up as the drawn bank looks up its own, and that face where
+/// The OSD bank's face: the chassis's `bank_font_name`, looked up as the
+/// drawn bank looks up its own, and the face its chassis's kit names where
 /// the catalogue offers no such name. Its own and not the screen's, whose
 /// size is the user's to make too small or too large for a column of
 /// titles, as the LED's lettering is its own.
 pub fn face(cfg: &config::Config) -> &'static term::FontEntry {
+    let kit = config::presets::chassis_kit(cfg.chassis.name);
     term::fonts::font_by_name_or(
         &cfg.chassis.bank_font_name,
         chassis::font_source(cfg),
-        config::presets::OSD_BANK_FONT,
+        &kit.bank_font_name,
     )
-    .expect("the bundled catalogue always carries the OSD bank's face")
+    .expect("the bundled catalogue carries every kit's bank face")
 }
 
 /// How many of the window's logical pixels each of the face's own pixels
@@ -352,9 +352,10 @@ mod tests {
         assert_eq!(rows_held(5 * 32, 32), 1);
         assert_eq!(rows_held(0, 32), 1);
         let mut cfg = config::Config::default();
+        cfg.chassis = config::presets::chassis_kit(config::ChassisName::Multisync);
         cfg.chassis.bank_font_name = "NO_SUCH_FACE".to_string();
         let unifont = face(&cfg);
-        assert_eq!(unifont.name, config::presets::OSD_BANK_FONT, "an unknown face is Unifont");
+        assert_eq!(unifont.name, "UNIFONT", "an unknown face is the multisync kit's, Unifont");
         assert_eq!(row_height(unifont, 1.0), 16 * TYPE_SCALE, "Unifont is 16 pixels tall");
         assert_eq!(type_scale(1.5), (1.5 * TYPE_SCALE as f64).round() as u32);
     }

@@ -32,7 +32,7 @@ namespace eval ::rcsettings::model {
         ssh_default ssh_hosts row_spec set_ssh_default add_ssh_host \
         remove_ssh_host set_ssh_host \
         load_schema shipped has_default table_keys screen_names has_screen \
-        screen_groups chassis_description \
+        screen_groups chassis_description is_osd \
         kit enum enum_names fonts face_size face_kind system_fonts \
         system_fonts_text installed
 
@@ -68,10 +68,10 @@ namespace eval ::rcsettings::model {
     # screen name -> its file's name, from each group's parallel `files`.
     variable Files [dict create]
     variable Kits [dict create]
-    # The keys the OSD chassis (`shown = false`) lays over the kit:
-    # the dump's `[osd_kit]`, raw.
-    variable OsdKit [dict create]
-    # Chassis row entry -> description: each chassis, and `OSD`.
+    # The chassis that draw none and raise their bank over the glass: the
+    # dump's `osd_chassis`.
+    variable OsdChassis {}
+    # Chassis name -> description.
     variable ChassisDescriptions [dict create]
     variable Values [dict create]
     variable Fonts {}
@@ -98,7 +98,7 @@ namespace eval ::rcsettings::model {
         variable Descriptions
         variable Files
         variable Kits
-        variable OsdKit
+        variable OsdChassis
         variable ChassisDescriptions
         variable Values
         variable Fonts
@@ -132,7 +132,10 @@ namespace eval ::rcsettings::model {
         foreach entry [dict get $parsed arrays chassis_kits] {
             dict set Kits [::tomledit::plain [dict get $entry name]] $entry
         }
-        set OsdKit [dict get $parsed tables osd_kit]
+        set OsdChassis {}
+        if {[dict exists $parsed tables {} osd_chassis]} {
+            set OsdChassis [string_array [dict get $parsed tables {} osd_chassis]]
+        }
         set ChassisDescriptions [dict create]
         if {[dict exists $parsed tables chassis_descriptions]} {
             dict for {name raw} [dict get $parsed tables chassis_descriptions] {
@@ -233,6 +236,13 @@ namespace eval ::rcsettings::model {
             return [dict get $ChassisDescriptions $name]
         }
         return ""
+    }
+
+    # Whether the chassis `name` is an OSD chassis: it draws nothing around
+    # the tube, whose own moulding is then the frame, and stands no bank.
+    proc is_osd {name} {
+        variable OsdChassis
+        return [expr {$name in $OsdChassis}]
     }
 
     proc has_screen {name} {
@@ -511,21 +521,16 @@ namespace eval ::rcsettings::model {
     # screen key falls back to the named screen's, a chassis key to the
     # kit of the named chassis, and the two never reach into each other. A
     # selector matching nothing built in falls back to the shipped default,
-    # which is what the loader does with a name the user made up. Under the
-    # OSD chassis, a key of `[osd_kit]` falls back to its value instead.
+    # which is what the loader does with a name the user made up.
     proc base_raw {table key} {
         variable Screens
         variable Kits
-        variable OsdKit
         if {$table eq "screen" && $key ne "name"} {
             set name [screen_name]
             if {[dict exists $Screens $name $key]} {
                 return [dict get $Screens $name $key]
             }
         } elseif {$table eq "chassis" && $key ne "name"} {
-            if {[dict exists $OsdKit $key] && [effective chassis shown] ne "true"} {
-                return [dict get $OsdKit $key]
-            }
             set name [selected chassis name]
             if {[dict exists $Kits $name $key]} {
                 return [dict get $Kits $name $key]
@@ -616,21 +621,15 @@ namespace eval ::rcsettings::model {
         return [commit $text]
     }
 
-    # The Chassis row's value: the chassis, or `OSD` while none is drawn.
+    # The Chassis row's value: the chassis.
     proc chassis {} {
-        expr {[effective chassis shown] eq "true"
-            ? [effective chassis name] : "OSD"}
+        return [effective chassis name]
     }
 
     # Choosing a chassis shows its kit whole: `[chassis]` loses every key
-    # this tool knows and the name moves, in one write. `OSD` takes the
-    # chassis away and leaves the rest of the table as it is, so choosing a
-    # chassis again is what brings a kit back.
+    # this tool knows and the name moves, in one write.
     proc set_chassis {name} {
         set text [edit_base]
-        if {$name eq "OSD"} {
-            return [commit [::tomledit::put $text chassis.shown false]]
-        }
         kit $name
         foreach key [table_keys chassis] {
             set text [::tomledit::del $text chassis.$key]

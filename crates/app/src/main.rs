@@ -397,7 +397,8 @@ fn main() -> ExitCode {
         f64::from(default_width),
         f64::from(default_height),
     );
-    let (bank_width, bank_minimum) = bank.opening_bank();
+    // An OSD chassis draws none, and the window opens with no bank.
+    let (bank_width, bank_minimum) = bank.as_ref().map_or((0, 0), chassis::Chassis::opening_bank);
 
     let (event_loop, proxy) = match WindowHost::event_loop() {
         Ok(pair) => pair,

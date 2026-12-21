@@ -281,9 +281,9 @@ pub struct WindowHostConfig {
     /// every other window starts ([`SurfaceFactory`]).
     pub ssh: Option<crate::ssh::SshRequest>,
     /// The channel bank a window opened next stands with, in *logical*
-    /// pixels, which the size it opens at reserves beside the well. Zero when
-    /// the chassis is hidden: hiding the chassis takes the bank with it, so
-    /// that is no bank rather than a bank of no width. A fold is not in it,
+    /// pixels, which the size it opens at reserves beside the well. Zero
+    /// under an OSD chassis, which draws no chassis and so no bank: that is
+    /// no bank rather than a bank of no width. A fold is not in it,
     /// because a new window opens with its bank.
     ///
     /// On the shipped profile that is 247 px, which is the annunciator's

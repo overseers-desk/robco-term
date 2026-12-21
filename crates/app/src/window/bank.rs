@@ -243,7 +243,7 @@ impl TerminalSurface {
         self.channel_changed();
     }
 
-    /// Whether a bank stands in this window: the chassis shown and the bank
+    /// Whether a bank stands in this window: a chassis drawn and its bank
     /// unfolded. The two pager shortcuts are the only keys that need one: a
     /// page nobody can see is not worth turning. Every other shortcut stands
     /// with or without it, the digit chord included.
@@ -267,19 +267,16 @@ impl TerminalSurface {
     /// The bank folds away and the well takes the whole window, or it
     /// comes back at its configured count. This window's runtime state,
     /// like fullscreen: no setting is written, and a reload leaves it as it
-    /// stands. With the chassis turned off, or none to turn on, nothing folds
-    /// and the OSD bank is raised instead, or taken down while it is up.
-    /// Answers whether the chord was taken, which it always is.
+    /// stands. With no chassis drawn nothing folds and the OSD bank is raised
+    /// instead, or taken down while it is up. Answers whether the chord was
+    /// taken, which it always is.
     pub fn toggle_bank_fold(&mut self) -> bool {
         if self.osd.is_up() {
             self.lower_osd_bank();
             return true;
         }
-        if !self.chassis_turned_on() {
-            self.raise_osd_bank();
-            return true;
-        }
         let Some(chassis) = self.chassis.as_mut() else {
+            self.raise_osd_bank();
             return true;
         };
         let folded = !chassis.is_folded();

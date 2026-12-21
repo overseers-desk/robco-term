@@ -18,9 +18,9 @@
 //! name. The first screen of the first group is the default screen.
 //!
 //! A chassis kit is everything one chassis comes with: its channel indicator,
-//! its channel display, its bezel and its bank face. Each chassis, and the
-//! OSD that `shown = false` is, has a one-line description, which the
-//! settings window shows where its Chassis row offers it.
+//! its channel display, its bezel and its bank face. Each chassis has a
+//! description, which the settings window shows where its Chassis row
+//! offers it.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -249,21 +249,24 @@ fn parse(text: &str) -> DocumentMut {
 }
 
 /// One kit per chassis, Annunciator first.
+///
+/// An OSD chassis draws no frame and marks the channel on air in its own
+/// bank, so it reads only `bank_font_name` of its kit. Its other keys are the
+/// Annunciator's, there for a complete table and read by nothing.
 pub fn chassis_kits() -> Vec<ChassisSettings> {
+    let annunciator = ChassisSettings {
+        name: ChassisName::Annunciator,
+        channel_indicator: ChannelIndicator::Glow,
+        channel_display: ChannelDisplay::Led,
+        frame_size: 0.3,
+        screen_radius: 0.2,
+        frame_color: "#001735".to_string(),
+        frame_shininess: 0.3,
+        bank_font_name: "COZETTE_SCALED".to_string(),
+    };
     vec![
+        annunciator.clone(),
         ChassisSettings {
-            shown: true,
-            name: ChassisName::Annunciator,
-            channel_indicator: ChannelIndicator::Glow,
-            channel_display: ChannelDisplay::Led,
-            frame_size: 0.3,
-            screen_radius: 0.2,
-            frame_color: "#001735".to_string(),
-            frame_shininess: 0.3,
-            bank_font_name: "COZETTE_SCALED".to_string(),
-        },
-        ChassisSettings {
-            shown: true,
             name: ChassisName::SlideRule,
             channel_indicator: ChannelIndicator::Pointer,
             channel_display: ChannelDisplay::Led,
@@ -274,7 +277,6 @@ pub fn chassis_kits() -> Vec<ChassisSettings> {
             bank_font_name: "COZETTE_SCALED".to_string(),
         },
         ChassisSettings {
-            shown: true,
             name: ChassisName::Switchboard,
             channel_indicator: ChannelIndicator::Switch,
             channel_display: ChannelDisplay::Tape,
@@ -284,10 +286,20 @@ pub fn chassis_kits() -> Vec<ChassisSettings> {
             frame_shininess: 0.2,
             bank_font_name: "DEPARTURE_MONO_SCALED".to_string(),
         },
+        // Unifont, a 16-pixel bitmap that carries Japanese among much else,
+        // with `UNIFONT_UPPER` behind it as the catalogue chains them.
+        ChassisSettings {
+            name: ChassisName::Multisync,
+            bank_font_name: "UNIFONT".to_string(),
+            ..annunciator
+        },
     ]
 }
 
-/// What the settings window says of a chassis where its Chassis row offers it.
+/// What the settings window says of a chassis where its Chassis row offers
+/// it. An OSD chassis's says what it was modelled on and names the chord that
+/// raises it, `Ctrl+Shift+B`, the shipped `fold_bank` chord on every
+/// platform.
 pub fn chassis_description(chassis: ChassisName) -> &'static str {
     match chassis {
         ChassisName::Annunciator => {
@@ -299,28 +311,32 @@ pub fn chassis_description(chassis: ChassisName) -> &'static str {
         ChassisName::Switchboard => {
             "Dark gunmetal with a toggle switch and a tape title per channel; the channel on screen has its switch thrown."
         }
+        ChassisName::Multisync => {
+            "The on-screen menu of a 90s NEC MultiSync monitor: no chassis, the tube bare in its own moulding; Ctrl+Shift+B raises the channels as a column on a dark plate over the glass."
+        }
     }
 }
-
-/// The name the settings window's Chassis row gives `shown = false`: no
-/// chassis drawn, and the bank raised over the glass as the OSD bank.
-pub const OSD: &str = "OSD";
-
-/// The face the OSD chassis letters its bank in where the file names none:
-/// Unifont, a 16-pixel bitmap that carries Japanese among much else, with
-/// `UNIFONT_UPPER` behind it as the catalogue chains them. It stands over the
-/// `bank_font_name` of the kit the hidden chassis names ([`crate::toml::resolve_bases`]).
-pub const OSD_BANK_FONT: &str = "UNIFONT";
-
-/// What the settings window says of the OSD. `Ctrl+Shift+B` is the shipped
-/// `fold_bank` chord on every platform.
-pub const OSD_DESCRIPTION: &str = "Ctrl+Shift+B to see OSD menu";
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::schema::Rasterization;
     use std::path::Path;
+
+    /// An OSD chassis draws nothing until its chord is pressed, so the
+    /// Chassis row's description is where a user learns the chord.
+    #[test]
+    fn every_osd_chassis_description_names_its_chord() {
+        let osd: Vec<ChassisName> =
+            chassis_kits().into_iter().map(|kit| kit.name).filter(|name| name.osd().is_some()).collect();
+        assert!(!osd.is_empty());
+        for name in osd {
+            assert!(
+                chassis_description(name).contains("Ctrl+Shift+B"),
+                "{name:?}'s description does not name Ctrl+Shift+B"
+            );
+        }
+    }
 
     #[test]
     fn every_built_in_screen_sits_in_one_group_once() {

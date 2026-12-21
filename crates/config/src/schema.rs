@@ -105,8 +105,8 @@ pub enum FontSource {
 
 /// The `[screen]` table. "Everything behind the glass": phosphor,
 /// geometry, type, the effects that age them, and the moulding the tube
-/// itself came out of the factory in (used as the frame when no chassis is
-/// shown). A screen says nothing about the chassis it may be mounted in, so
+/// itself came out of the factory in (used as the frame under an OSD
+/// chassis, which draws none). A screen says nothing about the chassis it may be mounted in, so
 /// any screen can pair with any [`ChassisSettings`].
 ///
 /// No serde default: a `[screen]` table is completed from the screen it
@@ -160,7 +160,7 @@ pub struct ScreenSettings {
     /// `[screen]`). Wiring it is a deliberately open design fork.
     pub blinking_cursor: bool,
     /// The screen's own moulding, stored under the key `frame_size`, used as
-    /// the frame only when no chassis is shown.
+    /// the frame only when no chassis is drawn.
     pub frame_size: f64,
     pub screen_radius: f64,
     pub frame_color: String,
@@ -185,15 +185,18 @@ pub enum ChannelDisplay {
     Tape,
 }
 
-/// Which component kit paints the chassis body: one of `"annunciator"` /
-/// `"slide-rule"` / `"switchboard"`. Kebab-case matches the stored string
-/// literals exactly (`"slide-rule"`).
+/// Which chassis the screen stands in: one of `"annunciator"` /
+/// `"slide-rule"` / `"switchboard"`, which are drawn around the tube, or
+/// `"multisync"`, an OSD chassis, which draws none and raises its bank over
+/// the glass. Kebab-case matches the stored string literals exactly
+/// (`"slide-rule"`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ChassisName {
     Annunciator,
     SlideRule,
     Switchboard,
+    Multisync,
 }
 
 /// A chassis that is drawn around the tube: the kinds the chassis crate
@@ -205,15 +208,32 @@ pub enum DrawnChassis {
     Switchboard,
 }
 
+/// A chassis that draws nothing around the tube: the tube stands bare in
+/// its own moulding, and its bank is raised over the glass as an on-screen
+/// display.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OsdChassis {
+    Multisync,
+}
+
 impl ChassisName {
     /// The drawn chassis this name stands for, or `None` for a name that
     /// draws none.
     pub fn drawn(self) -> Option<DrawnChassis> {
-        Some(match self {
-            ChassisName::Annunciator => DrawnChassis::Annunciator,
-            ChassisName::SlideRule => DrawnChassis::SlideRule,
-            ChassisName::Switchboard => DrawnChassis::Switchboard,
-        })
+        match self {
+            ChassisName::Annunciator => Some(DrawnChassis::Annunciator),
+            ChassisName::SlideRule => Some(DrawnChassis::SlideRule),
+            ChassisName::Switchboard => Some(DrawnChassis::Switchboard),
+            ChassisName::Multisync => None,
+        }
+    }
+
+    /// The OSD chassis this name stands for, or `None` for a drawn one.
+    pub fn osd(self) -> Option<OsdChassis> {
+        match self {
+            ChassisName::Multisync => Some(OsdChassis::Multisync),
+            ChassisName::Annunciator | ChassisName::SlideRule | ChassisName::Switchboard => None,
+        }
     }
 }
 
@@ -222,11 +242,8 @@ impl ChassisName {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ChassisSettings {
-    /// Whether a chassis is drawn around the tube at all. Without one the
-    /// tube stands bare in its own moulding, and no bank stands beside it.
-    pub shown: bool,
-    /// Which kit paints the body, and the kit the rest of the table is a
-    /// diff against ([`crate::presets::chassis_kit`]).
+    /// Which chassis the screen stands in, and the kit the rest of the
+    /// table is a diff against ([`crate::presets::chassis_kit`]).
     pub name: ChassisName,
     pub channel_indicator: ChannelIndicator,
     pub channel_display: ChannelDisplay,
@@ -238,10 +255,16 @@ pub struct ChassisSettings {
     ///
     /// A name matching no bundled face falls back to the kit's own: the lamp
     /// strip's shipped face, or the tape's, depending on which display the
-    /// chassis carries. Under the OSD chassis (`shown = false`) it is the
-    /// OSD bank's face, [`crate::presets::OSD_BANK_FONT`] unless the file
-    /// names one, and that face is its fallback.
+    /// chassis carries; under an OSD chassis, the face its kit names.
     pub bank_font_name: String,
+}
+
+impl ChassisSettings {
+    /// Whether this chassis is drawn around the tube. An OSD chassis is not:
+    /// the tube stands bare in its own moulding, and no bank stands beside it.
+    pub fn is_drawn(&self) -> bool {
+        self.name.drawn().is_some()
+    }
 }
 
 impl Default for GeneralSettings {

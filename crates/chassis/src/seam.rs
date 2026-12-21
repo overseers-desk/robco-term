@@ -81,7 +81,7 @@ pub struct SeamContext<'a> {
     /// In every standing layout this is `geometry.implicit_width`: the
     /// bank's own width *is* its implicit width. It is named separately
     /// because the two part company in the one state reached by hiding the
-    /// bank rather than resizing it: a hidden chassis, where the column is
+    /// bank rather than resizing it: a folded bank, where the column is
     /// nothing wide and the measures still exist. Taking the hit test off
     /// the column means that state needs no special case to come out right.
     pub bank_width: f64,
@@ -216,12 +216,12 @@ impl SeamDrag {
     /// A left button went down at `x`. Returns whether the seam took it; a
     /// press the seam took belongs to the seam and must not also reach the grid.
     ///
-    /// The strip exists only while the chassis is shown, and answers to the
-    /// left button alone. Pass `chassis_shown` through rather than hiding the
-    /// check inside: a hidden chassis has no bank, so no width to measure the
-    /// strip against.
-    pub fn pointer_pressed(&mut self, x: f64, bank_width: f64, chassis_shown: bool) -> bool {
-        self.held = chassis_shown && Self::hit(x, bank_width);
+    /// The strip exists only while the bank stands, and answers to the
+    /// left button alone. Pass `bank_stands` through rather than hiding the
+    /// check inside: a folded bank has no width to measure the strip
+    /// against.
+    pub fn pointer_pressed(&mut self, x: f64, bank_width: f64, bank_stands: bool) -> bool {
+        self.held = bank_stands && Self::hit(x, bank_width);
         self.held
     }
 
@@ -238,9 +238,9 @@ impl SeamDrag {
         &mut self,
         x: f64,
         ctx: &SeamContext<'_>,
-        chassis_shown: bool,
+        bank_stands: bool,
     ) -> Option<i32> {
-        self.over = chassis_shown && Self::hit(x, ctx.bank_width);
+        self.over = bank_stands && Self::hit(x, ctx.bank_width);
         if !self.held {
             return None;
         }
@@ -317,10 +317,10 @@ mod tests {
 
     #[test]
     fn the_grab_strip_stands_on_the_column_not_on_the_measures() {
-        // A hidden chassis has a bank column of no width and a bank whose
+        // A folded bank has a bank column of no width and a bank whose
         // measures are all still there. Because the strip is placed off the
         // column, it lands at the window's left edge and nowhere near the
-        // strips -- so even with the `chassis_shown` guard taken away, a
+        // strips -- so even with the `bank_stands` guard taken away, a
         // pointer out at the old boundary is not on the seam.
         let (g, led) = stock();
         assert_eq!(g.implicit_width, 184);

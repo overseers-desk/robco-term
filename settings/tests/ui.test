@@ -37,12 +37,11 @@ testConstraint tearOff [testConstraint menuColumns]
 
 # The keys the form deliberately does not show, and why. The first four are
 # what docs/config.md marks as read by nothing in this build;
-# `screen.name` is the screen picker rather than a row of its own;
-# and `chassis.shown` is the Chassis row's `OSD`.
+# and `screen.name` is the screen picker rather than a row of its own.
 set ::unshown {
     general {show_menubar use_custom_command custom_command}
     screen  {blinking_cursor name}
-    chassis {shown}
+    chassis {}
     critters {}
     serial   {}
 }
@@ -859,7 +858,7 @@ test chassis-9.2 {under the Chassis row, the chosen chassis's description in a f
     set about [dict get $::rcsettings::ui::form::Rows chassis.name about]
     set seen {}
     set heights {}
-    foreach name {annunciator OSD switchboard} {
+    foreach name {annunciator multisync switchboard} {
         if {$name ne "annunciator"} {
             ::rcsettings::ui::form::set_value chassis.name $name
             update
@@ -871,16 +870,16 @@ test chassis-9.2 {under the Chassis row, the chosen chassis's description in a f
     }
     list [[dict get $::rcsettings::ui::form::Rows chassis.name control] cget -values] \
         $seen [winfo class $about] \
-        [::rcsettings::model::chassis_description OSD] \
+        [string match *Ctrl+Shift+B* [::rcsettings::model::chassis_description multisync]] \
         [llength [lsort -unique $heights]] \
         [expr {[winfo height $about.text] >= [winfo reqheight $about.text]}]
-} -cleanup {destroy .t92a} -result {{annunciator slide-rule switchboard OSD} {{annunciator 1} {OSD 1} {switchboard 1}} TLabelframe {Ctrl+Shift+B to see OSD menu} 1 1}
+} -cleanup {destroy .t92a} -result {{annunciator slide-rule switchboard multisync} {{annunciator 1} {multisync 1} {switchboard 1}} TLabelframe 1 1 1}
 
-test chassis-9.4 {under OSD the drawn bank's rows are greyed and LED characters and Bank font, which the OSD bank cuts to and letters in, are not} -constraints {tk realBinary} -body {
+test chassis-9.4 {under the multisync the drawn bank's rows are greyed and LED characters and Bank font, which the OSD bank cuts to and letters in, are not} -constraints {tk realBinary} -body {
     sf_init ""
     sf_reset_state
     sf_build_pages .t94
-    ::rcsettings::ui::form::set_value chassis.name OSD
+    ::rcsettings::ui::form::set_value chassis.name multisync
     lmap id {chassis.channel_indicator chassis.channel_display
         chassis.bank_font_name general.led_characters} {
         [dict get $::rcsettings::ui::form::Rows $id control] instate disabled
@@ -1015,14 +1014,14 @@ test moulding-9.2 {the moulding rows write whichever frame is showing} -constrai
     sf_init ""
     sf_reset_state
     sf_build_pages .t92
-    ::rcsettings::ui::form::set_value chassis.name OSD
+    ::rcsettings::ui::form::set_value chassis.name multisync
     ::rcsettings::ui::form::set_value frame.frame_size 0.55
     set bare [::tomledit::get [::tomledit::read_file $::sfpath] screen.frame_size]
     set greyed [[dict get $::rcsettings::ui::form::Rows chassis.channel_display control] instate disabled]
     ::rcsettings::ui::form::set_value chassis.name annunciator
     ::rcsettings::ui::form::set_value frame.frame_size 0.45
     list $bare $greyed [::tomledit::get [::tomledit::read_file $::sfpath] chassis.frame_size] \
-        [::rcsettings::model::chassis] [::rcsettings::model::pinned chassis shown]
+        [::rcsettings::model::chassis] [::rcsettings::model::pinned chassis name]
 } -cleanup {destroy .t92} -result {0.55 1 0.45 annunciator 0}
 
 test revert-10.1 {Revert waits for the file to move, then puts its bytes back} -constraints {tk realBinary} -body {

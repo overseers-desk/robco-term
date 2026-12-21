@@ -322,16 +322,16 @@ impl Params {
 
         // The rest of the chassis's casting, when the chassis's bezel is the
         // body in the frame-source slot (`crt::preset::CHASSIS_FRAME`,
-        // switched on `chassis.shown`). `frame_metal.slang` names 36
+        // switched on a drawn `chassis.name`). `frame_metal.slang` names 36
         // uniforms; five of them are shared by name with `terminal_frame`
         // and are pushed above, and without this the other 31 -- bezel,
         // ridge and chassis colours, the plate's margins, the well, the
         // grain, mottle and scratches -- sit at their `#pragma parameter`
         // defaults, which are not the shipped chassis's numbers.
         // `chassis::frame::frame_params` is the rest, and none of the five.
-        if cfg.chassis.shown {
-            let bezel = chassis::frame_style(cfg.chassis.name.drawn().expect("a drawn chassis"));
-            let chassis = chassis::chassis_metrics(cfg.chassis.name.drawn().expect("a drawn chassis"));
+        if let Some(kind) = cfg.chassis.name.drawn() {
+            let bezel = chassis::frame_style(kind);
+            let chassis = chassis::chassis_metrics(kind);
             values.extend(chassis::frame::frame_params(&bezel, &chassis));
         }
 

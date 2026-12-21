@@ -142,19 +142,9 @@ pub fn chassis_style(kind: config::DrawnChassis) -> frame::ChassisStyle {
 /// with no font stack at all; this is where a *profile* becomes such a value,
 /// so a host does not have to know which of the two kits reads the user's lamp
 /// font and which carries its own.
-///
-/// Under the OSD chassis `bank_font_name` is the OSD bank's face, and the
-/// bank that is not drawn is measured in its chassis's kit face instead, so a
-/// page holds as many rows with the chassis off as with it on.
 pub fn display_kit(cfg: &Config) -> Display {
     let source = font_source(cfg);
-    let kit_face;
-    let face = if cfg.chassis.shown {
-        &cfg.chassis.bank_font_name
-    } else {
-        kit_face = config::presets::chassis_kit(cfg.chassis.name).bank_font_name;
-        &kit_face
-    };
+    let face = &cfg.chassis.bank_font_name;
     match cfg.chassis.channel_display {
         config::ChannelDisplay::Led => Display::Led(led_metrics(face, source)),
         config::ChannelDisplay::Tape => Display::Tape(tape_metrics(face, source)),
@@ -311,13 +301,6 @@ mod tests {
         let mut tape_cfg = cfg.clone();
         tape_cfg.chassis = switchboard;
         assert_eq!(display_kit(&tape_cfg), Display::Tape(tape));
-
-        // With the chassis off the face is the OSD's, and the bank not drawn
-        // is still measured in its kit's.
-        let mut osd_cfg = tape_cfg.clone();
-        osd_cfg.chassis.shown = false;
-        osd_cfg.chassis.bank_font_name = config::presets::OSD_BANK_FONT.to_string();
-        assert_eq!(display_kit(&osd_cfg), Display::Tape(tape));
     }
 
     #[test]
@@ -330,7 +313,7 @@ mod tests {
             .into_iter()
             .map(|face| {
                 cfg.chassis.bank_font_name = face.to_string();
-                Chassis::from_config(&cfg, 1024.0, 768.0).bank_width()
+                Chassis::from_config(&cfg, 1024.0, 768.0).unwrap().bank_width()
             })
             .collect();
         assert_eq!(widths, vec![205, 247]);
@@ -354,7 +337,7 @@ mod tests {
         // the measured cell) + 14 (right_padding). The glow indicator draws
         // no rail, so no lane is cut for one.
         let cfg = Config::default();
-        let c = Chassis::from_config(&cfg, 1024.0, 768.0);
+        let c = Chassis::from_config(&cfg, 1024.0, 768.0).unwrap();
         assert_eq!(c.bank_width(), 3 + 46 + 16 + 126 + 14);
         assert_eq!(c.bank_width(), 205);
         assert_eq!(c.layout().crt.width, 1024.0 - 205.0);
@@ -363,14 +346,6 @@ mod tests {
         // what gives the window back the difference.
         assert_eq!(c.min_bank_width(), 169);
         assert_eq!(c.min_inner_size(), (169 + 320, 240));
-
-        // A hidden chassis is no bank at all, and the well takes the window.
-        let mut bare = cfg.clone();
-        bare.chassis.shown = false;
-        let c = Chassis::from_config(&bare, 1024.0, 768.0);
-        assert_eq!(c.bank_width(), 0);
-        assert_eq!(c.layout().crt.width, 1024.0);
-        assert_eq!(c.min_inner_size(), (320, 240));
     }
 
     #[test]
@@ -380,17 +355,17 @@ mod tests {
         // bank. UNSCII 8's cell is 8 px against Cozette's 6, which adds 42 px
         // to twelve characters of strip and the same 42 to the bank.
         let cfg = Config::default();
-        let mut c = Chassis::from_config(&cfg, 1024.0, 768.0);
+        let mut c = Chassis::from_config(&cfg, 1024.0, 768.0).unwrap();
         assert_eq!(c.bank_width(), 205);
 
         let mut wider = cfg.clone();
         wider.chassis.bank_font_name = "UNSCII_8_SCALED".to_string();
-        let width = c.apply_config(&wider);
+        let width = c.apply_config(&wider).unwrap();
         assert_eq!(width, c.bank_width());
         assert_eq!(width, 205 + 42);
         assert_eq!(
             c.bank_width(),
-            Chassis::from_config(&wider, 1024.0, 768.0).bank_width()
+            Chassis::from_config(&wider, 1024.0, 768.0).unwrap().bank_width()
         );
     }
 
@@ -401,7 +376,7 @@ mod tests {
         assert_eq!(cfg.chassis.channel_display, config::ChannelDisplay::Led);
         assert_eq!(channel_indicator(&cfg), ChannelIndicator::Glow);
         assert_eq!(cfg.general.led_characters, 12);
-        assert!(cfg.chassis.shown);
+        assert!(cfg.chassis.is_drawn());
 
         // And the whole composition, end to end, at this crate's own
         // default window size.

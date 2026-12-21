@@ -704,7 +704,7 @@ mod tests {
         (a - b).abs() <= eps
     }
 
-    /// The Annunciator chassis shown over a screen of radius 0.1 and
+    /// The Annunciator chassis drawn around a screen of radius 0.1 and
     /// margin 0.0: `distortion_margin` therefore reads the *chassis*'s radius
     /// (0.2), not the screen's own (0.1), and `config.screen.margin` (0.0) either way, since
     /// margin has no chassis counterpart. Expected values hand-computed
@@ -716,7 +716,7 @@ mod tests {
         let mut config = Config::default();
         config.screen.screen_radius = 0.1;
         config.screen.margin = 0.0;
-        assert!(config.chassis.shown);
+        assert!(config.chassis.is_drawn());
         assert!(approx_eq(config.screen_radius_px(), 27.2, 1e-9));
         assert!(approx_eq(
             distortion_margin(&config),
@@ -725,17 +725,17 @@ mod tests {
         ));
     }
 
-    /// With the chassis off, the screen's own radius governs instead
-    /// (the chassis-or-screen split of [`Config::raw_screen_radius`]).
-    /// A screen_radius of 0.1:
+    /// Under an OSD chassis, which draws none, the screen's own radius
+    /// governs instead (the chassis-or-screen split of
+    /// [`Config::raw_screen_radius`]). A screen_radius of 0.1:
     /// `screenRadius = lint(4, 120, 0.1) = 15.6`. `margin` is unaffected by
-    /// `chassis.shown` (it reads `config.screen.margin` and the
+    /// the chassis (it reads `config.screen.margin` and the
     /// chassis-or-screen `screen_radius` either way; only the radius half
     /// of that sum changes).
     #[test]
-    fn chassis_hidden_derives_from_the_screens_own_radius() {
+    fn an_osd_chassis_derives_from_the_screens_own_radius() {
         let mut config = Config::default();
-        config.chassis.shown = false;
+        config.chassis = config::presets::chassis_kit(config::ChassisName::Multisync);
         config.screen.screen_radius = 0.1;
         config.screen.margin = 0.0;
         assert!(approx_eq(config.screen_radius_px(), 15.6, 1e-9));

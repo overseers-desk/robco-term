@@ -98,9 +98,13 @@ fn both_crates_bend_by_the_same_frame_and_curvature() {
     // key the two sides read is not the same key in the two cases; and in the
     // chassis a flat screen too, whose frame is sized by the plate in pixels
     // and not by the setting.
-    for (chassis_shown, curvature) in [(true, 0.2), (true, 0.0), (false, 0.2)] {
+    for (chassis, curvature) in [
+        (config::ChassisName::Annunciator, 0.2),
+        (config::ChassisName::Annunciator, 0.0),
+        (config::ChassisName::Multisync, 0.2),
+    ] {
         let mut cfg = Config::default();
-        cfg.chassis.shown = chassis_shown;
+        cfg.chassis.name = chassis;
         cfg.chassis.frame_size = 0.45;
         cfg.screen.frame_size = 0.1;
         cfg.screen.screen_curvature = curvature;
@@ -124,7 +128,7 @@ fn both_crates_bend_by_the_same_frame_and_curvature() {
                 .unwrap_or_else(|| panic!("the {name} uniform"));
             assert!(
                 (f64::from(bent) - un_bent).abs() < 1e-6,
-                "with chassis_shown={chassis_shown}, curvature {curvature}, the shader bends {name} by {bent} \
+                "with chassis {chassis:?}, curvature {curvature}, the shader bends {name} by {bent} \
                  and the pointer un-bends by {un_bent}"
             );
         }
@@ -185,9 +189,14 @@ fn a_click_lands_where_the_glass_drew_the_text() {
         ..Geometry::default()
     };
 
-    for (chassis_shown, curvature) in [(true, 0.2), (true, 0.0), (false, 0.2), (true, 0.7)] {
+    for (chassis, curvature) in [
+        (config::ChassisName::Annunciator, 0.2),
+        (config::ChassisName::Annunciator, 0.0),
+        (config::ChassisName::Multisync, 0.2),
+        (config::ChassisName::Annunciator, 0.7),
+    ] {
         let mut cfg = Config::default();
-        cfg.chassis.shown = chassis_shown;
+        cfg.chassis.name = chassis;
         cfg.screen.screen_curvature = curvature;
 
         let mut pacing = crt::Pacing::new(Instant::now());
@@ -209,7 +218,7 @@ fn a_click_lands_where_the_glass_drew_the_text() {
                 let (gx, gy) = (f64::from(glass[0]) * w, f64::from(glass[1]) * h);
                 assert!(
                     (click.x - gx).abs() < 0.01 && (click.y - gy).abs() < 0.01,
-                    "with chassis_shown={chassis_shown}, curvature {curvature}, the glass draws \
+                    "with chassis {chassis:?}, curvature {curvature}, the glass draws \
                      the grid's ({gx:.3}, {gy:.3}) at ({x}, {y}) and a click there lands on \
                      ({:.3}, {:.3})",
                     click.x,

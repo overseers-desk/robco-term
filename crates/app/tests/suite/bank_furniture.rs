@@ -148,7 +148,7 @@ fn a_rows_furniture_strikes_its_numeral_and_moulds_its_window() {
     let mut chrome = Chrome::new(&gpu.device, gpu::harness::OUTPUT_FORMAT);
 
     let cfg = Config::default();
-    let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
+    let chassis = Chassis::from_config(&cfg, 1024.0, 768.0).unwrap();
     let rows = chassis.geometry().rows_visible(768, chassis.pager_height()).unwrap();
     let pieces = chassis.furniture(&BankStrips::cold_start(rows as usize));
     // The third row: numeral "03", so its jitter is its own.
@@ -218,7 +218,7 @@ fn the_pager_puts_its_two_keys_between_the_lower_screws() {
     let mut chrome = Chrome::new(&gpu.device, gpu::harness::OUTPUT_FORMAT);
 
     let cfg = Config::default();
-    let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
+    let chassis = Chassis::from_config(&cfg, 1024.0, 768.0).unwrap();
     let rows = chassis.geometry().rows_visible(768, chassis.pager_height()).unwrap() as usize;
     let mut strips = BankStrips::cold_start(rows);
     // A single-page bank draws its rocker at 0.55, so the measured case
@@ -300,7 +300,7 @@ fn the_switchboard_lever_lies_flat_over_the_well_at_rest() {
 
     let mut cfg = Config::default();
     cfg.chassis.name = config::ChassisName::Switchboard;
-    let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
+    let chassis = Chassis::from_config(&cfg, 1024.0, 768.0).unwrap();
     let pieces = chassis.furniture(&BankStrips::cold_start(3));
     // `the_switchboard_has_no_plate_and_stamps_tape`: the row's own
     // `Plate` shader is [0], its painting (numeral, well, lever) is [1].
@@ -361,7 +361,7 @@ fn the_switchboard_tape_well_composites_its_chrome() {
     cfg.chassis.name = config::ChassisName::Switchboard;
     cfg.chassis.channel_display = config::ChannelDisplay::Tape;
     cfg.chassis.channel_indicator = config::ChannelIndicator::Switch;
-    let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
+    let chassis = Chassis::from_config(&cfg, 1024.0, 768.0).unwrap();
     let pieces = chassis.furniture(&BankStrips::cold_start(3));
     let well = &pieces[2];
     assert_eq!(well.pass, Pass::Painted);
@@ -429,7 +429,7 @@ fn every_chassis_and_kit_paints_a_bank_that_rasterises() {
                 cfg.chassis.name = chassis_name;
                 cfg.chassis.channel_display = display;
                 cfg.chassis.channel_indicator = indicator;
-                let chassis = Chassis::from_config(&cfg, 1448.0, 1086.0);
+                let chassis = Chassis::from_config(&cfg, 1448.0, 1086.0).unwrap();
                 let rows = chassis
                     .geometry()
                     .rows_visible(1086, chassis.pager_height())
@@ -478,7 +478,7 @@ fn the_slide_rule_bolts_its_hinge_bracket_screws_to_the_casting() {
 
     let mut cfg = Config::default();
     cfg.chassis.name = config::ChassisName::SlideRule;
-    let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
+    let chassis = Chassis::from_config(&cfg, 1024.0, 768.0).unwrap();
     let pieces = chassis.furniture(&BankStrips::cold_start(2));
     assert_eq!(pieces[0].pass, Pass::Plate, "the rail");
     let screws = &pieces[1..4];

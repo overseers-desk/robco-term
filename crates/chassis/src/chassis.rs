@@ -248,9 +248,10 @@ pub struct Chassis {
 impl Chassis {
     /// Build for a profile, a display kit and a window size in logical pixels
     /// (see the module doc on which pixel, and why it matters only on a scaled
-    /// display).
-    pub fn new(cfg: &Config, display: Display, width: f64, height: f64) -> Self {
-        let kind = cfg.chassis.name.drawn().expect("a drawn chassis");
+    /// display). `None` for a profile naming an OSD chassis, which draws
+    /// nothing around the tube.
+    pub fn new(cfg: &Config, display: Display, width: f64, height: f64) -> Option<Self> {
+        let kind = cfg.chassis.name.drawn()?;
         let chassis = crate::chassis_metrics(kind);
         // A starting value: the bare tube's own floor, which stands until the
         // host has resolved a font and can say what a terminal grid costs it
@@ -262,9 +263,8 @@ impl Chassis {
             crate::layout::MINIMUM_HEIGHT,
         );
         let geometry = Self::measure(cfg, &chassis, &display, width, f64::from(well_minimum.0));
-        let layout =
-            WindowLayout::new(width, height, Self::footprint(cfg.chassis.shown, &geometry));
-        Chassis {
+        let layout = WindowLayout::new(width, height, Self::footprint(true, &geometry));
+        Some(Chassis {
             cfg: cfg.clone(),
             display,
             chassis,
@@ -276,7 +276,7 @@ impl Chassis {
             seam: SeamDrag::new(),
             folded: false,
             remembered: std::cell::RefCell::new(None),
-        }
+        })
     }
 
     /// Build for a profile alone, measuring the display kit off the font stack
@@ -284,8 +284,10 @@ impl Chassis {
     ///
     /// This is the constructor a host uses: it has a `Config` and a window, and
     /// no reason to know which display kit a chassis carries, both of them
-    /// lettering the bank from the chassis's own face.
-    pub fn from_config(cfg: &Config, width: f64, height: f64) -> Self {
+    /// lettering the bank from the chassis's own face. `None` for a profile
+    /// naming an OSD chassis.
+    pub fn from_config(cfg: &Config, width: f64, height: f64) -> Option<Self> {
+        cfg.chassis.name.drawn()?;
         Chassis::new(cfg, crate::display_kit(cfg), width, height)
     }
 
@@ -323,9 +325,9 @@ impl Chassis {
         }
     }
 
-    /// The bank's footprint, zero when no bank stands. A hidden chassis, or
-    /// a folded bank, is not a bank of no width; it is no bank, and the well
-    /// takes the whole window.
+    /// The bank's footprint, zero when no bank stands. A folded bank is not
+    /// a bank of no width; it is no bank, and the well takes the whole
+    /// window.
     fn footprint(stands: bool, geometry: &BankGeometry) -> f64 {
         if stands {
             geometry.implicit_width as f64
@@ -334,22 +336,16 @@ impl Chassis {
         }
     }
 
-    /// Whether a bank stands beside the well: the chassis is drawn and the
-    /// bank is not folded. The one predicate every measure, draw and hit
-    /// test of the bank turns on.
+    /// Whether a bank stands beside the well: the bank is not folded. The
+    /// one predicate every measure, draw and hit test of the bank turns on.
     fn bank_stands(&self) -> bool {
-        self.cfg.chassis.shown && !self.folded
+        !self.folded
     }
 
     /// Fold the bank away, or bring it back at its configured count.
     /// Returns the bank's width as it now stands, as a settings reload
-    /// does. With the chassis hidden there is no bank to fold, and
-    /// the fold stays as it was, so a chassis shown later is not found
-    /// folded by a key that showed nothing.
+    /// does.
     pub fn set_folded(&mut self, folded: bool) -> u32 {
-        if !self.cfg.chassis.shown {
-            return self.bank_width();
-        }
         self.folded = folded;
         self.remeasure();
         self.bank_width()
@@ -360,15 +356,18 @@ impl Chassis {
     }
 
     /// A settings reload, or a display kit re-measured after a font change.
-    /// Returns the bank's width as it now stands.
-    pub fn apply_settings(&mut self, cfg: &Config, display: Display) -> u32 {
+    /// Returns the bank's width as it now stands, or `None`, the chassis
+    /// left as it was, for a profile naming an OSD chassis: that profile
+    /// draws no chassis, and the host drops this one.
+    pub fn apply_settings(&mut self, cfg: &Config, display: Display) -> Option<u32> {
+        let kind = cfg.chassis.name.drawn()?;
         self.cfg = cfg.clone();
         self.display = display;
-        self.kind = cfg.chassis.name.drawn().expect("a drawn chassis");
-        self.chassis = crate::chassis_metrics(self.kind);
-        self.chassis_style = crate::chassis_style(self.kind);
+        self.kind = kind;
+        self.chassis = crate::chassis_metrics(kind);
+        self.chassis_style = crate::chassis_style(kind);
         self.remeasure();
-        self.bank_width()
+        Some(self.bank_width())
     }
 
     /// A settings reload, re-measuring the display kit from the new profile.
@@ -377,7 +376,8 @@ impl Chassis {
     /// `chassis.bank_font_name` or of `chassis.channel_display` moves the cell
     /// the strips are cut from, so the kit has to be re-measured and not only
     /// re-applied.
-    pub fn apply_config(&mut self, cfg: &Config) -> u32 {
+    pub fn apply_config(&mut self, cfg: &Config) -> Option<u32> {
+        cfg.chassis.name.drawn()?;
         self.apply_settings(cfg, crate::display_kit(cfg))
     }
 
@@ -398,7 +398,7 @@ impl Chassis {
     /// doing, since the two rectangles are cut from it and meet at the seam.
     fn remeasure(&mut self) {
         // A bank that no longer stands has no seam to hold or to hover, so a
-        // drag under way as it folds or hides ends here, and the cursor it
+        // drag under way as it folds ends here, and the cursor it
         // claimed is let go: the hand's later motions are the grid's, and
         // write no count for a bank nobody can see.
         if !self.bank_stands() {
@@ -479,16 +479,12 @@ impl Chassis {
 
     /// The bank a window opened next stands with, in logical pixels: its
     /// width at this window's fit, and its least. A new window opens with its
-    /// bank whatever this one's fold, so the fold does not enter; with the
-    /// chassis hidden no window has a bank, and both are zero.
+    /// bank whatever this one's fold, so the fold does not enter.
     ///
     /// This is what `app::window_host::WindowHost::set_bank_width` takes. The window's
     /// own minimum-size hint is [`Chassis::min_bank_width`], which a fold
     /// does take down.
     pub fn opening_bank(&self) -> (u32, u32) {
-        if !self.cfg.chassis.shown {
-            return (0, 0);
-        }
         (
             self.geometry.implicit_width.max(0) as u32,
             self.least_bank_width(),
@@ -526,8 +522,8 @@ impl Chassis {
         &self.layout
     }
 
-    /// Whether a bank is drawn at all: the chassis shown and the bank
-    /// unfolded. The bezel is not this question; it reads the profile.
+    /// Whether a bank is drawn at all: the bank unfolded. The bezel is not
+    /// this question; it stands whatever the fold.
     pub fn is_shown(&self) -> bool {
         self.bank_stands()
     }
@@ -554,7 +550,7 @@ impl Chassis {
 
     /// How many rows a standing bank shows in a window `height` tall, in
     /// logical pixels: the bank's own count while it stands, and with it
-    /// folded or the chassis hidden the count it would stand at. `None` on
+    /// folded the count it would stand at. `None` on
     /// the pre-load beat, as [`BankGeometry::rows_visible`] gives it.
     pub fn standing_rows(&self, height: i32) -> Option<i32> {
         let width = if self.bank_stands() {
@@ -666,8 +662,8 @@ impl Chassis {
             well_minimum_width: f64::from(self.well_minimum.0),
             bank_width: self.layout.bank.width,
         };
-        let shown = self.bank_stands();
-        let chars = self.seam.pointer_moved(x, &ctx, shown)?;
+        let stands = self.bank_stands();
+        let chars = self.seam.pointer_moved(x, &ctx, stands)?;
         // Take the new count on the spot. The settings write is the host's, and
         // the reload that follows it is a round trip: measuring the next motion
         // against the old geometry until it came back would put the seam a
@@ -879,6 +875,13 @@ mod tests {
             1024.0,
             768.0,
         )
+        .expect("the default chassis is drawn")
+    }
+
+    fn multisync() -> Config {
+        let mut cfg = Config::default();
+        cfg.chassis = config::presets::chassis_kit(config::ChassisName::Multisync);
+        cfg
     }
 
     #[test]
@@ -903,11 +906,11 @@ mod tests {
         assert_eq!(c.min_inner_size(), (320, 240));
         assert!(!c.pointer_pressed(184.0));
         assert_eq!(c.cursor_moved(300.0), None);
-        // The profile still says the chassis is shown: the fold is this
-        // window's, and a reload of the same profile leaves it folded.
+        // The fold is this window's, and a reload of the same profile leaves
+        // it folded.
         assert_eq!(
             c.apply_settings(&Config::default(), Display::Led(LedMetrics::default())),
-            0
+            Some(0)
         );
         assert!(c.is_folded());
         assert_eq!(c.set_folded(false), 184);
@@ -927,16 +930,10 @@ mod tests {
         assert_eq!(c.opening_bank(), (184, 154));
         c.set_folded(false);
         assert_eq!(c.opening_bank(), (184, 154));
-
-        // A hidden chassis has no bank for any window.
-        let mut hidden = Config::default();
-        hidden.chassis.shown = false;
-        c.apply_settings(&hidden, Display::Led(LedMetrics::default()));
-        assert_eq!(c.opening_bank(), (0, 0));
     }
 
     #[test]
-    fn a_drag_ends_when_the_bank_folds_or_hides() {
+    fn a_drag_ends_when_the_bank_folds() {
         // Folded mid-drag: the count the hand landed stands, and the motions
         // after the fold move nothing, nor claim the pointer, even once the
         // bank is back.
@@ -950,17 +947,6 @@ mod tests {
         c.set_folded(false);
         assert_eq!(c.cursor_moved(500.0), None);
         assert_eq!(c.configured_characters(), 27);
-
-        // Hidden by a reload mid-drag: the same.
-        let mut c = stock();
-        assert!(c.pointer_pressed(184.0));
-        let mut hidden = Config::default();
-        hidden.chassis.shown = false;
-        c.apply_settings(&hidden, Display::Led(LedMetrics::default()));
-        assert_eq!(c.cursor_moved(300.0), None);
-        assert_eq!(c.cursor(), SeamCursor::Unclaimed);
-        c.apply_settings(&Config::default(), Display::Led(LedMetrics::default()));
-        assert_eq!(c.cursor_moved(300.0), None);
     }
 
     #[test]
@@ -972,43 +958,22 @@ mod tests {
         assert_eq!(c.cursor(), SeamCursor::Unclaimed);
         c.set_folded(false);
         assert_eq!(c.cursor(), SeamCursor::Unclaimed, "not claimed again unasked");
+    }
 
+    /// An OSD chassis draws nothing around the tube, so no `Chassis` is built
+    /// for it, and a reload naming one leaves the standing chassis to the
+    /// host to drop, untouched.
+    #[test]
+    fn an_osd_chassis_builds_no_chassis() {
+        let osd = multisync();
+        let display = Display::Led(LedMetrics::default());
+        assert!(Chassis::new(&osd, display, 1024.0, 768.0).is_none());
+        assert!(Chassis::from_config(&osd, 1024.0, 768.0).is_none());
         let mut c = stock();
-        c.cursor_moved(184.0);
-        let mut hidden = Config::default();
-        hidden.chassis.shown = false;
-        c.apply_settings(&hidden, Display::Led(LedMetrics::default()));
-        assert_eq!(c.cursor(), SeamCursor::Unclaimed);
-    }
-
-    #[test]
-    fn folding_a_hidden_chassis_changes_nothing() {
-        let mut hidden = Config::default();
-        hidden.chassis.shown = false;
-        let mut c = Chassis::new(&hidden, Display::Led(LedMetrics::default()), 1024.0, 768.0);
-        assert_eq!(c.set_folded(true), 0);
-        assert!(!c.is_folded());
-        // Shown by a reload, the bank comes up standing.
-        assert_eq!(
-            c.apply_settings(&Config::default(), Display::Led(LedMetrics::default())),
-            184
-        );
-        assert!(c.is_shown());
-    }
-
-    #[test]
-    fn a_hidden_chassis_gives_the_well_the_whole_window_and_no_seam() {
-        let mut cfg = Config::default();
-        cfg.chassis.shown = false;
-        let mut c = Chassis::new(&cfg, Display::Led(LedMetrics::default()), 1024.0, 768.0);
-        assert_eq!(c.bank_width(), 0);
-        assert_eq!(c.layout().crt.width, 1024.0);
-        assert_eq!(c.min_inner_size(), (320, 240));
-        // The bank's own measures still exist; nothing is drawn from them.
-        assert_eq!(c.geometry().implicit_width, 184);
-        assert!(!c.pointer_pressed(184.0));
-        assert_eq!(c.cursor_moved(300.0), None);
-        assert_eq!(c.cursor(), SeamCursor::Unclaimed);
+        assert_eq!(c.apply_settings(&osd, display), None);
+        assert_eq!(c.apply_config(&osd), None);
+        assert_eq!(c.bank_width(), 184);
+        assert_eq!(c.kind, config::DrawnChassis::Annunciator);
     }
 
     #[test]
@@ -1133,7 +1098,7 @@ mod tests {
         let mut cfg = Config::default();
         cfg.general.led_characters = update.led_characters;
         let width = c.apply_settings(&cfg, Display::Led(LedMetrics::default()));
-        assert_eq!(width, update.bank_width);
+        assert_eq!(width, Some(update.bank_width));
     }
 
     #[test]
@@ -1171,7 +1136,7 @@ mod tests {
             end_pad: 12,
             min_characters: 8,
         };
-        let c = Chassis::new(&cfg, Display::Tape(tape), 1440.0, 900.0);
+        let c = Chassis::new(&cfg, Display::Tape(tape), 1440.0, 900.0).unwrap();
         // 8 + 170 + 18 + 177 + 29, which is the mock's own plate running
         // x 8..402 to the screen well's trough.
         assert_eq!(c.bank_width(), 402);

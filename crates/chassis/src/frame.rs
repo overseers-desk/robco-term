@@ -30,7 +30,7 @@
 //! the *bank column*, which is flat and square and to the left of
 //! everything; the bezel is the one piece of chassis that belongs in the
 //! frame-source slot. Wiring it there in place of `terminal_frame` when a
-//! chassis is shown is the presentation layer's business, and the two are
+//! chassis is drawn is the presentation layer's business, and the two are
 //! drop-in alternatives for the same slot.
 
 use crate::layout::WindowLayout;
@@ -215,11 +215,11 @@ pub fn frame_size(cfg: &Config, well_width: f64, well_height: f64) -> f64 {
     let (w, h) = (well_width.max(1.0), well_height.max(1.0));
     let normalized = distortion::normalized_screen_scale(w, h);
     let asked = cfg.raw_frame_size() * 0.05 * normalized;
-    if !cfg.chassis.shown {
+    let Some(kind) = cfg.chassis.name.drawn() else {
         return asked;
-    }
+    };
 
-    let line = moulding_line(&crate::frame_style(cfg.chassis.name.drawn().expect("a drawn chassis")), w, h);
+    let line = moulding_line(&crate::frame_style(kind), w, h);
     let radius = cfg.screen_radius_px();
     let clears = |frame_size: f64| {
         let warp = DistortionParams {
@@ -452,13 +452,13 @@ mod tests {
         let top = flat / (1.0 + 2.0 * flat) * 1040.0;
         assert!((20.9..24.0).contains(&top), "the glass opens {top} px down");
         // A bare tube has no plate to clear.
-        cfg.chassis.shown = false;
+        cfg.chassis.name = config::ChassisName::Multisync;
         assert_eq!(
             frame_size(&cfg, 1736.0, 1040.0),
             setting(&cfg, 1736.0, 1040.0)
         );
         // No size at all, which a window manager can hand a window.
-        cfg.chassis.shown = true;
+        cfg.chassis.name = config::ChassisName::Annunciator;
         assert!(frame_size(&cfg, 0.0, 0.0).is_finite());
     }
 

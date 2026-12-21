@@ -35,7 +35,7 @@ pub use profile::Profile;
 pub use schema::{
     BindingsSettings, ChannelDisplay, ChannelIndicator, ChassisSettings, CritterSettings,
     CritterTiming, FontSource, GeneralSettings, KeyBinding, Rasterization, ScreenSettings,
-    SerialSettings, ChassisName, DrawnChassis, SshHost, SshSettings,
+    SerialSettings, ChassisName, DrawnChassis, OsdChassis, SshHost, SshSettings,
 };
 
 /// Every settings table together: the shape a config file written by this
@@ -100,7 +100,12 @@ fn warn_retired_keys(doc: &::toml_edit::DocumentMut) {
         (
             "general",
             "chassis_shown",
-            "chassis.shown, so a chassis says whether it is drawn",
+            "chassis.name, where an OSD chassis draws none",
+        ),
+        (
+            "chassis",
+            "shown",
+            "chassis.name, where an OSD chassis draws none",
         ),
         (
             "chassis",
@@ -128,7 +133,7 @@ impl Config {
     /// split's one home: whichever of chassis or screen is showing
     /// governs, at the pointer's end and the picture's end alike.
     pub fn raw_frame_size(&self) -> f64 {
-        if self.chassis.shown {
+        if self.chassis.is_drawn() {
             self.chassis.frame_size
         } else {
             self.screen.frame_size
@@ -136,7 +141,7 @@ impl Config {
     }
 
     pub fn raw_screen_radius(&self) -> f64 {
-        if self.chassis.shown {
+        if self.chassis.is_drawn() {
             self.chassis.screen_radius
         } else {
             self.screen.screen_radius
@@ -151,7 +156,7 @@ impl Config {
     }
 
     pub fn raw_frame_color(&self) -> &str {
-        if self.chassis.shown {
+        if self.chassis.is_drawn() {
             &self.chassis.frame_color
         } else {
             &self.screen.frame_color
@@ -159,7 +164,7 @@ impl Config {
     }
 
     pub fn raw_frame_shininess(&self) -> f64 {
-        if self.chassis.shown {
+        if self.chassis.is_drawn() {
             self.chassis.frame_shininess
         } else {
             self.screen.frame_shininess
@@ -402,7 +407,12 @@ key = "/home/overseer/.ssh/id_gw"
         let chassis: Vec<ChassisName> = presets::chassis_kits().iter().map(|k| k.name).collect();
         assert_eq!(
             chassis,
-            vec![ChassisName::Annunciator, ChassisName::SlideRule, ChassisName::Switchboard]
+            vec![
+                ChassisName::Annunciator,
+                ChassisName::SlideRule,
+                ChassisName::Switchboard,
+                ChassisName::Multisync,
+            ]
         );
     }
 

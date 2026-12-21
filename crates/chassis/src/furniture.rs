@@ -762,7 +762,7 @@ mod tests {
     #[test]
     fn a_press_lands_in_the_window_it_was_drawn_in() {
         let cfg = Config::default();
-        let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
+        let chassis = Chassis::from_config(&cfg, 1024.0, 768.0).unwrap();
         let rows = chassis.geometry().rows_visible(768, chassis.pager_height()).unwrap() as usize;
         let page = BankStrips::cold_start(rows);
         let g = chassis.geometry();
@@ -803,7 +803,7 @@ mod tests {
     #[test]
     fn a_press_on_the_pagers_ends_walks_the_pages() {
         let cfg = Config::default();
-        let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
+        let chassis = Chassis::from_config(&cfg, 1024.0, 768.0).unwrap();
         let bank = (chassis.layout().bank.width, chassis.layout().bank.height);
         let pager = pager_rect(chassis.geometry(), &crate::chassis_metrics(cfg.chassis.name.drawn().unwrap()), bank);
         let y = pager.y + pager.height / 2.0;
@@ -813,21 +813,18 @@ mod tests {
         assert_eq!(chassis.pager_at(pager.x + pager.width / 2.0, y), Some(1));
         let mut counter = cfg.clone();
         counter.chassis.name = config::ChassisName::SlideRule;
-        let slide = Chassis::from_config(&counter, 1024.0, 768.0);
+        let slide = Chassis::from_config(&counter, 1024.0, 768.0).unwrap();
         let bank = (slide.layout().bank.width, slide.layout().bank.height);
         let rail = pager_rect(slide.geometry(), &crate::chassis_metrics(counter.chassis.name.drawn().unwrap()), bank);
         let mid = (rail.x + rail.width / 2.0, rail.y + rail.height / 2.0);
         assert_eq!(slide.pager_at(mid.0, mid.1), None);
         // Above the pager are the rows, whose press is `strip_at`'s.
         assert_eq!(chassis.pager_at(pager.x + pager.width / 6.0, pager.y - 1.0), None);
-        // Off the pager's own edges, and on a chassis nobody drew.
+        // Off the pager's own edges, and on a bank folded away.
         assert_eq!(chassis.pager_at(pager.x - 1.0, y), None);
-        let mut hidden = cfg.clone();
-        hidden.chassis.shown = false;
-        assert_eq!(
-            Chassis::from_config(&hidden, 1024.0, 768.0).pager_at(pager.x + 1.0, y),
-            None
-        );
+        let mut folded = Chassis::from_config(&cfg, 1024.0, 768.0).unwrap();
+        folded.set_folded(true);
+        assert_eq!(folded.pager_at(pager.x + 1.0, y), None);
     }
 
     /// The annunciator's keys stand level with its lower screws and just
@@ -838,7 +835,7 @@ mod tests {
         for (characters, height) in [(37, 57.0), (12, 73.0)] {
             let mut cfg = Config::default();
             cfg.general.led_characters = characters;
-            let chassis = Chassis::from_config(&cfg, 1400.0, 900.0);
+            let chassis = Chassis::from_config(&cfg, 1400.0, 900.0).unwrap();
             let bank = (chassis.layout().bank.width, chassis.layout().bank.height);
             let pager = pager_rect(chassis.geometry(), &crate::chassis_metrics(cfg.chassis.name.drawn().unwrap()), bank);
             assert_eq!(pager.height, height, "{characters} characters");
@@ -858,7 +855,7 @@ mod tests {
     #[test]
     fn the_shipped_appliance_puts_a_plate_and_a_strip_per_row_on_the_casting() {
         let cfg = Config::default();
-        let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
+        let chassis = Chassis::from_config(&cfg, 1024.0, 768.0).unwrap();
         let rows = chassis.geometry().rows_visible(768, chassis.pager_height()).unwrap();
         // With the annunciator's pager labelled over its keys in a lane this
         // narrow, 73px: floor((768 - 61 - 8 - 73) / 45) = floor(626/45) = 13.
@@ -956,7 +953,7 @@ mod tests {
         cfg.chassis.name = config::ChassisName::Switchboard;
         cfg.chassis.channel_display = config::ChannelDisplay::Tape;
         cfg.chassis.channel_indicator = config::ChannelIndicator::Switch;
-        let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
+        let chassis = Chassis::from_config(&cfg, 1024.0, 768.0).unwrap();
         let pieces = chassis.furniture(&BankStrips::cold_start(3));
         // The switchboard chassis has no plate region and no screws on the
         // casting at all, so the first piece is already a row. This
@@ -998,7 +995,7 @@ mod tests {
     fn the_slide_rule_screws_its_rail_over_the_casting() {
         let mut cfg = Config::default();
         cfg.chassis.name = config::ChassisName::SlideRule;
-        let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
+        let chassis = Chassis::from_config(&cfg, 1024.0, 768.0).unwrap();
         let pieces = chassis.furniture(&BankStrips::cold_start(2));
         assert_eq!(pieces[0].pass, Pass::Plate);
         // x 29, width 41, inset 29 top and bottom: the rail, which is this
@@ -1014,7 +1011,7 @@ mod tests {
     fn the_slide_rule_pagers_counter_lamps_burn_the_page_number() {
         let mut cfg = Config::default();
         cfg.chassis.name = config::ChassisName::SlideRule;
-        let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
+        let chassis = Chassis::from_config(&cfg, 1024.0, 768.0).unwrap();
         let rows = chassis.geometry().rows_visible(768, chassis.pager_height()).unwrap();
         let mut strips = BankStrips::cold_start(rows as usize);
         strips.page_count = 3;
@@ -1054,10 +1051,9 @@ mod tests {
     }
 
     #[test]
-    fn a_hidden_chassis_has_no_furniture() {
-        let mut cfg = Config::default();
-        cfg.chassis.shown = false;
-        let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
+    fn a_folded_bank_has_no_furniture() {
+        let mut chassis = Chassis::from_config(&Config::default(), 1024.0, 768.0).unwrap();
+        chassis.set_folded(true);
         assert!(chassis.furniture(&BankStrips::cold_start(12)).is_empty());
     }
 

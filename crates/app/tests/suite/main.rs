@@ -41,7 +41,7 @@ mod tmux_flow;
 /// bends the glass, and the pointer un-bends every press by it.
 pub fn flat_glass() -> config::Config {
     let mut cfg = config::Config::default();
-    cfg.chassis.shown = false;
+    cfg.chassis = config::presets::chassis_kit(config::ChassisName::Multisync);
     cfg.screen.screen_curvature = 0.0;
     cfg.screen.frame_size = 0.0;
     cfg

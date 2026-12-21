@@ -655,8 +655,8 @@ impl Chrome {
     /// out, or empty text) -- so a caller can assert on the rectangle this
     /// chose rather than re-deriving it.
     ///
-    /// A column of no width draws nothing, which is what a hidden chassis
-    /// is: no bank rather than a bank of zero pixels. The badges still go on,
+    /// A column of no width draws nothing, which is what a folded bank or an
+    /// OSD chassis is: no bank rather than a bank of zero pixels. The badges still go on,
     /// because the glass is still there.
     #[allow(clippy::too_many_arguments)]
     pub fn render(

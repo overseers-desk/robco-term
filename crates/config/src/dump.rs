@@ -20,11 +20,10 @@
 //! user's own last, each naming its screens in the order offered and giving
 //! a `descriptions` list and a `files` list (each screen's file name, which
 //! names its picture; for a user's screen its full path) in the same order,
-//! `[chassis_descriptions]` a line for each name the settings window's
-//! Chassis row offers, the chassis and `OSD`, `[osd_kit]` the keys the OSD
-//! chassis lays over its chassis's kit, `[[fonts]]`
-//! the bundled font catalogue, and `[values]` the admissible strings for
-//! each enum key.
+//! `[chassis_descriptions]` a line for each chassis by its stored name,
+//! `osd_chassis` the stored names of the chassis that draw none and raise
+//! their bank over the glass, `[[fonts]]` the bundled font catalogue, and
+//! `[values]` the admissible strings for each enum key.
 //!
 //! What the machine has installed is [`dump_fonts_only`], a `[[fonts]]`
 //! document of its own, because that answer costs a walk of the platform's
@@ -88,16 +87,9 @@ struct Dump {
     screen_groups: Vec<ScreenGroupListing>,
     chassis_kits: Vec<ChassisSettings>,
     chassis_descriptions: std::collections::BTreeMap<String, &'static str>,
-    osd_kit: OsdKit,
+    osd_chassis: Vec<ChassisName>,
     fonts: Vec<FontListing>,
     values: Values,
-}
-
-/// What `shown = false` puts over the kit its chassis names, where the file
-/// does not name the key itself ([`crate::toml::resolve_bases`]).
-#[derive(Serialize)]
-struct OsdKit {
-    bank_font_name: &'static str,
 }
 
 /// The whole dump as a TOML document. `fonts` comes from the caller because
@@ -135,9 +127,8 @@ pub fn dump(fonts: Vec<FontListing>, config_dir: Option<&std::path::Path>) -> St
                     crate::presets::chassis_description(chassis),
                 )
             })
-            .chain([(crate::presets::OSD.to_string(), crate::presets::OSD_DESCRIPTION)])
             .collect(),
-        osd_kit: OsdKit { bank_font_name: crate::presets::OSD_BANK_FONT },
+        osd_chassis: CHASSIS_NAMES.iter().copied().filter(|name| name.osd().is_some()).collect(),
         fonts,
         values: Values {
             rasterization: RASTERIZATIONS.to_vec(),
@@ -177,7 +168,12 @@ const RASTERIZATIONS: [Rasterization; 5] = [
     Rasterization::SubpixelRasterization,
     Rasterization::ModernRasterization,
 ];
-const CHASSIS_NAMES: [ChassisName; 3] = [ChassisName::Annunciator, ChassisName::SlideRule, ChassisName::Switchboard];
+const CHASSIS_NAMES: [ChassisName; 4] = [
+    ChassisName::Annunciator,
+    ChassisName::SlideRule,
+    ChassisName::Switchboard,
+    ChassisName::Multisync,
+];
 const CHANNEL_INDICATORS: [ChannelIndicator; 3] = [
     ChannelIndicator::Glow,
     ChannelIndicator::Pointer,
@@ -210,7 +206,10 @@ mod tests {
             | Rasterization::ModernRasterization => {}
         }
         match s {
-            ChassisName::Annunciator | ChassisName::SlideRule | ChassisName::Switchboard => {}
+            ChassisName::Annunciator
+            | ChassisName::SlideRule
+            | ChassisName::Switchboard
+            | ChassisName::Multisync => {}
         }
         match i {
             ChannelIndicator::Glow | ChannelIndicator::Pointer | ChannelIndicator::Switch => {}
@@ -284,17 +283,19 @@ mod tests {
         let kits = doc["chassis_kits"].as_array_of_tables().unwrap();
         assert_eq!(kits.len(), crate::presets::chassis_kits().len());
 
-        // A description for each chassis and for the OSD, under the name the
-        // Chassis row offers it by.
+        // A description for each chassis, under its stored name.
         let described = doc["chassis_descriptions"].as_table().unwrap();
         let mut names: Vec<&str> = described.iter().map(|(name, _)| name).collect();
         names.sort_unstable();
-        assert_eq!(names, ["OSD", "annunciator", "slide-rule", "switchboard"]);
+        assert_eq!(names, ["annunciator", "multisync", "slide-rule", "switchboard"]);
         assert!(described.iter().all(|(_, d)| !d.as_str().unwrap().is_empty()));
-        assert_eq!(
-            described["OSD"].as_str(),
-            Some(crate::presets::OSD_DESCRIPTION)
-        );
+        let osd: Vec<&str> = doc["osd_chassis"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|name| name.as_str().unwrap())
+            .collect();
+        assert_eq!(osd, ["multisync"]);
 
         assert_eq!(doc["screen"]["name"].as_str(), Some(shipped.as_str()));
         assert_eq!(

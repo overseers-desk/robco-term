@@ -240,18 +240,21 @@ fn ctrl_shift_w_closes_the_channel_on_the_air() {
     assert!(!surface.bank_strips().rows[1].open);
 }
 
-/// With the chassis hidden no page is on show, so a close sends the air to
-/// the next channel up even where a standing bank's page would end: the
-/// eleventh of fifteen gives way to the twelfth, not the tenth.
+/// Under an OSD chassis no page is on show while the OSD bank is down, so a
+/// close sends the air to the next channel up even where a standing bank's
+/// page would end: the eleventh of fifteen gives way to the twelfth, not the
+/// tenth.
 #[test]
-fn a_close_with_the_chassis_hidden_lands_past_where_a_page_would_end() {
+fn a_close_under_an_osd_chassis_lands_past_where_a_page_would_end() {
     let well = Well::new(WINDOW_W, WINDOW_H, 1.0, CellSize::new(CELL_W, CELL_H));
     let mut surface = TerminalSurface::headless(&scripted(), well);
+    let standing = Chassis::from_config(&Config::default(), f64::from(WINDOW_W), f64::from(WINDOW_H))
+        .expect("the default chassis is drawn");
+    assert_eq!(standing.standing_rows(WINDOW_H as i32), Some(ROWS_ON_PAGE as i32));
     let mut cfg = Config::default();
-    cfg.chassis.shown = false;
-    let chassis = Chassis::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H));
-    assert_eq!(chassis.standing_rows(WINDOW_H as i32), Some(ROWS_ON_PAGE as i32));
-    surface.set_chassis(chassis);
+    cfg.chassis = config::presets::chassis_kit(config::ChassisName::Multisync);
+    surface.set_chassis(Chassis::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H)));
+    surface.set_config(cfg);
     wait_for_prompt(&mut surface);
     for _ in 2..=15 {
         character(&mut surface, "t", CTRL_SHIFT);

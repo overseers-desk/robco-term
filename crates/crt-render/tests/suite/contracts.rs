@@ -137,13 +137,13 @@ fn shader_uniform_arithmetic_matches_the_defining_formulas() {
     // scale. The raw value is the chassis's while a chassis stands, which
     // the shipped default does, so the screen's own 0.1 above is *not* what
     // reaches the shader: the chassis's 0.3 is.
-    assert!(cfg.chassis.shown);
+    assert!(cfg.chassis.is_drawn());
     assert!((get("FrameSize") - 0.3 * 0.05).abs() < 1e-6);
     // The frame pass takes the same number under its own spelling.
     assert!((get("frameSize") - get("FrameSize")).abs() < 1e-9);
-    cfg.chassis.shown = false;
+    cfg.chassis.name = config::ChassisName::Multisync;
     assert!((params_for(&cfg, &geom).get("FrameSize").unwrap() - 0.1 * 0.05).abs() < 1e-6);
-    cfg.chassis.shown = true;
+    cfg.chassis.name = config::ChassisName::Annunciator;
 
     // `screenRadius = lint(4, 120, _screenRadius)`, in pixels, and
     // chassis-governed for the same reason.
@@ -156,12 +156,12 @@ fn shader_uniform_arithmetic_matches_the_defining_formulas() {
     assert!((get("FrameShininess") - (shininess * 0.5) as f32).abs() < 1e-6);
     assert!((get("frameShininess") - get("FrameShininess")).abs() < 1e-9);
     cfg.screen.frame_shininess = 0.8;
-    cfg.chassis.shown = false;
+    cfg.chassis.name = config::ChassisName::Multisync;
     assert!(
         (params_for(&cfg, &geom).get("FrameShininess").unwrap() - 0.4).abs() < 1e-6,
         "a bare tube takes the screen's own shininess, halved"
     );
-    cfg.chassis.shown = true;
+    cfg.chassis.name = config::ChassisName::Annunciator;
 
     // `radius = lint(16, 64, bloomQuality)`.
     assert!((get("radius") - 40.0).abs() < 1e-6);
@@ -522,14 +522,14 @@ fn the_outputs_alpha_carries_the_window_opacity_premultiplied() {
 
 /// The frame-source slot's second occupant takes its whole uniform set.
 ///
-/// With `chassis.shown` -- the shipped default -- the slot carries
+/// With a drawn chassis -- the shipped default -- the slot carries
 /// `frame_metal.slang`, which names 36 parameters. Five are shared by name with
 /// `terminal_frame`; the other 31 sit at their `#pragma` defaults, which are
 /// not the shipped chassis's casting, unless the chain pushes them.
 #[test]
 fn the_chassis_bezel_is_pushed_whole_when_it_holds_the_slot() {
     let mut cfg = Config::default();
-    assert!(cfg.chassis.shown);
+    assert!(cfg.chassis.is_drawn());
     let geom = Geometry::default();
     let whole =
         chassis::frame::frame_params(&chassis::frame_style(cfg.chassis.name.drawn().unwrap()), &chassis::chassis_metrics(cfg.chassis.name.drawn().unwrap()));
@@ -561,7 +561,7 @@ fn the_chassis_bezel_is_pushed_whole_when_it_holds_the_slot() {
     assert!((p.get("frameShininess").unwrap() - p.get("FrameShininess").unwrap()).abs() < 1e-9);
 
     // Bare, the slot carries `terminal_frame`, which names none of them.
-    cfg.chassis.shown = false;
+    cfg.chassis.name = config::ChassisName::Multisync;
     let bare = params_for(&cfg, &geom);
     assert!(bare.get("bezelColorR").is_none());
     assert!(bare.get("wellDepth").is_none());

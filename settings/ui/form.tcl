@@ -51,7 +51,7 @@ namespace eval ::rcsettings::ui::form {
     # `frame.` names the moulding around the glass, which is the chassis's
     # while one is drawn and the screen's own while none is: one group, whose
     # rows write whichever of the two is showing (`row_table`). The Chassis
-    # row offers `OSD` beside the chassis names, which is `chassis.shown`, and
+    # row offers the chassis names, the drawn ones and the OSD ones, and
     # under it the chosen one's description.
     variable Layout {
         screen {
@@ -189,7 +189,7 @@ namespace eval ::rcsettings::ui::form {
     # The order rows were built in, per tab, so a repaint follows the page.
     variable Order [dict create]
     # The rows that describe the drawn bank, which has nothing to describe
-    # under the OSD chassis. LED characters and Bank font are not among
+    # under an OSD chassis. LED characters and Bank font are not among
     # them: the OSD bank cuts its titles to the one and letters them in the
     # other.
     variable BankRows {
@@ -531,7 +531,6 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
             # take any value of.
             set names [expr {$kind eq "choice" ? $arg
                 : [::rcsettings::model::enum $key]}]
-            if {$kind eq "chassis"} { lappend names OSD }
             set w $g.ctl_$key
             ttk::combobox $w -state readonly -values $names -exportselection 0
             bind $w <<ComboboxSelected>> \
@@ -859,14 +858,8 @@ proc ::rcsettings::ui::form::write {id script} {
 proc ::rcsettings::ui::form::row_table {row} {
     set table [dict get $row table]
     if {$table ne "frame"} { return $table }
-    expr {[::rcsettings::model::effective chassis shown] eq "true"
-        ? "chassis" : "screen"}
-}
-
-# The Chassis row stands for two keys, so it is pinned when either is.
-proc ::rcsettings::ui::form::chassis_pinned {} {
-    expr {[::rcsettings::model::pinned chassis name]
-        || [::rcsettings::model::pinned chassis shown]}
+    expr {[::rcsettings::model::is_osd [::rcsettings::model::chassis]]
+        ? "screen" : "chassis"}
 }
 
 # A chassis brings its kit, so the chassis row's write moves every chassis row
@@ -903,9 +896,8 @@ proc ::rcsettings::ui::form::on_reset {id} {
         return
     }
     if {[dict get $row kind] eq "chassis"} {
-        if {![chassis_pinned]} { return }
-        set_value $id [expr {[::rcsettings::model::base chassis shown] eq "true"
-            ? [::rcsettings::model::base chassis name] : "OSD"}]
+        if {![::rcsettings::model::pinned chassis name]} { return }
+        set_value $id [::rcsettings::model::base chassis name]
     } elseif {![::rcsettings::model::pinned $table $key]} {
         return
     } elseif {![write $id [list ::rcsettings::model::reset $table $key]]} {
@@ -1131,10 +1123,6 @@ proc ::rcsettings::ui::form::refresh_row {id} {
         return
     }
     set pinned [::rcsettings::model::pinned $table $key]
-    if {[dict get $row kind] eq "chassis"} {
-        set value [::rcsettings::model::chassis]
-        set pinned [chassis_pinned]
-    }
 
     incr Repainting
     try {
@@ -1267,7 +1255,7 @@ proc ::rcsettings::ui::form::refresh_row {id} {
     [dict get $row reset] state [expr {$pinned ? "!disabled" : "disabled"}]
     variable BankRows
     if {$id in $BankRows} {
-        $w state [expr {[::rcsettings::model::chassis] eq "OSD"
+        $w state [expr {[::rcsettings::model::is_osd [::rcsettings::model::chassis]]
             ? "disabled" : "!disabled"}]
     }
 }

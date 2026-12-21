@@ -75,10 +75,11 @@ impl OsdType {
 
 impl TerminalSurface {
     /// Raise the OSD bank on the page of the channel on screen, the
-    /// selection on that channel. Nothing is raised while the chassis is
-    /// turned on, its bank standing or folded.
+    /// selection on that channel. Nothing is raised while a chassis is
+    /// drawn, its bank standing or folded, nor on a surface that stands in
+    /// no chassis the settings name (a headless one never given one).
     pub fn raise_osd_bank(&mut self) {
-        if self.chassis_turned_on() {
+        if !self.mounted || self.chassis_turned_on() {
             return;
         }
         self.osd = OsdBank::raised(&self.channels);
@@ -93,14 +94,11 @@ impl TerminalSurface {
         self.output_pending = true;
     }
 
-    /// Whether the settings have the chassis on, its bank standing or
-    /// folded. A surface with no chassis has none to turn on.
+    /// Whether a chassis is drawn around the tube, its bank standing or
+    /// folded. The window holds one exactly while the settings name a drawn
+    /// chassis ([`TerminalSurface::set_chassis`] says when that is not so).
     pub(super) fn chassis_turned_on(&self) -> bool {
         self.chassis.is_some()
-            && match self.settings.as_ref() {
-                Some(handle) => handle.with(|cfg| cfg.chassis.shown),
-                None => self.base.chassis.shown,
-            }
     }
 
     /// The face the OSD bank is lettered in, as the settings say now.

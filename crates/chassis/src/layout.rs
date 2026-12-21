@@ -70,8 +70,8 @@ pub struct WindowLayout {
 impl WindowLayout {
     /// Divide a window of `width` x `height` for a bank of `bank_width`.
     ///
-    /// `bank_width` is zero when no bank stands: a hidden chassis is not a
-    /// bank of width zero but no bank at all, and the well takes the whole
+    /// `bank_width` is zero when no bank stands: a folded bank, or an OSD
+    /// chassis, is not a bank of width zero but no bank at all, and the well takes the whole
     /// window.
     pub fn new(width: f64, height: f64, bank_width: f64) -> Self {
         // The split cannot produce a negative width; a window narrower than

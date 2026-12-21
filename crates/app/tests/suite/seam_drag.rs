@@ -79,7 +79,7 @@ fn at(x: f64) -> PhysicalPosition<f64> {
     PhysicalPosition::new(x, f64::from(WINDOW_H) / 2.0)
 }
 
-fn chassis(cfg: &Config) -> Chassis {
+fn chassis(cfg: &Config) -> Option<Chassis> {
     Chassis::from_config(cfg, f64::from(WINDOW_W), f64::from(WINDOW_H))
 }
 
@@ -186,30 +186,26 @@ fn a_press_the_seam_took_never_also_marks_the_screen() {
 }
 
 #[test]
-fn a_hidden_chassis_has_no_seam_and_no_column() {
+fn an_osd_chassis_has_no_seam_and_no_column() {
     let mut cfg = Config::default();
-    cfg.chassis.shown = false;
+    cfg.chassis = config::presets::chassis_kit(config::ChassisName::Multisync);
     let mut surface = surface();
     surface.set_chassis(chassis(&cfg));
+    surface.set_config(cfg);
+    surface.redraw();
 
-    let bank = surface.chassis().unwrap();
-    assert_eq!(bank.bank_width(), 0);
-    assert!(!bank.is_shown());
-    // The well is the whole window, which is the geometry a surface with no
-    // chassis at all has.
-    assert_eq!(bank.layout().crt.width, f64::from(WINDOW_W));
-    // No bank, so the window's floor is the well's floor and nothing else.
-    assert_eq!(bank.min_inner_size(), WELL_MINIMUM);
+    // No chassis is drawn, so there is no bank, and the window's floor is
+    // the well's alone.
+    assert!(surface.chassis().is_none());
+    assert_eq!(surface.bank_minimum(), 0);
 
-    // The bank's own measures still exist and nothing reads them: a drag where
-    // the boundary would have been moves nothing.
-    assert_eq!(bank.geometry().implicit_width, STOCK_BANK as i32);
+    // The well is the whole window, and a drag where a bank's boundary would
+    // have been moves nothing.
+    let window = winit::dpi::PhysicalSize::new(WINDOW_W, WINDOW_H);
+    let grid = surface.grid_size(window);
     drag(&mut surface, f64::from(STOCK_BANK), 400.0);
-    assert_eq!(surface.chassis().unwrap().bank_width(), 0);
-    assert_eq!(
-        surface.chassis().unwrap().layout().crt.width,
-        f64::from(WINDOW_W)
-    );
+    assert!(surface.chassis().is_none());
+    assert_eq!(surface.grid_size(window), grid);
 }
 
 #[test]
@@ -320,11 +316,20 @@ fn a_fold_mid_drag_ends_the_drag_where_the_hand_left_it() {
     assert_eq!(surface.chassis().unwrap().bank_width(), 403);
 }
 
-/// With no chassis there is nothing to fold, and the chord raises the OSD
-/// bank in its place.
+/// Under an OSD chassis there is nothing to fold, and the chord raises the
+/// OSD bank in its place. A surface standing in no chassis at all has no OSD
+/// bank to raise either.
 #[test]
-fn a_fold_with_no_chassis_raises_the_osd_bank() {
+fn a_fold_under_an_osd_chassis_raises_the_osd_bank() {
+    let mut bare = surface();
+    assert!(bare.toggle_bank_fold());
+    assert!(!bare.osd_bank().is_up());
+
+    let mut cfg = Config::default();
+    cfg.chassis = config::presets::chassis_kit(config::ChassisName::Multisync);
     let mut surface = surface();
+    surface.set_config(cfg.clone());
+    surface.set_chassis(chassis(&cfg));
     assert!(surface.toggle_bank_fold());
     assert!(surface.osd_bank().is_up());
     assert!(surface.chassis().is_none());

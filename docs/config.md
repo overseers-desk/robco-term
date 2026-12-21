@@ -57,9 +57,8 @@ is quick, but it clears whatever phosphor burn-in had accumulated, so the
 ghost of your last screenful starts over. Those keys are:
 
 `general.window_scaling`, `general.font_size`, `general.bloom_quality`,
-`general.burn_in_quality`, `chassis.shown`,
-`general.led_characters`, `screen.font_name`, `screen.font_source`,
-`screen.font_width`, `screen.line_spacing`, `screen.margin`,
+`general.burn_in_quality`, `general.led_characters`, `screen.font_name`,
+`screen.font_source`, `screen.font_width`, `screen.line_spacing`, `screen.margin`,
 `screen.frame_size`, `chassis.name`, `chassis.channel_indicator`,
 `chassis.channel_display`, `chassis.frame_size`, `chassis.bank_font_name`.
 
@@ -293,7 +292,6 @@ slightly to clear the bezel.
 
 | Key | Default | What it does |
 |---|---|---|
-| `shown` | `true` | Whether the chassis is drawn around the tube at all. With it off, the tube stands bare in its own moulding, and the `[screen]` table's frame keys govern rather than `[chassis]`'s (see `[screen]`). No bank stands beside the tube; `Ctrl`+`Shift`+`B` raises it over the glass instead, as the OSD bank ([controls.md](controls.md#the-osd-bank)). The settings window lists this as a chassis of its own, `OSD`, in the Chassis row beside the three chassis; `shown = false` is how this file spells that choice. |
 | `name` | `"annunciator"` | Which chassis, and so which kit, paints the body: `annunciator`, `slide-rule`, or `switchboard`. Note the hyphen. It also selects the kit the rest of the table is measured against. See above. |
 | `channel_indicator` | `"glow"` | How the bank marks the live channel: `glow`, `pointer`, or `switch`. |
 | `channel_display` | `"led"` | What the bank's channel windows are made of: `led` or `tape`. |

@@ -43,7 +43,7 @@ const H: u32 = 128;
 /// paints a glass sheen across the whole screen for it.
 fn still_config() -> Config {
     let mut cfg = Config::default();
-    cfg.chassis.shown = false;
+    cfg.chassis.name = config::ChassisName::Multisync;
     let s = &mut cfg.screen;
     s.flickering = 0.0;
     s.horizontal_sync = 0.0;
@@ -404,7 +404,7 @@ fn the_frame_pass_draws_a_moulding_over_the_glass() {
 
     let mut cfg = still_config();
     // A moulding to draw, and a room to light it: the frame's own two inputs.
-    cfg.chassis.shown = true;
+    cfg.chassis.name = config::ChassisName::Annunciator;
     cfg.chassis.frame_size = 0.45;
     cfg.screen.ambient_light = 0.3;
     let mut chain = Chain::from_config(&h.gpu.device, &h.gpu.queue, &h.dir, &cfg).expect("chain");
@@ -452,7 +452,7 @@ fn the_preset_is_the_documented_six_pass_graph() {
     let mut cfg = Config::default();
     // The bare tube, so every pass answers with the body in `PASSES`; the
     // frame-source slot's other occupant is the next test's business.
-    cfg.chassis.shown = false;
+    cfg.chassis.name = config::ChassisName::Multisync;
     let text = Structure::from_config(&cfg).preset_text();
     for (i, pass) in crt::preset::PASSES.iter().enumerate() {
         assert!(
@@ -481,18 +481,18 @@ fn the_chassis_bezel_takes_the_frame_slot_and_rebuilds_to_get_there() {
 
     let bare = Structure::from_config(&{
         let mut cfg = Config::default();
-        cfg.chassis.shown = false;
+        cfg.chassis.name = config::ChassisName::Multisync;
         cfg
     });
     let chassis = Structure::from_config(&Config::default());
     assert!(
-        Config::default().chassis.shown,
+        Config::default().chassis.is_drawn(),
         "the shipped profile stands in a chassis, which is what makes the \
          bezel the default occupant"
     );
     assert_ne!(
         bare, chassis,
-        "the two differ only in `chassis.shown`, and that has to be \
+        "the two differ only in a drawn `chassis.name`, and that has to be \
          structural or the slot would never be re-mounted"
     );
 
@@ -517,11 +517,11 @@ fn the_chassis_bezel_takes_the_frame_slot_and_rebuilds_to_get_there() {
     let h = support::Harness::new("frame-slot", W, H).expect("gpu");
     h.draw_picture();
     let mut cfg = Config::default();
-    cfg.chassis.shown = false;
+    cfg.chassis.name = config::ChassisName::Multisync;
     let mut chain = Chain::from_config(&h.gpu.device, &h.gpu.queue, &h.dir, &cfg).expect("chain");
     assert_eq!(chain.loads(), 1);
 
-    cfg.chassis.shown = true;
+    cfg.chassis.name = config::ChassisName::Annunciator;
     chain
         .apply_settings(&h.gpu.device, &h.gpu.queue, &cfg)
         .expect("the bezel mounts in the frame slot");
@@ -557,7 +557,7 @@ fn the_chassis_bezel_takes_the_frame_slot_and_rebuilds_to_get_there() {
 
 /// The chassis's casting reaches the glass, not just the parameter list.
 ///
-/// With a chassis shown -- the shipped default -- the frame slot carries
+/// With a chassis drawn -- the shipped default -- the frame slot carries
 /// `frame_metal.slang`, which names 36 uniforms. A chain that pushes only the
 /// five it shares by name with `terminal_frame` leaves the other 31 at their
 /// `#pragma parameter` defaults: a mid-grey plate with a pale ridge standing
@@ -577,7 +577,7 @@ fn a_bezel_colour_change_shows_on_the_presented_frame() {
     let mut cfg = still_config();
     // The chassis's own bezel, at the depth the shipped profile cuts it, in a
     // lit room: a frame with no size and no light draws nothing to colour.
-    cfg.chassis.shown = true;
+    cfg.chassis.name = config::ChassisName::Annunciator;
     cfg.chassis.frame_size = 0.45;
     cfg.screen.ambient_light = 0.3;
 
