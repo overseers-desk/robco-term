@@ -6,7 +6,7 @@
 
 ![RobCo Terminal with a green phosphor screen and a numbered channel bank](screenshots/robco-term-bank.jpg)
 
-- **Switch shells by number.** Jump straight to a channel with `Alt`+digit (`Cmd` on macOS).
+- **Switch channels by number.** Jump straight to a channel with `Alt`+digit (`Cmd` on macOS).
 - **Open several remote shells over one connection.** Try `robco-term --ssh user@host`. [Built-in SSH](docs/ssh.md)
 - **Pick up where you left off.** Run `tmux -CC` locally or over SSH. Your tmux windows become channels and keep their numbers when you reattach. [tmux controls](docs/controls.md#on-an-attachment)
 

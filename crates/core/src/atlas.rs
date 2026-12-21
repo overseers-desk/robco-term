@@ -971,7 +971,7 @@ mod tests {
         let context = FontContext::new(&entry);
 
         // And that what it stood up is the bundled default, not an empty
-        // shell that will produce blank glyphs forever.
+        // font context that will produce blank glyphs forever.
         let fallback = crate::fonts::font_by_name(FALLBACK_FACE, crate::fonts::FontSource::Bundled)
             .expect("the bundled fallback");
         assert_eq!(

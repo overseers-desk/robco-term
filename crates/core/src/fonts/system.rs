@@ -111,7 +111,7 @@ fn system_lettering_allowed() -> bool {
 
 /// The bundled face the chassis letters itself in when the machine's fonts
 /// are off limits: Iosevka, which is already the numeral face all three
-/// shells stamp their channel numbers in, so a chassis whose labels and
+/// chassis stamp their channel numbers in, so a chassis whose labels and
 /// numerals both come from the bundle is a chassis set in one face.
 fn bundled_lettering() -> Option<&'static [u8]> {
     super::font_by_name("IOSEVKA", super::FontSource::Bundled).map(|e| e.data())
