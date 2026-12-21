@@ -277,12 +277,19 @@ The bundled `font_name` keys are the `name`s `robco-term --dump-settings`
 lists under `[[fonts]]`, the faces the settings window's Font menu offers.
 One marked `low_resolution = true` there is a pixel face, sized by
 `pixel_size` and `pixel_scale`; the rest are outline faces, sized by
-`general.font_size`.
+`general.font_size`. A pixel face is drawn from its embedded strikes at
+integer scale, so an 8-pixel face renders as 8-pixel pixels and not as a
+blurred outline pretending to be one. That holds on a flat screen with no
+frame. Curvature and a frame both resample the picture to fit it on the
+glass.
 
 ### `[chassis]`
 
 The chassis the tube is mounted in, and the way its bank marks which channel
-is on air.
+is on air. The chassis is drawn outside the CRT chain, so it stays straight
+while the picture behind the glass bulges. Its glass always sits inside a
+frame, so even a flat screen loses exact pixels in it: the picture is shrunk
+slightly to clear the bezel.
 
 | Key | Default | What it does |
 |---|---|---|

@@ -1,10 +1,12 @@
 # Building and packaging
 
-What the build requires, why it is arranged this way, and what each package route does underneath. The README carries what an adopter needs; the rest of that knowledge lives here.
+What the build requires, how to build and install from a checkout, why it is arranged this way, and what each package route does underneath.
 
 ## Toolchains
 
 Rust 1.93.1 or newer (developed on 1.97.1), and a C++ compiler for the terminal core's SIMD dependency. The SSH stack's crypto (`ring`) uses the same C toolchain and links statically, adding no requirement of its own; on Windows its build also wants `nasm`.
+
+At run time the installed binary wants libstdc++; on Debian and Ubuntu the `.deb` declares it for you.
 
 ## Platforms
 
@@ -18,11 +20,66 @@ Fonts, shaders, presets and the noise texture are compiled in, which is what mak
 
 ## Routes
 
-`cargo run -p xtask -- install --prefix <dir>` writes the binary, the desktop entry and the icon; `--destdir` stages under another root for packaging. Every route checks the installed copy starts in a scrubbed environment before it reports a path.
+Every route below is Linux, and builds the same artifacts from a checkout:
 
-`cargo run -p xtask -- dist` rolls the same layout into a tarball, and requires `--settings-binary`: the self-contained robco-settings image that `settings/zipfs/build-selfcontained.sh` builds from static Tcl/Tk, because a tarball promises to run on a host with nothing installed.
+```console
+$ git clone https://github.com/overseers-desk/robco-term
+$ cd robco-term
+```
 
-`dpkg-buildpackage -us -uc -b` builds the Debian package through `debian/rules`, which stages the layout via `cargo run -p xtask -- stage-deb`. debhelper strips the binary, and `--no-automatic-dbgsym` keeps what it removes out of a package of its own, debug information being no part of what this project distributes; `dh_shlibdeps` reads the C dependencies out of the built binary rather than a hand-kept list; the settings window ships as Tcl sources running on the distribution's own `tcl9.0`/`tk9.0`, declared in `debian/control`. Artifacts land in the parent directory, dpkg-buildpackage's convention.
+Each install command below builds a release binary first if you have not already, which is the slow part on a cold checkout. Each then runs the copy it just installed in a scrubbed environment and checks it starts, so a command that prints a path has already proved that path works.
+
+**Into a prefix.** The plain install, for `~/.local` or `/usr/local` or anywhere else:
+
+```console
+$ cargo run -p xtask -- install --prefix ~/.local
+installed robco-term <version> to <home>/.local
+  <home>/.local/bin/robco-term
+  <home>/.local/share/applications/robco-term.desktop
+  <home>/.local/share/icons/hicolor/256x256/apps/robco-term.png
+  ...
+  checked: robco-term <version> runs from the prefix with a clean HOME
+```
+
+Binary, desktop entry, icon and font licences: that is the whole installation. Everything else lives inside the binary, which runs from wherever you put it. The command warns you if the prefix's `bin` is off your `PATH`, since the desktop entry launches by name. `--destdir` stages under another root for packaging. `--settings-binary` installs the settings window beside the terminal; without it the install has none.
+
+**As a tarball**, to move to another machine of the same architecture:
+
+```console
+$ cargo run -p xtask -- dist --out-dir dist --settings-binary <image>
+wrote dist/robco-term-<version>-linux-x86_64.tar.gz (94.4 MiB)
+```
+
+`--settings-binary` is required: it names the self-contained robco-settings image that `settings/zipfs/build-selfcontained.sh` builds from static Tcl/Tk, because a tarball promises to run on a host with nothing installed. The tarball unpacks into one directory holding the same files. Unpack it wherever you like and run `bin/robco-term`.
+
+**As a Debian package:**
+
+```console
+$ dpkg-buildpackage -us -uc -b
+dpkg-deb: building package 'robco-term' in '../robco-term_<version>_amd64.deb'.
+```
+
+Then `sudo dpkg -i ../robco-term_<version>_amd64.deb`; the artifacts land in the parent directory, which is dpkg-buildpackage's convention. It builds without root. `-b` builds the binary package alone and `-us -uc` leave it unsigned; without them dpkg-buildpackage also builds a source package, and ends in an error wherever a GnuPG keystore holds no key for the changelog's maintainer. One caveat worth stating: the dependency versions are the ones on the machine that built the package, so a package built on a newer distribution declares bounds an older one cannot satisfy. Build it where you will install it.
+
+The build goes through `debian/rules`, which stages the layout via `cargo run -p xtask -- stage-deb`. debhelper strips the binary, and `--no-automatic-dbgsym` keeps what it removes out of a package of its own, debug information being no part of what this project distributes; `dh_shlibdeps` reads the C dependencies out of the built binary rather than a hand-kept list; the settings window ships as Tcl sources running on the distribution's own `tcl9.0`/`tk9.0`, declared in `debian/control`.
+
+## Checking an install
+
+On a machine with no desktop session:
+
+```console
+$ unset WAYLAND_DISPLAY
+$ xvfb-run -a ~/.local/bin/robco-term -e sleep 5
+[INFO app::gpu] swapchain format Bgra8Unorm
+[INFO app::window] wgpu adapter NVIDIA GeForce RTX 2070 SUPER on Vulkan
+[INFO app::window] glass: CASCADIA_MONO at 24px x1 scale, 77x28 cells, preset <home>/.cache/robco-term/preset/robco.slangp
+[INFO app::window] channel 1 on page 0 exited
+[INFO app::window] the last channel is gone; closing
+```
+
+Two of those lines are the ones to look for, and yours will name your own hardware. `wgpu adapter` is the appliance reporting which GPU and backend it got. `glass:` is it reporting that it built a grid, in which face, at how many columns and rows. The rest is startup and shutdown noise. Unsetting `WAYLAND_DISPLAY` matters: with a live Wayland socket in the environment the window goes to your real desktop instead of the virtual display.
+
+`cargo run -p xtask -- verify <path-to-binary>` walks a built binary through the window and CLI contract item by item and tells you which parts the machine it runs on honours. It is the fastest honest answer to "does this work here".
 
 ## Symbols, for a build you intend to debug
 

@@ -32,8 +32,10 @@ Write the notes for the stranger on the releases page: what each asset is, what 
 
 Open the Apple Silicon `.dmg` and drag RobCo Terminal into Applications. The
 app is unsigned, so macOS can report that it “is damaged and can’t be opened.”
-For a copy downloaded from the project's releases page, use this first-launch
-command.
+The file is intact: macOS refuses unsigned apps that carry the quarantine
+mark a browser puts on downloads. For a copy downloaded from the project's
+releases page, remove the mark once with this command, and the app opens
+normally from then on.
 
 ```console
 xattr -dr com.apple.quarantine "/Applications/RobCo Terminal.app"

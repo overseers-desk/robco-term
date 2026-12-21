@@ -29,6 +29,8 @@ so the same bindings are typed there by pressing `Esc` and then the key.
 | `Ctrl`+`Shift`+`O` | On a tmux window, step to its next pane |
 | `Alt`+`Shift`+`D` | Let the bank on view go: detach a tmux attachment, close an SSH connection |
 
+Switching channels degausses, the way changing input on real hardware did.
+
 The digit `0` on its own means channel 10. Digits are typed one at a time,
 and the chord fires the moment no longer slot number could still match what
 you have typed. Let go of the chord modifier to fire it early. So on a bank
@@ -364,7 +366,12 @@ protocol, or `no reason given` where tmux said nothing, as it does when its
 server is killed. The plate repeats it over the carrier's screen, and both
 go once you type there. A client the terminal starts itself, for another
 session it finds on a local server, has no channel: its bank stands on the
-wire alone and goes when the client does. Typing `tmux -CC` at a session
+wire alone and goes when the client does. That happens on Linux, where
+every other session on a local server gets a bank too; elsewhere, and over
+ssh, you get each session you attach, one per channel you type the attach
+into. There is no status bar to read, because the bank is doing that job.
+Nothing is lost if the terminal dies mid-session: run `tmux -CC` again and
+every session comes back with its windows and their titles. Typing `tmux -CC` at a session
 that already has a bank opens a second one; tmux allows a second client and
 the terminal does not refuse it.
 

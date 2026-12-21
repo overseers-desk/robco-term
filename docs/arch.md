@@ -2,6 +2,8 @@
 
 Every pixel on screen is drawn by this program. There is a window, a GPU device, a terminal core, and a shader chain between them. Nothing else is on the surface.
 
+The CRT look draws its visual inspiration from [cool-retro-term](https://github.com/Swordfish90/cool-retro-term). The terminal itself is built on the rio emulation core. The chassis, the channel bank, and the tmux integration are this project's own.
+
 ## The shape
 
 One process holds one `wgpu` device and a `winit` window. Inside it:
