@@ -16,7 +16,7 @@ use term::grid::char_width;
 
 use crate::bank::{BankPager, Page};
 use crate::channels::{BankId, Channels};
-use crate::overlay::hold_then_fade;
+use crate::overlay::{hold_then_fade, NOTICE_FADE};
 
 /// The OSD bank's face: the chassis's `bank_font_name`, which the OSD
 /// chassis sets to [`config::presets::OSD_BANK_FONT`] where the file names
@@ -85,10 +85,13 @@ pub enum OsdBank {
     Down,
     /// Taking the keys, the border round `slot` of `bank`.
     Up { bank: BankId, slot: u32 },
-    /// A choice landed at `since`. It shows the result and takes no keys,
-    /// and is down once a notice raised at the same moment would have faded
-    /// ([`crate::overlay::hold_then_fade`]).
-    Staying { since: Instant },
+    /// A choice landed at `since`. It takes no keys. The row of the channel
+    /// on screen, the one chosen, stays to show the result, and is gone once
+    /// a notice raised at the same moment would have faded
+    /// ([`crate::overlay::hold_then_fade`]). The rest of the column fades at
+    /// once, over the same fade ([`NOTICE_FADE`]); `rest_shown` holds until
+    /// a frame has drawn it gone.
+    Staying { since: Instant, rest_shown: bool },
 }
 
 impl OsdBank {
@@ -117,24 +120,40 @@ impl OsdBank {
         match *self {
             OsdBank::Down => false,
             OsdBank::Up { .. } => true,
-            OsdBank::Staying { since } => hold_then_fade(since, now) > 0.0,
+            OsdBank::Staying { since, .. } => hold_then_fade(since, now) > 0.0,
         }
     }
 
-    /// How strongly it is drawn at `now`: [`OPACITY`] while up, and during
-    /// the stay that strength held and faded as a notice's is.
+    /// How strongly the row of the channel on screen is drawn at `now`:
+    /// [`OPACITY`] while up, and during the stay that strength held and
+    /// faded as a notice's is.
     pub fn opacity_at(&self, now: Instant) -> f32 {
         match *self {
             OsdBank::Down => 0.0,
             OsdBank::Up { .. } => OPACITY,
-            OsdBank::Staying { since } => OPACITY * hold_then_fade(since, now),
+            OsdBank::Staying { since, .. } => OPACITY * hold_then_fade(since, now),
+        }
+    }
+
+    /// How strongly the rest of the column, its plate, its other rows and
+    /// its foot, is drawn at `now`: [`OPACITY`] while up, and during the
+    /// stay that strength fading from the moment the choice landed.
+    pub fn rest_opacity_at(&self, now: Instant) -> f32 {
+        match *self {
+            OsdBank::Down => 0.0,
+            OsdBank::Up { .. } => OPACITY,
+            OsdBank::Staying { since, .. } => {
+                let gone = now.saturating_duration_since(since).as_secs_f32()
+                    / NOTICE_FADE.as_secs_f32();
+                OPACITY * (1.0 - gone).clamp(0.0, 1.0)
+            }
         }
     }
 
     /// A choice landed at `now`: up, it goes to its stay.
     pub fn landed(&mut self, now: Instant) {
         if self.is_up() {
-            *self = OsdBank::Staying { since: now };
+            *self = OsdBank::Staying { since: now, rest_shown: true };
         }
     }
 
@@ -198,6 +217,9 @@ pub struct Line {
     /// Set at full strength: the channel on screen, and a bank's band. Every
     /// other line is dimmer.
     pub strong: bool,
+    /// The row of the channel on screen, which stays after a choice while
+    /// the rest of the column fades ([`OsdBank::Staying`]).
+    pub on_screen: bool,
     /// The selection's border is round this line.
     pub selected: bool,
 }
@@ -267,6 +289,7 @@ pub fn column(page: &Page, selection: Option<(BankId, u32)>, title_cells: usize)
     let band = page.band.iter().map(|band| Line {
         text: cut(band, width),
         strong: true,
+        on_screen: false,
         selected: false,
     });
     let rows = page.rows.iter().map(|row| {
@@ -279,12 +302,14 @@ pub fn column(page: &Page, selection: Option<(BankId, u32)>, title_cells: usize)
                 format!("{number}{:w$}{title}", "", w = GAP_CELLS)
             },
             strong: row.current,
+            on_screen: row.current,
             selected: selection == Some((page.bank, row.channel)),
         }
     });
     let foot = Line {
         text: format!("{foot:>width$}"),
         strong: false,
+        on_screen: false,
         selected: false,
     };
     Column {
@@ -392,6 +417,22 @@ mod tests {
         assert_eq!(down, OsdBank::Down, "a choice made with it down raises nothing");
         assert_eq!(osd.opacity_at(at), OPACITY);
         assert_eq!(osd.opacity_at(at + NOTICE_HOLD + NOTICE_FADE), 0.0);
+    }
+
+    /// After a choice the chosen row holds while the rest of the column
+    /// fades at once.
+    #[test]
+    fn the_rest_fades_at_once_and_the_chosen_row_holds() {
+        let (set, _) = bank(13);
+        let mut osd = OsdBank::raised(&set);
+        let at = Instant::now();
+        assert_eq!(osd.rest_opacity_at(at), OPACITY, "up, all of it is drawn");
+        osd.landed(at);
+        assert_eq!(osd.rest_opacity_at(at), OPACITY);
+        let half = osd.rest_opacity_at(at + NOTICE_FADE / 2);
+        assert!(half > 0.0 && half < OPACITY, "{half}");
+        assert_eq!(osd.rest_opacity_at(at + NOTICE_FADE), 0.0);
+        assert_eq!(osd.opacity_at(at + NOTICE_FADE), OPACITY, "the chosen row holds");
     }
 
     fn row(channel: u32, title: &str, current: bool) -> PageRow {

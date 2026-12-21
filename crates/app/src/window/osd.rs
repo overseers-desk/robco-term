@@ -111,11 +111,12 @@ impl TerminalSurface {
         }
     }
 
-    /// The OSD bank's picture at `now` and how strongly it is drawn, `None`
-    /// while it is off the glass. It is built afresh from the pager's page
+    /// The OSD bank's picture at `now`, how strongly the row of the channel
+    /// on screen is drawn, and how strongly the rest of it; `None` while it
+    /// is off the glass. It is built afresh from the pager's page
     /// on each call, as the drawn bank's strips are ([`Self::bank_strips`]),
     /// so a frame shows the model as that frame finds it.
-    pub fn osd_column(&self, now: Instant) -> Option<(Column, f32)> {
+    pub fn osd_column(&self, now: Instant) -> Option<(Column, f32, f32)> {
         if !self.osd.shown_at(now) {
             return None;
         }
@@ -125,7 +126,7 @@ impl TerminalSurface {
         };
         let page = self.pager.page(&self.channels);
         let column = crate::osd::column(&page, self.osd.selection(), title_cells.max(0) as usize);
-        Some((column, self.osd.opacity_at(now)))
+        Some((column, self.osd.opacity_at(now), self.osd.rest_opacity_at(now)))
     }
 
     /// Where the OSD bank's plate stands in the window, its top-left in
@@ -168,14 +169,22 @@ impl TerminalSurface {
         }
     }
 
-    /// The stay's own clock, which nothing else wakes for: through the fade
-    /// a frame is owed each time it is asked, and once it is over the OSD bank is down
-    /// and one more takes it off the glass. Answers when to wake next while
-    /// it stays.
+    /// The stay's own clock, which nothing else wakes for: through each
+    /// fade, the rest of the column's at once and the chosen row's after
+    /// its hold, a frame is owed each time it is asked, and once a fade is
+    /// over one more frame draws it gone; after the second the OSD bank is
+    /// down. Answers when to wake next while it stays.
     pub(super) fn osd_stay(&mut self, now: Instant) -> Option<Instant> {
-        let OsdBank::Staying { since } = self.osd else {
+        let OsdBank::Staying { since, rest_shown } = self.osd else {
             return None;
         };
+        if rest_shown {
+            self.output_pending = true;
+            if now < since + NOTICE_FADE {
+                return Some(since + NOTICE_FADE);
+            }
+            self.osd = OsdBank::Staying { since, rest_shown: false };
+        }
         if now < since + NOTICE_HOLD {
             return Some(since + NOTICE_HOLD);
         }

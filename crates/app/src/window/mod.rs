@@ -1939,13 +1939,13 @@ impl TerminalSurface {
         let link = self.hover.as_ref().map(|(range, _)| *range);
         // The OSD bank's column off the model as this frame finds it, and
         // where it stands on the glass.
-        let osd = self.osd_column(Instant::now()).map(|(column, opacity)| {
+        let osd = self.osd_column(Instant::now()).map(|(column, held, rest)| {
             let origin = self.osd_origin(&column);
-            (column, origin, opacity)
+            (column, origin, held, rest)
         });
         let osd_chars: Vec<char> = osd
             .iter()
-            .flat_map(|(column, _, _)| &column.lines)
+            .flat_map(|(column, _, _, _)| &column.lines)
             .flat_map(|line| line.text.chars())
             .collect();
         let scale = crate::osd::type_scale(self.well.scale_factor());
@@ -1976,7 +1976,7 @@ impl TerminalSurface {
                     for c in entries.iter().flat_map(|e| e.text.chars()) {
                         glass.renderer.admit_glyph(&gpu.device, &gpu.queue, &mut glass.font, c, false);
                     }
-                    let bank_osd = osd.as_ref().and_then(|(column, origin, opacity)| {
+                    let bank_osd = osd.as_ref().and_then(|(column, origin, held, rest)| {
                         let face = osd::OsdType::ready(
                             &mut glass.osd_type,
                             &gpu.device,
@@ -1987,7 +1987,8 @@ impl TerminalSurface {
                         Some(crate::chrome::BankOsd {
                             column,
                             origin: *origin,
-                            opacity: *opacity,
+                            held: *held,
+                            rest: *rest,
                             atlas: &face.atlas,
                             scale,
                         })
@@ -2233,7 +2234,7 @@ impl TerminalSurface {
         }
         // The OSD bank's column is struck from its own type's atlas, which
         // takes what it does not hold the same way.
-        let bank_osd = osd.as_ref().and_then(|(column, origin, opacity)| {
+        let bank_osd = osd.as_ref().and_then(|(column, origin, held, rest)| {
             let face = osd::OsdType::ready(
                 &mut glass.osd_type,
                 &gpu.device,
@@ -2244,7 +2245,8 @@ impl TerminalSurface {
             Some(crate::chrome::BankOsd {
                 column,
                 origin: *origin,
-                opacity: *opacity,
+                held: *held,
+                rest: *rest,
                 atlas: &face.atlas,
                 scale,
             })

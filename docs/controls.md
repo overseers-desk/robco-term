@@ -153,9 +153,10 @@ banks the moment it pages onto one; the OSD bank waits for `Enter`.
 `Enter`, `Shift`+`Enter` and the two digit chords are choices, and `Enter`
 on the channel already on screen counts as one. When a choice lands, the
 glass shows what was chosen, the border goes, and the next key is the
-program's. The column stays for three seconds, as a card does, to show the
-result, a moved channel in its new slot or a chosen one at full brightness,
-and then fades. `Ctrl`+`Shift`+`B` before it has gone raises it again, with
+program's. The rest of the column fades at once, and the row of the
+chosen channel, now the one on screen, stays on its own strip of plate for
+three seconds, as a card does, to show the result, a moved channel in its
+new slot or a chosen one at full brightness, and then fades. `Ctrl`+`Shift`+`B` before it has gone raises it again, with
 its border.
 
 A choice that cannot land leaves the OSD bank up as it was. `Alt`+digit

@@ -1124,11 +1124,13 @@ pub struct Badges<'a> {
 
 /// The OSD bank as a frame carries it: its column ([`crate::osd::column`]),
 /// where its plate's top-left stands on the target in physical pixels, how
-/// strongly it is drawn, and the type it is struck in.
+/// strongly the row of the channel on screen is drawn (`held`) and how
+/// strongly the rest of it (`rest`), and the type it is struck in.
 pub struct BankOsd<'a> {
     pub column: &'a crate::osd::Column,
     pub origin: (i32, i32),
-    pub opacity: f32,
+    pub held: f32,
+    pub rest: f32,
     /// The OSD bank's own type, struck at its own pixels, and the whole
     /// multiple it is drawn at ([`crate::osd::type_scale`]).
     pub atlas: &'a GlyphAtlas,
@@ -1280,19 +1282,23 @@ fn badge_instances(
 
 /// The OSD bank's instances, appended to the frame's buffers: a badge's
 /// plate a cell wider than the column on each side and as tall as its rows,
-/// its lines struck from its own type's atlas at two strengths, and the
+/// its lines struck from its own type's atlas at two greys, and the
 /// selection's border, a rounded rectangle with no fill laid over its line's
-/// own row.
+/// own row. The row of the channel on screen is drawn at `held` and the
+/// rest at `rest`; where `held` is the stronger, a strip of plate behind
+/// that row makes up the difference, so the row stands on a plate of its
+/// own as the rest fades.
 fn osd_instances(
     osd: &BankOsd,
     scale_factor: f64,
     vectors: &mut Vec<VectorRecord>,
     instances: &mut Vec<Instance>,
 ) {
-    let alpha = osd.opacity.clamp(0.0, 1.0);
+    let alpha = osd.rest.clamp(0.0, 1.0);
+    let held = osd.held.clamp(0.0, 1.0);
     let scale = osd.scale.max(1) as i32;
     let cell = osd.atlas.cell;
-    if alpha <= 0.0 || cell.width == 0 || cell.height == 0 {
+    if alpha.max(held) <= 0.0 || cell.width == 0 || cell.height == 0 {
         return;
     }
     let (cell_w, cell_h) = (cell.width as i32 * scale, cell.height as i32 * scale);
@@ -1328,6 +1334,24 @@ fn osd_instances(
     let top = y + crate::osd::PADDING_ROWS as i32 * cell_h / 2;
     for (i, line) in osd.column.lines.iter().enumerate() {
         let line_y = top + i as i32 * cell_h;
+        let line_alpha = if line.on_screen { held } else { alpha };
+        if line.on_screen && held > alpha {
+            // Over the plate at `alpha`, a strip at this strength comes to
+            // `held`: 1 - (1 - alpha)(1 - strip) = held.
+            let strip_alpha = 1.0 - (1.0 - held) / (1.0 - alpha).max(f32::EPSILON);
+            let strip = [plate[0], line_y as f32, plate[2], cell_h as f32];
+            push(
+                strip,
+                KIND_RRECT,
+                VectorRecord {
+                    rect: strip,
+                    color: [0.0, 0.0, 0.0, strip_alpha],
+                    radius,
+                    opacity: 1.0,
+                    ..VectorRecord::default()
+                },
+            );
+        }
         if line.selected {
             let ring = [
                 x as f32 + cell_w as f32 / 2.0,
@@ -1367,7 +1391,7 @@ fn osd_instances(
                 KIND_GLYPH,
                 VectorRecord {
                     rect: quad,
-                    color: [grey, grey, grey, alpha],
+                    color: [grey, grey, grey, line_alpha],
                     g0: [glyph.atlas_x as f32, glyph.atlas_y as f32, scale as f32, 0.0],
                     opacity: 1.0,
                     ..VectorRecord::default()
