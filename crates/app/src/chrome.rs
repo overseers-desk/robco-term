@@ -295,11 +295,14 @@ fn chrome_sample(uv: vec2<f32>, rect: vec4<f32>) -> vec4<f32> {
 // and the magnification, and load that texel.
 //
 // `rect` is the quad in physical pixels and `g0` carries the texel origin and
-// the magnification, so the fragment is inside its own quad and the division
-// is over a non-negative offset.
+// the magnification across (`z`) and down (`w`, 0 for the same as across),
+// so the fragment is inside its own quad and the division is over a
+// non-negative offset.
 fn chrome_glyph(position: vec2<f32>, v: VectorParams) -> vec4<f32> {
     let cell = vec2<i32>(floor(position)) - vec2<i32>(v.rect.xy);
-    let texel = vec2<i32>(v.g0.xy) + cell / i32(max(v.g0.z, 1.0));
+    let across = max(v.g0.z, 1.0);
+    let down = select(across, v.g0.w, v.g0.w >= 1.0);
+    let texel = vec2<i32>(v.g0.xy) + cell / vec2<i32>(i32(across), i32(down));
     let coverage = textureLoad(glyphs, texel, 0).r;
     let a = v.color.a * coverage;
     return vec4<f32>(v.color.rgb * a, a);
@@ -1310,9 +1313,6 @@ fn picture_instances(
                 );
             }
             crate::osd::Item::Text { origin, ref glyphs, cell, scale: (sx, sy), color } => {
-                // `chrome_glyph` magnifies by `g0.z` both ways; `g0.w` is
-                // where a height magnification of its own would go.
-                debug_assert_eq!(sx, sy, "the glyph shader reads one magnification");
                 let (x, y) = origin;
                 for &(at, c) in glyphs {
                     let Some(slot) = glyph(c) else {
@@ -1333,7 +1333,7 @@ fn picture_instances(
                         VectorRecord {
                             rect: quad,
                             color,
-                            g0: [slot.atlas_x as f32, slot.atlas_y as f32, sx as f32, 0.0],
+                            g0: [slot.atlas_x as f32, slot.atlas_y as f32, sx as f32, sy as f32],
                             opacity: 1.0,
                             ..VectorRecord::default()
                         },
@@ -2069,7 +2069,7 @@ mod tests {
         assert_eq!(vectors[2].border_width, 1.0);
         assert_eq!(vectors[2].border_color, [1.0, 1.0, 1.0, 0.5]);
         assert_eq!(vectors[3].color, [1.0, 1.0, 1.0, 0.9]);
-        assert_eq!(vectors[3].g0, [3.0, 4.0, 2.0, 0.0]);
+        assert_eq!(vectors[3].g0, [3.0, 4.0, 2.0, 2.0]);
         assert_eq!(vectors[5].color, [0.55, 0.55, 0.55, 0.5]);
     }
 }

@@ -26,7 +26,8 @@
 //! where the well begins, so what lands on the frame is the badge stack and
 //! nothing else.
 
-use app::chrome::{Badges, Chrome, Entry};
+use app::chrome::{Badges, Chrome, Entry, OsdDraw};
+use app::osd::{Item, Picture};
 use app::overlay::{GridSize, SizeOverlay, FADE, HOLD};
 use gpu::harness::Locked;
 use term::{SizingRequest, Target};
@@ -76,6 +77,17 @@ fn frame_with_badge(
     text: &str,
     opacity: f32,
 ) -> (term::Image, Option<app::chrome::BadgeRect>) {
+    let (frame, rects) = frame_with(fx, badge, &[Entry { text, opacity }], None);
+    (frame, rects[0])
+}
+
+/// Clear a frame to [`SENTINEL`], put `entries` and `osd` on it, read it back.
+fn frame_with(
+    fx: &Fixture,
+    badge: &mut Chrome,
+    entries: &[Entry],
+    osd: Option<OsdDraw>,
+) -> (term::Image, Vec<Option<app::chrome::BadgeRect>>) {
     let output = Target::new(&fx.gpu.device, WINDOW_W, WINDOW_H, gpu::TARGET_FORMAT);
     let view = &output.view;
     let mut encoder = fx
@@ -124,10 +136,10 @@ fn frame_with_badge(
         Some(Badges {
             atlas: &fx.atlas,
             scale: fx.scale,
-            entries: &[Entry { text, opacity }],
-            osd: None,
+            entries,
+            osd,
         }),
-    )[0];
+    );
 
     let index = fx.gpu.queue.submit([encoder.finish()]);
     fx.gpu
@@ -436,4 +448,57 @@ fn the_fade_is_visible_in_the_pixels() {
         "the half-faded plate ({faded_plate}) has already reached the frame's {}",
         SENTINEL[0]
     );
+}
+
+/// An OSD line struck twice as tall as it is wide: its quad is the glyph's
+/// box magnified `sx` across and `sy` down, and each window row in it reads
+/// the atlas row `sy` divides it to, so the tall glyph is the square one with
+/// each of its rows drawn twice.
+#[test]
+fn an_osd_glyph_is_magnified_across_and_down_on_their_own() {
+    let fx = fixture();
+    let mut chrome = Chrome::new(&fx.gpu.device, FRAME_FORMAT);
+    let slot = *fx.atlas.slot('A').expect("the atlas holds ASCII");
+    let cell = fx.atlas.cell;
+    let origin = (BANK as i32 + 200, 100);
+    let mut draw = |scale: (u32, u32)| {
+        let picture = Picture {
+            items: vec![Item::Text {
+                origin,
+                glyphs: vec![(0, 'A')],
+                cell,
+                scale,
+                color: [1.0, 1.0, 1.0, 1.0],
+            }],
+        };
+        frame_with(&fx, &mut chrome, &[], Some(OsdDraw { picture: &picture, atlas: &fx.atlas })).0
+    };
+    let (sx, sy) = (2u32, 4u32);
+    let square = draw((sx, sx));
+    let tall = draw((sx, sy));
+
+    let x0 = (origin.0 + slot.left * sx as i32) as u32;
+    let top = |s: u32| (origin.1 + (cell.baseline - slot.top) * s as i32) as u32;
+    let (width, height) = (slot.width * sx, slot.height * sy);
+    let mut lit = 0;
+    for y in 0..WINDOW_H {
+        for x in 0..WINDOW_W {
+            let inside = (x0..x0 + width).contains(&x) && (top(sy)..top(sy) + height).contains(&y);
+            if !inside {
+                assert_eq!(tall.pixel(x, y), SENTINEL, "({x},{y}) is outside the tall glyph's quad");
+                continue;
+            }
+            let row = y - top(sy);
+            assert_eq!(
+                tall.pixel(x, y),
+                square.pixel(x, top(sx) + row / sy * sx),
+                "({x},{y}) reads another atlas texel than the square glyph's"
+            );
+            lit += usize::from(tall.pixel(x, y)[0] > SENTINEL[0]);
+        }
+    }
+    assert!(lit > 20, "only {lit} lit pixels: the tall glyph was not drawn");
+    let square_lit_below = (top(sx) + slot.height * sx..WINDOW_H)
+        .any(|y| (x0..x0 + width).any(|x| square.pixel(x, y) != SENTINEL));
+    assert!(!square_lit_below, "the square glyph stays in its own quad");
 }
