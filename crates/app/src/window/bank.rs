@@ -257,7 +257,7 @@ impl TerminalSurface {
     /// nothing shows a page, so the next channel up takes the air wherever
     /// a page would end.
     pub(super) fn rows_on_show(&self) -> i32 {
-        if self.has_bank() || self.osd.shown_at(Instant::now()) {
+        if self.has_bank() || self.osd.shows_page() {
             self.pager.rows_visible()
         } else {
             CHANNEL_CAP as i32

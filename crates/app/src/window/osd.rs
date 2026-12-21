@@ -7,7 +7,7 @@
 //! ([`TerminalSurface::press_slot`], `store`), and the glass and the cell
 //! its picture is laid out on.
 //!
-//! Fields touched: `osd`, the state; `osd_cell`, its type's cell; `pager`,
+//! Fields touched: `osd`, the OSD; `osd_cell`, its type's cell; `pager`,
 //! which a page key turns;
 //! `output_pending`, set by each change so a frame shows it; and through the
 //! shared lookup, `bindings`, whose rows the OSD bank reads to find the digit
@@ -20,10 +20,9 @@ use winit::keyboard::{Key, ModifiersState, NamedKey};
 use term::{CellMetrics, FontContext, GlyphAtlas};
 
 use crate::bindings::{Action, Bound};
-use crate::osd::{multisync, Glass, OsdBank, Picture};
-use crate::overlay::{NOTICE_FADE, NOTICE_HOLD};
+use crate::osd::{FrameCtx, Glass, OnAir, OsdState, Picture};
 
-use super::TerminalSurface;
+use super::{TerminalSurface, EFFECTS_BASE_FRAME};
 
 /// The OSD bank's own type in one window: the atlas its column is struck
 /// from, in its face ([`crate::osd::face`]), and the context that strikes
@@ -79,14 +78,14 @@ impl TerminalSurface {
         if !self.mounted || self.chassis_turned_on() {
             return;
         }
-        self.osd = OsdBank::raised(&self.channels);
+        self.osd.raise(Instant::now(), OnAir::of(&self.channels));
         self.settle_bank();
         self.output_pending = true;
     }
 
     /// Take the OSD bank down at once, whatever it was showing.
     pub(super) fn lower_osd_bank(&mut self) {
-        self.osd = OsdBank::Down;
+        self.osd.lower(Instant::now());
         self.settle_bank();
         self.output_pending = true;
     }
@@ -131,69 +130,56 @@ impl TerminalSurface {
         }
     }
 
-    /// The OSD bank's picture at `now` in cells `cell`, or `None` while it
-    /// is off the glass. It is built afresh from the pager's page on each
-    /// call, as the drawn bank's strips are ([`Self::bank_strips`]), so a
-    /// frame shows the model as that frame finds it.
+    /// The OSD's picture at `now` in cells `cell`, or `None` for nothing
+    /// on the glass. It is built afresh from the pager's page on each call,
+    /// as the drawn bank's strips are ([`Self::bank_strips`]), so a frame
+    /// shows the model as that frame finds it.
     pub(super) fn osd_picture(&self, now: Instant, cell: CellMetrics) -> Option<Picture> {
-        if !self.osd.shown_at(now) {
-            return None;
-        }
         let title_cells = match self.settings.as_ref() {
             Some(handle) => handle.with(|cfg| cfg.general.led_characters),
             None => self.base.general.led_characters,
         };
         let page = self.pager.page(&self.channels);
-        let column = multisync::column(&page, self.osd.selection(), title_cells.max(0) as usize);
-        Some(multisync::column_picture(
-            &column,
-            &self.osd_glass(),
+        self.osd.picture(&FrameCtx {
+            now,
+            wall: chrono::Local::now().naive_local(),
+            page: &page,
+            selection: self.osd.selection(),
+            glass: &self.osd_glass(),
             cell,
-            crate::osd::type_scale(self.well.scale_factor()),
-            self.osd.opacity_at(now),
-            self.osd.rest_opacity_at(now),
-        ))
+            title_cells: title_cells.max(0) as usize,
+            on_air: OnAir::of(&self.channels),
+        })
     }
 
-    /// The OSD bank's state, for a test or for whoever draws it.
-    pub fn osd_bank(&self) -> OsdBank {
-        self.osd
+    /// Whether the OSD puts anything on the glass at `now`, for a test.
+    pub fn osd_shown_at(&mut self, now: Instant) -> bool {
+        let cell = self.osd_cell();
+        self.osd_picture(now, cell).is_some()
     }
 
-    /// A choice landed: a select, a press or a store. With the OSD bank up
-    /// it goes to its stay and the next key is the program's.
+    /// The OSD's state, for a test.
+    pub fn osd_state(&self) -> OsdState {
+        self.osd.state()
+    }
+
+    /// A choice landed: a select, a press or a store. With the OSD up the
+    /// next key is the program's.
     pub(super) fn landed(&mut self) {
-        if self.osd.is_up() {
-            self.osd.landed(Instant::now());
-            self.output_pending = true;
-        }
+        self.osd.choice_landed(Instant::now(), OnAir::of(&self.channels));
+        self.output_pending = true;
     }
 
-    /// The stay's own clock, which nothing else wakes for: through each
-    /// fade, the rest of the column's at once and the chosen row's after
-    /// its hold, a frame is owed each time it is asked, and once a fade is
-    /// over one more frame draws it gone; after the second the OSD bank is
-    /// down. Answers when to wake next while it stays.
-    pub(super) fn osd_stay(&mut self, now: Instant) -> Option<Instant> {
-        let OsdBank::Staying { since, rest_shown } = self.osd else {
-            return None;
-        };
-        if rest_shown {
-            self.output_pending = true;
-            if now < since + NOTICE_FADE {
-                return Some(since + NOTICE_FADE);
-            }
-            self.osd = OsdBank::Staying { since, rest_shown: false };
-        }
-        if now < since + NOTICE_HOLD {
-            return Some(since + NOTICE_HOLD);
+    /// The OSD's own clock, which nothing else wakes for: a frame owed now
+    /// is asked for, and the OSD asked again a frame later; otherwise the
+    /// instant it next needs one.
+    pub(super) fn osd_wake(&mut self, now: Instant) -> Option<Instant> {
+        let next = self.osd.frame_drawn(now, chrono::Local::now().naive_local())?;
+        if next > now {
+            return Some(next);
         }
         self.output_pending = true;
-        if self.osd.shown_at(now) {
-            return Some(since + NOTICE_HOLD + NOTICE_FADE);
-        }
-        self.osd = OsdBank::Down;
-        None
+        Some(now + EFFECTS_BASE_FRAME)
     }
 
     /// The OSD bank's keyboard, while it is up: every key is its own, and

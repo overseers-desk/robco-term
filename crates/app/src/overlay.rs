@@ -189,8 +189,8 @@ impl Notice {
 
 /// How much of a plate raised at `raised` is left at `now`: all of it for
 /// [`NOTICE_HOLD`], then falling linearly to nothing over [`NOTICE_FADE`].
-/// A notice stands this long, and so does the OSD bank after a choice
-/// ([`crate::osd::OsdBank::Staying`]).
+/// A notice stands this long, and so does the multisync's OSD after a choice
+/// ([`crate::osd::multisync`]).
 pub fn hold_then_fade(raised: Instant, now: Instant) -> f32 {
     // A clock that went backwards (an `Instant` from before the raise, which
     // a test can hand over and a frame cannot) reads as freshly raised

@@ -1,15 +1,99 @@
 //! The multisync, a 90s NEC MultiSync monitor's on-screen menu: the page as
 //! a column of numbered titles on a dark plate at the glass's left, the
-//! selection boxed.
+//! selection boxed. After a choice comes its stay: the rest of the column
+//! fades at once and the chosen row holds as long as a notice, then fades.
+
+use std::time::Instant;
 
 use term::grid::char_width;
 use term::CellMetrics;
 
 use crate::bank::Page;
 use crate::channels::BankId;
+use crate::overlay::{hold_then_fade, NOTICE_FADE, NOTICE_HOLD};
 
 use super::glass::Glass;
 use super::picture::{Item, Picture};
+use super::{type_scale, AfterChoice, FrameCtx, OnAir, OsdState, OsdStyle, Raised};
+
+/// The rows of a page, where the glass holds them.
+const PAGE_ROWS: i32 = 12;
+
+/// The multisync's half of the OSD.
+#[derive(Debug, Default)]
+pub struct MultiSync {
+    /// After a choice: the rest of the column has not yet been drawn gone.
+    rest_shown: bool,
+}
+
+impl OsdStyle for MultiSync {
+    fn page_rows(&self, glass: &Glass, cell: CellMetrics) -> i32 {
+        let row_height = cell.height * type_scale(glass.scale_factor);
+        PAGE_ROWS.min(rows_held(glass.height() as u32, row_height))
+    }
+
+    fn raised(&mut self, _: Instant, _: OnAir) -> Raised {
+        Raised::Menu
+    }
+
+    fn choice_landed(&mut self, _: Instant, was_up: bool, _: OnAir) -> AfterChoice {
+        if was_up {
+            self.rest_shown = true;
+        }
+        AfterChoice::Stay
+    }
+
+    fn lowered(&mut self, _: Instant) {}
+
+    fn frame(&self, state: &OsdState, ctx: &FrameCtx) -> Option<Picture> {
+        let (held, rest) = strengths(state, ctx.now)?;
+        let column = column(ctx.page, ctx.selection, ctx.title_cells);
+        Some(column_picture(
+            &column,
+            ctx.glass,
+            ctx.cell,
+            type_scale(ctx.glass.scale_factor),
+            held,
+            rest,
+        ))
+    }
+
+    /// Through each fade, the rest's at once and the chosen row's after its
+    /// hold, a frame is owed each time it is asked; once the rest's fade is
+    /// over one more frame draws it gone, and nothing is owed until the hold
+    /// ends.
+    fn frame_drawn(&mut self, now: Instant, _: chrono::NaiveDateTime, state: &OsdState) -> Option<Instant> {
+        let OsdState::After { since } = *state else {
+            return None;
+        };
+        if self.rest_shown {
+            if now >= since + NOTICE_FADE {
+                self.rest_shown = false;
+            }
+            return Some(now);
+        }
+        if now < since + NOTICE_HOLD {
+            return Some(since + NOTICE_HOLD);
+        }
+        (hold_then_fade(since, now) > 0.0).then_some(now)
+    }
+}
+
+/// How strongly the row of the channel on screen and the rest of the column
+/// are drawn at `now`: [`OPACITY`] while up; after a choice, the row held and
+/// faded as a notice is and the rest fading at once. `None` while nothing is
+/// drawn.
+fn strengths(state: &OsdState, now: Instant) -> Option<(f32, f32)> {
+    match *state {
+        OsdState::Down => None,
+        OsdState::Up { .. } => Some((OPACITY, OPACITY)),
+        OsdState::After { since } => {
+            let held = hold_then_fade(since, now);
+            let gone = now.saturating_duration_since(since).as_secs_f32() / NOTICE_FADE.as_secs_f32();
+            (held > 0.0).then(|| (OPACITY * held, OPACITY * (1.0 - gone).clamp(0.0, 1.0)))
+        }
+    }
+}
 
 /// The rows of the glass the foot takes.
 const FOOT_ROWS: usize = 1;
@@ -244,7 +328,7 @@ mod tests {
     use super::*;
     use crate::bank::{BankPager, Numbering, PageRow};
     use crate::channels::Channels;
-    use crate::osd::{face, row_height, type_scale, OsdBank, TYPE_SCALE};
+    use crate::osd::{cell, face, TYPE_SCALE};
 
     /// Fifteen home channels under pages of `rows` slot-numbered rows, the
     /// view on the channel on screen.
@@ -272,7 +356,7 @@ mod tests {
         cfg.chassis.bank_font_name = "NO_SUCH_FACE".to_string();
         let unifont = face(&cfg);
         assert_eq!(unifont.name, "UNIFONT", "an unknown face is the multisync kit's, Unifont");
-        assert_eq!(row_height(unifont, 1.0), 16 * TYPE_SCALE, "Unifont is 16 pixels tall");
+        assert_eq!(cell(unifont).height, 16, "Unifont is 16 pixels tall");
         assert_eq!(type_scale(1.5), (1.5 * TYPE_SCALE as f64).round() as u32);
     }
 
@@ -364,7 +448,7 @@ mod tests {
     /// its type clear above and below.
     #[test]
     fn a_page_of_the_rows_held_fits_its_glass() {
-        let line = row_height(face(&config::Config::default()), 1.0);
+        let line = cell(face(&config::Config::default())).height * TYPE_SCALE;
         for height in [5 * line, 12 * line + 7, 29 * line, 900] {
             let held = rows_held(height, line) as u32;
             let page = Page {
@@ -387,7 +471,7 @@ mod tests {
     #[test]
     fn a_title_set_while_up_is_in_the_next_column() {
         let (mut set, pager) = bank(13);
-        let osd = OsdBank::raised(&set);
+        let osd = OsdState::Up { bank: 0, slot: 3 };
         set.set_title(0, 3, "vim");
         let page = pager.page(&set);
         assert!(texts(&column(&page, osd.selection(), 12)).contains(&" 3  vim"));
@@ -397,5 +481,74 @@ mod tests {
         let lines = column(&page, osd.selection(), 12);
         assert!(texts(&lines).contains(&" 3  htop"), "{:?}", texts(&lines));
         assert!(lines.lines.iter().any(|line| line.selected && line.text == " 3  htop"));
+    }
+
+    /// The page is twelve rows where the glass holds them, and what it holds
+    /// on a shorter one.
+    #[test]
+    fn a_page_is_twelve_rows_or_what_the_glass_holds() {
+        let glass = |height: f64| Glass {
+            left: 0.0,
+            params: term::DistortionParams {
+                width: 800.0,
+                height,
+                frame_size: 0.0,
+                screen_curvature: 0.0,
+                screen_curvature_size: 0.6,
+                normalized_screen_scale: 1.0,
+                total_width: 800.0,
+                total_height: height,
+            },
+            scale_factor: 1.0,
+        };
+        let unifont = CellMetrics { width: 8, height: 16, baseline: 14 };
+        let osd = MultiSync::default();
+        assert_eq!(osd.page_rows(&glass(900.0), unifont), 12);
+        assert_eq!(osd.page_rows(&glass(10.0 * 32.0), unifont), 6);
+    }
+
+    /// The stay lasts as long as a notice: the chosen row holds, then fades.
+    #[test]
+    fn the_stay_lasts_as_long_as_a_notice() {
+        let at = Instant::now();
+        let after = OsdState::After { since: at };
+        assert_eq!(strengths(&after, at), Some((OPACITY, OPACITY)));
+        assert!(strengths(&after, at + NOTICE_HOLD).is_some());
+        assert_eq!(strengths(&after, at + NOTICE_HOLD + NOTICE_FADE), None);
+        assert_eq!(strengths(&OsdState::Down, at), None);
+        assert_eq!(strengths(&OsdState::Up { bank: 0, slot: 1 }, at), Some((OPACITY, OPACITY)));
+    }
+
+    /// After a choice the chosen row holds while the rest of the column
+    /// fades at once.
+    #[test]
+    fn the_rest_fades_at_once_and_the_chosen_row_holds() {
+        let at = Instant::now();
+        let after = OsdState::After { since: at };
+        let (_, half) = strengths(&after, at + NOTICE_FADE / 2).unwrap();
+        assert!(half > 0.0 && half < OPACITY, "{half}");
+        assert_eq!(strengths(&after, at + NOTICE_FADE), Some((OPACITY, 0.0)), "the chosen row holds");
+    }
+
+    /// A frame is owed through the rest's fade and once more when it is
+    /// over, none through the hold, and one each time through the chosen
+    /// row's fade; after it, the multisync draws nothing more.
+    #[test]
+    fn the_stay_owes_frames_through_each_fade_and_none_through_the_hold() {
+        let wall = chrono::NaiveDateTime::default();
+        let at = Instant::now();
+        let after = OsdState::After { since: at };
+        let mut osd = MultiSync::default();
+        let raised = OnAir { bank: 0, slot: 1 };
+        assert_eq!(osd.choice_landed(at, true, raised), AfterChoice::Stay);
+        let mid = at + NOTICE_FADE / 2;
+        assert_eq!(osd.frame_drawn(mid, wall, &after), Some(mid));
+        let faded = at + NOTICE_FADE;
+        assert_eq!(osd.frame_drawn(faded, wall, &after), Some(faded), "the frame that draws the rest gone");
+        assert_eq!(osd.frame_drawn(faded, wall, &after), Some(at + NOTICE_HOLD));
+        let fading = at + NOTICE_HOLD + NOTICE_FADE / 2;
+        assert_eq!(osd.frame_drawn(fading, wall, &after), Some(fading));
+        assert_eq!(osd.frame_drawn(at + NOTICE_HOLD + NOTICE_FADE, wall, &after), None);
+        assert_eq!(osd.frame_drawn(at, wall, &OsdState::Down), None);
     }
 }

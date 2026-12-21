@@ -323,7 +323,7 @@ fn a_fold_mid_drag_ends_the_drag_where_the_hand_left_it() {
 fn a_fold_under_an_osd_chassis_raises_the_osd_bank() {
     let mut bare = surface();
     assert!(bare.toggle_bank_fold());
-    assert!(!bare.osd_bank().is_up());
+    assert!(!bare.osd_state().is_up());
 
     let mut cfg = Config::default();
     cfg.chassis = config::presets::chassis_kit(config::ChassisName::Multisync);
@@ -331,7 +331,7 @@ fn a_fold_under_an_osd_chassis_raises_the_osd_bank() {
     surface.set_config(cfg.clone());
     surface.set_chassis(chassis(&cfg));
     assert!(surface.toggle_bank_fold());
-    assert!(surface.osd_bank().is_up());
+    assert!(surface.osd_state().is_up());
     assert!(surface.chassis().is_none());
 }
 

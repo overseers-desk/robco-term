@@ -368,6 +368,13 @@ fn sizing_request(cfg: &Config, scale_factor: f64) -> SizingRequest {
     }
 }
 
+/// The OSD of the chassis `cfg` names, down; a drawn chassis's is the
+/// multisync's.
+fn osd_for(cfg: &Config) -> crate::osd::Osd {
+    let chassis = cfg.chassis.name.osd().unwrap_or(config::OsdChassis::Multisync);
+    crate::osd::Osd::for_chassis(chassis)
+}
+
 /// The well's floor for a profile, in physical pixels: what a window drawn
 /// under `cfg` at `scale_factor` will answer from
 /// [`crate::window_host::Surface::well_minimum`], measured before there is a window
@@ -566,10 +573,10 @@ pub struct TerminalSurface {
     /// Where the bank's numerals stand (`crate::bank`), which is what the
     /// chord's slots and a press on a strip are resolved against.
     pager: BankPager,
-    /// The bank raised over the glass while no bank is drawn
-    /// (`crate::osd`): down, up with its selection, or staying after a
-    /// choice.
-    osd: crate::osd::OsdBank,
+    /// The bank raised over the glass by an OSD chassis (`crate::osd`). A
+    /// drawn chassis keeps the multisync's, never raised: its page length is
+    /// the pager's while that chassis's bank is folded.
+    osd: crate::osd::Osd,
     /// The OSD type's cell and the face it was measured for
     /// ([`Self::osd_cell`]).
     osd_cell: Option<(&'static str, term::CellMetrics)>,
@@ -1087,7 +1094,7 @@ impl TerminalSurface {
             on_air,
             session_config: session.clone(),
             pager: BankPager::new(),
-            osd: crate::osd::OsdBank::Down,
+            osd: osd_for(&Config::default()),
             osd_cell: None,
             chord: ChordInput::new(),
             chord_modifier: false,
@@ -1732,19 +1739,18 @@ impl TerminalSurface {
             return;
         };
         let rows = chassis.standing_rows(height);
-        self.osd = crate::osd::OsdBank::Down;
+        if self.osd.shows_page() {
+            self.osd.lower(Instant::now());
+        }
         self.pager
             .settle(rows, crate::bank::Numbering::PerPage, &self.channels);
         self.settle_bank();
     }
 
-    /// The page length with no bank drawn: the multisync's twelve rows,
-    /// capped by the rows of the OSD bank's type the glass holds
-    /// ([`crate::osd::multisync::rows_held`]).
-    fn unshown_rows(&self) -> i32 {
-        const PAGE: i32 = 12;
-        let row_height = crate::osd::row_height(self.osd_face(), self.well.scale_factor());
-        PAGE.min(crate::osd::multisync::rows_held(self.well.height, row_height))
+    /// The page length with no bank drawn: the OSD chassis's, on this glass.
+    fn unshown_rows(&mut self) -> i32 {
+        let cell = self.osd_cell();
+        self.osd.page_rows(&self.osd_glass(), cell)
     }
 
     /// Tell the window host the bank a window opened next stands with: its width,
@@ -1772,6 +1778,9 @@ impl TerminalSurface {
     fn apply_chassis_settings(&mut self, cfg: &Config) {
         if !self.mounted || *cfg == self.chassis_cfg {
             return;
+        }
+        if cfg.chassis.name != self.chassis_cfg.chassis.name {
+            self.osd = osd_for(cfg);
         }
         self.chassis_cfg = cfg.clone();
         let applied = self.chassis.as_mut().and_then(|chassis| chassis.apply_config(cfg));
@@ -2742,7 +2751,7 @@ impl Surface for TerminalSurface {
             }
         }
 
-        if let Some(at) = self.osd_stay(now) {
+        if let Some(at) = self.osd_wake(now) {
             wake_at = wake_at.min(at);
         }
 

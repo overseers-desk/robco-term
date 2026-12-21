@@ -12,7 +12,7 @@
 
 use std::time::{Duration, Instant};
 
-use app::osd::OsdBank;
+use app::osd::OsdState;
 use app::overlay::{NOTICE_FADE, NOTICE_HOLD};
 use app::window_host::Surface;
 use app::window::TerminalSurface;
@@ -70,7 +70,7 @@ fn fifteen() -> TerminalSurface {
 }
 
 fn selection(surface: &TerminalSurface) -> Option<(u32, u32)> {
-    surface.osd_bank().selection()
+    surface.osd_state().selection()
 }
 
 /// The page on view, as the pager has it.
@@ -94,11 +94,11 @@ fn model(surface: &TerminalSurface) -> (Vec<u32>, (u32, u32)) {
 #[test]
 fn it_is_raised_on_the_page_of_the_channel_on_screen() {
     let mut surface = fifteen();
-    assert_eq!(surface.osd_bank(), OsdBank::Down, "never raised of its own accord");
+    assert_eq!(surface.osd_state(), OsdState::Down, "never raised of its own accord");
     for _ in 0..4 {
         surface.pump();
     }
-    assert_eq!(surface.osd_bank(), OsdBank::Down);
+    assert_eq!(surface.osd_state(), OsdState::Down);
     let glass = surface.viewport_text();
     surface.raise_osd_bank();
     assert_eq!(selection(&surface), Some((0, 15)));
@@ -131,7 +131,7 @@ fn the_arrows_move_the_selection_and_turn_the_page_at_its_edge() {
     assert_eq!(selection(&surface), Some((0, 36)), "the last row of the bank's pages");
     assert_eq!(page(&surface).0, 2);
     assert_eq!(surface.channels().on_air(), (0, 15), "moving chooses nothing");
-    assert!(surface.osd_bank().is_up());
+    assert!(surface.osd_state().is_up());
 }
 
 /// `PageUp` / `PageDown`, alone or with `Alt`: the page turns and the
@@ -166,9 +166,9 @@ fn enter_brings_the_selected_channel_or_starts_one_on_an_empty_slot() {
     named(&mut surface, NamedKey::Enter, NONE);
     assert_eq!(surface.channels().on_air(), (0, 14));
     let now = Instant::now();
-    assert!(!surface.osd_bank().is_up());
-    assert!(surface.osd_bank().shown_at(now), "it stays to show the result");
-    assert!(!surface.osd_bank().shown_at(now + NOTICE_HOLD + NOTICE_FADE));
+    assert!(!surface.osd_state().is_up());
+    assert!(surface.osd_shown_at(now), "it stays to show the result");
+    assert!(!surface.osd_shown_at(now + NOTICE_HOLD + NOTICE_FADE));
 
     surface.raise_osd_bank();
     named(&mut surface, NamedKey::ArrowDown, NONE);
@@ -177,12 +177,12 @@ fn enter_brings_the_selected_channel_or_starts_one_on_an_empty_slot() {
     named(&mut surface, NamedKey::Enter, NONE);
     assert_eq!(surface.channels().len(), 16);
     assert_eq!(surface.channels().on_air(), (0, 16));
-    assert!(!surface.osd_bank().is_up());
+    assert!(!surface.osd_state().is_up());
 
     surface.raise_osd_bank();
     named(&mut surface, NamedKey::Enter, NONE);
     assert_eq!(surface.channels().on_air(), (0, 16));
-    assert!(matches!(surface.osd_bank(), OsdBank::Staying { .. }));
+    assert!(matches!(surface.osd_state(), OsdState::After { .. }));
 }
 
 /// `Shift+Enter`: the channel on screen moves to the selected slot, and an
@@ -195,7 +195,7 @@ fn shift_enter_moves_the_channel_on_screen_to_the_selected_slot() {
     named(&mut surface, NamedKey::Enter, SHIFT);
     assert_eq!(surface.channels().on_air(), (0, 16));
     assert_eq!(surface.channels().slot_title(0, 15), None, "the slot it left");
-    assert!(!surface.osd_bank().is_up());
+    assert!(!surface.osd_state().is_up());
 
     surface.raise_osd_bank();
     named(&mut surface, NamedKey::ArrowUp, NONE);
@@ -222,7 +222,7 @@ fn alt_digit_brings_the_channel_of_that_number() {
 
     character(&mut surface, "3", CHORD);
     assert_eq!(surface.channels().on_air(), (0, 3));
-    assert!(!surface.osd_bank().is_up());
+    assert!(!surface.osd_state().is_up());
 }
 
 /// `Alt+Shift+digit`: the channel on screen moves to the slot of that
@@ -236,7 +236,7 @@ fn alt_shift_digit_moves_the_channel_on_screen_to_that_number() {
     release_chord(&mut surface);
     assert_eq!(surface.channels().on_air(), (0, 20));
     assert_eq!(surface.channels().slot_title(0, 15), None);
-    assert!(!surface.osd_bank().is_up());
+    assert!(!surface.osd_state().is_up());
 }
 
 /// `Esc`: down at once, and nothing has changed.
@@ -247,7 +247,7 @@ fn esc_takes_it_down_and_changes_nothing() {
     surface.raise_osd_bank();
     named(&mut surface, NamedKey::PageUp, NONE);
     named(&mut surface, NamedKey::Escape, NONE);
-    assert_eq!(surface.osd_bank(), OsdBank::Down);
+    assert_eq!(surface.osd_state(), OsdState::Down);
     assert_eq!(model(&surface), before);
     assert_eq!(page(&surface).0, 1, "the view is back on the channel on screen");
 }
@@ -299,7 +299,7 @@ fn a_channel_exiting_while_up_leaves_it_up() {
     named(&mut surface, NamedKey::ArrowUp, NONE);
     end_shell(&mut surface);
     assert_eq!(surface.channels().len(), 14);
-    assert!(surface.osd_bank().is_up());
+    assert!(surface.osd_state().is_up());
     assert_eq!(selection(&surface), Some((0, 14)));
 }
 
@@ -312,7 +312,7 @@ fn the_chassis_turned_on_takes_it_down() {
     surface.set_config(Config::default());
     surface.redraw();
     assert!(surface.chassis().unwrap().is_shown());
-    assert_eq!(surface.osd_bank(), OsdBank::Down);
+    assert_eq!(surface.osd_state(), OsdState::Down);
     assert_eq!(page(&surface), (1, (12..=22).collect()), "numerals engraved again");
     assert_eq!(surface.bank_strips().rows[0].label, 1);
 }
@@ -329,7 +329,7 @@ fn raised_over_the_find_line_it_leaves_the_line_standing() {
     surface.raise_osd_bank();
     character(&mut surface, "h", NONE);
     named(&mut surface, NamedKey::Escape, NONE);
-    assert_eq!(surface.osd_bank(), OsdBank::Down);
+    assert_eq!(surface.osd_state(), OsdState::Down);
     assert_eq!(surface.find_query(), Some("c"));
     character(&mut surface, "h", NONE);
     assert_eq!(surface.find_query(), Some("ch"));
@@ -400,13 +400,13 @@ fn the_chord_raises_it_under_the_multisync_and_takes_it_down() {
     character(&mut surface, "b", CTRL_SHIFT);
     assert_eq!(selection(&surface), Some((0, 15)));
     character(&mut surface, "b", CTRL_SHIFT);
-    assert_eq!(surface.osd_bank(), OsdBank::Down);
+    assert_eq!(surface.osd_state(), OsdState::Down);
     assert!(surface.chassis().is_none(), "no chassis is drawn, so nothing folds");
 
     character(&mut surface, "b", CTRL_SHIFT);
     named(&mut surface, NamedKey::ArrowUp, NONE);
     named(&mut surface, NamedKey::Enter, NONE);
-    assert!(matches!(surface.osd_bank(), OsdBank::Staying { .. }));
+    assert!(matches!(surface.osd_state(), OsdState::After { .. }));
     character(&mut surface, "b", CTRL_SHIFT);
     assert_eq!(selection(&surface), Some((0, 14)), "raised again on the channel chosen");
 }
@@ -419,12 +419,12 @@ fn the_chord_with_the_chassis_on_folds_and_raises_nothing() {
     let mut surface = crate::channel_bank::surface();
     character(&mut surface, "b", CTRL_SHIFT);
     assert!(surface.chassis().unwrap().is_folded());
-    assert_eq!(surface.osd_bank(), OsdBank::Down);
+    assert_eq!(surface.osd_state(), OsdState::Down);
     surface.raise_osd_bank();
-    assert_eq!(surface.osd_bank(), OsdBank::Down, "a folded bank is still a chassis");
+    assert_eq!(surface.osd_state(), OsdState::Down, "a folded bank is still a chassis");
     character(&mut surface, "b", CTRL_SHIFT);
     assert!(!surface.chassis().unwrap().is_folded());
-    assert_eq!(surface.osd_bank(), OsdBank::Down);
+    assert_eq!(surface.osd_state(), OsdState::Down);
 }
 
 /// A surface under the multisync chassis, a flat glass and a child running
@@ -501,7 +501,7 @@ fn while_up_no_input_reaches_the_session_the_mark_or_the_find_line() {
     assert_eq!(surface.find_query(), Some("w"));
 
     surface.raise_osd_bank();
-    assert!(surface.osd_bank().is_up());
+    assert!(surface.osd_state().is_up());
     character(&mut surface, "x", NONE);
     surface.ime_input(&Ime::Commit("zz".into()));
     surface.mouse_pressed(MouseButton::Left, cell(6, 0), NONE);
@@ -516,7 +516,7 @@ fn while_up_no_input_reaches_the_session_the_mark_or_the_find_line() {
     assert_eq!(surface.find_query(), Some("w"), "the find line stands");
 
     named(&mut surface, NamedKey::Escape, NONE);
-    assert_eq!(surface.osd_bank(), OsdBank::Down);
+    assert_eq!(surface.osd_state(), OsdState::Down);
     named(&mut surface, NamedKey::Escape, NONE);
     assert_eq!(surface.find_query(), None);
     named(&mut surface, NamedKey::Enter, NONE);
@@ -624,7 +624,7 @@ mod two_banks {
         character(&mut surface, "3", CHORD | SHIFT);
         release_chord(&mut surface);
         assert_eq!(surface.channels().on_air(), (0, 2));
-        assert!(surface.osd_bank().is_up(), "a store onto another bank cannot land");
+        assert!(surface.osd_state().is_up(), "a store onto another bank cannot land");
         named(&mut surface, NamedKey::Enter, NONE);
         assert_eq!(surface.channels().on_air(), stepped);
     }
@@ -645,7 +645,7 @@ mod two_banks {
         assert_eq!(selection(&surface), Some((bank, 2)));
         server.run(&["kill-session", "-t", "one"]);
         pump_until(&mut surface, "the bank to collapse", |s| s.channels().banks().len() == 1);
-        assert!(surface.osd_bank().is_up());
+        assert!(surface.osd_state().is_up());
         assert_eq!(selection(&surface), Some(surface.channels().on_air()));
     }
 }

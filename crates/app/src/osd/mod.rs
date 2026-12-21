@@ -1,15 +1,16 @@
-//! The OSD bank: the bank raised over the glass when no bank is drawn, worked
-//! by keys and, once a choice is made, left to fade.
+//! The OSD: the bank raised over the glass by an OSD chassis, which draws no
+//! bank of its own, worked by keys and, once a choice is made, left to its
+//! chassis to take away.
 //!
-//! It is the second way of showing the bank, beside the chassis's drawn one,
-//! and holds no pages of its own: the pages are [`BankPager`]'s, settled with
-//! no bank drawn to slot numbers and to the cap the glass holds, and the
-//! channels are [`Channels`]'. What is here is its state, the row its border
-//! is round, how the keys that move that row move it, and its type
-//! ([`face`], [`cell`]). An OSD chassis draws it as a [`Picture`] on the
-//! [`Glass`] ([`multisync`]). The window's half, which keys reach it and what
-//! a choice does, is `crate::window`'s; painting a picture is
-//! `crate::chrome`'s.
+//! It holds no pages of its own: the pages are [`BankPager`]'s, settled with
+//! no bank drawn to slot numbers and to the length its chassis gives
+//! ([`Osd::page_rows`]), and the channels are [`Channels`]'. [`Osd`] is what
+//! every OSD chassis shares: its state, the row its selection is on, how the
+//! keys move that row, and its type ([`face`], [`cell`]). What differs, its
+//! page length, what raising it and a choice do, and its [`Picture`] on the
+//! [`Glass`], is the chassis's [`OsdStyle`] ([`multisync`]). The window's
+//! half, which keys reach it and when a choice lands, is `crate::window`'s;
+//! painting a picture is `crate::chrome`'s.
 
 pub mod glass;
 pub mod multisync;
@@ -20,10 +21,8 @@ use std::time::Instant;
 pub use glass::Glass;
 pub use picture::{Item, Picture};
 
-use crate::bank::BankPager;
+use crate::bank::{BankPager, Page};
 use crate::channels::{BankId, Channels};
-use crate::overlay::{hold_then_fade, NOTICE_FADE};
-use multisync::OPACITY;
 
 /// The OSD bank's face: the chassis's `bank_font_name`, looked up as the
 /// drawn bank looks up its own, and the face its chassis's kit names where
@@ -49,12 +48,6 @@ pub fn type_scale(scale_factor: f64) -> u32 {
     (f64::from(TYPE_SCALE) * scale_factor).round().max(1.0) as u32
 }
 
-/// The height of a row of `face` in a window of `scale_factor`, in
-/// physical pixels.
-pub fn row_height(face: &term::FontEntry, scale_factor: f64) -> u32 {
-    face.pixel_size * type_scale(scale_factor)
-}
-
 /// How the OSD type is struck: at the face's own pixels, the chrome
 /// magnifying by the whole multiple [`type_scale`] gives.
 pub fn type_request() -> term::SizingRequest {
@@ -72,89 +65,187 @@ pub fn cell(face: &term::FontEntry) -> term::CellMetrics {
     term::FontContext::new(face).cell_metrics(&term::resolve(face, &type_request()))
 }
 
-/// The OSD bank's state in one window.
+/// The OSD's state in one window.
 ///
 /// While it is up the selection is the anchor: the pager's view follows it,
 /// as with nothing raised the view follows the channel on screen
-/// ([`OsdBank::anchor`]). The page stays because the selection stays, a
-/// resize that re-measures turns back to it, and a selection whose bank has
-/// gone becomes the channel on screen.
+/// ([`Osd::anchor`]). The page stays because the selection stays, a resize
+/// that re-measures turns back to it, and a selection whose bank has gone
+/// becomes the channel on screen.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum OsdBank {
+pub enum OsdState {
     #[default]
     Down,
-    /// Taking the keys, the border round `slot` of `bank`.
+    /// Taking the keys, the selection on `slot` of `bank`.
     Up { bank: BankId, slot: u32 },
-    /// A choice landed at `since`. It takes no keys. The row of the channel
-    /// on screen, the one chosen, stays to show the result, and is gone once
-    /// a notice raised at the same moment would have faded
-    /// ([`crate::overlay::hold_then_fade`]). The rest of the column fades at
-    /// once, over the same fade ([`NOTICE_FADE`]); `rest_shown` holds until
-    /// a frame has drawn it gone.
-    Staying { since: Instant, rest_shown: bool },
+    /// A choice landed at `since` with it up, and its chassis keeps it on
+    /// the glass a while. It takes no keys.
+    After { since: Instant },
 }
 
-impl OsdBank {
-    /// Raised on the channel on screen.
-    pub fn raised<S>(channels: &Channels<S>) -> Self {
-        let (bank, slot) = channels.on_air();
-        OsdBank::Up { bank, slot }
-    }
-
-    /// Whether it takes the keys: up, not staying.
+impl OsdState {
+    /// Whether it takes the keys.
     pub fn is_up(&self) -> bool {
-        matches!(self, OsdBank::Up { .. })
+        matches!(self, OsdState::Up { .. })
     }
 
-    /// The bank and slot the border is round, while up.
+    /// The bank and slot the selection is on, while up.
     pub fn selection(&self) -> Option<(BankId, u32)> {
         match *self {
-            OsdBank::Up { bank, slot } => Some((bank, slot)),
+            OsdState::Up { bank, slot } => Some((bank, slot)),
             _ => None,
         }
     }
+}
 
-    /// Whether it is on the glass at `now`: up, or staying until its fade
-    /// is over.
-    pub fn shown_at(&self, now: Instant) -> bool {
-        match *self {
-            OsdBank::Down => false,
-            OsdBank::Up { .. } => true,
-            OsdBank::Staying { since, .. } => hold_then_fade(since, now) > 0.0,
+/// The channel on screen: its bank and slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OnAir {
+    pub bank: BankId,
+    pub slot: u32,
+}
+
+impl OnAir {
+    /// The channel on screen in `channels`.
+    pub fn of<S>(channels: &Channels<S>) -> Self {
+        let (bank, slot) = channels.on_air();
+        OnAir { bank, slot }
+    }
+}
+
+/// What raising the OSD makes of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Raised {
+    /// Up, taking the keys.
+    Menu,
+    /// Shown by the chassis on its own, the keys left to the program.
+    Glance,
+}
+
+/// What a choice makes of the OSD.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AfterChoice {
+    /// Up, it goes to [`OsdState::After`]; otherwise it is left as it is.
+    Stay,
+    /// Down at once.
+    Gone,
+}
+
+/// What a frame hands the chassis to draw the OSD from.
+pub struct FrameCtx<'a> {
+    pub now: Instant,
+    /// The clock on the wall, for a chassis that shows the time.
+    pub wall: chrono::NaiveDateTime,
+    /// The page on view, [`BankPager::page`] as this frame finds it.
+    pub page: &'a Page,
+    /// [`OsdState::selection`].
+    pub selection: Option<(BankId, u32)>,
+    pub glass: &'a Glass,
+    /// The OSD type's cell, [`cell`].
+    pub cell: term::CellMetrics,
+    /// The cells a title is cut to, `general.led_characters`.
+    pub title_cells: usize,
+    pub on_air: OnAir,
+}
+
+/// One OSD chassis's half of the OSD, its hooks named after what happened.
+pub trait OsdStyle {
+    /// The rows a page holds on `glass`, in cells `cell`.
+    fn page_rows(&self, glass: &Glass, cell: term::CellMetrics) -> i32;
+    /// The chord asked for the OSD at `now`.
+    fn raised(&mut self, now: Instant, on_air: OnAir) -> Raised;
+    /// A choice landed at `now`, bringing `on_air` to the screen; `was_up`
+    /// says whether it was made with the OSD up.
+    fn choice_landed(&mut self, now: Instant, was_up: bool, on_air: OnAir) -> AfterChoice;
+    /// The OSD was taken down at `now`.
+    fn lowered(&mut self, now: Instant);
+    /// The picture of the OSD in `state`, or `None` for nothing on the glass.
+    fn frame(&self, state: &OsdState, ctx: &FrameCtx) -> Option<Picture>;
+    /// When the chassis next needs a frame drawn, asked at `now`: at or
+    /// before `now` for one owed at once, and `None` once it draws nothing
+    /// more.
+    fn frame_drawn(&mut self, now: Instant, wall: chrono::NaiveDateTime, state: &OsdState) -> Option<Instant>;
+}
+
+/// The OSD in one window: its state, and the chassis that draws it.
+pub struct Osd {
+    state: OsdState,
+    style: Box<dyn OsdStyle>,
+}
+
+impl Osd {
+    /// The OSD of `chassis`, down.
+    pub fn for_chassis(chassis: config::OsdChassis) -> Self {
+        let style: Box<dyn OsdStyle> = match chassis {
+            config::OsdChassis::Multisync => Box::new(multisync::MultiSync::default()),
+        };
+        Osd { state: OsdState::Down, style }
+    }
+
+    pub fn state(&self) -> OsdState {
+        self.state
+    }
+
+    /// [`OsdState::is_up`].
+    pub fn is_up(&self) -> bool {
+        self.state.is_up()
+    }
+
+    /// [`OsdState::selection`].
+    pub fn selection(&self) -> Option<(BankId, u32)> {
+        self.state.selection()
+    }
+
+    /// Whether it shows a page: up, or kept on the glass after a choice.
+    pub fn shows_page(&self) -> bool {
+        self.state != OsdState::Down
+    }
+
+    /// The rows a page holds on `glass`, as its chassis lays them out.
+    pub fn page_rows(&self, glass: &Glass, cell: term::CellMetrics) -> i32 {
+        self.style.page_rows(glass, cell)
+    }
+
+    /// Raise it at `now`: up with the selection on `on_air`, or, for a
+    /// chassis that only glances, down while the chassis shows what it shows.
+    pub fn raise(&mut self, now: Instant, on_air: OnAir) {
+        self.state = match self.style.raised(now, on_air) {
+            Raised::Menu => OsdState::Up { bank: on_air.bank, slot: on_air.slot },
+            Raised::Glance => OsdState::Down,
+        };
+    }
+
+    /// Take it down at `now`, whatever it was showing.
+    pub fn lower(&mut self, now: Instant) {
+        self.state = OsdState::Down;
+        self.style.lowered(now);
+    }
+
+    /// A choice landed at `now`, up or down, bringing `on_air` to the screen.
+    pub fn choice_landed(&mut self, now: Instant, on_air: OnAir) {
+        let was_up = self.is_up();
+        match self.style.choice_landed(now, was_up, on_air) {
+            AfterChoice::Stay if was_up => self.state = OsdState::After { since: now },
+            AfterChoice::Stay => {}
+            AfterChoice::Gone => self.state = OsdState::Down,
         }
     }
 
-    /// How strongly the row of the channel on screen is drawn at `now`:
-    /// [`OPACITY`] while up, and during the stay that strength held and
-    /// faded as a notice's is.
-    pub fn opacity_at(&self, now: Instant) -> f32 {
-        match *self {
-            OsdBank::Down => 0.0,
-            OsdBank::Up { .. } => OPACITY,
-            OsdBank::Staying { since, .. } => OPACITY * hold_then_fade(since, now),
-        }
+    /// The picture to draw this frame, or `None` for nothing on the glass.
+    pub fn picture(&self, ctx: &FrameCtx) -> Option<Picture> {
+        self.style.frame(&self.state, ctx)
     }
 
-    /// How strongly the rest of the column, its plate, its other rows and
-    /// its foot, is drawn at `now`: [`OPACITY`] while up, and during the
-    /// stay that strength fading from the moment the choice landed.
-    pub fn rest_opacity_at(&self, now: Instant) -> f32 {
-        match *self {
-            OsdBank::Down => 0.0,
-            OsdBank::Up { .. } => OPACITY,
-            OsdBank::Staying { since, .. } => {
-                let gone = now.saturating_duration_since(since).as_secs_f32()
-                    / NOTICE_FADE.as_secs_f32();
-                OPACITY * (1.0 - gone).clamp(0.0, 1.0)
-            }
+    /// When the next frame is owed, asked at `now` ([`OsdStyle::frame_drawn`]).
+    /// Once the chassis draws nothing more after a choice it is down, and
+    /// one frame is owed at once to draw it gone.
+    pub fn frame_drawn(&mut self, now: Instant, wall: chrono::NaiveDateTime) -> Option<Instant> {
+        let next = self.style.frame_drawn(now, wall, &self.state);
+        if next.is_none() && matches!(self.state, OsdState::After { .. }) {
+            self.state = OsdState::Down;
+            return Some(now);
         }
-    }
-
-    /// A choice landed at `now`: up, it goes to its stay.
-    pub fn landed(&mut self, now: Instant) {
-        if self.is_up() {
-            *self = OsdBank::Staying { since: now, rest_shown: true };
-        }
+        next
     }
 
     /// Where the pager's view stands: the selection while up, the channel on
@@ -162,7 +253,7 @@ impl OsdBank {
     /// on screen, and one past where its bank's pages now reach comes back
     /// to their last row.
     pub fn anchor<S>(&mut self, pager: &BankPager, channels: &Channels<S>) -> (BankId, u32) {
-        let OsdBank::Up { bank, slot } = self else {
+        let OsdState::Up { bank, slot } = &mut self.state else {
             return channels.on_air();
         };
         if channels.manager_of(*bank).is_none() {
@@ -177,7 +268,7 @@ impl OsdBank {
     /// first and the last row of its bank. Crossing a page's edge turns the
     /// page, the view following the selection.
     pub fn step_row<S>(&mut self, rows: i32, pager: &BankPager, channels: &Channels<S>) {
-        let OsdBank::Up { bank, slot } = self else {
+        let OsdState::Up { bank, slot } = &mut self.state else {
             return;
         };
         let last = pager.stretch(*bank, channels).max(1);
@@ -190,7 +281,7 @@ impl OsdBank {
     /// ([`Channels::remembered_channel`]). The view must stand on the
     /// selection, which the anchor keeps it on.
     pub fn turn_page<S>(&mut self, direction: i32, pager: &mut BankPager, channels: &Channels<S>) {
-        let OsdBank::Up { bank, slot } = self else {
+        let OsdState::Up { bank, slot } = &mut self.state else {
             return;
         };
         let before = pager.view(channels);
@@ -209,7 +300,6 @@ impl OsdBank {
 mod tests {
     use super::*;
     use crate::bank::Numbering;
-    use crate::overlay::{NOTICE_FADE, NOTICE_HOLD};
 
     /// Fifteen home channels under pages of `rows` slot-numbered rows, the
     /// view on the channel on screen.
@@ -226,8 +316,19 @@ mod tests {
         (set, pager)
     }
 
+    fn multisync() -> Osd {
+        Osd::for_chassis(config::OsdChassis::Multisync)
+    }
+
+    /// The multisync's OSD raised on the channel on screen.
+    fn raised(set: &Channels<u32>) -> Osd {
+        let mut osd = multisync();
+        osd.raise(Instant::now(), OnAir::of(set));
+        osd
+    }
+
     /// What the window does after each key: the view turns to the anchor.
-    fn follow(osd: &mut OsdBank, pager: &mut BankPager, set: &Channels<u32>) {
+    fn follow(osd: &mut Osd, pager: &mut BankPager, set: &Channels<u32>) {
         let (bank, slot) = osd.anchor(pager, set);
         pager.turn_to(bank, slot, set);
     }
@@ -235,7 +336,7 @@ mod tests {
     #[test]
     fn the_arrows_turn_the_page_at_its_edge_and_stop_at_the_banks_ends() {
         let (set, mut pager) = bank(13);
-        let mut osd = OsdBank::raised(&set);
+        let mut osd = raised(&set);
         osd.step_row(10, &pager, &set);
         follow(&mut osd, &mut pager, &set);
         assert_eq!(osd.selection(), Some((0, 13)));
@@ -255,7 +356,7 @@ mod tests {
     #[test]
     fn a_page_turn_within_a_bank_keeps_the_row() {
         let (set, mut pager) = bank(13);
-        let mut osd = OsdBank::raised(&set);
+        let mut osd = raised(&set);
         osd.turn_page(1, &mut pager, &set);
         follow(&mut osd, &mut pager, &set);
         assert_eq!(osd.selection(), Some((0, 16)));
@@ -271,40 +372,61 @@ mod tests {
     #[test]
     fn a_selection_whose_bank_has_gone_becomes_the_channel_on_screen() {
         let (set, pager) = bank(13);
-        let mut osd = OsdBank::Up { bank: 7, slot: 2 };
+        let mut osd = multisync();
+        osd.raise(Instant::now(), OnAir { bank: 7, slot: 2 });
         assert_eq!(osd.anchor(&pager, &set), (0, 3));
         assert_eq!(osd.selection(), Some((0, 3)));
     }
 
-    #[test]
-    fn the_stay_lasts_as_long_as_a_notice_and_takes_no_keys() {
-        let (set, _) = bank(13);
-        let mut osd = OsdBank::raised(&set);
-        let at = Instant::now();
-        osd.landed(at);
-        assert!(!osd.is_up());
-        assert!(osd.shown_at(at + NOTICE_HOLD));
-        assert!(!osd.shown_at(at + NOTICE_HOLD + NOTICE_FADE));
-        let mut down = OsdBank::Down;
-        down.landed(at);
-        assert_eq!(down, OsdBank::Down, "a choice made with it down raises nothing");
-        assert_eq!(osd.opacity_at(at), OPACITY);
-        assert_eq!(osd.opacity_at(at + NOTICE_HOLD + NOTICE_FADE), 0.0);
+    /// A chassis that only glances: raising it shows nothing of the base's,
+    /// and a choice takes it away.
+    struct Glance;
+
+    impl OsdStyle for Glance {
+        fn page_rows(&self, _: &Glass, _: term::CellMetrics) -> i32 {
+            40
+        }
+        fn raised(&mut self, _: Instant, _: OnAir) -> Raised {
+            Raised::Glance
+        }
+        fn choice_landed(&mut self, _: Instant, _: bool, _: OnAir) -> AfterChoice {
+            AfterChoice::Gone
+        }
+        fn lowered(&mut self, _: Instant) {}
+        fn frame(&self, _: &OsdState, _: &FrameCtx) -> Option<Picture> {
+            None
+        }
+        fn frame_drawn(&mut self, _: Instant, _: chrono::NaiveDateTime, _: &OsdState) -> Option<Instant> {
+            None
+        }
     }
 
-    /// After a choice the chosen row holds while the rest of the column
-    /// fades at once.
+    /// A glance never takes the keys: raised, the OSD stays down, so the
+    /// window's keys and the pager's view are as they were.
     #[test]
-    fn the_rest_fades_at_once_and_the_chosen_row_holds() {
+    fn a_glance_leaves_it_down() {
+        let (set, pager) = bank(13);
+        let mut osd = Osd { state: OsdState::Down, style: Box::new(Glance) };
+        osd.raise(Instant::now(), OnAir::of(&set));
+        assert_eq!(osd.state(), OsdState::Down);
+        assert!(!osd.is_up() && !osd.shows_page());
+        assert_eq!(osd.anchor(&pager, &set), set.on_air());
+    }
+
+    /// A choice made with the OSD down leaves it down; one made during the
+    /// multisync's stay leaves the stay as it was.
+    #[test]
+    fn a_choice_with_it_down_or_after_changes_nothing() {
         let (set, _) = bank(13);
-        let mut osd = OsdBank::raised(&set);
         let at = Instant::now();
-        assert_eq!(osd.rest_opacity_at(at), OPACITY, "up, all of it is drawn");
-        osd.landed(at);
-        assert_eq!(osd.rest_opacity_at(at), OPACITY);
-        let half = osd.rest_opacity_at(at + NOTICE_FADE / 2);
-        assert!(half > 0.0 && half < OPACITY, "{half}");
-        assert_eq!(osd.rest_opacity_at(at + NOTICE_FADE), 0.0);
-        assert_eq!(osd.opacity_at(at + NOTICE_FADE), OPACITY, "the chosen row holds");
+        let mut down = multisync();
+        down.choice_landed(at, OnAir::of(&set));
+        assert_eq!(down.state(), OsdState::Down, "a choice made with it down raises nothing");
+
+        let mut osd = raised(&set);
+        osd.choice_landed(at, OnAir::of(&set));
+        assert_eq!(osd.state(), OsdState::After { since: at });
+        osd.choice_landed(at + std::time::Duration::from_secs(1), OnAir::of(&set));
+        assert_eq!(osd.state(), OsdState::After { since: at });
     }
 }
