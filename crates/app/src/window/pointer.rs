@@ -284,7 +284,7 @@ impl TerminalSurface {
         modifiers: Modifiers,
         pressed: bool,
     ) {
-        if self.osd.is_up() {
+        if self.chassis.takes_keys() {
             return;
         }
         let column = cell.0.min(u16::MAX as usize) as u16;
@@ -391,7 +391,7 @@ impl TerminalSurface {
         let action = on_press(self.pointer_context(), button, mods, link.is_some());
         // The OSD bank holds the glass's own presses as it holds the keys,
         // letting through only the right press that opens the settings.
-        if self.osd.is_up() && action != PointerAction::OpenSettings {
+        if self.chassis.takes_keys() && action != PointerAction::OpenSettings {
             return;
         }
         log::debug!("{button:?} press at {position:?}, cell {cell:?} {side:?}: {action:?}");
@@ -624,7 +624,7 @@ impl TerminalSurface {
         if !mods.shift && self.mode_contains(Mode::ALT_SCREEN | Mode::ALTERNATE_SCROLL) {
             let notches = self.wheel_notches(delta, cell_height);
             // The arrows are keys, which the OSD bank holds while it is up.
-            if notches == 0 || self.osd.is_up() {
+            if notches == 0 || self.chassis.takes_keys() {
                 return;
             }
             let arrow = if notches > 0 {

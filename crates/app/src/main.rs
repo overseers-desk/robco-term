@@ -392,13 +392,11 @@ fn main() -> ExitCode {
         );
     }
     let (default_width, default_height) = app::geometry::DEFAULT_SIZE;
-    let bank = chassis::Chassis::from_config(
+    let (bank_width, bank_minimum) = app::window::opening_bank(
         &initial_config,
         f64::from(default_width),
         f64::from(default_height),
     );
-    // An OSD chassis draws none, and the window opens with no bank.
-    let (bank_width, bank_minimum) = bank.as_ref().map_or((0, 0), chassis::Chassis::opening_bank);
 
     let (event_loop, proxy) = match WindowHost::event_loop() {
         Ok(pair) => pair,

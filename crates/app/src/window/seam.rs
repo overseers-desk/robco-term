@@ -17,7 +17,7 @@
 
 use std::time::Instant;
 
-use chassis::{SeamCursor, SeamUpdate};
+use chassis::SeamUpdate;
 use config::toml::Scalar;
 use winit::dpi::PhysicalPosition;
 use winit::event::MouseButton;
@@ -38,10 +38,7 @@ impl TerminalSurface {
             return false;
         }
         let x = self.logical_x(position);
-        self.seam_press = self
-            .chassis
-            .as_mut()
-            .is_some_and(|chassis| chassis.pointer_pressed(x));
+        self.seam_press = self.chassis.seam_pressed(x);
         self.seam_press
     }
 
@@ -80,7 +77,7 @@ impl TerminalSurface {
         let scale = self.well.scale_factor().max(f64::EPSILON);
         let (x, y) = (position.x / scale, position.y / scale);
         let mut strips = self.bank_strips();
-        let hit = self.chassis.as_ref()?.strip_at(&strips, x, y)?;
+        let hit = self.chassis.strip_at(&strips, x, y)?;
         match hit {
             chassis::StripHit::Band => strips.band_row(),
             chassis::StripHit::Row(row) => Some(strips.rows.swap_remove(row)),
@@ -178,7 +175,7 @@ impl TerminalSurface {
         }
         let scale = self.well.scale_factor().max(f64::EPSILON);
         let (x, y) = (position.x / scale, position.y / scale);
-        let Some(direction) = self.chassis.as_ref().and_then(|c| c.pager_at(x, y)) else {
+        let Some(direction) = self.chassis.pager_at(x, y) else {
             return false;
         };
         self.step_bank(direction);
@@ -189,11 +186,7 @@ impl TerminalSurface {
     /// the strip, and either way the grid does not also see it.
     pub(super) fn seam_moved(&mut self, position: PhysicalPosition<f64>) -> bool {
         let x = self.logical_x(position);
-        let Some(chassis) = self.chassis.as_mut() else {
-            return false;
-        };
-        let update = chassis.cursor_moved(x);
-        let claimed = chassis.cursor() == SeamCursor::ResizeHorizontal;
+        let (update, claimed) = self.chassis.seam_moved(x);
         self.set_seam_cursor(claimed);
         if let Some(update) = update {
             self.seam_landed(update);
@@ -218,9 +211,7 @@ impl TerminalSurface {
     /// The button came up, or the window lost focus with it still down.
     pub(super) fn seam_released(&mut self) {
         self.seam_press = false;
-        if let Some(chassis) = self.chassis.as_mut() {
-            chassis.pointer_released();
-        }
+        self.chassis.seam_released();
         let Some(characters) = self.pending_led_characters.take() else {
             return;
         };

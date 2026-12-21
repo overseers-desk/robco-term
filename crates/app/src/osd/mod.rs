@@ -216,6 +216,7 @@ pub trait OsdStyle {
 
 /// The OSD in one window: its state, and the chassis that draws it.
 pub struct Osd {
+    chassis: config::OsdChassis,
     state: OsdState,
     style: Box<dyn OsdStyle>,
 }
@@ -228,7 +229,12 @@ impl Osd {
             config::OsdChassis::Trinitron => Box::new(trinitron::Trinitron::default()),
             config::OsdChassis::Ceefax => Box::new(ceefax::Ceefax::default()),
         };
-        Osd { state: OsdState::Down, style }
+        Osd { chassis, state: OsdState::Down, style }
+    }
+
+    /// The chassis it is the OSD of.
+    pub fn chassis(&self) -> config::OsdChassis {
+        self.chassis
     }
 
     pub fn state(&self) -> OsdState {

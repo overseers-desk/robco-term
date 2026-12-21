@@ -893,7 +893,7 @@ test chassis-9.4b {under every OSD chassis the drawn bank's rows grey, LED chara
     set seen {}
     set size 0.40
     foreach name [::rcsettings::model::enum name] {
-        if {![::rcsettings::model::is_osd $name]} continue
+        if {[::rcsettings::model::is_drawn $name]} continue
         ::rcsettings::ui::form::set_value chassis.name $name
         set size [format %.2f [expr {$size + 0.05}]]
         ::rcsettings::ui::form::set_value frame.frame_size $size
