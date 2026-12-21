@@ -195,9 +195,6 @@ namespace eval ::rcsettings::ui::form {
     variable BankRows {
         chassis.channel_indicator chassis.channel_display
     }
-    # The rows that describe the channels' titles, which a chassis showing
-    # none has nothing to cut.
-    variable TitleRows {general.led_characters}
 
     # The screen picker's frame, and the name its radio buttons share.
     variable Picker ""
@@ -1260,11 +1257,6 @@ proc ::rcsettings::ui::form::refresh_row {id} {
     if {$id in $BankRows} {
         $w state [expr {[::rcsettings::model::is_osd [::rcsettings::model::chassis]]
             ? "disabled" : "!disabled"}]
-    }
-    variable TitleRows
-    if {$id in $TitleRows} {
-        $w state [expr {[::rcsettings::model::shows_titles [::rcsettings::model::chassis]]
-            ? "!disabled" : "disabled"}]
     }
 }
 

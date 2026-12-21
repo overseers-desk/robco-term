@@ -329,7 +329,7 @@ pub fn chassis_description(chassis: ChassisName) -> &'static str {
             "The on-screen menu of a 90s NEC MultiSync monitor: no chassis, the tube bare in its own moulding; Ctrl+Shift+B raises the channels as a column on a dark plate over the glass."
         }
         ChassisName::Trinitron => {
-            "An 80s Sony Trinitron TV: no chassis, the tube bare in its own moulding; Ctrl+Shift+B shows the channel number and the time in the corner, as the remote's DISPLAY button did, and choosing a channel shows its number."
+            "A 90s Sony Trinitron TV: no chassis, the tube bare in its own moulding; Ctrl+Shift+B raises its programme table, the channels listed by number with the time in the header; choosing one shows its number large in the corner."
         }
         ChassisName::Ceefax => {
             "BBC Ceefax teletext of the 80s: no chassis, the tube bare in its own moulding; Ctrl+Shift+B raises a channel index page across the glass, its clock ticking in the header; choosing a channel shows its number in the corner."

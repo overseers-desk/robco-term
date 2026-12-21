@@ -1,11 +1,9 @@
-//! The channel mark: the number of the channel on screen, and the clock
-//! where a chassis shows one, set large in the glass's top-right corner as a
-//! TV's own lettering was. It holds and fades as a notice does. Each chassis
-//! that shows one gives its [`MarkLook`].
+//! The channel mark: the number of the channel on screen, set large in the
+//! glass's top-right corner as a TV's own lettering was. It holds and fades
+//! as a notice does. Each chassis that shows one gives its [`MarkLook`].
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use chrono::Timelike;
 use term::CellMetrics;
 
 use crate::overlay::{hold_then_fade, NOTICE_FADE, NOTICE_HOLD};
@@ -13,38 +11,6 @@ use crate::overlay::{hold_then_fade, NOTICE_FADE, NOTICE_HOLD};
 use super::glass::Glass;
 use super::picture::{Item, Picture};
 use super::FrameCtx;
-
-/// How the clock under the number reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ClockFormat {
-    /// `10:42`
-    HoursMinutes,
-    /// `10:42:07`
-    HoursMinutesSeconds,
-}
-
-impl ClockFormat {
-    /// The clock at `wall`, on the 24-hour dial.
-    pub fn text(self, wall: chrono::NaiveDateTime) -> String {
-        match self {
-            ClockFormat::HoursMinutes => format!("{:02}:{:02}", wall.hour(), wall.minute()),
-            ClockFormat::HoursMinutesSeconds => {
-                format!("{:02}:{:02}:{:02}", wall.hour(), wall.minute(), wall.second())
-            }
-        }
-    }
-
-    /// How long after `wall` the clock next reads differently.
-    pub(super) fn until_change(self, wall: chrono::NaiveDateTime) -> Duration {
-        // A leap second's nanoseconds run past a whole second.
-        let into_second = Duration::from_nanos(u64::from(wall.nanosecond().min(999_999_999)));
-        let second = Duration::from_secs(1) - into_second;
-        match self {
-            ClockFormat::HoursMinutes => second + Duration::from_secs(u64::from(59 - wall.second().min(59))),
-            ClockFormat::HoursMinutesSeconds => second,
-        }
-    }
-}
 
 /// How one chassis letters its mark.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -54,12 +20,10 @@ pub struct MarkLook {
     /// How tall the number's cell stands, as a share of the glass's height;
     /// the face is magnified by the nearest whole multiple.
     pub number_scale: f64,
-    /// The same for the clock's.
-    pub clock_scale: f64,
     /// How many times the face is magnified down for each time across: 1
     /// for square, 2 for Teletext's double height.
     pub height_ratio: u32,
-    /// A copy of each line one face pixel down and right, under it.
+    /// A copy of the number one face pixel down and right, under it.
     pub shadow: Option<[f32; 4]>,
 }
 
@@ -70,17 +34,12 @@ pub struct ChannelMark {
     pub since: Instant,
     /// The slot number it shows.
     pub number: u32,
-    /// The clock under it, or none.
-    pub clock: Option<ClockFormat>,
-    /// The instant the clock was last found to turn next, while it is held.
-    clock_due: Option<Instant>,
 }
 
 impl ChannelMark {
-    /// The mark put up at `since`, showing `number` and, where `clock` says,
-    /// the clock.
-    pub fn new(since: Instant, number: u32, clock: Option<ClockFormat>) -> Self {
-        ChannelMark { since, number, clock, clock_due: None }
+    /// The mark put up at `since`, showing `number`.
+    pub fn new(since: Instant, number: u32) -> Self {
+        ChannelMark { since, number }
     }
 
     /// How strongly it is drawn at `now`, [`hold_then_fade`].
@@ -89,73 +48,42 @@ impl ChannelMark {
     }
 
     /// The mark on the glass at `ctx.now`, lettered as `look` says, or `None`
-    /// once it has faded.
-    ///
-    /// The number stands over the clock, each line flush right, the box they
-    /// make kept one of the number's cells in from the grid's right and top
-    /// edges where the glass shows them over the box.
+    /// once it has faded: the number kept one of its cells in from the
+    /// grid's right and top edges where the glass shows them over it.
     pub fn picture(&self, ctx: &FrameCtx, look: &MarkLook) -> Option<Picture> {
         let alpha = self.alpha(ctx.now);
         let cell = ctx.cell;
         if alpha <= 0.0 || cell.width == 0 || cell.height == 0 {
             return None;
         }
-        let height = ctx.glass.height();
-        let scale = |share: f64| {
-            let ratio = look.height_ratio.max(1);
-            let across = magnification(share / f64::from(ratio), height, cell);
-            (across, across * ratio)
-        };
-        let number = Line::new(self.number.to_string(), scale(look.number_scale), cell);
-        let clock = self.clock.map(|format| Line::new(format.text(ctx.wall), scale(look.clock_scale), cell));
-        let gap = clock.as_ref().map_or(0, |clock| clock.height / 2);
-        let width = number.width.max(clock.as_ref().map_or(0, |clock| clock.width));
-        let box_height = number.height + clock.as_ref().map_or(0, |clock| gap + clock.height);
+        let ratio = look.height_ratio.max(1);
+        let across = magnification(look.number_scale / f64::from(ratio), ctx.glass.height(), cell);
+        let number = Line::new(self.number.to_string(), (across, across * ratio), cell);
         let margin = (number.width / number.text.chars().count().max(1) as i32, number.height);
-        let (x, y) = top_right(ctx.glass, (width, box_height), margin);
+        let origin = top_right(ctx.glass, (number.width, number.height), margin);
 
         let mut items = Vec::new();
-        let mut top = y;
-        for line in std::iter::once(&number).chain(clock.as_ref()) {
-            let origin = (x + width - line.width, top);
-            if let Some(shadow) = look.shadow {
-                let (dx, dy) = (line.scale.0 as i32, line.scale.1 as i32);
-                items.push(line.item((origin.0 + dx, origin.1 + dy), cell, faded(shadow, alpha)));
-            }
-            items.push(line.item(origin, cell, faded(look.color, alpha)));
-            top += line.height + gap;
+        if let Some(shadow) = look.shadow {
+            let (dx, dy) = (number.scale.0 as i32, number.scale.1 as i32);
+            items.push(number.item((origin.0 + dx, origin.1 + dy), cell, faded(shadow, alpha)));
         }
+        items.push(number.item(origin, cell, faded(look.color, alpha)));
         Some(Picture { items })
     }
 
-    /// When the mark next looks different, asked at `now` with the clock on
-    /// the wall reading `wall`: while held, the clock's next turn where it
-    /// shows one and otherwise the hold's end; every frame through the fade;
-    /// `None` once it has gone. Asked as [`super::OsdStyle::frame_drawn`] is:
-    /// the turn it gave, once reached, is answered with `now`, a frame owed
-    /// to draw the clock's new reading, and the turn after it is given next.
-    pub fn next_change(&mut self, now: Instant, wall: chrono::NaiveDateTime) -> Option<Instant> {
+    /// When the mark next looks different, asked at `now`: the hold's end
+    /// while held, every frame through the fade, and `None` once it has
+    /// gone.
+    pub fn next_change(&self, now: Instant) -> Option<Instant> {
         let hold_end = self.since + NOTICE_HOLD;
         if now >= hold_end + NOTICE_FADE {
             return None;
         }
-        if now >= hold_end {
-            return Some(now);
-        }
-        let Some(format) = self.clock else {
-            return Some(hold_end);
-        };
-        if let Some(due) = self.clock_due.filter(|&due| due > now) {
-            return Some(hold_end.min(due));
-        }
-        let owed = self.clock_due.is_some();
-        let due = now + format.until_change(wall);
-        self.clock_due = Some(due);
-        Some(if owed { now } else { hold_end.min(due) })
+        Some(if now >= hold_end { now } else { hold_end })
     }
 }
 
-/// A line of the mark, its size in the window's pixels.
+/// A line of type in the mark, its size in the window's pixels.
 struct Line {
     text: String,
     /// Across and down.
@@ -218,6 +146,8 @@ fn top_right(glass: &Glass, (width, height): (i32, i32), (margin_x, margin_y): (
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
     use crate::bank::Page;
     use crate::osd::OnAir;
@@ -227,17 +157,9 @@ mod tests {
     const LOOK: MarkLook = MarkLook {
         color: [0.24, 1.0, 0.24, 1.0],
         number_scale: 0.1,
-        clock_scale: 0.05,
         height_ratio: 1,
         shadow: Some([0.0, 0.0, 0.0, 0.75]),
     };
-
-    fn wall(h: u32, m: u32, s: u32, ms: u32) -> chrono::NaiveDateTime {
-        chrono::NaiveDate::from_ymd_opt(2026, 12, 21)
-            .unwrap()
-            .and_hms_milli_opt(h, m, s, ms)
-            .unwrap()
-    }
 
     fn glass(curvature: f64) -> Glass {
         Glass {
@@ -263,7 +185,7 @@ mod tests {
     fn ctx<'a>(now: Instant, glass: &'a Glass, page: &'a Page) -> FrameCtx<'a> {
         FrameCtx {
             now,
-            wall: wall(10, 42, 7, 300),
+            wall: chrono::NaiveDateTime::default(),
             page,
             selection: None,
             glass,
@@ -271,10 +193,6 @@ mod tests {
             title_cells: 12,
             on_air: OnAir { bank: 0, slot: 12 },
         }
-    }
-
-    fn mark(since: Instant, clock: Option<ClockFormat>) -> ChannelMark {
-        ChannelMark::new(since, 12, clock)
     }
 
     /// Each line's text and magnification, shadows left out.
@@ -308,31 +226,30 @@ mod tests {
             .collect()
     }
 
+    /// The number's cell stands a tenth of an 800 px glass high: the 8 px
+    /// cell ten times.
     #[test]
-    fn the_number_stands_over_the_clock() {
+    fn the_number_is_magnified_to_its_share_of_the_glass() {
         let (glass, page, at) = (glass(0.0), page(), Instant::now());
-        let shown = mark(at, Some(ClockFormat::HoursMinutes)).picture(&ctx(at, &glass, &page), &LOOK).unwrap();
-        assert_eq!(lines(&shown), [("12".to_string(), 10), ("10:42".to_string(), 5)]);
-        let alone = mark(at, None).picture(&ctx(at, &glass, &page), &LOOK).unwrap();
-        assert_eq!(lines(&alone), [("12".to_string(), 10)]);
-        assert_eq!(ClockFormat::HoursMinutesSeconds.text(wall(9, 5, 3, 0)), "09:05:03");
+        let shown = ChannelMark::new(at, 12).picture(&ctx(at, &glass, &page), &LOOK).unwrap();
+        assert_eq!(lines(&shown), [("12".to_string(), 10)]);
     }
 
     /// On flat glass the number's right edge stands one of its cells in from
-    /// the grid's, and its top one cell down; on curved glass the box stays
+    /// the grid's, and its top one cell down; on curved glass it stays
     /// inside the rectangle the glass shows whole.
     #[test]
     fn it_stands_in_the_top_right_corner_inside_the_glass() {
         let (page, at) = (page(), Instant::now());
         let flat = glass(0.0);
-        let shown = mark(at, Some(ClockFormat::HoursMinutes)).picture(&ctx(at, &flat, &page), &LOOK).unwrap();
+        let shown = ChannelMark::new(at, 12).picture(&ctx(at, &flat, &page), &LOOK).unwrap();
         let Item::Text { origin, .. } = &shown.items[1] else { panic!() };
         assert_eq!(*origin, (40 + 1200 - 80 - 2 * 80, 80));
 
         for curvature in [0.0, 0.3, 0.6] {
             let glass = glass(curvature);
             let [ix, iy, iw, ih] = glass.inset_rect();
-            let shown = mark(at, Some(ClockFormat::HoursMinutes)).picture(&ctx(at, &glass, &page), &LOOK).unwrap();
+            let shown = ChannelMark::new(at, 12).picture(&ctx(at, &glass, &page), &LOOK).unwrap();
             for [x, y, w, h] in boxes(&shown) {
                 assert!(x >= ix && y >= iy && x + w <= ix + iw && y + h <= iy + ih, "{curvature}: {x} {y} {w} {h}");
                 assert!(x + w > ix + iw / 2.0 && y < iy + ih / 2.0, "{curvature}: in the top-right");
@@ -343,7 +260,7 @@ mod tests {
     #[test]
     fn it_holds_and_fades_as_a_notice() {
         let (glass, page, at) = (glass(0.0), page(), Instant::now());
-        let shown = mark(at, None);
+        let shown = ChannelMark::new(at, 12);
         for later in [Duration::ZERO, NOTICE_HOLD, NOTICE_HOLD + NOTICE_FADE / 2, NOTICE_HOLD + NOTICE_FADE] {
             assert_eq!(shown.alpha(at + later), hold_then_fade(at, at + later));
         }
@@ -353,42 +270,14 @@ mod tests {
         assert_eq!(shown.picture(&ctx(at + NOTICE_HOLD + NOTICE_FADE, &glass, &page), &LOOK), None);
     }
 
-    /// Held, it wakes when the clock turns or the hold ends, whichever is
-    /// first, and with no clock at the hold's end; fading, every frame;
-    /// faded, never.
+    /// Held, it wakes at the hold's end; fading, every frame; faded, never.
     #[test]
     fn it_wakes_when_it_next_looks_different() {
         let at = Instant::now();
-        let mut minutes = mark(at, Some(ClockFormat::HoursMinutes));
-        assert_eq!(minutes.next_change(at, wall(10, 42, 58, 500)), Some(at + Duration::from_millis(1500)));
-        assert_eq!(mark(at, Some(ClockFormat::HoursMinutes)).next_change(at, wall(10, 42, 7, 0)), Some(at + NOTICE_HOLD));
-        let mut seconds = mark(at, Some(ClockFormat::HoursMinutesSeconds));
-        assert_eq!(seconds.next_change(at, wall(10, 42, 7, 250)), Some(at + Duration::from_millis(750)));
-        assert_eq!(mark(at, None).next_change(at, wall(10, 42, 59, 900)), Some(at + NOTICE_HOLD));
-
+        let mark = ChannelMark::new(at, 12);
+        assert_eq!(mark.next_change(at), Some(at + NOTICE_HOLD));
         let fading = at + NOTICE_HOLD + NOTICE_FADE / 2;
-        assert_eq!(minutes.next_change(fading, wall(10, 42, 7, 0)), Some(fading));
-        assert_eq!(minutes.next_change(at + NOTICE_HOLD + NOTICE_FADE, wall(10, 42, 7, 0)), None);
-    }
-
-    /// Woken when the clock turns, it owes the frame that draws the new
-    /// reading, and asked again after that frame it gives the turn after.
-    #[test]
-    fn the_clocks_turn_owes_a_frame() {
-        let at = Instant::now();
-        let mut minutes = mark(at, Some(ClockFormat::HoursMinutes));
-        let turn = at + Duration::from_millis(1500);
-        assert_eq!(minutes.next_change(at, wall(10, 42, 58, 500)), Some(turn));
-        assert_eq!(minutes.next_change(at + Duration::from_millis(500), wall(10, 42, 59, 0)), Some(turn), "nothing between");
-        assert_eq!(minutes.next_change(turn, wall(10, 43, 0, 0)), Some(turn), "owed as it turns");
-        let frame = turn + Duration::from_millis(16);
-        assert_eq!(minutes.next_change(frame, wall(10, 43, 0, 16)), Some(at + NOTICE_HOLD), "then the hold's end");
-
-        let mut seconds = mark(at, Some(ClockFormat::HoursMinutesSeconds));
-        let tick = at + Duration::from_millis(750);
-        assert_eq!(seconds.next_change(at, wall(10, 42, 7, 250)), Some(tick));
-        assert_eq!(seconds.next_change(tick, wall(10, 42, 8, 0)), Some(tick), "owed as it turns");
-        let frame = tick + Duration::from_millis(16);
-        assert_eq!(seconds.next_change(frame, wall(10, 42, 8, 16)), Some(frame + Duration::from_millis(984)));
+        assert_eq!(mark.next_change(fading), Some(fading));
+        assert_eq!(mark.next_change(at + NOTICE_HOLD + NOTICE_FADE), None);
     }
 }

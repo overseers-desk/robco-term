@@ -5,10 +5,10 @@
 //! compare what the model holds after, so the two ways of showing the bank
 //! cannot drift apart unseen.
 //!
-//! The harness is `channel_bank.rs`'s, under an OSD chassis that lists the
-//! channels: the window is 720 x 673, whose glass holds a whole page of each
-//! (`Kit::rows`), its rows numbered as their slots. The key table's tests run
-//! under both ([`under_each_chassis`]); the rest under the multisync. Nothing
+//! The harness is `channel_bank.rs`'s, under an OSD chassis: the window is
+//! 720 x 673, whose glass holds a whole page of each (`Kit::rows`), its rows
+//! numbered as their slots. The key table's tests run under each
+//! ([`under_each_chassis`]); the rest under the multisync. Nothing
 //! here draws; the OSD bank's state and the pager's page are read through the
 //! surface.
 
@@ -33,8 +33,7 @@ use crate::channel_bank::{
 const NONE: ModifiersState = ModifiersState::empty();
 const SHIFT: ModifiersState = ModifiersState::SHIFT;
 
-/// An OSD chassis that lists the channels, and what the key table's tests
-/// expect of it.
+/// An OSD chassis, and what the key table's tests expect of it.
 #[derive(Clone, Copy)]
 struct Kit {
     name: config::ChassisName,
@@ -46,9 +45,9 @@ struct Kit {
 
 const MULTISYNC: Kit = Kit { name: config::ChassisName::Multisync, rows: 17, stays: true };
 const CEEFAX: Kit = Kit { name: config::ChassisName::Ceefax, rows: 20, stays: false };
+const TRINITRON: Kit = Kit { name: config::ChassisName::Trinitron, rows: 23, stays: false };
 
-/// Each of the key table's tests, run under every chassis that lists the
-/// channels.
+/// Each of the key table's tests, run under every OSD chassis.
 macro_rules! under_each_chassis {
     ($($test:ident),* $(,)?) => {
         mod multisync {
@@ -56,6 +55,9 @@ macro_rules! under_each_chassis {
         }
         mod ceefax {
             $(#[test] fn $test() { super::$test(super::CEEFAX) })*
+        }
+        mod trinitron {
+            $(#[test] fn $test() { super::$test(super::TRINITRON) })*
         }
     };
 }
@@ -214,7 +216,8 @@ fn the_page_keys_turn_the_page_and_carry_the_selection(kit: Kit) {
 /// `Enter`: the selected channel comes to the screen; on an empty slot a
 /// channel starts there; on the channel already on screen it still counts
 /// as a choice. Each shows its result as long as a notice: the multisync's
-/// stay, the ceefax's number in the corner with the page gone.
+/// stay, the ceefax's and the trinitron's number in the corner with the
+/// page gone.
 fn enter_brings_the_selected_channel_or_starts_one_on_an_empty_slot(kit: Kit) {
     let n = kit.rows;
     let mut surface = loaded(kit);

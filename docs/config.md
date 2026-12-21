@@ -117,8 +117,8 @@ The first three are drawn around the tube, their bank of channels beside
 the glass. The other three, the OSD chassis, draw no chassis: the tube
 stands bare in its own moulding, and `Ctrl`+`Shift`+`B` shows the channels
 over the glass, `multisync` as a monitor's on-screen menu, `ceefax` as a
-Teletext index page, and `trinitron` as a TV's channel number and clock in
-the corner ([controls.md](controls.md#the-osd-chassis)). The settings
+Teletext index page, and `trinitron` as a TV's programme table
+([controls.md](controls.md#the-osd-chassis)). The settings
 window's Chassis row offers all six, and under the row stands a description
 of the chassis chosen.
 
@@ -307,7 +307,7 @@ channels are shown over the glass in the chassis's `bank_font_name`.
 | `screen_radius` | `0.2` | Corner radius of that bezel, `4` to `120` pixels across the range. |
 | `frame_color` | `"#001735"` | Bezel colour. |
 | `frame_shininess` | `0.3` | How hard the bezel's highlight is. |
-| `bank_font_name` | `"COZETTE_SCALED"` | The face this chassis letters its channels in. Each chassis carries its own: the lamp chassis letter their strips in Cozette, `switchboard` stamps its tape in Departure Mono, `multisync` letters its column in `UNIFONT`, `trinitron` its corner number and clock in `IBM_EGA_8x8`, and `ceefax` its page and corner number in `UNSCII_8_SCALED`. A name matching no bundled face falls back to the kit's own. Bundled faces are listed under `[screen]`'s `font_name`. |
+| `bank_font_name` | `"COZETTE_SCALED"` | The face this chassis letters its channels in. Each chassis carries its own: the lamp chassis letter their strips in Cozette, `switchboard` stamps its tape in Departure Mono, `multisync` letters its column in `UNIFONT`, `trinitron` its programme table and corner number in `IBM_EGA_8x8`, and `ceefax` its page and corner number in `UNSCII_8_SCALED`. A name matching no bundled face falls back to the kit's own. Bundled faces are listed under `[screen]`'s `font_name`. |
 
 The chassis differ in more than colour: each has its own furniture, and
 each comes with the indicator, display style, bezel and bank face it was

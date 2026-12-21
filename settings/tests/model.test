@@ -82,12 +82,6 @@ test schema-1.1d {the dump names which chassis are OSD chassis} -constraints rea
     }
 } -result {0 0 0 1 1 1}
 
-test schema-1.1e {the dump names which chassis show no channel titles} -constraints realBinary -body {
-    lmap name [::rcsettings::model::enum name] {
-        ::rcsettings::model::shows_titles $name
-    }
-} -result {1 1 1 1 0 1}
-
 test schema-1.1f {every OSD chassis's description names the chord that shows the channels} -constraints realBinary -body {
     set osd [lmap name [::rcsettings::model::enum name] {
         if {![::rcsettings::model::is_osd $name]} continue

@@ -886,23 +886,7 @@ test chassis-9.4 {under the multisync the drawn bank's rows are greyed and LED c
     }
 } -cleanup {destroy .t94} -result {1 1 0 0}
 
-test chassis-9.4a {under the trinitron, which shows no titles, LED characters greys with the drawn bank's rows and Bank font, which letters its mark, does not} -constraints {tk realBinary} -body {
-    sf_init ""
-    sf_reset_state
-    sf_build_pages .t94a
-    set ids {chassis.channel_indicator chassis.channel_display
-        chassis.bank_font_name general.led_characters}
-    ::rcsettings::ui::form::set_value chassis.name trinitron
-    set under [lmap id $ids {
-        [dict get $::rcsettings::ui::form::Rows $id control] instate disabled
-    }]
-    ::rcsettings::ui::form::set_value chassis.name annunciator
-    list $under [lmap id $ids {
-        [dict get $::rcsettings::ui::form::Rows $id control] instate disabled
-    }]
-} -cleanup {destroy .t94a} -result {{1 1 0 1} {0 0 0 0}}
-
-test chassis-9.4b {under every OSD chassis the drawn bank's rows grey, LED characters greys only where no titles show, and the moulding rows write the screen} -constraints {tk realBinary} -body {
+test chassis-9.4b {under every OSD chassis the drawn bank's rows grey, LED characters, which each cuts its titles to, stays live, and the moulding rows write the screen} -constraints {tk realBinary} -body {
     sf_init ""
     sf_reset_state
     sf_build_pages .t94b
@@ -921,7 +905,7 @@ test chassis-9.4b {under every OSD chassis the drawn bank's rows grey, LED chara
             [::tomledit::get $file chassis.frame_size]]
     }
     set seen
-} -cleanup {destroy .t94b} -result {{multisync {1 1 0} 1 {}} {trinitron {1 1 1} 1 {}} {ceefax {1 1 0} 1 {}}}
+} -cleanup {destroy .t94b} -result {{multisync {1 1 0} 1 {}} {trinitron {1 1 0} 1 {}} {ceefax {1 1 0} 1 {}}}
 
 test screen-9.3 {choosing a screen leaves the chassis as it stands} -constraints {tk realBinary} -body {
     sf_init "\[chassis\]\nname = \"slide-rule\"\nframe_color = \"#123456\"\n"

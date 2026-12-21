@@ -26,8 +26,8 @@ become the ones that chassis comes with, and anything tuned on the last
 chassis goes. Under the three that draw none, the channel indicator and
 channel display rows grey out; the bank font stays live, since each of them
 letters what it shows in it. The bank's width, LED characters, is the
-user's own and moves with no choice; it greys under `trinitron`, which
-shows no channel titles to cut. The **Moulding** group edits the frame that
+user's own and moves with no choice; it stays live under every chassis,
+since each cuts its channels' titles to it. The **Moulding** group edits the frame that
 is showing, the chassis's bezel while one is drawn and the tube's own
 moulding while none is.
 

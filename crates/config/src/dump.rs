@@ -22,8 +22,7 @@
 //! names its picture; for a user's screen its full path) in the same order,
 //! `[chassis_descriptions]` a line for each chassis by its stored name,
 //! `osd_chassis` the stored names of the chassis that draw none and show
-//! the channels over the glass, `titleless_chassis` those of the chassis
-//! that show no channel titles, `[[fonts]]` the bundled font catalogue, and
+//! the channels over the glass, `[[fonts]]` the bundled font catalogue, and
 //! `[values]` the admissible strings for each enum key.
 //!
 //! What the machine has installed is [`dump_fonts_only`], a `[[fonts]]`
@@ -89,7 +88,6 @@ struct Dump {
     chassis_kits: Vec<ChassisSettings>,
     chassis_descriptions: std::collections::BTreeMap<String, &'static str>,
     osd_chassis: Vec<ChassisName>,
-    titleless_chassis: Vec<ChassisName>,
     fonts: Vec<FontListing>,
     values: Values,
 }
@@ -131,7 +129,6 @@ pub fn dump(fonts: Vec<FontListing>, config_dir: Option<&std::path::Path>) -> St
             })
             .collect(),
         osd_chassis: CHASSIS_NAMES.iter().copied().filter(|name| name.osd().is_some()).collect(),
-        titleless_chassis: CHASSIS_NAMES.iter().copied().filter(|name| !name.shows_titles()).collect(),
         fonts,
         values: Values {
             rasterization: RASTERIZATIONS.to_vec(),
@@ -303,13 +300,6 @@ mod tests {
             .map(|name| name.as_str().unwrap())
             .collect();
         assert_eq!(osd, ["multisync", "trinitron", "ceefax"]);
-        let titleless: Vec<&str> = doc["titleless_chassis"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|name| name.as_str().unwrap())
-            .collect();
-        assert_eq!(titleless, ["trinitron"]);
 
         assert_eq!(doc["screen"]["name"].as_str(), Some(shipped.as_str()));
         assert_eq!(

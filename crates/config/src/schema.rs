@@ -241,19 +241,6 @@ impl ChassisName {
             ChassisName::Annunciator | ChassisName::SlideRule | ChassisName::Switchboard => None,
         }
     }
-
-    /// Whether the chassis shows the channels' titles, cut to
-    /// `general.led_characters`: the trinitron shows only a number.
-    pub fn shows_titles(self) -> bool {
-        match self {
-            ChassisName::Trinitron => false,
-            ChassisName::Annunciator
-            | ChassisName::SlideRule
-            | ChassisName::Switchboard
-            | ChassisName::Multisync
-            | ChassisName::Ceefax => true,
-        }
-    }
 }
 
 /// The `[chassis]` table. "The chassis the screen is mounted in": its

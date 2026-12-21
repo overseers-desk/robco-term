@@ -9,11 +9,13 @@
 //! keys move that row, and its type ([`face`], [`cell`]). What differs, its
 //! page length, what raising it and a choice do, and its [`Picture`] on the
 //! [`Glass`], is the chassis's [`OsdStyle`] ([`multisync`], [`trinitron`],
-//! [`ceefax`]), and a chassis may show the channel [`mark`] in the corner.
+//! [`ceefax`]); a chassis may show the channel [`mark`] in the corner, and
+//! the wall [`clock`].
 //! The window's half, which keys reach it and when a choice lands, is
 //! `crate::window`'s; painting a picture is `crate::chrome`'s.
 
 pub mod ceefax;
+pub mod clock;
 pub mod glass;
 pub mod mark;
 pub mod multisync;
@@ -148,15 +150,6 @@ impl OnAir {
     }
 }
 
-/// What raising the OSD makes of it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Raised {
-    /// Up, taking the keys.
-    Menu,
-    /// Shown by the chassis on its own, the keys left to the program.
-    Glance,
-}
-
 /// What a choice makes of the OSD.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AfterChoice {
@@ -187,8 +180,8 @@ pub struct FrameCtx<'a> {
 pub trait OsdStyle {
     /// The rows a page holds on `glass`, in cells `cell`.
     fn page_rows(&self, glass: &Glass, cell: term::CellMetrics) -> i32;
-    /// The chord asked for the OSD at `now`.
-    fn raised(&mut self, now: Instant, on_air: OnAir) -> Raised;
+    /// The OSD was raised at `now`, up and taking the keys.
+    fn raised(&mut self, now: Instant, on_air: OnAir);
     /// A choice landed at `now`, bringing `on_air` to the screen; `was_up`
     /// says whether it was made with the OSD up.
     fn choice_landed(&mut self, now: Instant, was_up: bool, on_air: OnAir) -> AfterChoice;
@@ -253,13 +246,10 @@ impl Osd {
         self.style.page_rows(glass, cell)
     }
 
-    /// Raise it at `now`: up with the selection on `on_air`, or, for a
-    /// chassis that only glances, down while the chassis shows what it shows.
+    /// Raise it at `now`: up with the selection on `on_air`.
     pub fn raise(&mut self, now: Instant, on_air: OnAir) {
-        self.state = match self.style.raised(now, on_air) {
-            Raised::Menu => OsdState::Up { bank: on_air.bank, slot: on_air.slot },
-            Raised::Glance => OsdState::Down,
-        };
+        self.state = OsdState::Up { bank: on_air.bank, slot: on_air.slot };
+        self.style.raised(now, on_air);
     }
 
     /// Take it down at `now`, whatever it was showing.
@@ -423,41 +413,6 @@ mod tests {
         osd.raise(Instant::now(), OnAir { bank: 7, slot: 2 });
         assert_eq!(osd.anchor(&pager, &set), (0, 3));
         assert_eq!(osd.selection(), Some((0, 3)));
-    }
-
-    /// A chassis that only glances and draws nothing: a choice takes it
-    /// away.
-    struct Glance;
-
-    impl OsdStyle for Glance {
-        fn page_rows(&self, _: &Glass, _: term::CellMetrics) -> i32 {
-            40
-        }
-        fn raised(&mut self, _: Instant, _: OnAir) -> Raised {
-            Raised::Glance
-        }
-        fn choice_landed(&mut self, _: Instant, _: bool, _: OnAir) -> AfterChoice {
-            AfterChoice::Gone
-        }
-        fn lowered(&mut self, _: Instant) {}
-        fn frame(&self, _: &OsdState, _: &FrameCtx) -> Option<Picture> {
-            None
-        }
-        fn frame_drawn(&mut self, _: Instant, _: chrono::NaiveDateTime, _: &OsdState) -> Option<Instant> {
-            None
-        }
-    }
-
-    /// A glance never takes the keys: raised, the OSD stays down, so the
-    /// window's keys and the pager's view are as they were.
-    #[test]
-    fn a_glance_leaves_it_down() {
-        let (set, pager) = bank(13);
-        let mut osd = Osd { state: OsdState::Down, style: Box::new(Glance) };
-        osd.raise(Instant::now(), OnAir::of(&set));
-        assert_eq!(osd.state(), OsdState::Down);
-        assert!(!osd.is_up() && !osd.shows_page());
-        assert_eq!(osd.anchor(&pager, &set), set.on_air());
     }
 
     /// A choice made with the OSD down leaves it down; one made during the

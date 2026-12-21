@@ -124,10 +124,10 @@ bank's title row heads each of its pages. The foot reads the page on view
 and the page count, counted across every bank.
 
 A page holds as many rows as the glass fits, so a taller window shows more
-of the bank at once. The column is lettered in Unifont, which carries Japanese and most other
-scripts, unless `chassis.bank_font_name` names another face. Its size is
-twice the face's own pixels at the display's scale, and does not follow the
-screen's font.
+of the bank at once. The column is lettered in Unifont, which carries
+Japanese and most other scripts, unless `chassis.bank_font_name` names
+another face. Its size is twice the face's own pixels at the display's
+scale, and does not follow the screen's font.
 
 ### `ceefax`
 
@@ -152,22 +152,29 @@ that fit the page on the glass, never more than twice as tall as wide.
 
 ### `trinitron`
 
-An 80s Sony Trinitron TV, which keeps no channel list. `Ctrl`+`Shift`+`B`
-is the remote's DISPLAY button: the number of the channel on screen shows
-large in the glass's top-right corner, in green 8 x 8 blocks about a tenth
-of the glass high, with the clock (`10:42`) under it. It holds for three
-seconds and then fades. It takes no keys: every key stays the program's.
-The chord pressed while the number shows takes it away.
+An early-90s European Sony Trinitron TV. `Ctrl`+`Shift`+`B` raises its
+programme table at the glass's top left, in green 8 x 8 blocks on a dark
+band the session shows faintly through, and takes the keys under
+[Working the page](#working-the-page).
 
-With no list there are no pages: `Alt`+digit and `Alt`+`Shift`+digit name
-the slot of that number, 1 to 99.
+The header reads `PROGRAMME TABLE` with the clock (`10:42`) at the right,
+the wall clock's, turning each minute, and a rule under it. Then come the
+page's slots, each its number and its channel's title, cut to
+`general.led_characters` cells or to what the glass holds across: the
+channel on screen brighter and marked `►`, the selection on a green bar,
+and a tmux or SSH bank's title heading each of its pages. The foot reads
+the page on view and the page count, counted across every bank.
+
+A page holds as many slots as the glass fits rows, so a taller window
+lists more at once. The face is magnified three times at the display's
+scale, or fewer where the glass is too narrow for the header.
 
 ### Working the page
 
-The `multisync`'s column and the `ceefax`'s page are worked alike. The
-rows carry their slot numbers, 1 to 99, counted on across pages, so the
-`ceefax`'s second page reads 21 to 40, and the `multisync`'s, on a glass
-that fits 17 rows, 18 to 34. A slot keeps its number when a resize
+The `multisync`'s column, the `ceefax`'s page and the `trinitron`'s
+programme table are worked alike. The rows carry their slot numbers, 1 to
+99, counted on across pages, so the `ceefax`'s second page reads 21 to 40,
+and the `multisync`'s, on a glass that fits 17 rows, 18 to 34. A slot keeps its number when a resize
 changes how many rows a page holds. These are the numbers `Alt`+digit and
 `Alt`+`Shift`+digit name with no bank drawn, whether the page is up or
 not.
@@ -229,8 +236,10 @@ the drawn bank stands.
   screen shows in the top-right corner in yellow Teletext double height,
   holds for three seconds and fades. A choice made with the page down shows
   the number the same way.
-- `trinitron`: the number of the channel now on screen shows in the corner
-  as `Ctrl`+`Shift`+`B` shows it, without the clock.
+- `trinitron`: the table goes at once, and the number of the channel now
+  on screen shows in the top-right corner in green 8 x 8 blocks about a
+  tenth of the glass high, holds for three seconds and fades. A choice
+  made with the table down shows the number the same way.
 
 The number in the corner shows only on the user's own channel commands:
 `Alt`+digit, `Alt`+`Shift`+digit, `Ctrl`+`PageUp` / `PageDown`,

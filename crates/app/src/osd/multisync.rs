@@ -13,7 +13,7 @@ use crate::overlay::{hold_then_fade, NOTICE_FADE, NOTICE_HOLD};
 
 use super::glass::Glass;
 use super::picture::{Item, Picture};
-use super::{cut, glyphs, type_scale, AfterChoice, FrameCtx, OnAir, OsdState, OsdStyle, Raised};
+use super::{cut, glyphs, type_scale, AfterChoice, FrameCtx, OnAir, OsdState, OsdStyle};
 
 /// The multisync's half of the OSD.
 #[derive(Debug, Default)]
@@ -28,9 +28,7 @@ impl OsdStyle for MultiSync {
         rows_held(glass.height() as u32, cell.height * type_scale(glass.scale_factor))
     }
 
-    fn raised(&mut self, _: Instant, _: OnAir) -> Raised {
-        Raised::Menu
-    }
+    fn raised(&mut self, _: Instant, _: OnAir) {}
 
     fn choice_landed(&mut self, _: Instant, was_up: bool, _: OnAir) -> AfterChoice {
         if was_up {

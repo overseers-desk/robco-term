@@ -1,8 +1,10 @@
-//! The trinitron's channel mark end to end through the surface the binary
-//! runs: its chord shows the mark and leaves every key to the program, the
-//! chord again hides it, the user's own channel choice shows it, a channel
-//! exiting shows nothing, and once it has gone nothing wakes for it. Nothing
-//! here draws; whether the mark is on the glass is read through the surface.
+//! The trinitron end to end through the surface the binary runs: its chord
+//! raises the programme table, which takes the keys and the chord again
+//! takes down; a choice takes it down and shows the channel mark; the user's
+//! own channel choice with the table down shows the mark, a channel exiting
+//! shows nothing, and once the mark has gone nothing wakes for it. The keys
+//! the table shares with every OSD chassis are `osd_bank.rs`'s. Nothing here
+//! draws; what is on the glass is read through the surface.
 
 use std::time::{Duration, Instant};
 
@@ -56,11 +58,11 @@ fn wait_for_screen(surface: &mut TerminalSurface, text: &str) {
     panic!("timed out waiting for {text:?}\n{}", surface.viewport_text().join("\n"));
 }
 
-/// The chord shows the mark and takes no key: `Esc`, an arrow and a letter
-/// typed under it reach the program, and the glass holds only what the
-/// session sent.
+/// The chord raises the table on the channel on screen and it takes the
+/// keys: an arrow moves its selection and a letter reaches no program. The
+/// chord again takes it down, and the next key is the program's.
 #[test]
-fn the_chord_shows_the_mark_and_the_keys_stay_the_programs() {
+fn the_chord_raises_the_table_and_it_takes_the_keys() {
     let mut session = scripted();
     session.args[1] =
         "echo ready; while IFS= read -r l; do printf '[%s]\\n' \"$l\" | cat -v; done".to_string();
@@ -69,30 +71,47 @@ fn the_chord_shows_the_mark_and_the_keys_stay_the_programs() {
     assert!(!shown(&mut surface), "never shown of its own accord");
 
     character(&mut surface, "b", CTRL_SHIFT);
+    assert_eq!(surface.osd_state(), OsdState::Up { bank: 0, slot: 1 });
     assert!(shown(&mut surface));
-    assert_eq!(surface.osd_state(), OsdState::Down, "it takes no keys");
-    named(&mut surface, NamedKey::Escape, NONE);
-    named(&mut surface, NamedKey::ArrowUp, NONE);
+    named(&mut surface, NamedKey::ArrowDown, NONE);
+    assert_eq!(surface.osd_state().selection(), Some((0, 2)));
+    character(&mut surface, "q", NONE);
+
+    character(&mut surface, "b", CTRL_SHIFT);
+    assert_eq!(surface.osd_state(), OsdState::Down);
+    assert!(!shown(&mut surface), "taken down, nothing shows");
+    assert_eq!(surface.channels().on_air(), (0, 1), "taking it down chooses nothing");
     character(&mut surface, "x", NONE);
     named(&mut surface, NamedKey::Enter, NONE);
-    wait_for_screen(&mut surface, "[^[^[[Ax]");
-    assert!(shown(&mut surface), "typing leaves it showing");
+    wait_for_screen(&mut surface, "[x]");
+    assert!(
+        !surface.viewport_text().iter().any(|l| l.contains('q')),
+        "{}",
+        surface.viewport_text().join("\n")
+    );
 }
 
-/// The chord pressed while the mark shows takes it away, as DISPLAY did.
+/// `Enter` on the table brings the selected channel to the screen, takes
+/// the table down at once and shows the channel's number in the corner.
 #[test]
-fn the_chord_again_hides_the_mark() {
+fn a_choice_takes_the_table_down_and_shows_the_mark() {
     let mut surface = surface(&scripted());
     wait_for_prompt(&mut surface);
+    character(&mut surface, "t", CTRL_SHIFT);
+    wait_for_prompt(&mut surface);
     character(&mut surface, "b", CTRL_SHIFT);
-    assert!(shown(&mut surface));
-    character(&mut surface, "b", CTRL_SHIFT);
-    assert!(!shown(&mut surface));
-    assert_eq!(surface.osd_wake(Instant::now()), None, "nothing left to wake for");
+    named(&mut surface, NamedKey::ArrowUp, NONE);
+    named(&mut surface, NamedKey::Enter, NONE);
+    let chosen = Instant::now();
+    assert_eq!(surface.channels().on_air(), (0, 1));
+    assert_eq!(surface.osd_state(), OsdState::Down);
+    assert!(shown(&mut surface), "the mark");
+    assert!(!surface.osd_shown_at(chosen + NOTICE_HOLD + NOTICE_FADE));
 }
 
-/// `Alt+digit` shows the mark, and `Alt+Shift+digit` too; once it has
-/// faded one frame draws it gone and nothing wakes for it after.
+/// `Alt+digit` with the table down shows the mark, and `Alt+Shift+digit`
+/// too; once it has faded one frame draws it gone and nothing wakes for it
+/// after.
 #[test]
 fn a_channel_chosen_shows_the_mark_until_it_fades() {
     let mut surface = surface(&scripted());
@@ -154,4 +173,22 @@ fn a_channel_exiting_shows_nothing() {
     assert_eq!(surface.channels().on_air(), (0, 1));
     assert!(!shown(&mut surface));
     assert_eq!(surface.osd_wake(Instant::now()), None);
+}
+
+/// With the table up its header clock wakes a frame at the turn of each
+/// minute and none between; taken down with no mark showing, nothing wakes.
+#[test]
+fn the_tables_clock_wakes_once_a_minute_and_nothing_once_it_is_down() {
+    let mut surface = surface(&scripted());
+    wait_for_prompt(&mut surface);
+    character(&mut surface, "b", CTRL_SHIFT);
+    assert!(surface.osd_state().is_up());
+    let now = Instant::now();
+    let turn = surface.osd_wake(now).expect("the clock's next turn");
+    assert!(turn > now && turn <= now + Duration::from_secs(60), "{:?}", turn - now);
+    assert_eq!(surface.osd_wake(now), Some(turn), "nothing owed before it");
+    character(&mut surface, "b", CTRL_SHIFT);
+    assert_eq!(surface.osd_state(), OsdState::Down);
+    assert_eq!(surface.osd_wake(Instant::now()), None);
+    assert!(!shown(&mut surface));
 }

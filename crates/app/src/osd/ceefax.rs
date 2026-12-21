@@ -14,9 +14,10 @@ use crate::bank::Page;
 use crate::channels::BankId;
 
 use super::glass::Glass;
-use super::mark::{ChannelMark, ClockFormat, MarkLook};
+use super::clock::{ClockFormat, ClockTurns};
+use super::mark::{ChannelMark, MarkLook};
 use super::picture::{Item, Picture};
-use super::{cut, glyphs, AfterChoice, FrameCtx, OnAir, OsdState, OsdStyle, Raised};
+use super::{cut, glyphs, AfterChoice, FrameCtx, OnAir, OsdState, OsdStyle};
 
 /// The Teletext page's columns and rows.
 pub const COLUMNS: usize = 40;
@@ -38,7 +39,6 @@ const WHITE: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 pub const LOOK: MarkLook = MarkLook {
     color: YELLOW,
     number_scale: 0.12,
-    clock_scale: 0.06,
     height_ratio: 2,
     shadow: Some([0.0, 0.0, 0.0, 0.8]),
 };
@@ -54,11 +54,11 @@ const NUMBER_CELLS: usize = 2;
 const TITLE_COLUMN: usize = 5;
 
 /// The ceefax's half of the OSD: the mark it shows, and while the page is up
-/// the instant its clock next turns.
+/// its clock's turns.
 #[derive(Debug, Default)]
 pub struct Ceefax {
     mark: Option<ChannelMark>,
-    clock_due: Option<Instant>,
+    clock: ClockTurns,
 }
 
 impl OsdStyle for Ceefax {
@@ -67,21 +67,20 @@ impl OsdStyle for Ceefax {
         (Grid::on(glass, cell).rows - FRAME_ROWS) as i32
     }
 
-    fn raised(&mut self, _: Instant, _: OnAir) -> Raised {
+    fn raised(&mut self, _: Instant, _: OnAir) {
         self.mark = None;
-        self.clock_due = None;
-        Raised::Menu
+        self.clock = ClockTurns::default();
     }
 
     fn choice_landed(&mut self, now: Instant, _: bool, on_air: OnAir) -> AfterChoice {
-        self.mark = Some(ChannelMark::new(now, on_air.slot, None));
-        self.clock_due = None;
+        self.mark = Some(ChannelMark::new(now, on_air.slot));
+        self.clock = ClockTurns::default();
         AfterChoice::Gone
     }
 
     fn lowered(&mut self, _: Instant) {
         self.mark = None;
-        self.clock_due = None;
+        self.clock = ClockTurns::default();
     }
 
     fn frame(&self, state: &OsdState, ctx: &FrameCtx) -> Option<Picture> {
@@ -95,16 +94,10 @@ impl OsdStyle for Ceefax {
     /// the mark's own changes, one frame more to draw it gone, then nothing.
     fn frame_drawn(&mut self, now: Instant, wall: chrono::NaiveDateTime, state: &OsdState) -> Option<Instant> {
         if state.is_up() {
-            if let Some(due) = self.clock_due.filter(|&due| due > now) {
-                return Some(due);
-            }
-            let owed = self.clock_due.is_some();
-            let next = now + ClockFormat::HoursMinutesSeconds.until_change(wall);
-            self.clock_due = Some(next);
-            return Some(if owed { now } else { next });
+            return Some(self.clock.next(now, wall, ClockFormat::HoursMinutesSeconds));
         }
-        self.clock_due = None;
-        let next = self.mark.as_mut()?.next_change(now, wall);
+        self.clock = ClockTurns::default();
+        let next = self.mark?.next_change(now);
         if next.is_none() {
             self.mark = None;
             return Some(now);
@@ -492,7 +485,7 @@ mod tests {
 
         let mut tv = Ceefax::default();
         assert_eq!(tv.choice_landed(at, false, OnAir { bank: 0, slot: 4 }), AfterChoice::Gone);
-        assert_eq!(tv.mark, Some(ChannelMark::new(at, 4, None)));
+        assert_eq!(tv.mark, Some(ChannelMark::new(at, 4)));
         tv.raised(at, OnAir { bank: 0, slot: 4 });
         assert_eq!(tv.mark, None, "the page covers it");
     }
