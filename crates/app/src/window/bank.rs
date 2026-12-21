@@ -161,9 +161,18 @@ impl TerminalSurface {
     }
 
     /// `Ctrl+PgUp` / `Ctrl+PgDown`.
+    ///
+    /// A step that brings another channel to the screen is the user's
+    /// choice and lands as one, so a chassis that marks a choice marks it.
+    /// With the OSD up the page keeps its own say over the keys, so the
+    /// step lands nothing there and the page stands as it did.
     pub fn cycle_channel(&mut self, direction: i32) {
+        let before = self.channels.on_air();
         self.channels.cycle_open(direction);
         self.channel_changed();
+        if self.channels.on_air() != before && !self.osd.is_up() {
+            self.landed();
+        }
     }
 
     /// `Ctrl+Shift+Left` / `Ctrl+Shift+Right`. The session on screen takes

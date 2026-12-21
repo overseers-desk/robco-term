@@ -387,6 +387,23 @@ fn under_the_ceefax_a_choice_shows_the_number_and_the_clock_ticks() {
     assert_eq!(surface.osd_wake(Instant::now()), None);
 }
 
+/// `Ctrl+PageDown` is a choice under the ceefax and shows the number of the
+/// channel it brings, and under the multisync with its column down it shows
+/// nothing at all.
+#[test]
+fn cycling_channels_shows_the_number_under_the_ceefax_and_nothing_under_the_multisync() {
+    for (kit, shows) in [(CEEFAX, true), (MULTISYNC, false)] {
+        let mut surface = surface_under(kit, WINDOW_H);
+        wait_for_prompt(&mut surface);
+        character(&mut surface, "t", CTRL_SHIFT);
+        wait_for_prompt(&mut surface);
+        named(&mut surface, NamedKey::PageDown, ModifiersState::CONTROL);
+        assert_eq!(surface.channels().on_air(), (0, 1));
+        assert_eq!(surface.osd_state(), OsdState::Down);
+        assert_eq!(surface.osd_shown_at(Instant::now()), shows);
+    }
+}
+
 /// The chassis is turned on while it is up: it comes down and the drawn
 /// bank stands.
 #[test]

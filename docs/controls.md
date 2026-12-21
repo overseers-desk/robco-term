@@ -231,9 +231,12 @@ the drawn bank stands.
   as `Ctrl`+`Shift`+`B` shows it, without the clock.
 
 The number in the corner shows only on the user's own channel commands:
-`Alt`+digit, `Alt`+`Shift`+digit, `Ctrl`+`Shift`+`Left` / `Right`, and
-`Enter` or `Shift`+`Enter` on the page. A channel exiting, a tmux event or
-anything else that changes the channel on screen shows nothing.
+`Alt`+digit, `Alt`+`Shift`+digit, `Ctrl`+`PageUp` / `PageDown`,
+`Ctrl`+`Shift`+`Left` / `Right`, and `Enter` or `Shift`+`Enter` on the
+page. A step of `Ctrl`+`PageUp` / `PageDown` that finds no other channel
+to go to shows nothing, nor does one made with the page up. A channel
+exiting, a tmux event or anything else that changes the channel on screen
+shows nothing.
 
 Only the user raises anything here; the terminal never does so of its own
 accord. All of it is drawn over the glass and never into the grid, so a

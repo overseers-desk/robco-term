@@ -122,6 +122,27 @@ fn a_channel_chosen_shows_the_mark_until_it_fades() {
     assert!(shown(&mut surface), "a store is the user's choice too");
 }
 
+/// `Ctrl+PageDown` is the user's choice: with two channels it shows the mark
+/// of the channel it brings, with one it moves nothing and shows nothing.
+#[test]
+fn cycling_channels_shows_the_mark_only_when_it_moves() {
+    let mut surface = surface(&scripted());
+    wait_for_prompt(&mut surface);
+    named(&mut surface, NamedKey::PageDown, ModifiersState::CONTROL);
+    assert_eq!(surface.channels().on_air(), (0, 1));
+    assert!(!shown(&mut surface), "a single channel has nowhere to go");
+    assert_eq!(surface.osd_wake(Instant::now()), None);
+
+    character(&mut surface, "t", CTRL_SHIFT);
+    wait_for_prompt(&mut surface);
+    assert_eq!(surface.channels().on_air(), (0, 2));
+    assert!(!shown(&mut surface));
+    named(&mut surface, NamedKey::PageDown, ModifiersState::CONTROL);
+    assert_eq!(surface.channels().on_air(), (0, 1));
+    assert!(shown(&mut surface));
+    assert_eq!(surface.osd_state(), OsdState::Down);
+}
+
 /// A channel exiting brings another to the screen, and shows nothing.
 #[test]
 fn a_channel_exiting_shows_nothing() {
