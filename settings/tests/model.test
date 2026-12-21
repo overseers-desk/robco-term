@@ -1,5 +1,5 @@
 # The model: resolution (pinned, then the table's base, then the shipped
-# default), the edits of a flat table, the screen's and the shell's own
+# default), the edits of a flat table, the screen's and the chassis's own
 # edits, and the
 # ssh rows, each held to
 # the machine-write contract's bar that one changed key is one changed
@@ -69,8 +69,8 @@ test schema-1.1b {every screen's file name comes from the dump; an unknown name 
         [::rcsettings::model::screen_file {No Such Screen}]
 } -result {-1 {}}
 
-test schema-1.1c {every entry of the Shell row has a description from the dump; an unknown name has none} -constraints realBinary -body {
-    list [lmap name [list {*}[::rcsettings::model::enum shell] OSD] {
+test schema-1.1c {every entry of the Chassis row has a description from the dump; an unknown name has none} -constraints realBinary -body {
+    list [lmap name [list {*}[::rcsettings::model::enum name] OSD] {
             expr {[::rcsettings::model::chassis_description $name] ne ""}
         }] \
         [::rcsettings::model::chassis_description none]
@@ -87,12 +87,12 @@ test schema-1.2a {a face is offered on the bitmap, outline or system list} -cons
 } -result {bitmap outline outline bitmap system}
 
 test schema-1.3 {the value lists} -constraints realBinary -body {
-    list [::rcsettings::model::enum shell] \
+    list [::rcsettings::model::enum name] \
         [::rcsettings::model::enum channel_display]
 } -result {{annunciator slide-rule switchboard} {led tape}}
 
 test schema-1.4 {an unknown key or kit is an error, never a guess} -constraints realBinary -body {
-    list [catch {::rcsettings::model::kit no-such-shell}] \
+    list [catch {::rcsettings::model::kit no-such-chassis}] \
         [catch {::rcsettings::model::shipped screen no_such_key}]
 } -result {1 1}
 
@@ -125,7 +125,7 @@ test effective-2.4 {a file naming no screen resolves against the shipped default
 } -body {
     list [expr {[::rcsettings::model::screen_name] eq [::tomledit::plain [::rcsettings::model::shipped screen name]]}] \
         [expr {[::rcsettings::model::effective screen bloom] eq [::rcsettings::model::shipped screen bloom]}] \
-        [::rcsettings::model::effective chassis shell]
+        [::rcsettings::model::effective chassis name]
 } -result {1 1 annunciator}
 
 test set-3.1 {an edit changes one line and no other byte} -constraints realBinary -setup {
@@ -202,8 +202,8 @@ test reset-4.1 {reset unpins, leaving the screen's value showing} -constraints r
     list [surgery $before [on_disk]] [::rcsettings::model::effective screen bloom]
 } -result {{{{bloom = 0.9}} {}} 0.6}
 
-test effective-2.5 {a chassis key falls back to the kit of the named shell} -constraints realBinary -setup {
-    with_config "\[chassis\]\nshell = \"switchboard\"\n"
+test effective-2.5 {a chassis key falls back to the kit of the named chassis} -constraints realBinary -setup {
+    with_config "\[chassis\]\nname = \"switchboard\"\n"
 } -body {
     list [::rcsettings::model::effective chassis channel_display] \
         [::rcsettings::model::effective chassis bank_font_name] \
@@ -212,11 +212,11 @@ test effective-2.5 {a chassis key falls back to the kit of the named shell} -con
 } -result {tape DEPARTURE_MONO_SCALED 0 1}
 
 test switch-5.1 {switching screens drops the screen's known keys and nothing else} -constraints realBinary -setup {
-    with_config "$::fixture\n\[chassis\]\nshell = \"switchboard\"\nframe_color = \"#123456\"\n"
+    with_config "$::fixture\n\[chassis\]\nname = \"switchboard\"\nframe_color = \"#123456\"\n"
 } -body {
     ::rcsettings::model::switch_screen E-Ink
     list [on_disk] [::rcsettings::model::effective screen bloom] \
-        [::rcsettings::model::effective chassis shell] \
+        [::rcsettings::model::effective chassis name] \
         [::rcsettings::model::effective chassis frame_color]
 } -result "{# The workshop terminal.
 # Do not let the bloom get away from you again.
@@ -235,7 +235,7 @@ mystery_key = \"kept\"
 generated_at = \"2026-08-01\"
 
 \[chassis\]
-shell = \"switchboard\"
+name = \"switchboard\"
 frame_color = \"#123456\"
 } 0.0 switchboard #123456"
 
@@ -257,39 +257,39 @@ test switch-5.3 {switching with no file writes the name alone} -constraints real
     list [on_disk] [::rcsettings::model::effective screen font_color]
 } -result "{\[screen\]\nname = \"Deep Blue\"\n} #7fb4ff"
 
-test shell-7.1 {a shell is one key, and its kit comes with it} -constraints realBinary -setup {
+test chassis-7.1 {a chassis is one key, and its kit comes with it} -constraints realBinary -setup {
     set before [with_config $::fixture]
 } -body {
-    ::rcsettings::model::set_shell switchboard
+    ::rcsettings::model::set_chassis switchboard
     list [surgery $before [on_disk]] \
         [::rcsettings::model::effective chassis channel_display] \
         [::rcsettings::model::effective screen bloom]
-} -result {{{} {{[chassis]} {shell = "switchboard"} {}}} tape 0.9}
+} -result {{{} {{[chassis]} {name = "switchboard"} {}}} tape 0.9}
 
-test shell-7.2 {choosing a shell drops what was tuned on the last one} -constraints realBinary -setup {
-    with_config "\[chassis\]\nshell = \"switchboard\"\nframe_color = \"#123456\"\n"
+test chassis-7.2 {choosing a chassis drops what was tuned on the last one} -constraints realBinary -setup {
+    with_config "\[chassis\]\nname = \"switchboard\"\nframe_color = \"#123456\"\n"
 } -body {
-    ::rcsettings::model::set_shell slide-rule
+    ::rcsettings::model::set_chassis slide-rule
     set wood [::rcsettings::model::effective chassis frame_color]
-    ::rcsettings::model::set_shell annunciator
-    list $wood [::tomledit::get [on_disk] chassis.shell] \
+    ::rcsettings::model::set_chassis annunciator
+    list $wood [::tomledit::get [on_disk] chassis.name] \
         [::rcsettings::model::effective chassis frame_color]
 } -result {{#a77d37} {} #001735}
 
-test shell-7.3 {OSD takes the chassis away and keeps its table} -constraints realBinary -setup {
-    with_config "\[chassis\]\nshell = \"switchboard\"\nframe_color = \"#123456\"\n"
+test chassis-7.3 {OSD takes the chassis away and keeps its table} -constraints realBinary -setup {
+    with_config "\[chassis\]\nname = \"switchboard\"\nframe_color = \"#123456\"\n"
 } -body {
-    ::rcsettings::model::set_shell OSD
-    list [::rcsettings::model::shell] \
-        [::rcsettings::model::effective chassis shell] \
+    ::rcsettings::model::set_chassis OSD
+    list [::rcsettings::model::chassis] \
+        [::rcsettings::model::effective chassis name] \
         [::rcsettings::model::effective chassis frame_color]
 } -result {OSD switchboard #123456}
 
-test shell-7.4 {the OSD letters its bank in Unifont unless the file names a face} -constraints realBinary -setup {
-    with_config "\[chassis\]\nshell = \"switchboard\"\n"
+test chassis-7.4 {the OSD letters its bank in Unifont unless the file names a face} -constraints realBinary -setup {
+    with_config "\[chassis\]\nname = \"switchboard\"\n"
 } -body {
     set drawn [::rcsettings::model::effective chassis bank_font_name]
-    ::rcsettings::model::set_shell OSD
+    ::rcsettings::model::set_chassis OSD
     set osd [::rcsettings::model::effective chassis bank_font_name]
     ::rcsettings::model::set_value chassis bank_font_name TERMINESS_SCALED
     set named [::rcsettings::model::effective chassis bank_font_name]

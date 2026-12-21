@@ -145,7 +145,7 @@ fn a_known_profile_changes_the_launched_look() {
 
     // The chassis stands: applying a screen preset moves the screen and
     // leaves the chassis alone.
-    assert!(named.contains("shell=Annunciator"), "got: {named}");
+    assert!(named.contains("chassis=Annunciator"), "got: {named}");
 }
 
 /// Contract item 9, checked here as well as in `xtask verify`, because the
@@ -251,7 +251,7 @@ fn a_named_screen_leaves_the_chassis_standing() {
     let path = dir.path().join("config.toml");
     std::fs::write(
         &path,
-        "[chassis]\nshell = \"slide-rule\"\nframe_color = \"#123456\"\n",
+        "[chassis]\nname = \"slide-rule\"\nframe_color = \"#123456\"\n",
     )
     .unwrap();
 
@@ -262,13 +262,13 @@ fn a_named_screen_leaves_the_chassis_standing() {
     let config = handle.current();
 
     assert_eq!(config.screen.name, "Deep Blue");
-    let mut chassis = config::presets::chassis_kit(config::Shell::SlideRule);
+    let mut chassis = config::presets::chassis_kit(config::ChassisName::SlideRule);
     chassis.frame_color = "#123456".to_string();
     assert_eq!(config.chassis, chassis);
 }
 
 /// A saved appliance is a screen and a kit plus overrides, and it reaches
-/// the live handle that way: the file names a screen and a shell and moves
+/// the live handle that way: the file names a screen and a chassis and moves
 /// one measure, and what the app reads is those two with that measure moved.
 #[test]
 fn a_saved_appliance_resolves_as_a_screen_and_a_kit_plus_overrides() {
@@ -276,7 +276,7 @@ fn a_saved_appliance_resolves_as_a_screen_and_a_kit_plus_overrides() {
     let path = dir.path().join("config.workshop.toml");
     std::fs::write(
         &path,
-        "[screen]\nname = \"Deep Blue\"\nbloom = 0.9\n\n[chassis]\nshell = \"slide-rule\"\n",
+        "[screen]\nname = \"Deep Blue\"\nbloom = 0.9\n\n[chassis]\nname = \"slide-rule\"\n",
     )
     .unwrap();
 
@@ -288,7 +288,7 @@ fn a_saved_appliance_resolves_as_a_screen_and_a_kit_plus_overrides() {
         .into_iter()
         .find(|p| p.name == "Deep Blue")
         .unwrap();
-    let slide_rule = config::presets::chassis_kit(config::Shell::SlideRule);
+    let slide_rule = config::presets::chassis_kit(config::ChassisName::SlideRule);
 
     assert_eq!(config.screen.font_color, deep_blue.font_color);
     assert_eq!(config.screen.screen_curvature, deep_blue.screen_curvature);
@@ -356,7 +356,7 @@ fn a_saved_look_is_what_the_flag_finds_and_reloads_as_itself() {
     std::fs::create_dir_all(live.parent().unwrap()).unwrap();
     std::fs::write(
         &live,
-        "[screen]\nname = \"Deep Blue\"\nbloom = 0.9\njitter = 0.65\n\n[chassis]\nshell = \"slide-rule\"\n",
+        "[screen]\nname = \"Deep Blue\"\nbloom = 0.9\njitter = 0.65\n\n[chassis]\nname = \"slide-rule\"\n",
     )
     .unwrap();
     let handle = settings::SettingsHandle::spawn(live, |_, _, _| {}).expect("watcher should start");
@@ -379,7 +379,7 @@ fn a_saved_look_is_what_the_flag_finds_and_reloads_as_itself() {
             );
             assert_eq!(reloaded.screen.bloom, 0.9);
             assert_eq!(reloaded.screen.jitter, 0.65);
-            assert_eq!(reloaded.chassis.shell, config::Shell::SlideRule);
+            assert_eq!(reloaded.chassis.name, config::ChassisName::SlideRule);
         }
         other => panic!("expected a saved appliance, got {other:?}"),
     }

@@ -1,17 +1,17 @@
 //! Regression pins: each measure group has exactly one home for its
 //! arithmetic, and this file checks that home's two shapes -- the bare
 //! constants/functions, and the composed shape
-//! (`ShellMetrics`/`LedMetrics`/`TapeMetrics` behind `DisplayMetrics`) that
+//! (`ChassisMetrics`/`LedMetrics`/`TapeMetrics` behind `DisplayMetrics`) that
 //! reads them -- against hand-computed expected values, so a copy-paste slip
 //! in the composition (reading the wrong field, dropping a parameter) fails
 //! here even though both shapes trace to the same source numbers.
 //!
 //! One home per group:
 //!
-//! - a shell's metrics are owned by `src/shells/*.rs`'s `metrics` module
+//! - a chassis's metrics are owned by `src/chassis/*.rs`'s `metrics` module
 //!   (bare constants), and
-//!   `chassis::metrics::shells::{annunciator,slide_rule,switchboard}` reads
-//!   those constants into a `ShellMetrics`.
+//!   `chassis::metrics::chassis::{annunciator,slide_rule,switchboard}` reads
+//!   those constants into a `ChassisMetrics`.
 //! - a display's metrics are owned by `src/displays/{led,tape}/metrics.rs`
 //!   (free functions), and `chassis::metrics::{LedMetrics, TapeMetrics}`'s
 //!   `DisplayMetrics` impls call straight through to them.
@@ -21,60 +21,60 @@
 
 use chassis::displays::led::{self, LED_DOT_PITCH, LED_PAD_CELLS, LED_SIDE_PAD_CELLS};
 use chassis::displays::tape::{self, END_PAD, LETTER_PIXEL_SIZE, NATURAL_HEIGHT};
-use chassis::metrics::{shells, Rgb, TAPE_LETTER_PIXEL_SIZE, TAPE_NATURAL_HEIGHT};
-use chassis::shells::common::rgb;
-use chassis::{DisplayMetrics, LedMetrics, ShellMetrics, TapeMetrics};
+use chassis::metrics::{chassis as chassis_metrics, Rgb, TAPE_LETTER_PIXEL_SIZE, TAPE_NATURAL_HEIGHT};
+use chassis::chassis::common::rgb;
+use chassis::{DisplayMetrics, LedMetrics, ChassisMetrics, TapeMetrics};
 
-/// The fields the composed `ShellMetrics` carries, checked as one so a new
-/// shell cannot be half-wired: every field of `composed` (built by
-/// `chassis::metrics::shells::*`) against the same field read directly off
-/// the shell's own bare `metrics` module.
-fn same_shell(shell: &str, composed: ShellMetrics, bare: ShellMetrics) {
+/// The fields the composed `ChassisMetrics` carries, checked as one so a new
+/// chassis cannot be half-wired: every field of `composed` (built by
+/// `chassis::metrics::chassis::*`) against the same field read directly off
+/// the chassis's own bare `metrics` module.
+fn same_chassis(chassis: &str, composed: ChassisMetrics, bare: ChassisMetrics) {
     assert_eq!(
         composed.bank_padding, bare.bank_padding,
-        "{shell}: bank_padding"
+        "{chassis}: bank_padding"
     );
     assert_eq!(
         composed.top_padding, bare.top_padding,
-        "{shell}: top_padding"
+        "{chassis}: top_padding"
     );
     assert_eq!(
         composed.bottom_padding, bare.bottom_padding,
-        "{shell}: bottom_padding"
+        "{chassis}: bottom_padding"
     );
     assert_eq!(
         composed.right_padding, bare.right_padding,
-        "{shell}: right_padding"
+        "{chassis}: right_padding"
     );
     assert_eq!(
         composed.row_spacing, bare.row_spacing,
-        "{shell}: row_spacing"
+        "{chassis}: row_spacing"
     );
-    assert_eq!(composed.column_gap, bare.column_gap, "{shell}: column_gap");
+    assert_eq!(composed.column_gap, bare.column_gap, "{chassis}: column_gap");
     assert_eq!(
         composed.numeral_width, bare.numeral_width,
-        "{shell}: numeral_width"
+        "{chassis}: numeral_width"
     );
     assert_eq!(
         composed.strip_padding, bare.strip_padding,
-        "{shell}: strip_padding"
+        "{chassis}: strip_padding"
     );
     assert_eq!(
         composed.min_row_height, bare.min_row_height,
-        "{shell}: min_row_height"
+        "{chassis}: min_row_height"
     );
     assert_eq!(
         composed.track_width, bare.track_width,
-        "{shell}: track_width"
+        "{chassis}: track_width"
     );
     assert_eq!(
         composed.chassis_carries_track, bare.chassis_carries_track,
-        "{shell}: chassis_carries_track"
+        "{chassis}: chassis_carries_track"
     );
-    assert_eq!(composed.track_x, bare.track_x, "{shell}: track_x");
+    assert_eq!(composed.track_x, bare.track_x, "{chassis}: track_x");
     assert_eq!(
         composed.casting_light_dir, bare.casting_light_dir,
-        "{shell}: casting_light_dir"
+        "{chassis}: casting_light_dir"
     );
     assert_eq!(
         [
@@ -87,11 +87,11 @@ fn same_shell(shell: &str, composed: ShellMetrics, bare: ShellMetrics) {
             bare.casting_color.g,
             bare.casting_color.b
         ],
-        "{shell}: casting_color"
+        "{chassis}: casting_color"
     );
 }
 
-/// The casting colour through `shells::common::rgb` (`hex_literal_to_color`,
+/// The casting colour through `chassis::common::rgb` (`hex_literal_to_color`,
 /// /255): the same divisor `chassis::metrics::Rgb::from_hex_literal` uses, per
 /// `chassis::color`'s module doc.
 fn casting(hex: &str) -> Rgb {
@@ -104,13 +104,13 @@ fn casting(hex: &str) -> Rgb {
 }
 
 #[test]
-fn the_annunciator_shell_metrics_composes_the_bare_constants() {
-    use chassis::shells::annunciator::metrics as m;
-    use chassis::shells::annunciator::pager as p;
-    same_shell(
+fn the_annunciator_chassis_metrics_composes_the_bare_constants() {
+    use chassis::chassis::annunciator::metrics as m;
+    use chassis::chassis::annunciator::pager as p;
+    same_chassis(
         "annunciator",
-        shells::annunciator(),
-        ShellMetrics {
+        chassis_metrics::annunciator(),
+        ChassisMetrics {
             bank_padding: m::BANK_PADDING,
             top_padding: m::TOP_PADDING,
             bottom_padding: m::BOTTOM_PADDING,
@@ -121,7 +121,7 @@ fn the_annunciator_shell_metrics_composes_the_bare_constants() {
             strip_padding: m::STRIP_PADDING,
             min_row_height: m::MIN_ROW_HEIGHT,
             track_width: m::TRACK_WIDTH,
-            // This shell declares neither, so both shapes take the same
+            // This chassis declares neither, so both shapes take the same
             // fallback: no chassis rail, and a rail x at the bank's own
             // padding.
             chassis_carries_track: false,
@@ -142,21 +142,21 @@ fn the_annunciator_shell_metrics_composes_the_bare_constants() {
     // squeezes: it is the one line's 57 in a lane wide enough for the
     // labels beside the keys, and 16 more under it for their line over them.
     let span = p::stack_below();
-    let one_line = shells::annunciator().pager_height(span.ceil() as i32);
+    let one_line = chassis_metrics::annunciator().pager_height(span.ceil() as i32);
     assert_eq!(one_line, 57);
-    assert_eq!(shells::annunciator().pager_height(4000), 57);
-    assert_eq!(shells::annunciator().pager_height(span.ceil() as i32 - 1), 73);
-    assert_eq!(shells::annunciator().pager_height(180), 73);
+    assert_eq!(chassis_metrics::annunciator().pager_height(4000), 57);
+    assert_eq!(chassis_metrics::annunciator().pager_height(span.ceil() as i32 - 1), 73);
+    assert_eq!(chassis_metrics::annunciator().pager_height(180), 73);
 }
 
 #[test]
-fn the_slide_rule_shell_metrics_composes_the_bare_constants() {
-    use chassis::shells::slide_rule::metrics as m;
-    use chassis::shells::slide_rule::pager as p;
-    same_shell(
+fn the_slide_rule_chassis_metrics_composes_the_bare_constants() {
+    use chassis::chassis::slide_rule::metrics as m;
+    use chassis::chassis::slide_rule::pager as p;
+    same_chassis(
         "slide_rule",
-        shells::slide_rule(),
-        ShellMetrics {
+        chassis_metrics::slide_rule(),
+        ChassisMetrics {
             bank_padding: m::BANK_PADDING,
             top_padding: m::TOP_PADDING,
             bottom_padding: m::BOTTOM_PADDING,
@@ -181,24 +181,24 @@ fn the_slide_rule_shell_metrics_composes_the_bare_constants() {
             pager_key_share: 1.0 / 3.0,
         },
     );
-    // The blue shell's rows have 157 px of ground at twelve characters, so
+    // The blue chassis's rows have 157 px of ground at twelve characters, so
     // its pager stands squeezed: round(90 * 157/305) + 3.
-    assert_eq!(shells::slide_rule().pager_height(157), 46 + 3);
+    assert_eq!(chassis_metrics::slide_rule().pager_height(157), 46 + 3);
     // ...and at its natural span or wider it is the full 93.
-    assert_eq!(shells::slide_rule().pager_height(305), 93);
-    assert_eq!(shells::slide_rule().pager_height(600), 93);
+    assert_eq!(chassis_metrics::slide_rule().pager_height(305), 93);
+    assert_eq!(chassis_metrics::slide_rule().pager_height(600), 93);
 }
 
-/// This shell's fixed geometry, plus the one measure `src/metrics.rs`
+/// This chassis's fixed geometry, plus the one measure `src/metrics.rs`
 /// keeps as a loose constant because the row-count settle needs it.
 #[test]
-fn the_switchboard_shell_metrics_composes_the_bare_constants() {
-    use chassis::shells::switchboard::metrics as m;
-    use chassis::shells::switchboard::pager as p;
-    same_shell(
+fn the_switchboard_chassis_metrics_composes_the_bare_constants() {
+    use chassis::chassis::switchboard::metrics as m;
+    use chassis::chassis::switchboard::pager as p;
+    same_chassis(
         "switchboard",
-        shells::switchboard(),
-        ShellMetrics {
+        chassis_metrics::switchboard(),
+        ChassisMetrics {
             bank_padding: m::BANK_PADDING,
             top_padding: m::TOP_PADDING,
             bottom_padding: m::BOTTOM_PADDING,
@@ -214,7 +214,7 @@ fn the_switchboard_shell_metrics_composes_the_bare_constants() {
             track_x: m::BANK_PADDING,
             casting_light_dir: m::CASTING_LIGHT_DIR,
             casting_color: casting(m::CASTING_COLOR),
-            // The item inside the rail this shell's own metrics measure,
+            // The item inside the rail this chassis's own metrics measure,
             // which is the height the settle subtracts.
             pager_natural_height: p::NATURAL_HEIGHT,
             pager_squeeze_span: p::SQUEEZE_SPAN,
@@ -224,11 +224,11 @@ fn the_switchboard_shell_metrics_composes_the_bare_constants() {
             pager_key_share: 1.0 / 3.0,
         },
     );
-    // The one shell whose pager reads its own metrics back: the derivation
+    // The one chassis whose pager reads its own metrics back: the derivation
     // is the pager home's, and this pins it against both files.
     assert_eq!(p::NATURAL_HEIGHT, (m::PAGER_HEIGHT - 15) as f64);
-    assert_eq!(shells::SWITCHBOARD_PAGER_HEIGHT, m::PAGER_HEIGHT);
-    assert_eq!(shells::switchboard().pager_height(200), 89);
+    assert_eq!(chassis_metrics::SWITCHBOARD_PAGER_HEIGHT, m::PAGER_HEIGHT);
+    assert_eq!(chassis_metrics::switchboard().pager_height(200), 89);
 }
 
 /// The composed `LedMetrics`/`DisplayMetrics` shape against the bare

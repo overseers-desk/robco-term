@@ -1,4 +1,4 @@
-// The raised plate a shell screws over the casting: procedural cast metal,
+// The raised plate a chassis screws over the casting: procedural cast metal,
 // no input texture.
 //
 // The WGSL twin of `plate_metal.slang`, line for line and constant for

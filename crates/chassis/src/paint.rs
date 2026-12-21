@@ -179,7 +179,7 @@ pub enum Face {
     /// a bundled profile gets the bundled numeral face here too.
     Sans,
     /// The generic serif face, which the switchboard's counter rolls name
-    /// and nothing else in the three shells does.
+    /// and nothing else in the three chassis does.
     /// [`term::fonts::system::default_serif`] resolves it here.
     Serif,
 }
@@ -204,7 +204,7 @@ pub struct TextOp {
 
 /// A filled path, closed: `Context2D.beginPath` + `lineTo`s + `fill`.
 ///
-/// Only the two shells' pager arrows need one, and both are convex; the fill
+/// Only the two chassis' pager arrows need one, and both are convex; the fill
 /// is nonzero-winding all the same, which is the canvas default.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PolygonOp {
@@ -262,9 +262,9 @@ impl Painting {
     /// The same painting moved, for a caller placing it in a rectangle bigger
     /// than the item it was written against.
     ///
-    /// One caller: a shell whose row furniture paints past the row band gets a
+    /// One caller: a chassis whose row furniture paints past the row band gets a
     /// piece rectangle grown at the top, and the painting slides down into it
-    /// (`crate::shells::row_overhang`). A no-op at `(0, 0)`, which is the
+    /// (`crate::chassis::row_overhang`). A no-op at `(0, 0)`, which is the
     /// annunciator's case and therefore the measured one.
     pub fn translated(mut self, dx: f64, dy: f64) -> Self {
         if dx == 0.0 && dy == 0.0 {

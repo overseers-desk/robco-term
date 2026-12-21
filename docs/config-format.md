@@ -46,8 +46,8 @@ the base the rest of that table is a diff against**. In `[screen]` it is
 `name`, which picks a built-in screen: `[screen] name = "Deep Blue"`
 followed by nothing else means the whole Deep Blue screen; add
 `bloom = 0.9` and it means Deep Blue with one value moved. In `[chassis]`
-it is `shell`, which picks the kit that shell comes with: `[chassis]
-shell = "slide-rule"` means the whole Slide Rule chassis. A selector naming
+it is `name`, which picks the kit that chassis comes with: `[chassis]
+name = "slide-rule"` means the whole Slide Rule chassis. A selector naming
 nothing built in (a screen name the user made up) falls back to the shipped
 default as the base.
 

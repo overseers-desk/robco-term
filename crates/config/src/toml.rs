@@ -322,14 +322,14 @@ fn temp_path_for(path: &Path) -> PathBuf {
 
 /// Resolve each table's selector to the base it names, then let every key
 /// the document carries stand as an override: `[screen] name` picks one of
-/// `screens`, and `[chassis] shell` picks that shell's kit. Nothing is
+/// `screens`, and `[chassis] name` picks that chassis's kit. Nothing is
 /// written back; `profile.rs`'s module comment says why a base is a key.
 ///
 /// A screen name that matches none of `screens`, or no name, takes the
-/// default screen and keeps its own keys. A shell that matches no kit
+/// default screen and keeps its own keys. A name that matches no kit
 /// leaves its table to the schema default.
 ///
-/// The OSD chassis (`shown = false`) lays one key over its shell's kit: a
+/// The OSD chassis (`shown = false`) lays one key over its chassis's kit: a
 /// `bank_font_name` the file does not name is [`presets::OSD_BANK_FONT`].
 pub fn resolve_bases(doc: &mut DocumentMut, screens: &[ScreenSettings]) {
     if let Some(t) = doc.get_mut("chassis").and_then(|item| item.as_table_like_mut()) {
@@ -344,12 +344,12 @@ pub fn resolve_bases(doc: &mut DocumentMut, screens: &[ScreenSettings]) {
             .unwrap_or_else(presets::default_screen);
         toml_edit::ser::to_document(&screen).ok()
     });
-    resolve_table(doc, "chassis", "shell", |shell| {
-        let shell = shell?;
+    resolve_table(doc, "chassis", "name", |chassis| {
+        let chassis = chassis?;
         presets::chassis_kits()
             .iter()
             .filter_map(|kit| toml_edit::ser::to_document(kit).ok())
-            .find(|kit| kit.get("shell").and_then(|item| item.as_str()) == Some(shell))
+            .find(|kit| kit.get("name").and_then(|item| item.as_str()) == Some(chassis))
     });
 }
 
@@ -651,7 +651,7 @@ name = \"Amdek Video 310A Reborn\"\n\
 
     // A BASE PLUS OVERRIDES //////////////////////////////////////////////
 
-    use crate::schema::{ChassisSettings, ScreenSettings, Shell};
+    use crate::schema::{ChassisSettings, ScreenSettings, ChassisName};
     use crate::Config;
 
     fn deep_blue() -> ScreenSettings {
@@ -681,12 +681,12 @@ name = \"Amdek Video 310A Reborn\"\n\
         assert_eq!(config.screen, expected);
     }
 
-    /// A shell names its kit: the rest of the chassis comes with it, and a
+    /// A chassis names its kit: the rest of the chassis comes with it, and a
     /// key beside it overrides the kit.
     #[test]
-    fn naming_a_shell_takes_its_kit() {
-        let config = resolved("[chassis]\nshell = \"slide-rule\"\nframe_shininess = 0.2\n");
-        let mut expected = presets::chassis_kit(Shell::SlideRule);
+    fn naming_a_chassis_takes_its_kit() {
+        let config = resolved("[chassis]\nname = \"slide-rule\"\nframe_shininess = 0.2\n");
+        let mut expected = presets::chassis_kit(ChassisName::SlideRule);
         expected.frame_shininess = 0.2;
         assert_eq!(config.chassis, expected);
     }
@@ -695,36 +695,36 @@ name = \"Amdek Video 310A Reborn\"\n\
     #[test]
     fn the_screen_and_the_chassis_resolve_independently() {
         let config =
-            resolved("[screen]\nname = \"Deep Blue\"\n\n[chassis]\nshell = \"switchboard\"\n");
+            resolved("[screen]\nname = \"Deep Blue\"\n\n[chassis]\nname = \"switchboard\"\n");
         assert_eq!(config.screen, deep_blue());
-        assert_eq!(config.chassis, presets::chassis_kit(Shell::Switchboard));
+        assert_eq!(config.chassis, presets::chassis_kit(ChassisName::Switchboard));
 
         let screen_only = resolved("[screen]\nname = \"Deep Blue\"\n");
         assert_eq!(screen_only.chassis, ChassisSettings::default());
-        let chassis_only = resolved("[chassis]\nshell = \"switchboard\"\n");
+        let chassis_only = resolved("[chassis]\nname = \"switchboard\"\n");
         assert_eq!(chassis_only.screen, ScreenSettings::default());
     }
 
-    /// A chassis that is not drawn keeps the kit its shell names, less the
+    /// A chassis that is not drawn keeps the kit its name picks, less the
     /// bank's face, which is the OSD's.
     #[test]
     fn a_hidden_chassis_keeps_its_kit() {
-        let config = resolved("[chassis]\nshown = false\nshell = \"slide-rule\"\n");
-        let mut expected = presets::chassis_kit(Shell::SlideRule);
+        let config = resolved("[chassis]\nshown = false\nname = \"slide-rule\"\n");
+        let mut expected = presets::chassis_kit(ChassisName::SlideRule);
         expected.shown = false;
         expected.bank_font_name = presets::OSD_BANK_FONT.to_string();
         assert_eq!(config.chassis, expected);
     }
 
     /// The OSD's face is a default the file may override, with or without a
-    /// shell named.
+    /// chassis named.
     #[test]
     fn the_osd_letters_its_bank_in_unifont_unless_the_file_names_a_face() {
         let bare = resolved("[chassis]\nshown = false\n");
         assert_eq!(bare.chassis.bank_font_name, presets::OSD_BANK_FONT);
         let named = resolved("[chassis]\nshown = false\nbank_font_name = \"TERMINESS_SCALED\"\n");
         assert_eq!(named.chassis.bank_font_name, "TERMINESS_SCALED");
-        let drawn = resolved("[chassis]\nshell = \"switchboard\"\n");
+        let drawn = resolved("[chassis]\nname = \"switchboard\"\n");
         assert_eq!(drawn.chassis.bank_font_name, "DEPARTURE_MONO_SCALED");
     }
 

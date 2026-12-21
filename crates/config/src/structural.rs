@@ -17,7 +17,7 @@
 //!   own an offscreen framebuffer whose resolution these quality knobs
 //!   set): `general.bloom_quality`, `general.burn_in_quality`.
 //! - **Pass topology / what is drawn at all** (adds or removes a pass or a
-//!   whole chassis draw): `chassis.shown`, `chassis.shell`.
+//!   whole chassis draw): `chassis.shown`, `chassis.name`.
 //! - **Texture source swap** (a different glyph or LED-bank atlas must be
 //!   built and bound, not just re-parameterized): `screen.font_name`,
 //!   `screen.font_source`, `screen.outline_only`, `chassis.bank_font_name`,
@@ -66,7 +66,7 @@ pub const STRUCTURAL: &[&str] = &[
     "screen.line_spacing",
     "screen.margin",
     "screen.frame_size",
-    "chassis.shell",
+    "chassis.name",
     "chassis.channel_indicator",
     "chassis.channel_display",
     "chassis.frame_size",

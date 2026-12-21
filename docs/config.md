@@ -60,7 +60,7 @@ ghost of your last screenful starts over. Those keys are:
 `general.burn_in_quality`, `chassis.shown`,
 `general.led_characters`, `screen.font_name`, `screen.font_source`,
 `screen.font_width`, `screen.line_spacing`, `screen.margin`,
-`screen.frame_size`, `chassis.shell`, `chassis.channel_indicator`,
+`screen.frame_size`, `chassis.name`, `chassis.channel_indicator`,
 `chassis.channel_display`, `chassis.frame_size`, `chassis.bank_font_name`.
 
 Nothing else about them is special. If you are not chasing a burn-in trail
@@ -88,13 +88,13 @@ Deep Blue's; the line you did pin stays where you put it. A `name` matching
 no built-in screen is fine and means what a name always means for a look you
 made yourself: the shipped default is the base, and your keys sit on top.
 
-`[chassis]` works the same way through its `shell` key: the shell names the
-chassis, and the rest of the table is measured against the kit that shell
+`[chassis]` works the same way through its `name` key: the name picks the
+chassis, and the rest of the table is measured against the kit that chassis
 comes with, its channel indicator, channel display, bezel and bank face.
 
 ```toml
 [chassis]
-shell = "slide-rule"
+name = "slide-rule"
 ```
 
 That is the whole Slide Rule chassis. The two tables resolve independently.
@@ -111,9 +111,9 @@ Built-in screen names, in the groups the settings window offers them under:
 The group is where the window shows a screen, not a key: nothing in the
 file names it.
 
-Shells: `annunciator`, `slide-rule`, `switchboard`.
+Chassis names: `annunciator`, `slide-rule`, `switchboard`.
 
-The settings window's Shell row offers the three shells and `OSD`. The
+The settings window's Chassis row offers the three chassis and `OSD`. The
 OSD chassis is `shown = false`: no chassis is drawn, and `Ctrl`+`Shift`+`B`
 raises the bank over the glass. Under the row stands one line on the
 chassis chosen.
@@ -293,20 +293,20 @@ slightly to clear the bezel.
 
 | Key | Default | What it does |
 |---|---|---|
-| `shown` | `true` | Whether the chassis is drawn around the tube at all. With it off, the tube stands bare in its own moulding, and the `[screen]` table's frame keys govern rather than `[chassis]`'s (see `[screen]`). No bank stands beside the tube; `Ctrl`+`Shift`+`B` raises it over the glass instead, as the OSD bank ([controls.md](controls.md#the-osd-bank)). The settings window lists this as a chassis of its own, `OSD`, in the Shell row beside the shells; `shown = false` is how this file spells that choice. |
-| `shell` | `"annunciator"` | Which kit paints the body: `annunciator`, `slide-rule`, or `switchboard`. Note the hyphen. It also selects the kit the rest of the table is measured against. See above. |
+| `shown` | `true` | Whether the chassis is drawn around the tube at all. With it off, the tube stands bare in its own moulding, and the `[screen]` table's frame keys govern rather than `[chassis]`'s (see `[screen]`). No bank stands beside the tube; `Ctrl`+`Shift`+`B` raises it over the glass instead, as the OSD bank ([controls.md](controls.md#the-osd-bank)). The settings window lists this as a chassis of its own, `OSD`, in the Chassis row beside the three chassis; `shown = false` is how this file spells that choice. |
+| `name` | `"annunciator"` | Which chassis, and so which kit, paints the body: `annunciator`, `slide-rule`, or `switchboard`. Note the hyphen. It also selects the kit the rest of the table is measured against. See above. |
 | `channel_indicator` | `"glow"` | How the bank marks the live channel: `glow`, `pointer`, or `switch`. |
 | `channel_display` | `"led"` | What the bank's channel windows are made of: `led` or `tape`. |
 | `frame_size` | `0.3` | The chassis's bezel around the glass. The glass always sits inside the chassis's moulding, so a flat screen, or a short window, can show a wider bezel than a low value asks for. |
 | `screen_radius` | `0.2` | Corner radius of that bezel, `4` to `120` pixels across the range. |
 | `frame_color` | `"#001735"` | Bezel colour. |
 | `frame_shininess` | `0.3` | How hard the bezel's highlight is. |
-| `bank_font_name` | `"COZETTE_SCALED"` | The face this chassis letters its channel bank in. Each chassis carries its own: the lamp chassis letter their strips in Cozette, `Switchboard` stamps its tape in Departure Mono, and the OSD (`shown = false`) letters the OSD bank's column in `UNIFONT`, whatever `shell` names. A name matching no bundled face falls back to the kit's own, or to `UNIFONT` under the OSD. Bundled faces are listed under `[screen]`'s `font_name`. |
+| `bank_font_name` | `"COZETTE_SCALED"` | The face this chassis letters its channel bank in. Each chassis carries its own: the lamp chassis letter their strips in Cozette, `Switchboard` stamps its tape in Departure Mono, and the OSD (`shown = false`) letters the OSD bank's column in `UNIFONT`, whatever `name` names. A name matching no bundled face falls back to the kit's own, or to `UNIFONT` under the OSD. Bundled faces are listed under `[screen]`'s `font_name`. |
 
-The shells differ in more than colour: each has its own furniture, and
+The chassis differ in more than colour: each has its own furniture, and
 each comes with the indicator, display style, bezel and bank face it was
-built around, which is what naming a shell gives you. Mixing them works by
-pinning the key you want different. A `slide-rule` shell with
+built around, which is what naming a chassis gives you. Mixing them works by
+pinning the key you want different. A `slide-rule` chassis with
 `channel_display = "tape"` is a legitimate config, just not a combination
 anything shipped.
 
@@ -446,11 +446,11 @@ static_noise = 0.0
 burn_in = 0.15
 
 [chassis]
-shell = "slide-rule"
+name = "slide-rule"
 ```
 
-Five keys moved, one screen and one shell named. Everything else comes from
-that screen and that shell's kit. That means every colour, every geometry,
+Five keys moved, one screen and one chassis named. Everything else comes from
+that screen and that chassis's kit. That means every colour, every geometry,
 and every effect not listed. That is what "the file is a diff" buys you: this file
 still means the same thing after a release that retunes that screen, and it
 still means the same thing if you copy it to another machine.

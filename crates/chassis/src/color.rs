@@ -3,7 +3,7 @@
 //! [`displays::tape`](crate::displays::tape)) maps state to appearance
 //! through [`scale_color`]; the glass chain builds its uniforms through the
 //! same functions, re-exported as `crt::color`. The dependency points the
-//! way it already did (the chain depends on this crate for its shells and
+//! way it already did (the chain depends on this crate for its chassis and
 //! shaders), so "the chain stops at the glass" stays true of the graph.
 //!
 //! # The divisor rule, stated once
@@ -11,7 +11,7 @@
 //! A `"#rrggbb"` string reaches this crate's `f32` colours by exactly one of
 //! two paths, and the two divide differently:
 //!
-//! - **A hex colour literal** (a shell's fixed casting/bezel/ridge/plate
+//! - **A hex colour literal** (a chassis's fixed casting/bezel/ridge/plate
 //!   colours, and the tape kit's fixed colours, each written straight into
 //!   its own module as a string, including one such colour assigned from
 //!   another): reads each byte as `byte / 255`. [`hex_literal_to_color`]
@@ -25,7 +25,7 @@
 //! per-site citation matters more than a shared default: nothing except the
 //! citation would ever catch the swap. `crate::metrics::Rgb::from_hex_literal`
 //! is the same rule again for the one type this module does not itself
-//! produce (`chassis::metrics`'s composed shell colours); it delegates to
+//! produce (`chassis::metrics`'s composed chassis colours); it delegates to
 //! [`hex_literal_to_color`] rather than restating the divisor a third time.
 
 /// A straight (non-premultiplied) RGBA colour in `0.0..=1.0` per channel.
@@ -131,7 +131,7 @@ fn substring(s: &str, from: usize, to: usize) -> &str {
 /// Slices through `substring` for the same reason its neighbour does: an
 /// invalid colour should answer a colour rather than panicking, and while
 /// most callers here hand over a literal from this repository,
-/// [`crate::metrics`] and `shells::common::rgb` pass a string through from a
+/// [`crate::metrics`] and `chassis::common::rgb` pass a string through from a
 /// file.
 pub fn hex_literal_to_color(s: &str) -> Rgba {
     let r = i32::from_str_radix(substring(s, 1, 3), 16).unwrap_or(0) as f32 / 255.0;

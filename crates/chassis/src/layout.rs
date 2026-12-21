@@ -167,7 +167,7 @@ mod tests {
     #[test]
     fn the_well_takes_what_the_bank_leaves() {
         // The stock appliance at this crate's own default window size,
-        // amber shell over LED strips.
+        // amber chassis over LED strips.
         let l = WindowLayout::new(1024.0, 768.0, 184.0);
         assert_eq!(l.bank, Rect::new(0.0, 0.0, 184.0, 768.0));
         assert_eq!(l.crt, Rect::new(184.0, 0.0, 840.0, 768.0));

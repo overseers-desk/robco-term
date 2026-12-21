@@ -1,25 +1,25 @@
-//! The two measure contracts the bank composes: what a shell declares about its
-//! fixed furniture, and how a display quantises its own width. A shell's
+//! The two measure contracts the bank composes: what a chassis declares about its
+//! fixed furniture, and how a display quantises its own width. A chassis's
 //! measures are constants, so they are a plain struct; a display's are
 //! functions of the live settings, so they are a trait a display kit
 //! implements.
 //!
-//! A `ShellMetrics` value exists whole or not at all -- there is no
+//! A `ChassisMetrics` value exists whole or not at all -- there is no
 //! partial-load state to guard against. Two of its fields are real design
 //! contract rather than defensive fallback, though: `top_padding`/
-//! `bottom_padding` fall back to `bank_padding` when a shell splits nothing
-//! evenly ([`ShellMetrics::new`]), and `track_x` falls back to `bank_padding`
-//! for a shell whose chassis carries no rail ([`crate::bank::BankGeometry`]).
+//! `bottom_padding` fall back to `bank_padding` when a chassis splits nothing
+//! evenly ([`ChassisMetrics::new`]), and `track_x` falls back to `bank_padding`
+//! for a chassis whose chassis carries no rail ([`crate::bank::BankGeometry`]).
 //!
 //! # One home per measure group
 //!
 //! Each measure group has one home, and this module holds only the
 //! *composed* shape the bank reads:
 //!
-//! - a shell's metrics are owned by `crate::shells::{annunciator,
+//! - a chassis's metrics are owned by `crate::chassis::{annunciator,
 //!   slide_rule,switchboard}`'s `metrics` module -- bare constants, read
-//!   directly by the drawing recipes beside them. [`shells::annunciator`]
-//!   and its two siblings here build a [`ShellMetrics`] by reading those
+//!   directly by the drawing recipes beside them. [`chassis::annunciator`]
+//!   and its two siblings here build a [`ChassisMetrics`] by reading those
 //!   constants, not by restating them.
 //! - a display's metrics are owned by `crate::displays::led::metrics` and
 //!   `crate::displays::tape::metrics` -- free functions over the display's
@@ -28,21 +28,21 @@
 //!   their own fields; the kits' free functions are the arithmetic, these
 //!   impls are the swappable-at-runtime shape the bank, the seam drag and
 //!   the strip raster all need `dyn DisplayMetrics` for.
-//! - a shell's pager measures are a different concern, so they get a
-//!   different home: `crate::shells::{annunciator,slide_rule,switchboard}`'s
+//! - a chassis's pager measures are a different concern, so they get a
+//!   different home: `crate::chassis::{annunciator,slide_rule,switchboard}`'s
 //!   `pager` module, holding the measures the bank's foot needs.
-//!   [`ShellMetrics`]'s pager fields read those, on the same terms as the
+//!   [`ChassisMetrics`]'s pager fields read those, on the same terms as the
 //!   `metrics` ones.
 //!
 //! `tests/suite/metrics_homes.rs` pins each single home's composed shape against
-//! its constants/functions as a regression check, so a shell or kit
+//! its constants/functions as a regression check, so a chassis or kit
 //! silently regaining a second, drifting copy of its metrics would fail a
 //! test rather than a code review.
 
 use crate::js;
 
 /// A colour as 0..1 floats, the range a shader uniform takes. Every one of
-/// this type's own call sites (the shells' casting, bezel and ridge
+/// this type's own call sites (the chassis' casting, bezel and ridge
 /// colours) is a literal hex value, not a runtime-parsed string, so
 /// [`Rgb::from_hex_literal`] divides by 255 rather than 256. See
 /// `crate::color`'s module doc for the rule and
@@ -55,7 +55,7 @@ pub struct Rgb {
 }
 
 impl Rgb {
-    /// Divides by 255: every caller is a hex-literal colour (the shells'
+    /// Divides by 255: every caller is a hex-literal colour (the chassis'
     /// casting, bezel and ridge colours), never a runtime-parsed string.
     /// Delegates to [`crate::color::hex_literal_to_color`] rather than a third
     /// copy of the divisor.
@@ -69,11 +69,11 @@ impl Rgb {
     }
 }
 
-/// A shell's fixed furniture: every measure the bank reads off a shell,
+/// A chassis's fixed furniture: every measure the bank reads off a chassis,
 /// plus the casting pair the frame and chassis metals share (the light
-/// direction / colour tail each shell's metrics module declares).
+/// direction / colour tail each chassis's metrics module declares).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ShellMetrics {
+pub struct ChassisMetrics {
     /// The bank's left shoulder.
     pub bank_padding: i32,
     /// Headroom above row 1.
@@ -90,10 +90,10 @@ pub struct ShellMetrics {
     pub numeral_width: i32,
     pub strip_padding: i32,
     pub min_row_height: i32,
-    /// The rail's width as the shell declares it; the bank zeroes it under a
+    /// The rail's width as the chassis declares it; the bank zeroes it under a
     /// non-pointer indicator law.
     pub track_width: i32,
-    /// True for a shell that draws the rail as fixed chassis furniture
+    /// True for a chassis that draws the rail as fixed chassis furniture
     /// inside its own padding; the bank then cuts no second lane out of the
     /// rows.
     pub chassis_carries_track: bool,
@@ -106,12 +106,12 @@ pub struct ShellMetrics {
     pub casting_color: Rgb,
     /// The pager's height at the group's natural size: the footprint the
     /// pager takes off the bank's foot before the row-count settle divides
-    /// what is left. It is a shell's pager measure rather than its general
+    /// what is left. It is a chassis's pager measure rather than its general
     /// metrics, which is why it and the pager fields below read from a
-    /// second module per shell.
+    /// second module per chassis.
     pub pager_natural_height: f64,
-    /// The content width a shell's pager is drawn at full size for. A pager
-    /// narrower than this squeezes proportionally; `0.0` is a shell whose
+    /// The content width a chassis's pager is drawn at full size for. A pager
+    /// narrower than this squeezes proportionally; `0.0` is a chassis whose
     /// pager never squeezes, which is the other two.
     pub pager_squeeze_span: f64,
     /// Fixed pixels the pager adds after the squeeze.
@@ -124,7 +124,7 @@ pub struct ShellMetrics {
     pub pager_key_share: f64,
 }
 
-impl ShellMetrics {
+impl ChassisMetrics {
     /// The height the pager takes at the bank's foot, for a bank whose rows
     /// have `content_width` to stand in.
     ///
@@ -144,11 +144,11 @@ impl ShellMetrics {
     }
 }
 
-impl ShellMetrics {
-    /// A shell that splits its padding unevenly states both ends; one that
+impl ChassisMetrics {
+    /// A chassis that splits its padding unevenly states both ends; one that
     /// says nothing gets the even air.
     pub fn new(bank_padding: i32) -> Self {
-        ShellMetrics {
+        ChassisMetrics {
             bank_padding,
             top_padding: bank_padding,
             bottom_padding: bank_padding,
@@ -181,7 +181,7 @@ impl ShellMetrics {
 /// whole characters, and these are the measures of one.
 ///
 /// The bank composes the height pair one way only: ask the display what band
-/// the shell's punched hole holds, then ask it back for the strip's height,
+/// the chassis's punched hole holds, then ask it back for the strip's height,
 /// so the two functions are never called apart.
 pub trait DisplayMetrics {
     /// One character's width on the panel, unrounded: the seam drag divides
@@ -324,7 +324,7 @@ impl DisplayMetrics for TapeMetrics {
     /// Arithmetic owned by
     /// [`crate::displays::tape::metrics::height_for_pad_cells`]. Tape has
     /// nothing to count, so the hole's own height travels through both
-    /// halves of the pair and the tape lies in exactly the well the shell
+    /// halves of the pair and the tape lies in exactly the well the chassis
     /// punched.
     fn height_for_pad_cells(&self, pad_cells: i32) -> i32 {
         crate::displays::tape::metrics::height_for_pad_cells(pad_cells as i64) as i32
@@ -337,29 +337,29 @@ impl DisplayMetrics for TapeMetrics {
     }
 }
 
-/// The three shells' fixed measures, composed from each shell's own
+/// The three chassis' fixed measures, composed from each chassis's own
 /// `metrics` module -- and, for the pager fields alone, its `pager` module.
 ///
 /// Only the geometry the bank frame composes lives here; the furniture each
-/// shell draws around it (row plates, pagers, selector tracks, switch wells)
-/// is a separate concern and stays with the shell work. The pager is the one
+/// chassis draws around it (row plates, pagers, selector tracks, switch wells)
+/// is a separate concern and stays with the chassis work. The pager is the one
 /// exception, and only for its height: the bank's foot takes that off before
 /// the row-count settle divides what is left, so the composed shape has to
-/// carry it. It reads a second home per shell, `shells::<shell>::pager`,
+/// carry it. It reads a second home per chassis, `chassis::<chassis>::pager`,
 /// beside the `metrics` one -- a different concern gets a different module,
 /// not a literal restated here.
-pub mod shells {
-    use super::{Rgb, ShellMetrics};
-    use crate::shells::{annunciator, slide_rule, switchboard};
+pub mod chassis {
+    use super::{Rgb, ChassisMetrics};
+    use crate::chassis::{annunciator, slide_rule, switchboard};
 
     /// The amber appliance: a raised plate carrying windows at a 45px
     /// pitch, cut close at the sides. Every field reads
-    /// [`crate::shells::annunciator::metrics`]; nothing here restates a
+    /// [`crate::chassis::annunciator::metrics`]; nothing here restates a
     /// number.
-    pub fn annunciator() -> ShellMetrics {
+    pub fn annunciator() -> ChassisMetrics {
         use annunciator::metrics as m;
         use annunciator::pager as p;
-        ShellMetrics {
+        ChassisMetrics {
             bank_padding: m::BANK_PADDING,
             top_padding: m::TOP_PADDING,
             bottom_padding: m::BOTTOM_PADDING,
@@ -370,7 +370,7 @@ pub mod shells {
             strip_padding: m::STRIP_PADDING,
             min_row_height: m::MIN_ROW_HEIGHT,
             track_width: m::TRACK_WIDTH,
-            // This shell declares no dedicated rail, so the bank takes the
+            // This chassis declares no dedicated rail, so the bank takes the
             // lane off the content ground and `track_x` falls back to
             // `bank_padding`; that fallback is this composer's own
             // business, not the bare metrics module's.
@@ -389,11 +389,11 @@ pub mod shells {
 
     /// The blue appliance: windows punched straight into the chassis at a
     /// 60.8px pitch, with a full-height carrier rail the chassis itself
-    /// draws. Reads [`crate::shells::slide_rule::metrics`].
-    pub fn slide_rule() -> ShellMetrics {
+    /// draws. Reads [`crate::chassis::slide_rule::metrics`].
+    pub fn slide_rule() -> ChassisMetrics {
         use slide_rule::metrics as m;
         use slide_rule::pager as p;
-        ShellMetrics {
+        ChassisMetrics {
             bank_padding: m::BANK_PADDING,
             top_padding: m::TOP_PADDING,
             bottom_padding: m::BOTTOM_PADDING,
@@ -421,11 +421,11 @@ pub mod shells {
     /// Fifteen rows of heavy toggle switches in recessed wells. No selector
     /// rail anywhere on the panel: the thrown switch is the whole mark, so
     /// there is no track constant to read. Reads
-    /// [`crate::shells::switchboard::metrics`].
-    pub fn switchboard() -> ShellMetrics {
+    /// [`crate::chassis::switchboard::metrics`].
+    pub fn switchboard() -> ChassisMetrics {
         use switchboard::metrics as m;
         use switchboard::pager as p;
-        ShellMetrics {
+        ChassisMetrics {
             bank_padding: m::BANK_PADDING,
             top_padding: m::TOP_PADDING,
             bottom_padding: m::BOTTOM_PADDING,
@@ -437,7 +437,7 @@ pub mod shells {
             min_row_height: m::MIN_ROW_HEIGHT,
             // No track anywhere on this panel: the thrown switch is the
             // mark. `m::TRACK_WIDTH` does not exist -- the bare module
-            // declares no such constant for this shell either.
+            // declares no such constant for this chassis either.
             track_width: 0,
             chassis_carries_track: false,
             track_x: m::BANK_PADDING,
@@ -453,9 +453,9 @@ pub mod shells {
         }
     }
 
-    /// The pager rail across the bank's foot, the one shell measure the
+    /// The pager rail across the bank's foot, the one chassis measure the
     /// row-count settle needs that is not the bank's own. Restates
-    /// [`crate::shells::switchboard::metrics::PAGER_HEIGHT`] under the name
+    /// [`crate::chassis::switchboard::metrics::PAGER_HEIGHT`] under the name
     /// this composer's callers use.
     pub const SWITCHBOARD_PAGER_HEIGHT: i32 = switchboard::metrics::PAGER_HEIGHT;
 }

@@ -2,7 +2,7 @@
 # user's config file on the other, and the resolution rule from
 # docs/config.md between them. A key's value is the file's if the file
 # pins it, otherwise the value its table's base gives it (the built-in
-# screen `[screen] name` picks, the kit `[chassis] shell` picks), otherwise
+# screen `[screen] name` picks, the kit `[chassis] name` picks), otherwise
 # the shipped default.
 #
 # The schema - defaults, built-in screens, chassis kits, enum value lists,
@@ -28,7 +28,7 @@ source [file join [file dirname [info script]] tomledit-1.1.tm]
 namespace eval ::rcsettings::model {
     namespace export init load path set_path text reload \
         effective effective_raw base base_raw pinned screen_name \
-        set_value set_values reset switch_screen shell set_shell default_config_path \
+        set_value set_values reset switch_screen chassis set_chassis default_config_path \
         ssh_default ssh_hosts row_spec set_ssh_default add_ssh_host \
         remove_ssh_host set_ssh_host \
         load_schema shipped has_default table_keys screen_names has_screen \
@@ -56,7 +56,7 @@ namespace eval ::rcsettings::model {
     # table of the config file: it is what one `[[ssh.host]]` row's fields
     # fall back to. Built-in screens arrive with every field resolved, one
     # row per screen in the dump's own order; the chassis kits likewise, one
-    # row per shell.
+    # row per chassis.
 
     variable Defaults [dict create]
     variable Screens [dict create]
@@ -68,10 +68,10 @@ namespace eval ::rcsettings::model {
     # screen name -> its file's name, from each group's parallel `files`.
     variable Files [dict create]
     variable Kits [dict create]
-    # The keys the OSD chassis (`shown = false`) lays over its shell's kit:
+    # The keys the OSD chassis (`shown = false`) lays over the kit:
     # the dump's `[osd_kit]`, raw.
     variable OsdKit [dict create]
-    # Shell row entry -> description: each shell, and `OSD`.
+    # Chassis row entry -> description: each chassis, and `OSD`.
     variable ChassisDescriptions [dict create]
     variable Values [dict create]
     variable Fonts {}
@@ -130,7 +130,7 @@ namespace eval ::rcsettings::model {
         }
         set Kits [dict create]
         foreach entry [dict get $parsed arrays chassis_kits] {
-            dict set Kits [::tomledit::plain [dict get $entry shell]] $entry
+            dict set Kits [::tomledit::plain [dict get $entry name]] $entry
         }
         set OsdKit [dict get $parsed tables osd_kit]
         set ChassisDescriptions [dict create]
@@ -225,7 +225,7 @@ namespace eval ::rcsettings::model {
         return ""
     }
 
-    # What the dump says of a Shell row entry, or "" for one it says nothing
+    # What the dump says of a Chassis row entry, or "" for one it says nothing
     # of (an older binary's dump carries no descriptions).
     proc chassis_description {name} {
         variable ChassisDescriptions
@@ -240,13 +240,13 @@ namespace eval ::rcsettings::model {
         return [dict exists $Screens $name]
     }
 
-    # The chassis table a shell comes with, every key resolved.
-    proc kit {shell} {
+    # The chassis table a kit comes with, every key resolved.
+    proc kit {name} {
         variable Kits
-        if {![dict exists $Kits $shell]} {
-            error "no chassis kit for shell \"$shell\""
+        if {![dict exists $Kits $name]} {
+            error "no chassis kit for \"$name\""
         }
-        return [dict get $Kits $shell]
+        return [dict get $Kits $name]
     }
 
     # The bundled catalogue: {catalogue_key display_name pixel_size
@@ -509,7 +509,7 @@ namespace eval ::rcsettings::model {
 
     # The raw value a key falls back to when the file does not pin it. A
     # screen key falls back to the named screen's, a chassis key to the
-    # kit of the named shell, and the two never reach into each other. A
+    # kit of the named chassis, and the two never reach into each other. A
     # selector matching nothing built in falls back to the shipped default,
     # which is what the loader does with a name the user made up. Under the
     # OSD chassis, a key of `[osd_kit]` falls back to its value instead.
@@ -522,13 +522,13 @@ namespace eval ::rcsettings::model {
             if {[dict exists $Screens $name $key]} {
                 return [dict get $Screens $name $key]
             }
-        } elseif {$table eq "chassis" && $key ne "shell"} {
+        } elseif {$table eq "chassis" && $key ne "name"} {
             if {[dict exists $OsdKit $key] && [effective chassis shown] ne "true"} {
                 return [dict get $OsdKit $key]
             }
-            set shell [selected chassis shell]
-            if {[dict exists $Kits $shell $key]} {
-                return [dict get $Kits $shell $key]
+            set name [selected chassis name]
+            if {[dict exists $Kits $name $key]} {
+                return [dict get $Kits $name $key]
             }
         }
         return [shipped $table $key]
@@ -616,28 +616,28 @@ namespace eval ::rcsettings::model {
         return [commit $text]
     }
 
-    # The Shell row's value: the shell, or `OSD` while no chassis is drawn.
-    proc shell {} {
+    # The Chassis row's value: the chassis, or `OSD` while none is drawn.
+    proc chassis {} {
         expr {[effective chassis shown] eq "true"
-            ? [effective chassis shell] : "OSD"}
+            ? [effective chassis name] : "OSD"}
     }
 
-    # Choosing a shell shows its kit whole: `[chassis]` loses every key
-    # this tool knows and the shell moves, in one write. `OSD` takes the
+    # Choosing a chassis shows its kit whole: `[chassis]` loses every key
+    # this tool knows and the name moves, in one write. `OSD` takes the
     # chassis away and leaves the rest of the table as it is, so choosing a
-    # shell again is what brings a kit back.
-    proc set_shell {shell} {
+    # chassis again is what brings a kit back.
+    proc set_chassis {name} {
         set text [edit_base]
-        if {$shell eq "OSD"} {
+        if {$name eq "OSD"} {
             return [commit [::tomledit::put $text chassis.shown false]]
         }
-        kit $shell
+        kit $name
         foreach key [table_keys chassis] {
             set text [::tomledit::del $text chassis.$key]
         }
-        if {$shell ne [::tomledit::plain [shipped chassis shell]]} {
-            set text [::tomledit::put $text chassis.shell \
-                [::tomledit::format_value string $shell]]
+        if {$name ne [::tomledit::plain [shipped chassis name]]} {
+            set text [::tomledit::put $text chassis.name \
+                [::tomledit::format_value string $name]]
         }
         return [commit $text]
     }

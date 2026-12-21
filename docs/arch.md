@@ -23,7 +23,7 @@ One process holds one `wgpu` device and a `winit` window. Inside it:
 | `term` | Everything that is a terminal and nothing that is a window: the session, the PTY loop, the grid read-back seam, the DCS tap, the glyph atlas, selection, hotspots, and the pointer distortion math. |
 | `crt-render` | The pass graph, the persistence feedback pass inside it, and materialising the preset and shader bodies into the cache directory. |
 | `gpu` | The wgpu device concerns every crate shares: the feature set a device is created with, the offscreen target and its readback, and, for tests only, the machine-wide device lock. |
-| `chassis` | The chassis: bank geometry, shells, channel displays, the procedural metal, and the furniture drawn over it as descriptions. It holds no device and draws nothing. |
+| `chassis` | The chassis: bank geometry, the three chassis, channel displays, the procedural metal, and the furniture drawn over it as descriptions. It holds no device and draws nothing. |
 | `tmux-cc` | The control-mode protocol codec, and nothing else. Session and window policy live with the gateway that uses it. |
 | `app` | The process: command line, window host, single-instance arbitration, input, crash logger, and the tmux gateway. |
 | `xtask` | The evaluation harness and the packaging targets. |

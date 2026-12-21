@@ -12,7 +12,7 @@
 //!   + right_padding`
 //! - `content_x = bank_padding + (lane_in_chassis ? 0 : track_width) +
 //!   track_gap`
-//! - `track_width` and `track_gap` are the shell's only under the pointer law
+//! - `track_width` and `track_gap` are the chassis's only under the pointer law
 //! - `width_for_units(n) = round(lamp_cell_width * (n + 2 * side_pad_cells) *
 //!   dot_pitch)`
 //! - the well takes what the bank leaves
@@ -21,7 +21,7 @@
 //! - `rows_visible`'s settle arithmetic
 
 use chassis::bank::ChannelIndicator;
-use chassis::metrics::{shells, LedMetrics, TapeMetrics};
+use chassis::metrics::{chassis as chassis_metrics, LedMetrics, TapeMetrics};
 use chassis::{BankGeometry, WindowLayout};
 
 /// At the settings' own defaults (pitch 1.5, one side-pad cell each end)
@@ -43,7 +43,7 @@ const WINDOW_SIZES: [(f64, f64); 6] = [
 
 fn stock_bank() -> BankGeometry {
     BankGeometry::new(
-        &shells::annunciator(),
+        &chassis_metrics::annunciator(),
         &LedMetrics::default(),
         12,
         ChannelIndicator::Glow,
@@ -123,12 +123,12 @@ fn rows_per_page_at_sampled_window_heights() {
 }
 
 #[test]
-fn every_shell_and_display_at_every_character_count_that_matters() {
-    // Per shell, under the glow law the stock profiles all ask for.
+fn every_chassis_and_display_at_every_character_count_that_matters() {
+    // Per chassis, under the glow law the stock profiles all ask for.
     // Character counts: the LED floor, the default, and two wider ones.
-    let annunciator = shells::annunciator();
-    let slide_rule = shells::slide_rule();
-    let switchboard = shells::switchboard();
+    let annunciator = chassis_metrics::annunciator();
+    let slide_rule = chassis_metrics::slide_rule();
+    let switchboard = chassis_metrics::switchboard();
     let led = LedMetrics::default();
 
     for n in [8, 12, 20, 40] {
@@ -180,21 +180,21 @@ fn every_shell_and_display_at_every_character_count_that_matters() {
 }
 
 #[test]
-fn the_pointer_law_at_every_shell() {
-    // Three shells, three different answers, and the third is the one worth
+fn the_pointer_law_at_every_chassis() {
+    // Three chassis, three different answers, and the third is the one worth
     // having a test for.
     let led = LedMetrics::default();
     let strip = led_strip_width(12);
 
     // The annunciator declares a 14px rail and no chassis lane, so the bank
     // cuts one out of the rows and puts a column gap beside it: 3 + 14 + 16.
-    let g = BankGeometry::new(&shells::annunciator(), &led, 12, ChannelIndicator::Pointer);
+    let g = BankGeometry::new(&chassis_metrics::annunciator(), &led, 12, ChannelIndicator::Pointer);
     assert_eq!(g.content_x, 33);
     assert_eq!(g.implicit_width, 33 + 46 + 16 + strip + 14);
 
     // The slide rule's rail is chassis furniture standing inside its own
     // shoulder, so the pointer law costs it nothing at all.
-    let g = BankGeometry::new(&shells::slide_rule(), &led, 12, ChannelIndicator::Pointer);
+    let g = BankGeometry::new(&chassis_metrics::slide_rule(), &led, 12, ChannelIndicator::Pointer);
     assert_eq!(g.content_x, 76);
     assert_eq!(g.implicit_width, 128 + strip);
 
@@ -202,9 +202,9 @@ fn the_pointer_law_at_every_shell() {
     // A profile that asked for the pointer law anyway would still get a gap
     // beside the rail that is not there: `track_gap` is conditioned on the
     // law and on the chassis lane, not on the rail having a width. Recorded
-    // rather than corrected: no bundled profile pairs this shell with this
+    // rather than corrected: no bundled profile pairs this chassis with this
     // law, and quietly changing the behaviour here would be the worse trade.
-    let g = BankGeometry::new(&shells::switchboard(), &led, 12, ChannelIndicator::Pointer);
+    let g = BankGeometry::new(&chassis_metrics::switchboard(), &led, 12, ChannelIndicator::Pointer);
     assert_eq!(g.track_width, 0);
     assert_eq!(g.track_gap, 18);
     assert_eq!(g.content_x, 8 + 18);
@@ -213,17 +213,17 @@ fn the_pointer_law_at_every_shell() {
 
 #[test]
 fn the_minimum_window_holds_the_bank_and_the_least_screen() {
-    // The hint every shell must carry, for each bundled shell at the
+    // The hint every chassis must carry, for each bundled chassis at the
     // default character count, measured against the bare tube's floor: a
     // host that has resolved a font hands in its own, and the composition is
     // the same addition either way.
     let led = LedMetrics::default();
-    for (shell, indicator, expected) in [
-        (shells::annunciator(), ChannelIndicator::Glow, 184),
-        (shells::slide_rule(), ChannelIndicator::Glow, 233),
-        (shells::switchboard(), ChannelIndicator::Switch, 330),
+    for (chassis, indicator, expected) in [
+        (chassis_metrics::annunciator(), ChannelIndicator::Glow, 184),
+        (chassis_metrics::slide_rule(), ChannelIndicator::Glow, 233),
+        (chassis_metrics::switchboard(), ChannelIndicator::Switch, 330),
     ] {
-        let g = BankGeometry::new(&shell, &led, 12, indicator);
+        let g = BankGeometry::new(&chassis, &led, 12, indicator);
         assert_eq!(g.implicit_width, expected);
         assert_eq!(
             chassis::layout::min_inner_size(g.implicit_width, (320, 240)),

@@ -36,7 +36,7 @@
 //! layers separate is the reason this crate exists at all.
 //!
 //! The bezel is the one exception to that separation. Pass 3 carries the
-//! screen's own moulding for a bare tube and the shell's bezel for a window
+//! screen's own moulding for a bare tube and the chassis's bezel for a window
 //! standing inside a chassis, picking between the two for that slot in a
 //! single expression; both bodies distort their own coordinates the way the
 //! glass does, which is how a bezel hugs a curved tube. See

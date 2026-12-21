@@ -37,7 +37,7 @@ namespace eval ::rcsettings::ui::form {
     #
     # The screen and the chassis are chosen separately, so each has a tab:
     # the screen picker governs every group of the Screen tab and nothing
-    # else, and the Shell row heads the Chassis tab. The font size and the
+    # else, and the Chassis row heads the Chassis tab. The font size and the
     # bank's width are the user's and no choice moves them; they sit where
     # people look for them.
     #
@@ -50,8 +50,8 @@ namespace eval ::rcsettings::ui::form {
     #
     # `frame.` names the moulding around the glass, which is the chassis's
     # while one is drawn and the screen's own while none is: one group, whose
-    # rows write whichever of the two is showing (`row_table`). The Shell
-    # row offers `OSD` beside the shells, which is `chassis.shown`, and
+    # rows write whichever of the two is showing (`row_table`). The Chassis
+    # row offers `OSD` beside the chassis names, which is `chassis.shown`, and
     # under it the chosen one's description.
     variable Layout {
         screen {
@@ -93,7 +93,7 @@ namespace eval ::rcsettings::ui::form {
         chassis {
             {
                 {Chassis Style and bank} {
-                    chassis.shell             shell "Shell"             {}
+                    chassis.name              chassis "Chassis"           {}
                     chassis.channel_indicator enum  "Channel indicator" {}
                     chassis.channel_display   enum  "Channel display"   {}
                     chassis.bank_font_name    font  "Bank font"         {bitmap}
@@ -397,7 +397,7 @@ proc ::rcsettings::ui::form::wheel {canvas delta} {
 # has no number of its own, and the reset arrow. Five columns for every row of
 # every group, so the controls line up down the page. Returns the number of
 # grid lines the row took, which is two for a font row with a choice of lists
-# and for the Shell row with its description, and one for every other.
+# and for the Chassis row with its description, and one for every other.
 proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
     variable Rows
     variable Order
@@ -522,7 +522,7 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
                 [list ::rcsettings::ui::form::on_pick $id]
             dict set row names [dict keys $arg]
         }
-        enum - choice - shell {
+        enum - choice - chassis {
             # `enum` is a key the schema states as an enum, and its names
             # come from the dump's own list. `choice` is a key of ordinary
             # type whose usable values are a convention rather than a
@@ -531,7 +531,7 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
             # take any value of.
             set names [expr {$kind eq "choice" ? $arg
                 : [::rcsettings::model::enum $key]}]
-            if {$kind eq "shell"} { lappend names OSD }
+            if {$kind eq "chassis"} { lappend names OSD }
             set w $g.ctl_$key
             ttk::combobox $w -state readonly -values $names -exportselection 0
             bind $w <<ComboboxSelected>> \
@@ -608,7 +608,7 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
         bool {
             grid $w -row $r -column 1 -columnspan 3 -sticky w -pady 1
         }
-        enum - shell - named - font {
+        enum - chassis - named - font {
             # A font row with a choice of lists has the choice on the
             # label's line and the menu on the line below.
             set line $r
@@ -649,7 +649,7 @@ proc ::rcsettings::ui::form::build_row {g r table key kind label arg page} {
     grid $reset -row $r -column 4 -sticky e
     set lines [expr {[dict exists $row kinds] ? 2 : 1}]
 
-    if {$kind eq "shell"} {
+    if {$kind eq "chassis"} {
         # The chosen chassis's description in a frame titled with its name,
         # as the screen picker shows a screen that has no picture, wrapped
         # to the width the row's columns give it. The frame is as tall as
@@ -863,19 +863,19 @@ proc ::rcsettings::ui::form::row_table {row} {
         ? "chassis" : "screen"}
 }
 
-# The Shell row stands for two keys, so it is pinned when either is.
-proc ::rcsettings::ui::form::shell_pinned {} {
-    expr {[::rcsettings::model::pinned chassis shell]
+# The Chassis row stands for two keys, so it is pinned when either is.
+proc ::rcsettings::ui::form::chassis_pinned {} {
+    expr {[::rcsettings::model::pinned chassis name]
         || [::rcsettings::model::pinned chassis shown]}
 }
 
-# A shell brings its kit, so the shell row's write moves every chassis row
+# A chassis brings its kit, so the chassis row's write moves every chassis row
 # and the whole page is repainted after it.
 proc ::rcsettings::ui::form::set_value {id value} {
     variable Rows
     set row [dict get $Rows $id]
-    if {[dict get $row kind] eq "shell"} {
-        if {[write $id [list ::rcsettings::model::set_shell $value]]} {
+    if {[dict get $row kind] eq "chassis"} {
+        if {[write $id [list ::rcsettings::model::set_chassis $value]]} {
             refresh_all
         }
         return
@@ -902,10 +902,10 @@ proc ::rcsettings::ui::form::on_reset {id} {
         if {[llength $keys]} { say "screen.[join $keys { and screen.}] reset" }
         return
     }
-    if {[dict get $row kind] eq "shell"} {
-        if {![shell_pinned]} { return }
+    if {[dict get $row kind] eq "chassis"} {
+        if {![chassis_pinned]} { return }
         set_value $id [expr {[::rcsettings::model::base chassis shown] eq "true"
-            ? [::rcsettings::model::base chassis shell] : "OSD"}]
+            ? [::rcsettings::model::base chassis name] : "OSD"}]
     } elseif {![::rcsettings::model::pinned $table $key]} {
         return
     } elseif {![write $id [list ::rcsettings::model::reset $table $key]]} {
@@ -1131,9 +1131,9 @@ proc ::rcsettings::ui::form::refresh_row {id} {
         return
     }
     set pinned [::rcsettings::model::pinned $table $key]
-    if {[dict get $row kind] eq "shell"} {
-        set value [::rcsettings::model::shell]
-        set pinned [shell_pinned]
+    if {[dict get $row kind] eq "chassis"} {
+        set value [::rcsettings::model::chassis]
+        set pinned [chassis_pinned]
     }
 
     incr Repainting
@@ -1230,7 +1230,7 @@ proc ::rcsettings::ui::form::refresh_row {id} {
                 }
                 [dict get $row readout] configure -text ""
             }
-            enum - choice - shell {
+            enum - choice - chassis {
                 # A name the list does not carry is what the file says, and
                 # is shown as it is.
                 set i [lsearch -exact [dict get $row names] $value]
@@ -1267,7 +1267,7 @@ proc ::rcsettings::ui::form::refresh_row {id} {
     [dict get $row reset] state [expr {$pinned ? "!disabled" : "disabled"}]
     variable BankRows
     if {$id in $BankRows} {
-        $w state [expr {[::rcsettings::model::shell] eq "OSD"
+        $w state [expr {[::rcsettings::model::chassis] eq "OSD"
             ? "disabled" : "!disabled"}]
     }
 }

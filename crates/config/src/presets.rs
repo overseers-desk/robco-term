@@ -3,7 +3,7 @@
 //! A screen is everything behind the glass, a chassis is what it stands in,
 //! and the two are chosen independently: any screen can sit in any chassis.
 //! The config file's `[screen] name` picks the screen its `[screen]` table
-//! is a diff against, and `[chassis] shell` picks the kit its `[chassis]`
+//! is a diff against, and `[chassis] name` picks the kit its `[chassis]`
 //! table is a diff against.
 //!
 //! A screen file is one `[screen]` table: its `name`, an optional `weight`,
@@ -17,17 +17,17 @@
 //! `weight` comes first, a file with none after those with one, by file
 //! name. The first screen of the first group is the default screen.
 //!
-//! A chassis kit is everything one shell comes with: its channel indicator,
-//! its channel display, its bezel and its bank face. Each shell, and the
+//! A chassis kit is everything one chassis comes with: its channel indicator,
+//! its channel display, its bezel and its bank face. Each chassis, and the
 //! OSD that `shown = false` is, has a one-line description, which the
-//! settings window shows where its Shell row offers it.
+//! settings window shows where its Chassis row offers it.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use toml_edit::DocumentMut;
 
-use crate::schema::{ChannelDisplay, ChannelIndicator, ChassisSettings, ScreenSettings, Shell};
+use crate::schema::{ChannelDisplay, ChannelIndicator, ChassisSettings, ScreenSettings, ChassisName};
 
 mod embedded {
     include!(concat!(env!("OUT_DIR"), "/screens.rs"));
@@ -121,12 +121,12 @@ pub fn default_screen() -> ScreenSettings {
     groups()[0].screens[0].clone()
 }
 
-/// The kit `shell` comes with.
-pub fn chassis_kit(shell: Shell) -> ChassisSettings {
+/// The kit `chassis` comes with.
+pub fn chassis_kit(chassis: ChassisName) -> ChassisSettings {
     chassis_kits()
         .into_iter()
-        .find(|kit| kit.shell == shell)
-        .expect("chassis_kits() carries one kit per shell")
+        .find(|kit| kit.name == chassis)
+        .expect("chassis_kits() carries one kit per chassis")
 }
 
 /// A heading the built-in screens are offered under, and its screens in
@@ -248,12 +248,12 @@ fn parse(text: &str) -> DocumentMut {
         .unwrap_or_else(|e| panic!("built-in screen file: {e}\n{text}"))
 }
 
-/// One kit per shell, Annunciator first.
+/// One kit per chassis, Annunciator first.
 pub fn chassis_kits() -> Vec<ChassisSettings> {
     vec![
         ChassisSettings {
             shown: true,
-            shell: Shell::Annunciator,
+            name: ChassisName::Annunciator,
             channel_indicator: ChannelIndicator::Glow,
             channel_display: ChannelDisplay::Led,
             frame_size: 0.3,
@@ -264,7 +264,7 @@ pub fn chassis_kits() -> Vec<ChassisSettings> {
         },
         ChassisSettings {
             shown: true,
-            shell: Shell::SlideRule,
+            name: ChassisName::SlideRule,
             channel_indicator: ChannelIndicator::Pointer,
             channel_display: ChannelDisplay::Led,
             frame_size: 0.7,
@@ -275,7 +275,7 @@ pub fn chassis_kits() -> Vec<ChassisSettings> {
         },
         ChassisSettings {
             shown: true,
-            shell: Shell::Switchboard,
+            name: ChassisName::Switchboard,
             channel_indicator: ChannelIndicator::Switch,
             channel_display: ChannelDisplay::Tape,
             frame_size: 0.2,
@@ -287,29 +287,29 @@ pub fn chassis_kits() -> Vec<ChassisSettings> {
     ]
 }
 
-/// What the settings window says of a shell where its Shell row offers it.
-pub fn shell_description(shell: Shell) -> &'static str {
-    match shell {
-        Shell::Annunciator => {
+/// What the settings window says of a chassis where its Chassis row offers it.
+pub fn chassis_description(chassis: ChassisName) -> &'static str {
+    match chassis {
+        ChassisName::Annunciator => {
             "A patinated plate of LED windows; the channel on screen glows hotter than the rest."
         }
-        Shell::SlideRule => {
+        ChassisName::SlideRule => {
             "Bare gunmetal with LED windows; a selector rides a rail to the channel on screen."
         }
-        Shell::Switchboard => {
+        ChassisName::Switchboard => {
             "Dark gunmetal with a toggle switch and a tape title per channel; the channel on screen has its switch thrown."
         }
     }
 }
 
-/// The name the settings window's Shell row gives `shown = false`: no
+/// The name the settings window's Chassis row gives `shown = false`: no
 /// chassis drawn, and the bank raised over the glass as the OSD bank.
 pub const OSD: &str = "OSD";
 
 /// The face the OSD chassis letters its bank in where the file names none:
 /// Unifont, a 16-pixel bitmap that carries Japanese among much else, with
 /// `UNIFONT_UPPER` behind it as the catalogue chains them. It stands over the
-/// `bank_font_name` of the kit the hidden shell names ([`crate::toml::resolve_bases`]).
+/// `bank_font_name` of the kit the hidden chassis names ([`crate::toml::resolve_bases`]).
 pub const OSD_BANK_FONT: &str = "UNIFONT";
 
 /// What the settings window says of the OSD. `Ctrl+Shift+B` is the shipped

@@ -17,12 +17,13 @@ the right. One row there is the user's own and moves with no choice: the
 font size, the Size row under Font.
 
 The **Chassis** tab is what the screen stands in. Its first group, Chassis
-Style and bank, is headed by the **Shell** row. Choosing a shell shows its
+Style and bank, is headed by the **Chassis** row. Choosing a chassis shows its
 kit whole: the channel indicator, channel display, bezel and bank font
-become the ones that shell comes with, and anything tuned on the last
-chassis goes. Its last choice, **none**, takes the chassis away
-(`chassis.shown`), and the rows that describe a bank grey out while it
-stands. The bank's width, LED characters, is the user's own and moves with
+become the ones that chassis comes with, and anything tuned on the last
+chassis goes. Its last choice, **OSD**, takes the chassis away
+(`chassis.shown = false`), and the channel indicator and channel display
+rows grey out while it stands; the bank font stays live, since the OSD bank
+is lettered in it. The bank's width, LED characters, is the user's own and moves with
 no choice. The **Moulding** group edits the frame that is showing, the
 chassis's bezel while one is drawn and the tube's own moulding while none
 is.

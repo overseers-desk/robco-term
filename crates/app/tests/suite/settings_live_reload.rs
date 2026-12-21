@@ -287,7 +287,7 @@ fn zero_config_launch_resolves_to_the_shipped_default() {
     assert_eq!(resolved.screen, expected.screen);
     assert_eq!(resolved.chassis, expected.chassis);
     assert_eq!(resolved.screen, config::presets::screen_presets()[0]);
-    assert_eq!(resolved.chassis.shell, config::Shell::Annunciator);
+    assert_eq!(resolved.chassis.name, config::ChassisName::Annunciator);
 }
 
 #[test]

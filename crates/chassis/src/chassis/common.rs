@@ -1,4 +1,4 @@
-//! What the three shells draw alike, held once rather than three times: the
+//! What the three chassis draw alike, held once rather than three times: the
 //! rectangle their anchors are measured in, the colour literal read, the
 //! lettering's measures, the numeral jitter and the screw head.
 
@@ -28,13 +28,13 @@ impl Rect {
     }
 }
 
-/// Every shell colour this crate reads through `rgb` is a hex colour
-/// literal (a shell's casting colour, and its chassis's/frame's base,
+/// Every chassis colour this crate reads through `rgb` is a hex colour
+/// literal (a chassis's casting colour, and its chassis's/frame's base,
 /// highlight, shadow, bezel and ridge colours), never a runtime-parsed
 /// string, so this goes through [`crate::color::hex_literal_to_color`]
 /// (divisor 255), not [`crate::color::str_to_color`] (divisor 256). See
 /// `crate::color`'s module doc for the rule both functions follow. Narrowed
-/// to the RGB triple the metal oracles take: every shell color below is
+/// to the RGB triple the metal oracles take: every chassis color below is
 /// opaque, so the alpha channel carries no information here.
 pub fn rgb(hex: &str) -> [f32; 3] {
     let c = hex_literal_to_color(hex);
@@ -42,7 +42,7 @@ pub fn rgb(hex: &str) -> [f32; 3] {
 }
 
 /// The natural width of one run of the platform's own sans face, which is
-/// what every shell's engraved lettering is set in.
+/// what every chassis's engraved lettering is set in.
 pub fn sans_width(text: &str, pixel_size: f64, letter_spacing: f64, bold: bool) -> f64 {
     let Some(data) = term::fonts::system::default_sans() else {
         return 0.0;
@@ -57,7 +57,7 @@ pub fn sans_width(text: &str, pixel_size: f64, letter_spacing: f64, bold: bool) 
 }
 
 /// The natural height of one stamped numeral's text, at the pixel size the
-/// shell strikes its numerals at. Iosevka in every shell: the numerals are
+/// chassis strikes its numerals at. Iosevka in every chassis: the numerals are
 /// the appliance's own stamping, not the user's face.
 pub fn numeral_line_height(pixel_size: f64) -> f64 {
     term::fonts::font_by_name("IOSEVKA", term::fonts::FontSource::Bundled)
@@ -127,7 +127,7 @@ impl Default for ScrewColors {
 }
 
 /// [`screw_head`] with the colours and the light direction the caller
-/// overrides, which is what every switchboard screw does: that shell turns its
+/// overrides, which is what every switchboard screw does: that chassis turns its
 /// screws from cold steel and lights them with its own casting's key.
 pub fn screw_head_with(
     size: f64,
@@ -250,7 +250,7 @@ mod tests {
     fn rgb_divides_by_255_like_a_hex_literal() {
         // The annunciator's casting colour is a hex colour literal, parsed
         // at /255, not a runtime-parsed string. Pinned again here since
-        // every shell color goes through this function.
+        // every chassis color goes through this function.
         let c = rgb("#16130f");
         assert!((c[0] - 0x16 as f32 / 255.0).abs() < 1e-6);
         assert!((c[1] - 0x13 as f32 / 255.0).abs() < 1e-6);

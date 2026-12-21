@@ -605,7 +605,7 @@ pub struct TerminalSurface {
     /// close to it.
     chassis: Option<Chassis>,
     /// The profile the chassis was last measured for, so a redraw can tell
-    /// whether the lamp font or the shell moved. Re-measuring reads a font
+    /// whether the lamp font or the chassis moved. Re-measuring reads a font
     /// face, which is not a per-frame cost worth paying for nothing.
     chassis_cfg: Config,
     /// The seam took the press that is still down, so the release and the

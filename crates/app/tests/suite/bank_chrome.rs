@@ -6,7 +6,7 @@
 //! the picture passes through, it goes on afterwards. Two things follow, and
 //! both are checked here on real GPU pixels:
 //!
-//! - the column's own rectangle carries the shell's metal, matching
+//! - the column's own rectangle carries the chassis's metal, matching
 //!   `oracle::chassis_metal` at sampled points, which is only true if
 //!   the two sizes went into the mount the right way round (the drawn rectangle
 //!   is the bank's, `viewport_size` is the screen well's; see `app::chrome`);
@@ -603,19 +603,19 @@ fn the_furniture_lands_on_the_casting_and_still_leaves_the_glass_untouched() {
     }
 }
 
-/// The switchboard over tape: a shell with no plate at all, and a label whose
+/// The switchboard over tape: a chassis with no plate at all, and a label whose
 /// letters are on the strip.
 #[test]
-fn the_tape_shell_stamps_its_label_and_screws_on_no_plate() {
+fn the_tape_chassis_stamps_its_label_and_screws_on_no_plate() {
     let mut cfg = Config::default();
-    cfg.chassis.shell = config::Shell::Switchboard;
+    cfg.chassis.name = config::ChassisName::Switchboard;
     cfg.chassis.channel_display = config::ChannelDisplay::Tape;
     cfg.chassis.channel_indicator = config::ChannelIndicator::Switch;
     let chassis = Chassis::from_config(&cfg, f64::from(WINDOW_W), f64::from(WINDOW_H));
     let bank = chassis.bank_width();
     let pieces = chassis.furniture(&titled(4, "channel-1"));
-    // The switchboard shell has no plate region on the casting and no
-    // screws on it either, so the first piece is already a row. This shell's
+    // The switchboard chassis has no plate region on the casting and no
+    // screws on it either, so the first piece is already a row. This chassis's
     // row is four: its own `plate_metal` plate, the painting that stands on it
     // (rivets, numeral, switch well), the tape kit's painted slot, and the
     // label lying in it.

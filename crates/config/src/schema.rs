@@ -190,7 +190,7 @@ pub enum ChannelDisplay {
 /// literals exactly (`"slide-rule"`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum Shell {
+pub enum ChassisName {
     Annunciator,
     SlideRule,
     Switchboard,
@@ -206,7 +206,7 @@ pub struct ChassisSettings {
     pub shown: bool,
     /// Which kit paints the body, and the kit the rest of the table is a
     /// diff against ([`crate::presets::chassis_kit`]).
-    pub shell: Shell,
+    pub name: ChassisName,
     pub channel_indicator: ChannelIndicator,
     pub channel_display: ChannelDisplay,
     pub frame_size: f64,
@@ -253,10 +253,10 @@ impl Default for ScreenSettings {
 }
 
 impl Default for ChassisSettings {
-    /// The Annunciator kit, the chassis a file with no `[chassis] shell`
+    /// The Annunciator kit, the chassis a file with no `[chassis] name`
     /// stands in.
     fn default() -> Self {
-        crate::presets::chassis_kit(Shell::Annunciator)
+        crate::presets::chassis_kit(ChassisName::Annunciator)
     }
 }
 

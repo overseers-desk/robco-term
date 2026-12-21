@@ -3,7 +3,7 @@ name = "robco-chassis"
 version.workspace = true
 edition = "2021"
 rust-version = "1.93.1"
-description = "RobCo Terminal chassis chrome: what the curved screen is set into. The bank frame's geometry contract, the seam drag that resizes the screen region, the three shells' fixed measures and drawing recipes, the LED and tape channel displays, and the procedural metal shaders the casting is poured from. Per R0(a) this chrome sits outside the CRT chain and composites over its output rather than running through it."
+description = "RobCo Terminal chassis chrome: what the curved screen is set into. The bank frame's geometry contract, the seam drag that resizes the screen region, the three chassis' fixed measures and drawing recipes, the LED and tape channel displays, and the procedural metal shaders the casting is poured from. Per R0(a) this chrome sits outside the CRT chain and composites over its output rather than running through it."
 license = "MIT"
 publish = false
 
@@ -12,7 +12,7 @@ name = "chassis"
 path = "src/lib.rs"
 
 [dependencies]
-# The profile's own choices (which shell, which display, how the channel on
+# The profile's own choices (which chassis, which display, how the channel on
 # screen is marked, how many characters the strips hold) arrive as typed
 # settings.
 robco-config = { path = "../config" }

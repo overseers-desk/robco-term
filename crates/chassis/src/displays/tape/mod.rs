@@ -54,7 +54,7 @@ pub fn slot_color() -> Rgba {
 
 /// The recessed well the tape lies in.
 ///
-/// The punched-panel vocabulary the blue shell's rows already speak: dark
+/// The punched-panel vocabulary the blue chassis's rows already speak: dark
 /// under the top lip where the room cannot reach, the far wall catching the
 /// light along the bottom, the left wall falling dark with the key leaning
 /// that way and the right one catching a little of it. The three walls are

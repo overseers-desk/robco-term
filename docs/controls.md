@@ -101,7 +101,7 @@ connection's question stands on, or lands on that channel's slot.
 ## The OSD bank
 
 With the OSD chassis (`chassis.shown = false` in [config.md](config.md),
-or the Shell row's `OSD` in the settings window), no bank stands beside
+or the Chassis row's `OSD` in the settings window), no bank stands beside
 the glass. `Ctrl`+`Shift`+`B` raises one page of it
 over the glass instead, as an on-screen display: a column on a dark plate,
 against the left edge of the text. The glass keeps its full size, and the

@@ -10,10 +10,10 @@ use crate::paint::{Align, Face, Painting, RectOp, Stop, TextOp};
 
 use super::common::{jitter, numeral_line_height, rgb, sans_width, Rect};
 
-/// This shell's fixed geometry, field for field.
+/// This chassis's fixed geometry, field for field.
 ///
-/// The crate's one home for these numbers: [`crate::metrics::shells::annunciator`]
-/// composes these same constants into the `ShellMetrics` the bank reads,
+/// The crate's one home for these numbers: [`crate::metrics::chassis::annunciator`]
+/// composes these same constants into the `ChassisMetrics` the bank reads,
 /// rather than restating them, and `tests/suite/metrics_homes.rs` pins that
 /// composition as a regression check. A correction to any of these numbers
 /// belongs here and only here.
@@ -32,19 +32,19 @@ pub mod metrics {
     pub const STRIP_PADDING: i32 = 4;
     /// Pins the window pitch at 45 (43 + `ROW_SPACING`).
     pub const MIN_ROW_HEIGHT: i32 = 43;
-    /// No selector lane on this shell, but the field is always present in
+    /// No selector lane on this chassis, but the field is always present in
     /// the contract.
     pub const TRACK_WIDTH: i32 = 14;
     pub const CASTING_LIGHT_DIR: [f32; 2] = [0.8, -0.6];
     pub const CASTING_COLOR: &str = "#16130f";
 }
 
-/// This shell's pager measures, the ones the bank's foot needs.
+/// This chassis's pager measures, the ones the bank's foot needs.
 ///
 /// A second concern gets a second home: the metrics above say nothing about
 /// the pager, and the bank's foot reads the pager's height off the loaded
 /// item, so the height is this file's word.
-/// [`crate::metrics::shells::annunciator`] composes these into `ShellMetrics`
+/// [`crate::metrics::chassis::annunciator`] composes these into `ChassisMetrics`
 /// without restating them.
 pub mod pager {
     use super::{legend_widths, KEY_GAP, KEY_WIDTH, MIDDLE, SCREW_SHOULDER};
@@ -56,7 +56,7 @@ pub mod pager {
     pub const STACKED_HEIGHT: f64 = NATURAL_HEIGHT + 16.0;
     /// No counter stands between the keys, so each half is a key.
     pub const KEY_SHARE: f64 = 0.5;
-    /// This shell states no `squeeze`: every measure in it is a constant, so
+    /// This chassis states no `squeeze`: every measure in it is a constant, so
     /// a narrow lane shrinks nothing. Zero is the composed shape's way of
     /// saying "reads no width".
     pub const SQUEEZE_SPAN: f64 = 0.0;
@@ -158,7 +158,7 @@ mod row {
 /// lamps sit in.
 ///
 /// `row` is the row's own size, which is the bank's content lane by the
-/// shell's row height; `display_rect` is the window's rectangle, in that
+/// chassis's row height; `display_rect` is the window's rectangle, in that
 /// same row's coordinates, so this painting is placed at the row's own
 /// rectangle and nothing inside it needs to know where the bank sits.
 ///
@@ -181,7 +181,7 @@ pub fn row_furniture(
     let j = jitter(numeral) as f32;
 
     // The numeral lane is as wide as the plate left of the window less the
-    // shell's gap, its height the line's own, centred in the row; the two
+    // chassis's gap, its height the line's own, centred in the row; the two
     // text strikes are right-aligned in it, the shadow struck two pixels
     // down and right of the lit face.
     let lane_w = display_rect.x - metrics::COLUMN_GAP as f64;

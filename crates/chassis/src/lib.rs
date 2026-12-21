@@ -9,7 +9,7 @@
 //!
 //! # What lives where
 //!
-//! - [`metrics`]: the two measure contracts. A shell declares its fixed
+//! - [`metrics`]: the two measure contracts. A chassis declares its fixed
 //!   furniture; a display declares how it quantises its own width.
 //! - [`bank`]: the channel bank's measures, and the one number the rest of the
 //!   window turns on: [`bank::BankGeometry::implicit_width`].
@@ -28,7 +28,7 @@
 //! - [`displays`]: the two channel-display kits, LED and tape: the raster
 //!   each one composes over `term::fonts::led`'s proven glyphs, and the
 //!   appearance mapping that colours it.
-//! - [`shells`]: the three shells themselves: each one's fixed geometry and
+//! - [`chassis`]: the three chassis themselves: each one's fixed geometry and
 //!   its drawing recipe, i.e. which regions it paints and with which of the
 //!   three metals.
 //!
@@ -38,7 +38,7 @@
 //! which is the one piece of chassis inside the curvature and so is a `.slang`
 //! the chain mounts. `shaders/wgsl/` carries everything drawn after it:
 //! `chassis_metal` (the casting under the bank), `plate_metal` (the raised
-//! plate a shell screws over it), `led_matrix` and `tape_label` (the two
+//! plate a chassis screws over it), `led_matrix` and `tape_label` (the two
 //! channel displays), and `vector` (the drawn furniture). Those five are
 //! function bodies with no bindings and no entry points, so the host that
 //! concatenates them decides what they read.
@@ -49,12 +49,12 @@
 //! once. Every window size, and every settings change that touches any of it:
 //!
 //! 1. Build the display's [`metrics::DisplayMetrics`] from the profile.
-//! 2. Build the [`bank::BankGeometry`] from shell metrics, display metrics, the
+//! 2. Build the [`bank::BankGeometry`] from chassis metrics, display metrics, the
 //!    character count and the indicator law. Its `implicit_width` is the bank's
 //!    footprint.
 //! 3. Build the [`layout::WindowLayout`] from the window size and that width.
 //! 4. Draw: the chain's own uniforms over the well, completed by
-//!    [`frame::frame_params`] when the shell's bezel is its body, and
+//!    [`frame::frame_params`] when the chassis's bezel is its body, and
 //!    [`frame::chassis_params`] over the bank column.
 //! 5. Hand [`chassis::Chassis::opening_bank`] to
 //!    `app::window_host::WindowHost::set_bank_width`, so a window opened next is sized
@@ -94,43 +94,42 @@ pub mod paint;
 pub mod params;
 pub mod seam;
 pub mod shaders;
-pub mod shells;
 pub mod strip;
 
 pub use bank::{BankGeometry, ChannelIndicator};
 pub use chassis::{Chassis, Display, SeamUpdate};
 pub use furniture::{Pass, Piece, PieceParams, StripHit};
 pub use layout::{Rect, WindowLayout};
-pub use metrics::{DisplayMetrics, LedMetrics, ShellMetrics, TapeMetrics};
+pub use metrics::{DisplayMetrics, LedMetrics, ChassisMetrics, TapeMetrics};
 pub use seam::{SeamContext, SeamCursor, SeamDrag};
 pub use strip::{BankStrips, StripRow};
 
 use config::Config;
 
-/// The shell metrics the profile asks for.
-pub fn shell_metrics(cfg: &Config) -> ShellMetrics {
-    match cfg.chassis.shell {
-        config::Shell::Annunciator => metrics::shells::annunciator(),
-        config::Shell::SlideRule => metrics::shells::slide_rule(),
-        config::Shell::Switchboard => metrics::shells::switchboard(),
+/// The chassis metrics the profile asks for.
+pub fn chassis_metrics(cfg: &Config) -> ChassisMetrics {
+    match cfg.chassis.name {
+        config::ChassisName::Annunciator => metrics::chassis::annunciator(),
+        config::ChassisName::SlideRule => metrics::chassis::slide_rule(),
+        config::ChassisName::Switchboard => metrics::chassis::switchboard(),
     }
 }
 
 /// The bezel the profile asks for.
 pub fn frame_style(cfg: &Config) -> frame::FrameStyle {
-    match cfg.chassis.shell {
-        config::Shell::Annunciator => frame::styles::annunciator_frame(),
-        config::Shell::SlideRule => frame::styles::slide_rule_frame(),
-        config::Shell::Switchboard => frame::styles::switchboard_frame(),
+    match cfg.chassis.name {
+        config::ChassisName::Annunciator => frame::styles::annunciator_frame(),
+        config::ChassisName::SlideRule => frame::styles::slide_rule_frame(),
+        config::ChassisName::Switchboard => frame::styles::switchboard_frame(),
     }
 }
 
 /// The chassis surface the profile asks for.
 pub fn chassis_style(cfg: &Config) -> frame::ChassisStyle {
-    match cfg.chassis.shell {
-        config::Shell::Annunciator => frame::styles::annunciator_chassis(),
-        config::Shell::SlideRule => frame::styles::slide_rule_chassis(),
-        config::Shell::Switchboard => frame::styles::switchboard_chassis(),
+    match cfg.chassis.name {
+        config::ChassisName::Annunciator => frame::styles::annunciator_chassis(),
+        config::ChassisName::SlideRule => frame::styles::slide_rule_chassis(),
+        config::ChassisName::Switchboard => frame::styles::switchboard_chassis(),
     }
 }
 
@@ -145,7 +144,7 @@ pub fn chassis_style(cfg: &Config) -> frame::ChassisStyle {
 /// font and which carries its own.
 ///
 /// Under the OSD chassis `bank_font_name` is the OSD bank's face, and the
-/// bank that is not drawn is measured in its shell's kit face instead, so a
+/// bank that is not drawn is measured in its chassis's kit face instead, so a
 /// page holds as many rows with the chassis off as with it on.
 pub fn display_kit(cfg: &Config) -> Display {
     let source = font_source(cfg);
@@ -153,7 +152,7 @@ pub fn display_kit(cfg: &Config) -> Display {
     let face = if cfg.chassis.shown {
         &cfg.chassis.bank_font_name
     } else {
-        kit_face = config::presets::chassis_kit(cfg.chassis.shell).bank_font_name;
+        kit_face = config::presets::chassis_kit(cfg.chassis.name).bank_font_name;
         &kit_face
     };
     match cfg.chassis.channel_display {
@@ -244,28 +243,28 @@ mod tests {
     }
 
     #[test]
-    fn every_shell_the_config_can_name_has_metrics_a_bezel_and_a_casting() {
+    fn every_chassis_the_config_can_name_has_metrics_a_bezel_and_a_casting() {
         // The enum is closed, so this is a match-exhaustiveness check with the
-        // values attached: a fourth shell added to `robco-config` fails to
+        // values attached: a fourth chassis added to `robco-config` fails to
         // compile here rather than falling back to the amber one at run time.
-        for shell in [
-            config::Shell::Annunciator,
-            config::Shell::SlideRule,
-            config::Shell::Switchboard,
+        for chassis in [
+            config::ChassisName::Annunciator,
+            config::ChassisName::SlideRule,
+            config::ChassisName::Switchboard,
         ] {
             let mut cfg = Config::default();
-            cfg.chassis.shell = shell;
-            let m = shell_metrics(&cfg);
+            cfg.chassis.name = chassis;
+            let m = chassis_metrics(&cfg);
             let f = frame_style(&cfg);
             let c = chassis_style(&cfg);
-            // A shell that declares no measures would divide the bank by zero.
-            assert!(m.min_row_height > 0, "{shell:?} has no row height");
-            assert!(m.numeral_width > 0, "{shell:?} has no numeral column");
-            assert!(f.outer_radius > 0.0, "{shell:?} has a square bezel");
-            assert!(c.vignette_strength > 0.0, "{shell:?} has a flat casting");
+            // A chassis that declares no measures would divide the bank by zero.
+            assert!(m.min_row_height > 0, "{chassis:?} has no row height");
+            assert!(m.numeral_width > 0, "{chassis:?} has no numeral column");
+            assert!(f.outer_radius > 0.0, "{chassis:?} has a square bezel");
+            assert!(c.vignette_strength > 0.0, "{chassis:?} has a flat casting");
             // The frame and the chassis are one casting, so both styles
             // read the same light and metal off the metrics.
-            assert!(m.casting_light_dir[1] < 0.0, "{shell:?} is lit from below");
+            assert!(m.casting_light_dir[1] < 0.0, "{chassis:?} is lit from below");
         }
     }
 
@@ -309,7 +308,7 @@ mod tests {
         // the face that chassis names: the shipped chassis's lamps in
         // Cozette, the switchboard's tape stamped in Departure Mono.
         assert_eq!(display_kit(&cfg), Display::Led(led));
-        let switchboard = config::presets::chassis_kit(config::Shell::Switchboard);
+        let switchboard = config::presets::chassis_kit(config::ChassisName::Switchboard);
         assert_eq!(switchboard.bank_font_name, "DEPARTURE_MONO_SCALED");
         let mut tape_cfg = cfg.clone();
         tape_cfg.chassis = switchboard;
@@ -400,7 +399,7 @@ mod tests {
     #[test]
     fn the_stock_profile_is_the_amber_appliance_over_led_strips_under_the_glow() {
         let cfg = Config::default();
-        assert_eq!(cfg.chassis.shell, config::Shell::Annunciator);
+        assert_eq!(cfg.chassis.name, config::ChassisName::Annunciator);
         assert_eq!(cfg.chassis.channel_display, config::ChannelDisplay::Led);
         assert_eq!(channel_indicator(&cfg), ChannelIndicator::Glow);
         assert_eq!(cfg.general.led_characters, 12);
@@ -409,7 +408,7 @@ mod tests {
         // And the whole composition, end to end, at this crate's own
         // default window size.
         let g = BankGeometry::new(
-            &shell_metrics(&cfg),
+            &chassis_metrics(&cfg),
             &LedMetrics::default(),
             cfg.general.led_characters,
             channel_indicator(&cfg),

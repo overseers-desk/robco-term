@@ -132,7 +132,7 @@ impl Params {
         // halving is not decorative: the frame body reads it as
         // `frameAlpha = 1.0 - frameShininess * 0.4`, so this is what keeps a
         // raw 0.3 from darkening the moulding more than the shipped look
-        // calls for, and it reaches the shell's bezel and the screen's own
+        // calls for, and it reaches the chassis's bezel and the screen's own
         // moulding alike.
         let frame_shininess = cfg.raw_frame_shininess() as f32 * 0.5;
 
@@ -320,19 +320,19 @@ impl Params {
             ),
         ];
 
-        // The rest of the shell's casting, when the shell's bezel is the
+        // The rest of the chassis's casting, when the chassis's bezel is the
         // body in the frame-source slot (`crt::preset::CHASSIS_FRAME`,
         // switched on `chassis.shown`). `frame_metal.slang` names 36
         // uniforms; five of them are shared by name with `terminal_frame`
         // and are pushed above, and without this the other 31 -- bezel,
         // ridge and chassis colours, the plate's margins, the well, the
         // grain, mottle and scratches -- sit at their `#pragma parameter`
-        // defaults, which are not the shipped shell's numbers.
+        // defaults, which are not the shipped chassis's numbers.
         // `chassis::frame::frame_params` is the rest, and none of the five.
         if cfg.chassis.shown {
             let bezel = chassis::frame_style(cfg);
-            let shell = chassis::shell_metrics(cfg);
-            values.extend(chassis::frame::frame_params(&bezel, &shell));
+            let chassis = chassis::chassis_metrics(cfg);
+            values.extend(chassis::frame::frame_params(&bezel, &chassis));
         }
 
         Self { values }

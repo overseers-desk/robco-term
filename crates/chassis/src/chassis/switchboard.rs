@@ -11,10 +11,10 @@ use crate::paint::{Align, ArcOp, Face, Painting, PolygonOp, RectOp, Stop, TextOp
 
 use super::common::{numeral_line_height, rgb, sans_width, Rect};
 
-/// This shell's fixed geometry, field for field.
+/// This chassis's fixed geometry, field for field.
 ///
-/// The crate's one home for these numbers: [`crate::metrics::shells::switchboard`]
-/// composes these same constants into the `ShellMetrics` the bank reads (and
+/// The crate's one home for these numbers: [`crate::metrics::chassis::switchboard`]
+/// composes these same constants into the `ChassisMetrics` the bank reads (and
 /// restates `PAGER_HEIGHT` as `SWITCHBOARD_PAGER_HEIGHT`), rather than
 /// restating the numbers, and `tests/suite/metrics_homes.rs` pins that composition
 /// as a regression check. A correction to any of these numbers belongs here
@@ -60,26 +60,26 @@ pub mod metrics {
     pub const CASTING_COLOR: &str = "#232830";
 }
 
-/// This shell's pager measures, the three the bank's foot needs.
+/// This chassis's pager measures, the three the bank's foot needs.
 ///
 /// The only one of the three that reads its own metrics back:
 /// `implicit_height = pager_height - 15`, so [`pager::NATURAL_HEIGHT`] is derived
 /// from [`metrics::PAGER_HEIGHT`] here rather than restated as a literal.
-/// [`crate::metrics::shells::switchboard`] composes these into
-/// `ShellMetrics`.
+/// [`crate::metrics::chassis::switchboard`] composes these into
+/// `ChassisMetrics`.
 pub mod pager {
     /// `pager_height - 15`. The rail plate keeps the mock's measured 104
     /// and stands up into the row-spacing air the bank reserves above it;
     /// the *item* (what the row-count settle subtracts) admits to 15 less.
     pub const NATURAL_HEIGHT: f64 = (super::metrics::PAGER_HEIGHT - 15) as f64;
-    /// This shell states no `squeeze`; see the annunciator's for the shape.
+    /// This chassis states no `squeeze`; see the annunciator's for the shape.
     pub const SQUEEZE_SPAN: f64 = 0.0;
     /// Nothing is added after the (absent) squeeze.
     pub const EXTRA: i32 = 0;
 }
 
 /// `chassis_metal` covers the whole chassis item: no plate, no rail, unlike
-/// the other two shells.
+/// the other two chassis.
 pub fn chassis_rect(chassis_size: (f64, f64)) -> Rect {
     Rect::new(0.0, 0.0, chassis_size.0, chassis_size.1)
 }
@@ -683,7 +683,7 @@ pub fn pager(plastic: Rgba, size: (f64, f64), page_index: i32, page_count: i32) 
             .clipped_to(rolls, window_radius),
         );
         // One painted character on its drum, in a serif face: the only
-        // place in the three shells that names one.
+        // place in the three chassis that names one.
         let digit = ch.to_string();
         let size = 10.0f64.max((30.0 * squeeze).round());
         let dw = serif_width(&digit, size, true);
@@ -745,7 +745,7 @@ fn arrow_outline(w: f64, h: f64, left: bool) -> Vec<(f64, f64)> {
     ]
 }
 
-/// The switchboard's own screw palette: every screw head on this shell
+/// The switchboard's own screw palette: every screw head on this chassis
 /// overrides the kit's four metals and its light direction with these, and
 /// there are sixteen of them across the pager alone.
 struct SwitchboardScrew {

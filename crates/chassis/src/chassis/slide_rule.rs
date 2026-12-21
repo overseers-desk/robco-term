@@ -2,7 +2,7 @@
 //! full-height carrier rail (`plate_metal`) standing on it as furniture. No
 //! plate: numerals and windows punch straight into the chassis. The rail's
 //! groove and hinge bracket are canvas painting, not a procedural metal
-//! shader, and are out of this module's scope (see `shells` module docs).
+//! shader, and are out of this module's scope (see `chassis` module docs).
 
 use crate::color::{darker, lighter, hex_literal_to_color, Rgba};
 use crate::furniture::Piece;
@@ -12,10 +12,10 @@ use crate::paint::{Align, Face, Painting, PolygonOp, RectOp, Stop, TextOp};
 
 use super::common::{numeral_line_height, rgb, sans_width, Rect};
 
-/// This shell's fixed geometry, field for field.
+/// This chassis's fixed geometry, field for field.
 ///
-/// The crate's one home for these numbers: [`crate::metrics::shells::slide_rule`]
-/// composes these same constants into the `ShellMetrics` the bank reads,
+/// The crate's one home for these numbers: [`crate::metrics::chassis::slide_rule`]
+/// composes these same constants into the `ChassisMetrics` the bank reads,
 /// rather than restating them, and `tests/suite/metrics_homes.rs` pins that
 /// composition as a regression check. A correction to any of these numbers
 /// belongs here and only here.
@@ -45,11 +45,11 @@ pub mod metrics {
     pub const CASTING_COLOR: &str = "#453c2d";
 }
 
-/// This shell's pager measures, the three the bank's foot needs.
+/// This chassis's pager measures, the three the bank's foot needs.
 ///
 /// The one pager of the three whose height is measured rather than declared,
 /// which is why the composed shape carries a span and an addend at all.
-/// [`crate::metrics::shells::slide_rule`] composes these into `ShellMetrics`
+/// [`crate::metrics::chassis::slide_rule`] composes these into `ChassisMetrics`
 /// without restating them.
 pub mod pager {
     /// The group's natural hole, before any squeeze.
@@ -118,7 +118,7 @@ mod row {
 /// cut ring around a recessed panel, and the bright bevel line on the
 /// chassis just under the hole.
 ///
-/// The amber shell's window sits in a raised plate; this one is a hole in the
+/// The amber chassis's window sits in a raised plate; this one is a hole in the
 /// casting, and the two differ everywhere that follows from it: the ring is
 /// three pixels rather than ten, the panel is inset two rather than four, and
 /// the lit lip is painted *below* the row band instead of inside it.
@@ -206,7 +206,7 @@ pub fn row_furniture(
 
 /// The bolted steel shoe that rides the chassis's own rail.
 ///
-/// This shell's rail is fixed chassis furniture
+/// This chassis's rail is fixed chassis furniture
 /// ([`metrics::CHASSIS_CARRIES_TRACK`]), so this holds nothing but the
 /// carriage: a shoe with a specular ridge across its cap and a hard shadow
 /// under its foot, centred in the lane the chassis cut for it. The travel
@@ -295,7 +295,7 @@ pub fn selector_track(_plastic: Rgba, size: (f64, f64), target_y: f64) -> Painti
 /// What is in scope is the bracket's own *outline*, carried only as far as
 /// placing the three screws it anchors, at their measured centres directly
 /// in bank coordinates -- (46,69), (64,84), (47,102), the same frame
-/// `chassis_size` and every other shell placement in this module is
+/// `chassis_size` and every other chassis placement in this module is
 /// measured in. The screws stand on bare casting without the plate under
 /// them, which is the residual this leaves: three bolts with nothing drawn
 /// to say what they hold down.
@@ -338,7 +338,7 @@ pub fn bracket_screw(size: f64, slot_angle: f64) -> Painting {
 /// Mixed, like the switchboard's: the two key caps are `plate_metal` passes
 /// and the page window is the display kit, so this returns pieces rather
 /// than one painting. Every measure squeezes with the lane the bank hands
-/// over, which is why this shell is the one whose pager height is measured
+/// over, which is why this chassis is the one whose pager height is measured
 /// rather than declared.
 pub fn pager(
     plastic: Rgba,
@@ -552,7 +552,7 @@ pub fn pager(
 /// implicit_width)` and centred in the panel.
 ///
 /// Only the LED kit is built: `chassis::display_kit` and `displays::led` are
-/// the pieces this reaches, per this module's own scope. What this shell
+/// the pieces this reaches, per this module's own scope. What this chassis
 /// ships with (`config::presets::chassis_kit`) is the LED display, so a
 /// profile parked here with the tape display chosen instead is an unshipped
 /// combination; `None` leaves the window dark rather than drawing a kit this

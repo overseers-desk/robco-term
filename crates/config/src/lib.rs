@@ -35,7 +35,7 @@ pub use profile::Profile;
 pub use schema::{
     BindingsSettings, ChannelDisplay, ChannelIndicator, ChassisSettings, CritterSettings,
     CritterTiming, FontSource, GeneralSettings, KeyBinding, Rasterization, ScreenSettings,
-    SerialSettings, Shell, SshHost, SshSettings,
+    SerialSettings, ChassisName, SshHost, SshSettings,
 };
 
 /// Every settings table together: the shape a config file written by this
@@ -104,8 +104,8 @@ fn warn_retired_keys(doc: &::toml_edit::DocumentMut) {
         ),
         (
             "chassis",
-            "name",
-            "chassis.shell, which names the chassis's kit",
+            "shell",
+            "chassis.name, which names the chassis",
         ),
         (
             "profile",
@@ -390,7 +390,7 @@ key = "/home/overseer/.ssh/id_gw"
 
     #[test]
     fn default_chassis_is_the_annunciator_kit() {
-        assert_eq!(ChassisSettings::default().shell, Shell::Annunciator);
+        assert_eq!(ChassisSettings::default().name, ChassisName::Annunciator);
         assert_eq!(
             ChassisSettings::default(),
             presets::chassis_kits()[0].clone()
@@ -398,11 +398,11 @@ key = "/home/overseer/.ssh/id_gw"
     }
 
     #[test]
-    fn there_is_one_kit_per_shell() {
-        let shells: Vec<Shell> = presets::chassis_kits().iter().map(|k| k.shell).collect();
+    fn there_is_one_kit_per_chassis() {
+        let chassis: Vec<ChassisName> = presets::chassis_kits().iter().map(|k| k.name).collect();
         assert_eq!(
-            shells,
-            vec![Shell::Annunciator, Shell::SlideRule, Shell::Switchboard]
+            chassis,
+            vec![ChassisName::Annunciator, ChassisName::SlideRule, ChassisName::Switchboard]
         );
     }
 
@@ -424,7 +424,7 @@ key = "/home/overseer/.ssh/id_gw"
         for kit in presets::chassis_kits() {
             let toml_string = toml::to_string(&kit).unwrap();
             let restored: ChassisSettings = toml::from_str(&toml_string).unwrap();
-            assert_eq!(kit, restored, "{:?} failed to round-trip", kit.shell);
+            assert_eq!(kit, restored, "{:?} failed to round-trip", kit.name);
         }
     }
 

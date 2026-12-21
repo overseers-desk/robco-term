@@ -13,8 +13,8 @@
 //!
 //! **The chassis frame ignores the profile's frame colour.** The bare screen
 //! bezel (the one a screen wears when no chassis stands around it) tints
-//! itself from the profile's frame colour. The shell frames do not: their
-//! bezel, ridge and chassis colours are the shell's own casting, because a
+//! itself from the profile's frame colour. The chassis frames do not: their
+//! bezel, ridge and chassis colours are the chassis's own casting, because a
 //! chassis is one poured piece and its metal is not a per-profile tint. What
 //! the profile still moves is the *light* on it: ambient light, shininess,
 //! frame size, radius and curvature all come from the settings, as the
@@ -34,7 +34,7 @@
 //! drop-in alternatives for the same slot.
 
 use crate::layout::WindowLayout;
-use crate::metrics::{Rgb, ShellMetrics};
+use crate::metrics::{Rgb, ChassisMetrics};
 use crate::params::{ChassisMetalParams, MetalParams};
 use config::Config;
 use term::distortion::{self, DistortionParams};
@@ -42,8 +42,8 @@ use term::distortion::{self, DistortionParams};
 /// One named uniform, the same shape `crt::params::Param` uses.
 pub type Param = (&'static str, f32);
 
-/// A shell's bezel: everything fixed about it that is not read from the
-/// settings or from the shell's own metrics.
+/// A chassis's bezel: everything fixed about it that is not read from the
+/// settings or from the chassis's own metrics.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FrameStyle {
     /// The plate's own face colour.
@@ -89,7 +89,7 @@ impl FrameStyle {
 }
 
 /// The chassis metal under the bank. The casting's light and colour are the
-/// shell's, shared with the frame; only the surface amounts are the
+/// chassis's, shared with the frame; only the surface amounts are the
 /// chassis's own.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ChassisStyle {
@@ -99,7 +99,7 @@ pub struct ChassisStyle {
     pub vignette_strength: f32,
 }
 
-/// The three shells' bezels and chassis surfaces.
+/// The three chassis' bezels and chassis surfaces.
 pub mod styles {
     use super::{ChassisStyle, FrameStyle};
     use crate::metrics::Rgb;
@@ -121,7 +121,7 @@ pub mod styles {
             scratch_amount: 0.15,
             vignette_strength: 0.42,
             fill_gain: 0.95,
-            // The face-band law, switched off for this shell.
+            // The face-band law, switched off for this chassis.
             face_band_px: 0.0,
             rim_dist_px: 0.0,
             rim_gain: 0.0,
@@ -286,15 +286,15 @@ fn outside_rounded_rect(x: f64, y: f64, w: f64, h: f64, radius: f64) -> bool {
     dx.max(0.0).hypot(dy.max(0.0)) + dx.max(dy).min(0.0) >= radius
 }
 
-/// The shell's half of the uniform set for `shaders/metal/frame_metal.slangp`:
+/// The chassis's half of the uniform set for `shaders/metal/frame_metal.slangp`:
 /// every uniform the shader names but the five it shares by name with
 /// `terminal_frame` (`screenCurvature`, `frameSize`, `screenRadius`,
 /// `ambientLight`, `frameShininess`). Those are the settings' half, and
 /// `crt::params` pushes them for whichever frame body holds the slot; this
-/// set completes them when the body is the shell's.
-pub fn frame_params(style: &FrameStyle, shell: &ShellMetrics) -> Vec<Param> {
-    let light = shell.casting_light_dir;
-    let chassis = shell.casting_color;
+/// set completes them when the body is the chassis's.
+pub fn frame_params(style: &FrameStyle, chassis: &ChassisMetrics) -> Vec<Param> {
+    let light = chassis.casting_light_dir;
+    let chassis = chassis.casting_color;
     vec![
         ("lightDirX", light[0]),
         ("lightDirY", light[1]),
@@ -340,12 +340,12 @@ pub fn frame_params(style: &FrameStyle, shell: &ShellMetrics) -> Vec<Param> {
 /// continuously across the boundary.
 pub fn chassis_params(
     style: &ChassisStyle,
-    shell: &ShellMetrics,
+    chassis: &ChassisMetrics,
     layout: &WindowLayout,
 ) -> ChassisMetalParams {
     let (_viewport, field_scale, field_offset) = layout.chassis_field();
-    let light = shell.casting_light_dir;
-    let color = shell.casting_color;
+    let light = chassis.casting_light_dir;
+    let color = chassis.casting_color;
     ChassisMetalParams {
         field_scale,
         field_offset,
@@ -363,7 +363,7 @@ pub fn chassis_params(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::metrics::shells;
+    use crate::metrics::chassis;
 
     fn param(params: &[Param], name: &str) -> f32 {
         params
@@ -478,11 +478,11 @@ mod tests {
     }
 
     #[test]
-    fn frame_params_carry_the_shells_casting_not_the_profiles_colour() {
+    fn frame_params_carry_the_chassis_casting_not_the_profiles_colour() {
         let cfg = Config::default();
-        let p = frame_params(&styles::annunciator_frame(), &shells::annunciator());
+        let p = frame_params(&styles::annunciator_frame(), &chassis::annunciator());
 
-        // #16130f, the shell's own casting colour, by way of the frame's
+        // #16130f, the chassis's own casting colour, by way of the frame's
         // chassis-colour uniform. The profile's own frame colour (#001735 in
         // the stock chassis) reaches nothing here. The casting colour is a
         // hex-literal colour, parsed at /255 (`rgb`'s own doc,
@@ -495,7 +495,7 @@ mod tests {
         // zero and the other three are not.
         assert_eq!(param(&p, "bezelMarginsX"), 0.0);
         assert_eq!(param(&p, "bezelMarginsY"), 12.0);
-        // This shell switches the face-band law off, in full.
+        // This chassis switches the face-band law off, in full.
         assert_eq!(param(&p, "faceBandPx"), 0.0);
         assert_eq!(param(&p, "rimDistPx"), 0.0);
         assert_eq!(param(&p, "rimGain"), 0.0);
@@ -519,7 +519,7 @@ mod tests {
     }
 
     #[test]
-    fn the_two_shells_with_a_lit_face_band_declare_it_whole() {
+    fn the_two_chassis_with_a_lit_face_band_declare_it_whole() {
         // The slide rule and the switchboard both light only a band along the
         // moulding; all three of the law's uniforms have to be non-zero
         // together or the shader lights a band of nothing.
@@ -535,7 +535,7 @@ mod tests {
         let layout = WindowLayout::new(1024.0, 768.0, 184.0);
         let p = chassis_params(
             &styles::annunciator_chassis(),
-            &shells::annunciator(),
+            &chassis::annunciator(),
             &layout,
         );
         // The bank stands left of the frame's origin, covering 184/840 of
@@ -544,7 +544,7 @@ mod tests {
         assert_eq!(p.field_offset, [-(184.0 / 840.0), 0.0]);
         // The same casting the frame reads, so the metal is continuous
         // across the boundary rather than two pieces that happen to meet.
-        let frame = frame_params(&styles::annunciator_frame(), &shells::annunciator());
+        let frame = frame_params(&styles::annunciator_frame(), &chassis::annunciator());
         for (i, c) in ["chassisColorR", "chassisColorG", "chassisColorB"]
             .iter()
             .enumerate()

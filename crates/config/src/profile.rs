@@ -14,7 +14,7 @@
 //! and a chassis kit likewise names every measure of a chassis
 //! ([`crate::presets`]). The config file is a diff against defaults
 //! (`docs/config-format.md`), so it carries the same fact the other way
-//! round: `[screen] name` *selects the screen's base* and `[chassis] shell`
+//! round: `[screen] name` *selects the screen's base* and `[chassis] name`
 //! the chassis's, and every other key present is an override on top.
 //! [`crate::toml::resolve_bases`] is that rule, applied to the document
 //! before it is deserialized, so
@@ -139,7 +139,7 @@ mod tests {
     }
 
     fn slide_rule() -> ChassisSettings {
-        presets::chassis_kit(crate::Shell::SlideRule)
+        presets::chassis_kit(crate::ChassisName::SlideRule)
     }
     /// A saved profile is a complete statement of a look: every measure,
     /// written in one atomic edit, and nothing outside the two axes.

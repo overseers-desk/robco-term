@@ -471,7 +471,7 @@ fn the_preset_is_the_documented_six_pass_graph() {
 
 /// The frame-source slot's two occupants, and the rebuild between them.
 ///
-/// A window standing inside a chassis wears the shell's bezel where a bare
+/// A window standing inside a chassis wears the chassis's bezel where a bare
 /// tube wears the screen's own moulding. Here that is a structural change,
 /// because it is the preset text that moves, so it has to rebuild rather
 /// than push a uniform.
@@ -555,7 +555,7 @@ fn the_chassis_bezel_takes_the_frame_slot_and_rebuilds_to_get_there() {
     );
 }
 
-/// The shell's casting reaches the glass, not just the parameter list.
+/// The chassis's casting reaches the glass, not just the parameter list.
 ///
 /// With a chassis shown -- the shipped default -- the frame slot carries
 /// `frame_metal.slang`, which names 36 uniforms. A chain that pushes only the
@@ -597,7 +597,7 @@ fn a_bezel_colour_change_shows_on_the_presented_frame() {
     let stock = [0.32_f32, 0.32, 0.34];
     assert!(
         cast.iter().zip(stock).any(|(a, b)| (a - b).abs() > 0.05),
-        "the shell's bezel colour {cast:?} is the shader's own default, so this \
+        "the chassis's bezel colour {cast:?} is the shader's own default, so this \
          test could not tell a pushed value from an unpushed one"
     );
 

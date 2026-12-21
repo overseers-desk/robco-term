@@ -320,10 +320,10 @@ fn main() -> ExitCode {
                 if options.verbose {
                     let initial = handle.current();
                     eprintln!(
-                        "settings: {} (screen={:?} shell={:?})",
+                        "settings: {} (screen={:?} chassis={:?})",
                         path.display(),
                         initial.screen.name,
-                        initial.chassis.shell
+                        initial.chassis.name
                     );
                 }
                 Some(handle)
@@ -384,9 +384,9 @@ fn main() -> ExitCode {
     // that can be checked rather than assumed.
     if options.verbose {
         eprintln!(
-            "look: screen={:?} shell={:?} font_color={:?} background_color={:?}",
+            "look: screen={:?} chassis={:?} font_color={:?} background_color={:?}",
             initial_config.screen.name,
-            initial_config.chassis.shell,
+            initial_config.chassis.name,
             initial_config.screen.font_color,
             initial_config.screen.background_color,
         );

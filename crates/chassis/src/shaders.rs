@@ -18,10 +18,10 @@
 
 /// `frame_metal.slang`: the bezel the screen well is set into.
 ///
-/// This one has a chain seat: the shell's frame and the bare screen frame
+/// This one has a chain seat: the chassis's frame and the bare screen frame
 /// pick between them for the same frame-source slot, so a host drawing a
 /// chassis mounts this where `terminal_frame` would otherwise go, with the
-/// shell's uniforms [`crate::frame::frame_params`] builds beside the five the
+/// chassis's uniforms [`crate::frame::frame_params`] builds beside the five the
 /// chain pushes for either body. See [`crate::frame`]'s
 /// module doc for why the bezel is the one piece of chassis that belongs
 /// inside the curvature rather than composited over it.
@@ -38,9 +38,9 @@ pub const COMMON_WGSL: &str = include_str!("../shaders/wgsl/common.wgsl");
 /// [`crate::params::ChassisMetalParams::record`]'s layout.
 pub const CHASSIS_METAL_WGSL: &str = include_str!("../shaders/wgsl/chassis_metal.wgsl");
 
-/// `wgsl/plate_metal.wgsl`: the raised plate a shell screws over the casting.
-/// Parameter block from [`crate::params::PlateMetalParams::record`]; which region a shell
-/// screws it over is [`crate::shells::plate_region`].
+/// `wgsl/plate_metal.wgsl`: the raised plate a chassis screws over the casting.
+/// Parameter block from [`crate::params::PlateMetalParams::record`]; which region a chassis
+/// screws it over is [`crate::chassis::plate_region`].
 pub const PLATE_METAL_WGSL: &str = include_str!("../shaders/wgsl/plate_metal.wgsl");
 
 /// `wgsl/led_matrix.wgsl`: the lamp grid one channel strip is made of, over

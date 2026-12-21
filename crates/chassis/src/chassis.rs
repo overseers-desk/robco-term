@@ -52,7 +52,7 @@
 //!
 //! Every measure in this crate is in the **logical** pixel, which winit
 //! calls the logical pixel and other UI toolkits call the
-//! device-independent pixel. The shells' constants are read off mocks at 1x
+//! device-independent pixel. The chassis' constants are read off mocks at 1x
 //! (a 45 px row pitch, a 3 px shoulder, the 320 px the well is never given
 //! less than), and on a 2x display each of them is drawn at twice the
 //! physical size, because these coordinates are logical throughout.
@@ -80,14 +80,65 @@
 //! window host asks the window for it. The chassis updates its own copy of the
 //! character count as it goes, so a settings reload that arrives later
 //! carrying the same value is a no-op rather than a jump.
+//!
+//! # The three chassis
+//!
+//! One module per chassis:
+//!
+//! | module | appliance |
+//! |---|---|
+//! | [`annunciator`] | the amber appliance |
+//! | [`slide_rule`] | the blue appliance |
+//! | [`switchboard`] | the toggle-switch appliance |
+//!
+//! Each module holds two things for its chassis:
+//!
+//! - **Metrics**: every fixed measure as a Rust constant. This is the
+//!   geometry/layout contract the bank furniture (row furniture, pager,
+//!   selector track, handled elsewhere) is built against; keeping it
+//!   here regardless of which later consumer reads which field is what
+//!   keeps the contract in one place per chassis.
+//! - **Plate regions**: where a chassis screws a `plate_metal` plate or rail
+//!   over its casting, and that metal's fixed parameters, held as
+//!   functions that build [`crate::params`]'s structs. The casting under
+//!   the bank and the bezel over the well are not here: their fixed
+//!   parameters are [`crate::frame::styles`]', which [`crate::frame`]
+//!   turns into uniforms, and the field the casting continues the bezel's
+//!   grain in is [`crate::layout::WindowLayout::chassis_field`].
+//!
+//! Each module also holds its chassis's **bank furniture** (row furniture,
+//! pager, selector track, and where the chassis has them the chassis screw
+//! placements) as [`crate::paint::Painting`]s and, where a chassis sinks a
+//! `plate_metal` cap into one of them, as mixed piece lists.
+//! [`row_furniture`], [`pager`], [`selector_track`] and [`screws`] below are
+//! the per-chassis dispatchers `crate::furniture` builds its plan from.
+//!
+//! Three pieces of canvas furniture stay out, each named where it would
+//! have gone: the slide rule's rail groove and its hinge bracket's own
+//! weathered plate body (the three screws bolted through it are painted, at
+//! their own measured bank coordinates, [`slide_rule::screw_places`]), and
+//! the switchboard's lever throw -- the lever itself is painted at rest,
+//! only its swing and easing overshoot stay unbuilt
+//! ([`switchboard::row_furniture`]).
+
+pub mod annunciator;
+pub mod common;
+pub mod slide_rule;
+pub mod switchboard;
 
 use crate::bank::BankGeometry;
 use crate::frame::{self, ChassisStyle};
 use crate::layout::WindowLayout;
-use crate::metrics::{DisplayMetrics, LedMetrics, ShellMetrics, TapeMetrics};
+use crate::metrics::{DisplayMetrics, LedMetrics, ChassisMetrics, TapeMetrics};
 use crate::seam::{SeamContext, SeamCursor, SeamDrag};
 use crate::{BankStrips, StripHit};
 use config::Config;
+use crate::color::Rgba;
+use crate::furniture::Piece;
+use crate::layout::Rect as PaintRect;
+use crate::params::PlateMetalParams;
+use crate::paint::Painting;
+use common::Rect;
 
 /// Which display kit the strips are cut from.
 ///
@@ -161,7 +212,7 @@ pub struct SeamUpdate {
 struct FurnitureKey {
     cfg: Config,
     display: Display,
-    shell: ShellMetrics,
+    chassis: ChassisMetrics,
     geometry: BankGeometry,
     bank: (f64, f64),
     strips: crate::BankStrips,
@@ -172,7 +223,7 @@ struct FurnitureKey {
 pub struct Chassis {
     cfg: Config,
     display: Display,
-    shell: ShellMetrics,
+    chassis: ChassisMetrics,
     chassis_style: ChassisStyle,
     geometry: BankGeometry,
     layout: WindowLayout,
@@ -197,7 +248,7 @@ impl Chassis {
     /// (see the module doc on which pixel, and why it matters only on a scaled
     /// display).
     pub fn new(cfg: &Config, display: Display, width: f64, height: f64) -> Self {
-        let shell = crate::shell_metrics(cfg);
+        let chassis = crate::chassis_metrics(cfg);
         // A starting value: the bare tube's own floor, which stands until the
         // host has resolved a font and can say what a terminal grid costs it
         // (`set_well_minimum`). The bank is fitted against it from the first
@@ -207,13 +258,13 @@ impl Chassis {
             crate::layout::CRT_MINIMUM_WIDTH,
             crate::layout::MINIMUM_HEIGHT,
         );
-        let geometry = Self::measure(cfg, &shell, &display, width, f64::from(well_minimum.0));
+        let geometry = Self::measure(cfg, &chassis, &display, width, f64::from(well_minimum.0));
         let layout =
             WindowLayout::new(width, height, Self::footprint(cfg.chassis.shown, &geometry));
         Chassis {
             cfg: cfg.clone(),
             display,
-            shell,
+            chassis,
             chassis_style: crate::chassis_style(cfg),
             geometry,
             layout,
@@ -246,14 +297,14 @@ impl Chassis {
     /// wish, and the window gets what it has room for.
     fn measure(
         cfg: &Config,
-        shell: &ShellMetrics,
+        chassis: &ChassisMetrics,
         display: &Display,
         window_width: f64,
         well_minimum_width: f64,
     ) -> BankGeometry {
         let indicator = crate::channel_indicator(cfg);
         let configured = cfg.general.led_characters;
-        let at_configured = BankGeometry::new(shell, display, configured, indicator);
+        let at_configured = BankGeometry::new(chassis, display, configured, indicator);
         let fitted = crate::seam::fitted_characters(
             &at_configured,
             configured,
@@ -264,7 +315,7 @@ impl Chassis {
         if fitted == configured {
             at_configured
         } else {
-            BankGeometry::new(shell, display, fitted, indicator)
+            BankGeometry::new(chassis, display, fitted, indicator)
         }
     }
 
@@ -309,7 +360,7 @@ impl Chassis {
     pub fn apply_settings(&mut self, cfg: &Config, display: Display) -> u32 {
         self.cfg = cfg.clone();
         self.display = display;
-        self.shell = crate::shell_metrics(cfg);
+        self.chassis = crate::chassis_metrics(cfg);
         self.chassis_style = crate::chassis_style(cfg);
         self.remeasure();
         self.bank_width()
@@ -351,7 +402,7 @@ impl Chassis {
         let window_width = self.layout.crt.right();
         self.geometry = Self::measure(
             &self.cfg,
-            &self.shell,
+            &self.chassis,
             &self.display,
             window_width,
             f64::from(self.well_minimum.0),
@@ -447,7 +498,7 @@ impl Chassis {
             .min(self.geometry.min_units)
             .max(0);
         BankGeometry::new(
-            &self.shell,
+            &self.chassis,
             &self.display,
             least,
             crate::channel_indicator(&self.cfg),
@@ -478,10 +529,10 @@ impl Chassis {
 
     /// The parameter block for the casting under the bank column.
     pub fn chassis_params(&self) -> crate::params::ChassisMetalParams {
-        frame::chassis_params(&self.chassis_style, &self.shell, &self.layout)
+        frame::chassis_params(&self.chassis_style, &self.chassis, &self.layout)
     }
 
-    /// What the shell's pager takes off the bank's foot before the rows
+    /// What the chassis's pager takes off the bank's foot before the rows
     /// divide what is left.
     ///
     /// Public for a caller that divides a height itself with
@@ -493,7 +544,7 @@ impl Chassis {
 
     /// The pager's footprint on a bank `width` wide.
     fn pager_height_at(&self, width: i32) -> i32 {
-        self.shell.pager_height(self.geometry.content_width(width))
+        self.chassis.pager_height(self.geometry.content_width(width))
     }
 
     /// How many rows a standing bank shows in a window `height` tall, in
@@ -509,7 +560,7 @@ impl Chassis {
         self.geometry.rows_visible(height, self.pager_height_at(width))
     }
 
-    /// What stands on the casting: the shell's plate and one channel display
+    /// What stands on the casting: the chassis's plate and one channel display
     /// per row, in draw order, in the bank column's own logical pixels.
     ///
     /// The step 4 of this crate's composition order that the mount owns, and
@@ -524,7 +575,7 @@ impl Chassis {
         let key = FurnitureKey {
             cfg: self.cfg.clone(),
             display: self.display,
-            shell: self.shell,
+            chassis: self.chassis,
             geometry: self.geometry,
             bank,
             strips: strips.clone(),
@@ -537,7 +588,7 @@ impl Chassis {
         let pieces: std::sync::Arc<[crate::Piece]> =
             std::sync::Arc::from(crate::furniture::bank_pieces(
                 &self.cfg,
-                &self.shell,
+                &self.chassis,
                 &self.display,
                 &self.geometry,
                 bank,
@@ -557,7 +608,7 @@ impl Chassis {
         if !self.is_shown() {
             return None;
         }
-        crate::furniture::strip_at(&self.geometry, &self.shell, strips, x, y)
+        crate::furniture::strip_at(&self.geometry, &self.chassis, strips, x, y)
     }
 
     /// Which way a press at `(x, y)` walks the pages, both in the bank
@@ -571,7 +622,7 @@ impl Chassis {
         }
         crate::furniture::pager_at(
             &self.geometry,
-            &self.shell,
+            &self.chassis,
             (self.layout.bank.width, self.layout.bank.height),
             x,
             y,
@@ -621,6 +672,193 @@ impl Chassis {
             led_characters: chars,
             bank_width: self.bank_width(),
         })
+    }
+}
+
+
+/// The one region a chassis screws over its casting in `plate_metal`, if it has
+/// one, for a chassis item of `chassis_size` logical pixels.
+///
+/// Three chassis, three answers, and the third is the reason this returns an
+/// `Option` rather than a rect a caller could draw at zero size: the
+/// switchboard's chassis has no plate and no rail at all -- the thrown
+/// switch is the whole mark and nothing rides the chassis -- so there is
+/// nothing to draw, not a plate of no area.
+///
+/// The annunciator's is the raised bank plate
+/// ([`annunciator::plate_rect`]/[`annunciator::plate_metal_params`]); the slide
+/// rule's is the carrier rail ([`slide_rule::rail_rect`]/
+/// [`slide_rule::rail_metal_params`]), which is fixed chassis furniture on that
+/// chassis and drawn whatever the profile's indicator law says: the law decides
+/// whether a *carriage* rides the rail, not whether the rail is cast.
+pub fn plate_region(
+    chassis: config::ChassisName,
+    chassis_size: (f64, f64),
+) -> Option<(Rect, PlateMetalParams)> {
+    let rect = match chassis {
+        config::ChassisName::Annunciator => annunciator::plate_rect(chassis_size),
+        config::ChassisName::SlideRule => slide_rule::rail_rect(chassis_size),
+        config::ChassisName::Switchboard => return None,
+    };
+    let size_px = [rect.width as f32, rect.height as f32];
+    let params = match chassis {
+        config::ChassisName::Annunciator => annunciator::plate_metal_params(size_px),
+        config::ChassisName::SlideRule => slide_rule::rail_metal_params(size_px),
+        config::ChassisName::Switchboard => unreachable!("returned above"),
+    };
+    Some((rect, params))
+}
+
+/// One row's furniture (numeral, moulding, punched hole) for whichever
+/// chassis the profile is wearing.
+///
+/// The three chassis' row furniture agree on their interface and on nothing
+/// else: an amber plate with a machined bezel, a blue chassis with the window
+/// punched straight into it, and a riveted switchboard plate carrying a
+/// stamped numeral over a toggle well. `current` and `glow` reach only the
+/// switchboard, whose lit well is the mark of the channel on the air.
+///
+/// A list rather than one painting, for that same chassis's sake: its row stands
+/// on a `plate_metal` plate of its own, so its furniture is mixed the way its
+/// pager is. The other two are one painting each.
+///
+/// Two of the three paint past the row band: rows are not clipped, so the
+/// slide rule's lit bevel line sits in the air *below* the hole and the
+/// switchboard's plate and spill stand proud of the band at both ends. The
+/// piece's rectangle is the raster's bounds, so it is grown by
+/// `row_overhang` and the painting shifted down into it; a row cut at its
+/// own height would swallow those. The rows are still painted in order, so
+/// a row's overhang lands under the next row's furniture exactly as a
+/// simple top-to-bottom stack puts it.
+pub fn row_furniture(
+    chassis: config::ChassisName,
+    plastic: Rgba,
+    numeral: &str,
+    row: (f64, f64),
+    display_rect: PaintRect,
+    current: bool,
+    glow: Rgba,
+) -> Vec<Piece> {
+    let (top, bottom) = row_overhang(chassis);
+    let one = |p: Painting| {
+        if p.is_empty() {
+            Vec::new()
+        } else {
+            vec![Piece::painted(
+                PaintRect::new(0.0, -top, row.0, row.1 + top + bottom),
+                p.translated(0.0, top),
+            )]
+        }
+    };
+    match chassis {
+        config::ChassisName::Annunciator => one(annunciator::row_furniture(
+            plastic,
+            numeral,
+            row,
+            display_rect,
+        )),
+        config::ChassisName::SlideRule => one(slide_rule::row_furniture(
+            plastic,
+            numeral,
+            row,
+            display_rect,
+        )),
+        config::ChassisName::Switchboard => {
+            let (top, bottom) = (top, bottom);
+            switchboard::row_furniture(plastic, numeral, row, current, glow)
+                .into_iter()
+                .map(|mut piece| {
+                    if let Some(paint) = piece.paint.take() {
+                        piece.rect = PaintRect::new(0.0, -top, row.0, row.1 + top + bottom);
+                        piece.paint = Some(paint.translated(0.0, top));
+                    }
+                    piece
+                })
+                .collect()
+        }
+    }
+}
+
+/// How far past the row band a chassis's row furniture paints, top and bottom,
+/// in logical pixels.
+///
+/// - The **annunciator** paints nothing outside the band: its rim is the row's
+///   own height and its hole is inset four pixels inside that.
+/// - The **slide rule** puts the bright bevel line on the chassis one pixel
+///   *below* the hole, two pixels tall.
+/// - The **switchboard** stands its plate four pixels proud at each end, and
+///   the lit well's spill reaches thirteen past the well, which is itself
+///   52 tall in a 48 band.
+fn row_overhang(chassis: config::ChassisName) -> (f64, f64) {
+    match chassis {
+        config::ChassisName::Annunciator => (0.0, 0.0),
+        config::ChassisName::SlideRule => (0.0, 3.0),
+        config::ChassisName::Switchboard => (16.0, 16.0),
+    }
+}
+
+/// The chassis's pager, at the bank's foot, as pieces in the pager item's
+/// own coordinates.
+///
+/// A list and not one painting, because two of the three pagers are mixed
+/// assemblies: the slide rule sinks a `plate_metal` key cap into each of its
+/// outer recesses and burns the page number in the profile's own LED kit
+/// between them, and the switchboard rivets everything onto a `plate_metal`
+/// rail. Only the annunciator's rocker is painting end to end.
+pub fn pager(
+    chassis: config::ChassisName,
+    plastic: Rgba,
+    size: (f64, f64),
+    page_index: i32,
+    page_count: i32,
+    cfg: &config::Config,
+) -> Vec<Piece> {
+    match chassis {
+        config::ChassisName::Annunciator => annunciator::pager(plastic, size, page_count),
+        config::ChassisName::SlideRule => slide_rule::pager(plastic, size, page_index, page_count, cfg),
+        config::ChassisName::Switchboard => switchboard::pager(plastic, size, page_index, page_count),
+    }
+}
+
+/// The chassis's selector track, for a profile whose indicator is the
+/// pointer.
+///
+/// The switchboard has no such thing: its mark is the thrown lever and its
+/// metrics never offer a lane, so a pointer profile on that chassis gets
+/// an empty painting rather than a track drawn from another chassis's rules.
+pub fn selector_track(
+    chassis: config::ChassisName,
+    plastic: Rgba,
+    size: (f64, f64),
+    target_y: f64,
+) -> Painting {
+    match chassis {
+        config::ChassisName::Annunciator => annunciator::selector_track(plastic, size, target_y),
+        config::ChassisName::SlideRule => slide_rule::selector_track(plastic, size, target_y),
+        config::ChassisName::Switchboard => Painting::new(),
+    }
+}
+
+/// The screws a chassis bolts its plate down with, as pieces in
+/// the bank column's own coordinates.
+///
+/// `common::ScrewHead` is one component with one set of measures; what differs
+/// per chassis is how many there are, where, and -- for the slide rule's, turned
+/// from the hinge bracket's own sheet-metal palette rather than the kit's
+/// default steel (`common::ScrewColors`'s own doc) -- what colour. The
+/// switchboard screws nothing to its casting (it has no plate to screw down),
+/// so its list is empty.
+pub fn screws(chassis: config::ChassisName, chassis_size: (f64, f64)) -> Vec<Piece> {
+    match chassis {
+        config::ChassisName::Annunciator => annunciator::screw_places(chassis_size)
+            .into_iter()
+            .map(|(rect, angle)| Piece::painted(rect, common::screw_head(rect.width, angle)))
+            .collect(),
+        config::ChassisName::SlideRule => slide_rule::screw_places(chassis_size)
+            .into_iter()
+            .map(|(rect, angle)| Piece::painted(rect, slide_rule::bracket_screw(rect.width, angle)))
+            .collect(),
+        config::ChassisName::Switchboard => Vec::new(),
     }
 }
 
@@ -848,7 +1086,7 @@ mod tests {
 
     #[test]
     fn the_bank_width_the_window_hint_wants_is_the_scaled_one() {
-        // The shells' constants are logical: a 3 px shoulder is 3 px of mock,
+        // The chassis' constants are logical: a 3 px shoulder is 3 px of mock,
         // and on a 2x display it is 6 px of screen. The hint takes physical.
         let c = stock();
         assert_eq!(c.bank_width(), 184);
@@ -919,7 +1157,7 @@ mod tests {
     #[test]
     fn the_display_kit_travels_with_the_profile() {
         let mut cfg = Config::default();
-        cfg.chassis.shell = config::Shell::Switchboard;
+        cfg.chassis.name = config::ChassisName::Switchboard;
         cfg.chassis.channel_indicator = config::ChannelIndicator::Switch;
         cfg.chassis.channel_display = config::ChannelDisplay::Tape;
         let tape = TapeMetrics {

@@ -16,7 +16,7 @@
 //! the layout is measured from whatever width this settles on.
 
 use crate::layout::Rect;
-use crate::metrics::{DisplayMetrics, ShellMetrics};
+use crate::metrics::{DisplayMetrics, ChassisMetrics};
 
 /// How the profile marks the channel that is on screen.
 ///
@@ -46,13 +46,13 @@ impl ChannelIndicator {
     }
 }
 
-/// The bank's measures for one (shell, display, character count, indicator law).
+/// The bank's measures for one (chassis, display, character count, indicator law).
 ///
 /// Every field is derived once at construction and never updates itself in
 /// place: rebuild the value when any input moves.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BankGeometry {
-    /// What the shell's punched hole holds beyond the text: the window's
+    /// What the chassis's punched hole holds beyond the text: the window's
     /// outer height less the bezel it keeps at each end.
     pub window_hole_height: i32,
     /// Unlit lamp rows above and below the glyphs, counted together, so the
@@ -72,7 +72,7 @@ pub struct BankGeometry {
     /// here rather than from the settings, so the lamps and the width they
     /// were measured for cannot disagree.
     pub characters: i32,
-    /// A row is at least the shell's window, and grows if the strip inside
+    /// A row is at least the chassis's window, and grows if the strip inside
     /// it does.
     pub row_height: i32,
     /// Zero under any law but the pointer's.
@@ -97,47 +97,47 @@ pub struct BankGeometry {
 impl BankGeometry {
     /// Evaluate the bank's measure chain for one set of inputs.
     pub fn new(
-        shell: &ShellMetrics,
+        chassis: &ChassisMetrics,
         display: &dyn DisplayMetrics,
         led_characters: i32,
         indicator: ChannelIndicator,
     ) -> Self {
         // The hole is what the window's outer height leaves inside the bezel.
-        let window_hole_height = shell.min_row_height - 2 * shell.strip_padding;
+        let window_hole_height = chassis.min_row_height - 2 * chassis.strip_padding;
         // The fixture names the hole, the display answers in its own units,
         // and the answer comes straight back as the strip's height.
         let pad_cells_y = display.pad_cells_for_hole(window_hole_height);
         let strip_width = display.width_for_units(led_characters);
         let strip_height = display.height_for_pad_cells(pad_cells_y);
-        // A strip taller than the shell's window pushes the row open.
-        let row_height = shell
+        // A strip taller than the chassis's window pushes the row open.
+        let row_height = chassis
             .min_row_height
-            .max(strip_height + 2 * shell.strip_padding);
+            .max(strip_height + 2 * chassis.strip_padding);
 
-        // A shell always declares a track width; only the pointer law spends it.
+        // A chassis always declares a track width; only the pointer law spends it.
         let pointer = indicator == ChannelIndicator::Pointer;
-        let track_width = if pointer { shell.track_width } else { 0 };
-        // A shell whose chassis carries the rail has the lane inside its own
+        let track_width = if pointer { chassis.track_width } else { 0 };
+        // A chassis whose chassis carries the rail has the lane inside its own
         // padding already and names where it runs; the bank cuts no second
         // one out of the rows, and asks for no gap beside it either.
-        let lane_in_chassis = shell.chassis_carries_track;
+        let lane_in_chassis = chassis.chassis_carries_track;
         let track_x = if lane_in_chassis {
-            shell.track_x
+            chassis.track_x
         } else {
-            shell.bank_padding
+            chassis.bank_padding
         };
         let track_gap = if pointer && !lane_in_chassis {
-            shell.column_gap
+            chassis.column_gap
         } else {
             0
         };
 
         let content_x =
-            shell.bank_padding + if lane_in_chassis { 0 } else { track_width } + track_gap;
+            chassis.bank_padding + if lane_in_chassis { 0 } else { track_width } + track_gap;
         // No padding of the bank's own stands before the frame's moulding on
         // the right; the moulding is the strips' right frame.
         let implicit_width =
-            content_x + shell.numeral_width + shell.column_gap + strip_width + shell.right_padding;
+            content_x + chassis.numeral_width + chassis.column_gap + strip_width + chassis.right_padding;
 
         BankGeometry {
             window_hole_height,
@@ -153,10 +153,10 @@ impl BankGeometry {
             track_gap,
             content_x,
             implicit_width,
-            row_spacing: shell.row_spacing,
-            top_padding: shell.top_padding,
-            bottom_padding: shell.bottom_padding,
-            bank_padding: shell.bank_padding,
+            row_spacing: chassis.row_spacing,
+            top_padding: chassis.top_padding,
+            bottom_padding: chassis.bottom_padding,
+            bank_padding: chassis.bank_padding,
         }
     }
 
@@ -167,7 +167,7 @@ impl BankGeometry {
         width - self.content_x
     }
 
-    /// Where row `row` stands, counting from 0 below the shell's top padding,
+    /// Where row `row` stands, counting from 0 below the chassis's top padding,
     /// in the bank column's own coordinates: the content lane to the bank's
     /// own right edge, one row high. The window inside a row, the selector
     /// beside it and how many rows fit are all taken from this.
@@ -186,7 +186,7 @@ impl BankGeometry {
     }
 
     /// How many rows a bank of this height shows, given the height the
-    /// shell's pager takes at its foot.
+    /// chassis's pager takes at its foot.
     ///
     /// This is measured rather than bound to a live value, because a live
     /// count would reflow the bank on every frame of a window drag; the
@@ -201,7 +201,7 @@ impl BankGeometry {
             return None;
         }
         // A row fits when the one after it would start no lower than the
-        // pager's top less the shell's bottom padding: its own spacing
+        // pager's top less the chassis's bottom padding: its own spacing
         // stands below it.
         let floor = f64::from(height - self.bottom_padding - pager_height);
         Some(1.max(((floor - self.row_rect(0).y) / self.row_pitch()).floor() as i32))
@@ -231,12 +231,12 @@ impl BankGeometry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::metrics::{shells, LedMetrics, TapeMetrics};
+    use crate::metrics::{chassis, LedMetrics, TapeMetrics};
 
-    /// The stock appliance: amber shell, LED strips, twelve characters, glow.
+    /// The stock appliance: amber chassis, LED strips, twelve characters, glow.
     fn annunciator_led() -> BankGeometry {
         BankGeometry::new(
-            &shells::annunciator(),
+            &chassis::annunciator(),
             &LedMetrics::default(),
             12,
             ChannelIndicator::Glow,
@@ -256,7 +256,7 @@ mod tests {
         // exactly: the lamp field runs to the window's lips.
         assert_eq!(g.strip_height, 35);
         assert_eq!(g.strip_height, g.window_hole_height);
-        // max(43, 35 + 8) = 43. The strip fits, so the shell's pitch holds.
+        // max(43, 35 + 8) = 43. The strip fits, so the chassis's pitch holds.
         assert_eq!(g.row_height, 43);
         // Glow law, so no lane and no gap; content_x is the padding.
         assert_eq!(g.track_width, 0);
@@ -268,11 +268,11 @@ mod tests {
 
     #[test]
     fn the_pointer_law_is_the_only_one_that_costs_width() {
-        let shell = shells::annunciator();
+        let chassis = chassis::annunciator();
         let led = LedMetrics::default();
-        let glow = BankGeometry::new(&shell, &led, 12, ChannelIndicator::Glow);
-        let switch = BankGeometry::new(&shell, &led, 12, ChannelIndicator::Switch);
-        let pointer = BankGeometry::new(&shell, &led, 12, ChannelIndicator::Pointer);
+        let glow = BankGeometry::new(&chassis, &led, 12, ChannelIndicator::Glow);
+        let switch = BankGeometry::new(&chassis, &led, 12, ChannelIndicator::Switch);
+        let pointer = BankGeometry::new(&chassis, &led, 12, ChannelIndicator::Pointer);
 
         assert_eq!(glow.implicit_width, switch.implicit_width);
         // The annunciator's 14px rail plus a 16px column gap.
@@ -287,10 +287,10 @@ mod tests {
         // The slide rule draws its rail as fixed chassis furniture inside
         // its own 76px shoulder, so switching to the pointer law must not
         // move the content ground at all.
-        let shell = shells::slide_rule();
+        let chassis = chassis::slide_rule();
         let led = LedMetrics::default();
-        let glow = BankGeometry::new(&shell, &led, 12, ChannelIndicator::Glow);
-        let pointer = BankGeometry::new(&shell, &led, 12, ChannelIndicator::Pointer);
+        let glow = BankGeometry::new(&chassis, &led, 12, ChannelIndicator::Glow);
+        let pointer = BankGeometry::new(&chassis, &led, 12, ChannelIndicator::Pointer);
 
         assert_eq!(glow.implicit_width, pointer.implicit_width);
         assert_eq!(glow.content_x, pointer.content_x);
@@ -313,12 +313,12 @@ mod tests {
             end_pad: 12,
             min_characters: 8,
         };
-        let g = BankGeometry::new(&shells::switchboard(), &tape, 12, ChannelIndicator::Switch);
+        let g = BankGeometry::new(&chassis::switchboard(), &tape, 12, ChannelIndicator::Switch);
         assert_eq!(g.strip_width, 177);
         // The label well's 48px outer less its 2px bevel ring at each end.
         assert_eq!(g.window_hole_height, 44);
         // The tape height pair is a pass-through, so the strip is the hole
-        // and the row stays at the shell's own 48.
+        // and the row stays at the chassis's own 48.
         assert_eq!(g.strip_height, 44);
         assert_eq!(g.row_height, 48);
         // 8 + 170 + 18 + 177 + 29. The mock's plate runs x 8..402, and the
@@ -328,14 +328,14 @@ mod tests {
 
     #[test]
     fn a_strip_taller_than_the_window_pushes_the_row_open() {
-        // Coarsen the dot pitch until the lamp field outgrows the shell's
+        // Coarsen the dot pitch until the lamp field outgrows the chassis's
         // punched hole; the strip height is then the binding term, not the
-        // shell's minimum row height.
+        // chassis's minimum row height.
         let led = LedMetrics {
             dot_pitch: 4.0,
             ..LedMetrics::default()
         };
-        let g = BankGeometry::new(&shells::annunciator(), &led, 12, ChannelIndicator::Glow);
+        let g = BankGeometry::new(&chassis::annunciator(), &led, 12, ChannelIndicator::Glow);
         // pad_cells_for_hole(35) = max(4, round(35/4) - 8) = max(4, 1) = 4.
         assert_eq!(g.pad_cells_y, 4);
         // height_for_pad_cells(4) = round((8 + 4) * 4) = 48, over the 43px window.
@@ -374,14 +374,14 @@ mod tests {
     fn rows_visible_refuses_the_pre_load_beat() {
         // A zero row height is the beat before the metrics exist, and
         // dividing by it would explode the count rather than yield one.
-        let shell = ShellMetrics::new(0);
+        let chassis = ChassisMetrics::new(0);
         let led = LedMetrics {
             lamp_cell_height: 0,
             pad_cells: 0,
             dot_pitch: 0.0,
             ..LedMetrics::default()
         };
-        let g = BankGeometry::new(&shell, &led, 12, ChannelIndicator::Glow);
+        let g = BankGeometry::new(&chassis, &led, 12, ChannelIndicator::Glow);
         assert_eq!(g.row_height, 0);
         assert_eq!(g.rows_visible(768, 0), None);
     }

@@ -1,5 +1,5 @@
 //! The uniform payloads of the procedural metal shaders: what a host (a
-//! shell's furniture, the app's chrome) fills in to draw a metal, and what
+//! chassis's furniture, the app's chrome) fills in to draw a metal, and what
 //! the shader-oracle test crate's CPU reimplementations take as input.
 //!
 //! The `record` methods below are the other half: the parameter blocks the

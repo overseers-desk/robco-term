@@ -14,7 +14,7 @@ fn structure_reads_only_structural_keys() {
     // Word-enum fields need a valid variant differing from the default;
     // everything else perturbs generically by type.
     let alternates: &[(&str, &str)] = &[
-        ("shell", "switchboard"),
+        ("name", "switchboard"),
         ("channel_indicator", "switch"),
         ("channel_display", "tape"),
         ("rasterization", "scanline_rasterization"),

@@ -1,4 +1,4 @@
-//! Done-test: each shell's drawing recipe -- which region gets which of the
+//! Done-test: each chassis's drawing recipe -- which region gets which of the
 //! three procedural metal shaders, with which fixed parameters -- checked
 //! against hand-recorded expected values, then fed through `oracle`
 //! (the same CPU math this crate's own per-shader done-tests check against a
@@ -6,40 +6,40 @@
 //! just a struct that happens to compile.
 //!
 //! The casting and the bezel are read where the appliance reads them: the
-//! profile's shell through [`chassis::chassis_style`],
-//! [`chassis::frame_style`] and [`chassis::shell_metrics`], into
+//! profile's chassis through [`chassis::chassis_style`],
+//! [`chassis::frame_style`] and [`chassis::chassis_metrics`], into
 //! [`frame::chassis_params`] and [`frame::frame_params`].
 
 use chassis::frame::{self, Param};
 use chassis::params::ChassisMetalParams;
-use chassis::shells::{annunciator, slide_rule};
+use chassis::chassis::{annunciator, slide_rule};
 use chassis::WindowLayout;
-use config::{Config, Shell};
+use config::{Config, ChassisName};
 
-/// The profile wearing `shell`, which is all the casting and the bezel are
+/// The profile wearing `chassis`, which is all the casting and the bezel are
 /// chosen by.
-fn wearing(shell: Shell) -> Config {
+fn wearing(chassis: ChassisName) -> Config {
     let mut cfg = Config::default();
-    cfg.chassis.shell = shell;
+    cfg.chassis.name = chassis;
     cfg
 }
 
 /// The casting's uniforms as the app's chrome takes them, for a bank
 /// `bank` px wide beside a `well` px wide well, both 1080 high.
-fn casting(shell: Shell, bank: f64, well: f64) -> ChassisMetalParams {
-    let cfg = wearing(shell);
+fn casting(chassis: ChassisName, bank: f64, well: f64) -> ChassisMetalParams {
+    let cfg = wearing(chassis);
     let layout = WindowLayout::new(bank + well, 1080.0, bank);
     frame::chassis_params(
         &chassis::chassis_style(&cfg),
-        &chassis::shell_metrics(&cfg),
+        &chassis::chassis_metrics(&cfg),
         &layout,
     )
 }
 
 /// The bezel's uniforms as the chain takes them.
-fn bezel(shell: Shell) -> Vec<Param> {
-    let cfg = wearing(shell);
-    frame::frame_params(&chassis::frame_style(&cfg), &chassis::shell_metrics(&cfg))
+fn bezel(chassis: ChassisName) -> Vec<Param> {
+    let cfg = wearing(chassis);
+    frame::frame_params(&chassis::frame_style(&cfg), &chassis::chassis_metrics(&cfg))
 }
 
 fn param(params: &[Param], name: &str) -> f32 {
@@ -50,11 +50,11 @@ fn param(params: &[Param], name: &str) -> f32 {
         .1
 }
 
-/// The oracle's block for a bezel: the shell's half read off the uniform set
+/// The oracle's block for a bezel: the chassis's half read off the uniform set
 /// by the names the shader declares, so a name the set misspells fails here
 /// rather than reaching the shader as its `#pragma` default. The half the
 /// settings supply is held at plausible values, since what is under test is
-/// the shell's.
+/// the chassis's.
 fn oracle_frame(p: &[Param]) -> oracle::FrameMetalParams {
     let rgb = |r: &str, g: &str, b: &str| [param(p, r), param(p, g), param(p, b)];
     oracle::FrameMetalParams {
@@ -92,11 +92,11 @@ fn oracle_frame(p: &[Param]) -> oracle::FrameMetalParams {
 }
 
 fn assert_rgb_close(got: [f32; 3], want_hex: &str) {
-    // Every colour checked below is a hex colour literal (a shell's casting
+    // Every colour checked below is a hex colour literal (a chassis's casting
     // colour, its chassis's base/highlight/shadow, its frame's
     // bezel/ridge), parsed at /255 -- `hex_literal_to_color`, not
     // `str_to_color`'s /256 (see `chassis::color`'s module doc), matching
-    // the divisor `shells::common::rgb` uses.
+    // the divisor `chassis::common::rgb` uses.
     let want = chassis::color::hex_literal_to_color(want_hex);
     assert!(
         (got[0] - want.r).abs() < 1e-6
@@ -111,9 +111,9 @@ fn assert_rgb_close(got: [f32; 3], want_hex: &str) {
 
 #[test]
 fn annunciator_chassis_metal_recipe_matches_the_recorded_values() {
-    // light_dir/chassis_color read off this shell's metrics,
+    // light_dir/chassis_color read off this chassis's metrics,
     // grain/mottle/scratch/vignette off its chassis style.
-    let p = casting(Shell::Annunciator, 357.0, 1200.0);
+    let p = casting(ChassisName::Annunciator, 357.0, 1200.0);
 
     assert_eq!(p.light_dir, [0.8, -0.6]);
     assert_rgb_close(p.chassis_color, "#16130f");
@@ -160,8 +160,8 @@ fn annunciator_plate_metal_recipe_matches_the_recorded_values() {
 
 #[test]
 fn annunciator_frame_metal_recipe_matches_the_recorded_values() {
-    // The shell's half of the uniform set.
-    let p = oracle_frame(&bezel(Shell::Annunciator));
+    // The chassis's half of the uniform set.
+    let p = oracle_frame(&bezel(ChassisName::Annunciator));
     assert_eq!(p.light_dir, [0.8, -0.6]);
     assert_rgb_close(p.bezel_color, "#26211c");
     assert_rgb_close(p.chassis_color, "#16130f");
@@ -173,7 +173,7 @@ fn annunciator_frame_metal_recipe_matches_the_recorded_values() {
     assert_eq!(p.ridge_gain, 0.7);
     assert_eq!(p.trough_gain, 0.35);
     assert_eq!(p.fill_gain, 0.95);
-    // This shell's face-band law is off.
+    // This chassis's face-band law is off.
     assert_eq!(p.face_band_px, 0.0);
     assert_eq!(p.rim_dist_px, 0.0);
     assert_eq!(p.rim_gain, 0.0);
@@ -207,7 +207,7 @@ fn slide_rule_rail_is_plate_metal_not_chassis_metal() {
 
 #[test]
 fn slide_rule_chassis_and_frame_recipes_match_the_recorded_values() {
-    let cp = casting(Shell::SlideRule, 500.0, 1400.0);
+    let cp = casting(ChassisName::SlideRule, 500.0, 1400.0);
     assert_eq!(cp.light_dir, [-0.55, -0.85]);
     assert_rgb_close(cp.chassis_color, "#453c2d");
     assert_eq!(cp.metal.grain_amount, 0.4);
@@ -215,7 +215,7 @@ fn slide_rule_chassis_and_frame_recipes_match_the_recorded_values() {
     assert_eq!(cp.metal.scratch_amount, 0.7);
     assert_eq!(cp.vignette_strength, 0.3);
 
-    let fp = oracle_frame(&bezel(Shell::SlideRule));
+    let fp = oracle_frame(&bezel(ChassisName::SlideRule));
     assert_rgb_close(fp.bezel_color, "#2e2820");
     assert_rgb_close(fp.ridge_color, "#8c8068");
     assert_eq!(fp.bezel_margins, [6.0, 10.0, 14.0, 12.0]);
@@ -233,20 +233,20 @@ fn slide_rule_chassis_and_frame_recipes_match_the_recorded_values() {
 #[test]
 fn switchboard_has_no_plate_metal_call_at_all() {
     // There is no `switchboard::plate_metal_params`/`rail_metal_params`,
-    // since this shell has no nested plate or rail region, and
-    // `shells::plate_region` answers `None` for it. This test exists to make
+    // since this chassis has no nested plate or rail region, and
+    // `chassis::plate_region` answers `None` for it. This test exists to make
     // that omission an intentional, checked fact rather than a silent gap:
-    // if a later change adds plate/rail furniture to this shell, the module
+    // if a later change adds plate/rail furniture to this chassis, the module
     // gains a function and this comment goes with it.
-    assert!(chassis::shells::plate_region(Shell::Switchboard, (700.0, 1080.0)).is_none());
-    let cp = casting(Shell::Switchboard, 700.0, 1500.0);
+    assert!(chassis::chassis::plate_region(ChassisName::Switchboard, (700.0, 1080.0)).is_none());
+    let cp = casting(ChassisName::Switchboard, 700.0, 1500.0);
     assert_rgb_close(cp.chassis_color, "#232830");
     assert_eq!(cp.metal.grain_amount, 0.45);
     assert_eq!(cp.metal.mottle_amount, 0.7);
     assert_eq!(cp.metal.scratch_amount, 0.45);
     assert_eq!(cp.vignette_strength, 0.22);
 
-    let fp = oracle_frame(&bezel(Shell::Switchboard));
+    let fp = oracle_frame(&bezel(ChassisName::Switchboard));
     assert_rgb_close(fp.bezel_color, "#20242b");
     assert_rgb_close(fp.ridge_color, "#737a83");
     assert_eq!(fp.bezel_margins, [0.0, 6.0, 10.0, 10.0]);

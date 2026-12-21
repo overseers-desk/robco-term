@@ -1,10 +1,10 @@
-//! Done-test: each shell's region layout, pure geometry, sampled at a few
-//! window sizes. No GPU needed -- these are the rects each shell's chassis
+//! Done-test: each chassis's region layout, pure geometry, sampled at a few
+//! window sizes. No GPU needed -- these are the rects each chassis
 //! computes from margins and offsets, and the field the casting is drawn in,
 //! checked against hand-derived expected values at each sampled size.
 
-use chassis::shells::common::Rect;
-use chassis::shells::{annunciator, slide_rule, switchboard};
+use chassis::chassis::common::Rect;
+use chassis::chassis::{annunciator, slide_rule, switchboard};
 use chassis::WindowLayout;
 
 /// Chassis sizes sampled: a small bank, the mock's own approximate size, and
@@ -54,7 +54,7 @@ fn slide_rule_regions_at_sampled_sizes() {
 #[test]
 fn switchboard_has_no_plate_or_rail_region() {
     // The whole chassis paints as one `chassis_metal` region, no nested
-    // plate/rail region -- the region layout done-test for this shell is
+    // plate/rail region -- the region layout done-test for this chassis is
     // exactly this: there is only ever the one region, at every sampled
     // size.
     for &(w, h) in CHASSIS_SIZES {
@@ -65,8 +65,8 @@ fn switchboard_has_no_plate_or_rail_region() {
 
 /// The casting's field at sampled window sizes: the bank stands left of the
 /// screen well and is drawn in the well's coordinates
-/// (`WindowLayout::chassis_field`), whichever shell it is. This samples a
-/// few realistic window widths rather than re-deriving the math per shell.
+/// (`WindowLayout::chassis_field`), whichever chassis it is. This samples a
+/// few realistic window widths rather than re-deriving the math per chassis.
 #[test]
 fn chassis_field_at_sampled_window_sizes() {
     for &(window_w, window_h, bank_w) in &[

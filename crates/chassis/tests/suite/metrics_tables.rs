@@ -1,9 +1,9 @@
-//! Done-test: each shell's fixed geometry, held in `src/shells/*.rs`,
-//! checked against hand-recorded expected values. One table per shell, so a
+//! Done-test: each chassis's fixed geometry, held in `src/chassis/*.rs`,
+//! checked against hand-recorded expected values. One table per chassis, so a
 //! drift in either place shows up as a single failing row rather than a
 //! silent mismatch.
 
-use chassis::shells::{annunciator, slide_rule, switchboard};
+use chassis::chassis::{annunciator, slide_rule, switchboard};
 
 #[test]
 fn annunciator_metrics_match_the_recorded_metrics() {
@@ -21,7 +21,7 @@ fn annunciator_metrics_match_the_recorded_metrics() {
     assert_eq!(m::CASTING_LIGHT_DIR, [0.8, -0.6]);
     assert_eq!(m::CASTING_COLOR, "#16130f");
 
-    // The invariant this shell's constants encode: the strip fills the
+    // The invariant this chassis's constants encode: the strip fills the
     // punched hole inside min_row_height, pitch lands at 45 regardless of
     // padding sums.
     assert_eq!(m::MIN_ROW_HEIGHT as f64 + m::ROW_SPACING, 45.0);

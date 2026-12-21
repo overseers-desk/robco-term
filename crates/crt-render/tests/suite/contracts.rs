@@ -525,14 +525,14 @@ fn the_outputs_alpha_carries_the_window_opacity_premultiplied() {
 /// With `chassis.shown` -- the shipped default -- the slot carries
 /// `frame_metal.slang`, which names 36 parameters. Five are shared by name with
 /// `terminal_frame`; the other 31 sit at their `#pragma` defaults, which are
-/// not the shipped shell's casting, unless the chain pushes them.
+/// not the shipped chassis's casting, unless the chain pushes them.
 #[test]
-fn the_shells_bezel_is_pushed_whole_when_it_holds_the_slot() {
+fn the_chassis_bezel_is_pushed_whole_when_it_holds_the_slot() {
     let mut cfg = Config::default();
     assert!(cfg.chassis.shown);
     let geom = Geometry::default();
     let whole =
-        chassis::frame::frame_params(&chassis::frame_style(&cfg), &chassis::shell_metrics(&cfg));
+        chassis::frame::frame_params(&chassis::frame_style(&cfg), &chassis::chassis_metrics(&cfg));
     assert_eq!(whole.len(), 31);
 
     let p = params_for(&cfg, &geom);
@@ -542,7 +542,7 @@ fn the_shells_bezel_is_pushed_whole_when_it_holds_the_slot() {
             .unwrap_or_else(|| panic!("the chain never pushes {name}"));
         assert!(
             (got - want).abs() < 1e-5,
-            "{name} reaches the shader as {got}, the shell casts it at {want}"
+            "{name} reaches the shader as {got}, the chassis casts it at {want}"
         );
     }
 
@@ -598,7 +598,7 @@ fn the_frame_is_told_the_window_scaling_and_the_pixel_ratio_it_was_sized_by() {
 /// The ruler itself, run through the shader's own division: `OutputSize /
 /// windowScaling` has to land on the well's *logical* size, because every
 /// pixel count the frame pass measures against it (`screenRadius`, the
-/// shells' bezel margins, `outerRadius`, `wellDepth`) is stated in logical
+/// chassis' bezel margins, `outerRadius`, `wellDepth`) is stated in logical
 /// pixels. Wrong by the DPR and a 2x display gets half the corner radius it
 /// should, silently.
 #[test]

@@ -23,8 +23,8 @@ robco-config = { path = "../config" }
 robco-core = { path = "../core" }
 # The frame-source slot's second occupant (`crt::preset::CHASSIS_FRAME`): its
 # body, `chassis::shaders::FRAME_METAL_SLANG`, and the uniform set that body
-# reads, `chassis::frame::frame_params` under the profile's own shell. The
-# chain switches that slot between the screen's own moulding and the shell's
+# reads, `chassis::frame::frame_params` under the profile's own chassis. The
+# chain switches that slot between the screen's own moulding and the chassis's
 # bezel in a single expression and feeds whichever it loaded, so the chain has
 # to be able to name and to drive both. The arrow runs this way and only this
 # way -- `robco-chassis` depends on no part of this crate.

@@ -160,7 +160,7 @@ pub const BURN_PASS: usize = 0;
 /// not fixed.
 pub const FRAME_PASS: usize = 3;
 
-/// The frame-source slot's second occupant: the shell's bezel, for a window
+/// The frame-source slot's second occupant: the chassis's bezel, for a window
 /// that is standing inside a chassis.
 ///
 /// The two occupants are drop-in alternatives for the same slot, picked
@@ -181,13 +181,13 @@ pub const FRAME_PASS: usize = 3;
 /// [`crate::params`]', and it pushes both halves of them: the five the two
 /// bodies share by name (`screenCurvature`, `frameSize`, `screenRadius`,
 /// `ambientLight`, `frameShininess`), which land on either body, and, when
-/// this body is the one standing, the rest of the shell's casting from
+/// this body is the one standing, the rest of the chassis's casting from
 /// `chassis::frame::frame_params`, which is the other 31 and is what keeps the
-/// bezel the shell's own metal rather than the shader's `#pragma` grey.
+/// bezel the chassis's own metal rather than the shader's `#pragma` grey.
 pub const CHASSIS_FRAME: FrameBody = FrameBody {
     file: "frame_metal.slang",
     source: chassis::shaders::FRAME_METAL_SLANG,
-    note: "the shell's bezel, standing in for `terminal_frame` because a \
+    note: "the chassis's bezel, standing in for `terminal_frame` because a \
            chassis is shown (`chassis.shown`). It is in the chain, \
            not composited over it, because it distorts with the glass it \
            is set into.",

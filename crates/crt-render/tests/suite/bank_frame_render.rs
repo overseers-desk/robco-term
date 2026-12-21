@@ -5,7 +5,7 @@
 //! proves the arithmetic reaches the glass: the frame is rendered offscreen
 //! through this crate's own measurement rig with the uniform set the chain
 //! pushes for a real [`WindowLayout`]'s well -- [`Params::build`]'s five
-//! shared frame uniforms and the shell's [`chassis::frame::frame_params`] --
+//! shared frame uniforms and the chassis's [`chassis::frame::frame_params`] --
 //! and the screen opening it leaves is measured off the readback and
 //! compared against what the distortion formula says it should be.
 //!
@@ -32,18 +32,18 @@
 use std::time::{Duration, Instant};
 
 use chassis::frame;
-use chassis::metrics::shells;
+use chassis::metrics::chassis as chassis_metrics;
 use chassis::{BankGeometry, ChannelIndicator, LedMetrics, WindowLayout};
 use config::Config;
 use crt::harness::render_single_pass;
 use crt::{DegaussState, Geometry, Pacing, Params};
 use gpu::harness::{px_index, Locked};
 
-/// The stock appliance's bank: amber shell, LED strips, twelve characters,
+/// The stock appliance's bank: amber chassis, LED strips, twelve characters,
 /// glow. 184 px, and it does not move with the window.
 fn stock_bank_width() -> f64 {
     BankGeometry::new(
-        &shells::annunciator(),
+        &chassis_metrics::annunciator(),
         &LedMetrics::default(),
         12,
         ChannelIndicator::Glow,
@@ -87,7 +87,7 @@ fn params_pair(
     cfg: &Config,
     layout: &WindowLayout,
 ) -> (Vec<(&'static str, f32)>, oracle::FrameMetalParams) {
-    let shell = shells::annunciator();
+    let chassis = chassis_metrics::annunciator();
     let style = frame::styles::annunciator_frame();
     let scale = shared(cfg, layout);
     let mut gpu = vec![
@@ -97,23 +97,23 @@ fn params_pair(
         ("ambientLight", scale.ambient_light),
         ("frameShininess", scale.frame_shininess),
     ];
-    gpu.extend(frame::frame_params(&style, &shell));
+    gpu.extend(frame::frame_params(&style, &chassis));
     let cpu = oracle::FrameMetalParams {
         screen_curvature: scale.screen_curvature,
         frame_size: scale.frame_size,
         screen_radius: scale.screen_radius,
         ambient_light: scale.ambient_light,
         frame_shininess: scale.frame_shininess,
-        light_dir: shell.casting_light_dir,
+        light_dir: chassis.casting_light_dir,
         bezel_color: [
             style.bezel_color.r,
             style.bezel_color.g,
             style.bezel_color.b,
         ],
         chassis_color: [
-            shell.casting_color.r,
-            shell.casting_color.g,
-            shell.casting_color.b,
+            chassis.casting_color.r,
+            chassis.casting_color.g,
+            chassis.casting_color.b,
         ],
         ridge_color: [
             style.ridge_color.r,
@@ -179,17 +179,17 @@ fn every_screen_sits_inside_every_chassiss_moulding() {
     // shader: the ridge (4.4) and the glass's own lip (4.5) on the
     // annunciator, the standing rim's far side on the other two.
     let mouldings = [
-        (config::Shell::Annunciator, 8.9),
-        (config::Shell::SlideRule, 17.0),
-        (config::Shell::Switchboard, 15.0),
+        (config::ChassisName::Annunciator, 8.9),
+        (config::ChassisName::SlideRule, 17.0),
+        (config::ChassisName::Switchboard, 15.0),
     ];
     // Wells: the default window's, widescreen, short and wide, tall.
     let wells = [(840.0, 768.0), (1736.0, 1040.0), (1300.0, 500.0), (700.0, 1300.0)];
 
-    for (shell, moulding) in mouldings {
+    for (chassis, moulding) in mouldings {
         for screen in config::presets::screen_presets() {
             let mut cfg = Config::default();
-            cfg.chassis = config::presets::chassis_kit(shell);
+            cfg.chassis = config::presets::chassis_kit(chassis);
             cfg.screen = screen;
             let style = chassis::frame_style(&cfg);
             let [left, top, right, bottom] = style.bezel_margins;
@@ -233,7 +233,7 @@ fn every_screen_sits_inside_every_chassiss_moulding() {
                 // size is fitted to at sampled points.
                 assert!(
                     nearest > moulding - 0.1,
-                    "{} in the {shell:?} at {w}x{h}: the glass comes within {nearest:.1} px \
+                    "{} in the {chassis:?} at {w}x{h}: the glass comes within {nearest:.1} px \
                      of the plate's edge, over a moulding {moulding} px wide",
                     cfg.screen.name
                 );

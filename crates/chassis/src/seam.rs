@@ -267,14 +267,14 @@ impl SeamDrag {
 mod tests {
     use super::*;
     use crate::bank::ChannelIndicator;
-    use crate::metrics::{shells, DisplayMetrics, LedMetrics};
+    use crate::metrics::{chassis, DisplayMetrics, LedMetrics};
 
-    /// The stock appliance: amber shell, LED strips, twelve characters, glow.
+    /// The stock appliance: amber chassis, LED strips, twelve characters, glow.
     /// Its bank is 184 px wide and one character is 7.5 px
     /// (see `bank::tests::annunciator_led_measures_follow_the_defining_formula_chain`).
     fn stock() -> (BankGeometry, LedMetrics) {
         let led = LedMetrics::default();
-        let g = BankGeometry::new(&shells::annunciator(), &led, 12, ChannelIndicator::Glow);
+        let g = BankGeometry::new(&chassis::annunciator(), &led, 12, ChannelIndicator::Glow);
         (g, led)
     }
 
@@ -487,15 +487,15 @@ mod tests {
         // ratcheting: fit, re-measure the bank at what the fit landed, fit
         // again against the same window, and the count stands.
         let led = LedMetrics::default();
-        let shell = shells::annunciator();
-        let g = BankGeometry::new(&shell, &led, 12, ChannelIndicator::Glow);
+        let chassis = chassis::annunciator();
+        let g = BankGeometry::new(&chassis, &led, 12, ChannelIndicator::Glow);
         let once = fitted_characters(&g, 12, led.unit_width(), 500.0, 320.0);
         assert!(
             once < 12 && once >= g.min_units,
             "the fit did not bite: {once}"
         );
 
-        let refitted = BankGeometry::new(&shell, &led, once, ChannelIndicator::Glow);
+        let refitted = BankGeometry::new(&chassis, &led, once, ChannelIndicator::Glow);
         let again = fitted_characters(&refitted, once, led.unit_width(), 500.0, 320.0);
         assert_eq!(once, again);
     }
@@ -522,9 +522,9 @@ mod tests {
         // measurement taken from the same pointer position, the seam would be
         // drifting out from under the hand.
         let led = LedMetrics::default();
-        let shell = shells::annunciator();
+        let chassis = chassis::annunciator();
         let mut characters = 12;
-        let mut geometry = BankGeometry::new(&shell, &led, characters, ChannelIndicator::Glow);
+        let mut geometry = BankGeometry::new(&chassis, &led, characters, ChannelIndicator::Glow);
         let mut seam = SeamDrag::new();
         seam.pointer_pressed(
             geometry.implicit_width as f64,
@@ -544,7 +544,7 @@ mod tests {
             };
             if let Some(next) = seam.pointer_moved(x, &c, true) {
                 characters = next;
-                geometry = BankGeometry::new(&shell, &led, characters, ChannelIndicator::Glow);
+                geometry = BankGeometry::new(&chassis, &led, characters, ChannelIndicator::Glow);
             }
             // The seam's right edge tracks the hand to under one character.
             let error = (geometry.implicit_width as f64 - x).abs();

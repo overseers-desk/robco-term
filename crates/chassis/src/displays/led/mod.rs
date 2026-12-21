@@ -153,7 +153,7 @@ pub fn visible_text(text: &str, powered: bool, characters: usize, marquee: usize
     &text[chars[start].0..end]
 }
 
-/// A title whose last word starts at `/` or `~`, as a shell's working
+/// A title whose last word starts at `/` or `~`, as a chassis's working
 /// directory does (`~/src`, or bash's stock `user@host: ~/src`): its end is
 /// the part that tells one channel from another.
 pub fn ends_in_path(text: &str) -> bool {

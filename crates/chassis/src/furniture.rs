@@ -1,9 +1,9 @@
-//! What stands on the casting: the shell's plate, and one channel display per
+//! What stands on the casting: the chassis's plate, and one channel display per
 //! row.
 //!
 //! [`bank`](crate::bank) and [`layout`](crate::layout) divide the window and measure the
 //! bank's footprint; this module is the next question, which is what goes
-//! *inside* that footprint: one shell's plate and rows of `ChannelRow`s,
+//! *inside* that footprint: one chassis's plate and rows of `ChannelRow`s,
 //! reduced to what a host with a device needs and nothing more: a rectangle,
 //! the uniforms of the pass to run over it, and, for the two display kits,
 //! the glyph raster that pass samples.
@@ -48,7 +48,7 @@ use crate::chassis::Display;
 use crate::color::{self, Rgba};
 use crate::displays::{led, raster, tape};
 use crate::layout::Rect;
-use crate::metrics::{LedMetrics, ShellMetrics, TapeMetrics};
+use crate::metrics::{LedMetrics, ChassisMetrics, TapeMetrics};
 use crate::params::{LedMetalParams, PlateMetalParams, TapeMetalParams};
 use crate::strip::{BankStrips, StripRow};
 
@@ -178,7 +178,7 @@ impl Piece {
 /// shipped contrast of 0.8.
 ///
 /// The divisor is 256, not 255: [`color::str_to_color`] is the parser every
-/// colour setting goes through, where the shells' casting colours are hex
+/// colour setting goes through, where the chassis' casting colours are hex
 /// literals read at /255. The arithmetic stays in float through both mixes
 /// rather than round-tripping `saturated` through an 8-bit hex string, which
 /// would quantise it; the shipped calibration figures were computed against
@@ -320,11 +320,11 @@ pub fn led_grid(
 /// key -- pressing it reaches the channel, so the row carries no separate
 /// button -- so the rectangle a press is tested against has to be the
 /// rectangle that was drawn.
-pub fn strip_rect(geometry: &BankGeometry, shell: &ShellMetrics, row: usize) -> Rect {
+pub fn strip_rect(geometry: &BankGeometry, chassis: &ChassisMetrics, row: usize) -> Rect {
     let row = geometry.row_rect(row);
     let strip_h = geometry.strip_height as f64;
     Rect::new(
-        row.x + (shell.numeral_width + shell.column_gap) as f64,
+        row.x + (chassis.numeral_width + chassis.column_gap) as f64,
         row.y + (row.height - strip_h) / 2.0,
         geometry.strip_width as f64,
         strip_h,
@@ -346,29 +346,29 @@ pub enum StripHit {
 /// row's press area is the display item and not the row.
 pub fn strip_at(
     geometry: &BankGeometry,
-    shell: &ShellMetrics,
+    chassis: &ChassisMetrics,
     strips: &BankStrips,
     x: f64,
     y: f64,
 ) -> Option<StripHit> {
     let first = usize::from(strips.band.is_some());
-    if first == 1 && within(strip_rect(geometry, shell, 0), x, y) {
+    if first == 1 && within(strip_rect(geometry, chassis, 0), x, y) {
         return Some(StripHit::Band);
     }
     (0..strips.rows.len())
-        .find(|&row| within(strip_rect(geometry, shell, row + first), x, y))
+        .find(|&row| within(strip_rect(geometry, chassis, row + first), x, y))
         .map(StripHit::Row)
 }
 
 /// Where the pager stands, in the bank column's own coordinates.
 ///
 /// It fills the content lane at the bank's foot, its own natural height above
-/// the shell's bottom padding. Measured here and not only drawn here for the
+/// the chassis's bottom padding. Measured here and not only drawn here for the
 /// same reason [`strip_rect`] is: [`pager_at`] tests the rectangle that was
 /// drawn. The selector parks at its middle.
-pub fn pager_rect(geometry: &BankGeometry, shell: &ShellMetrics, bank: (f64, f64)) -> Rect {
+pub fn pager_rect(geometry: &BankGeometry, chassis: &ChassisMetrics, bank: (f64, f64)) -> Rect {
     let content_width = geometry.content_width(bank.0 as i32);
-    let pager_h = shell.pager_height(content_width) as f64;
+    let pager_h = chassis.pager_height(content_width) as f64;
     Rect::new(
         geometry.content_x as f64,
         bank.1 - geometry.bottom_padding as f64 - pager_h,
@@ -379,26 +379,26 @@ pub fn pager_rect(geometry: &BankGeometry, shell: &ShellMetrics, bank: (f64, f64
 
 /// Which way a press at `(x, y)` walks the pages, both in the bank column's
 /// own coordinates: `-1` in the pager's left end, `1` in its right end, each
-/// the shell's `pager_key_share` of its width.
+/// the chassis's `pager_key_share` of its width.
 ///
-/// Every shell puts PREV on the left, NEXT on the right and a counter or
-/// plate between, so the ends catch every aimed press without per-shell
+/// Every chassis puts PREV on the left, NEXT on the right and a counter or
+/// plate between, so the ends catch every aimed press without per-chassis
 /// geometry, and what lies between them stays dead.
 pub fn pager_at(
     geometry: &BankGeometry,
-    shell: &ShellMetrics,
+    chassis: &ChassisMetrics,
     bank: (f64, f64),
     x: f64,
     y: f64,
 ) -> Option<i32> {
-    let rect = pager_rect(geometry, shell, bank);
+    let rect = pager_rect(geometry, chassis, bank);
     if !within(rect, x, y) {
         return None;
     }
     let along = (x - rect.x) / rect.width;
-    if along < shell.pager_key_share {
+    if along < chassis.pager_key_share {
         Some(-1)
-    } else if along >= 1.0 - shell.pager_key_share {
+    } else if along >= 1.0 - chassis.pager_key_share {
         Some(1)
     } else {
         None
@@ -411,14 +411,14 @@ fn within(r: Rect, x: f64, y: f64) -> bool {
     x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height
 }
 
-/// The whole plan: the shell's plate, then one display per row.
+/// The whole plan: the chassis's plate, then one display per row.
 ///
 /// `bank` is the column's rectangle, logical pixels; every returned rect is in
 /// its coordinates with the origin at its top-left corner. The order is the
 /// order to draw in: the plate goes down first and the rows stand on it.
 pub fn bank_pieces(
     cfg: &Config,
-    shell: &ShellMetrics,
+    chassis: &ChassisMetrics,
     display: &Display,
     geometry: &BankGeometry,
     bank: (f64, f64),
@@ -429,7 +429,7 @@ pub fn bank_pieces(
         return pieces;
     }
 
-    if let Some((rect, params)) = crate::shells::plate_region(cfg.chassis.shell, bank) {
+    if let Some((rect, params)) = crate::chassis::plate_region(cfg.chassis.name, bank) {
         if rect.width > 0.0 && rect.height > 0.0 {
             pieces.push(Piece::shaded(
                 Rect::new(rect.x, rect.y, rect.width, rect.height),
@@ -441,7 +441,7 @@ pub fn bank_pieces(
 
     // The chassis's screws are drawn after its plate, so they sit on the
     // plate and under everything the bank draws.
-    pieces.extend(crate::shells::screws(cfg.chassis.shell, bank));
+    pieces.extend(crate::chassis::screws(cfg.chassis.name, bank));
 
     if geometry.strip_width <= 0 || geometry.strip_height <= 0 {
         return pieces;
@@ -449,7 +449,7 @@ pub fn bank_pieces(
 
     let plastic = plastic(cfg);
 
-    let pager_rect = pager_rect(geometry, shell, bank);
+    let pager_rect = pager_rect(geometry, chassis, bank);
     let first = usize::from(strips.band.is_some());
 
     // The selector sits at the track's lane, inset by the bank's padding
@@ -465,8 +465,8 @@ pub fn bank_pieces(
         if track.width > 0.0 && track.height > 0.0 {
             let pager_mid = pager_rect.y + pager_rect.height / 2.0;
             let target = geometry.pointer_y(strips.current_row, first, pager_mid);
-            let painting = crate::shells::selector_track(
-                cfg.chassis.shell,
+            let painting = crate::chassis::selector_track(
+                cfg.chassis.name,
                 plastic,
                 (track.width, track.height),
                 target,
@@ -480,7 +480,7 @@ pub fn bank_pieces(
     // The band first, at the first pitch, then the numbered rows under it.
     let rows = strips.band_row().into_iter().chain(strips.rows.iter().cloned());
     for (pitch, row) in rows.enumerate() {
-        let strip = strip_rect(geometry, shell, pitch);
+        let strip = strip_rect(geometry, chassis, pitch);
         // The row's furniture fills it, to the column the window gave the
         // bank, which is narrower than the bank only in a window too narrow
         // for it.
@@ -495,8 +495,8 @@ pub fn bank_pieces(
             strip.width,
             strip.height,
         );
-        for mut piece in crate::shells::row_furniture(
-            cfg.chassis.shell,
+        for mut piece in crate::chassis::row_furniture(
+            cfg.chassis.name,
             plastic,
             &row.numeral,
             (row_rect.width, row_rect.height),
@@ -528,15 +528,15 @@ pub fn bank_pieces(
     // Last, and over everything: the pager is drawn as the final piece of
     // the bank.
     if pager_rect.width > 0.0 && pager_rect.height > 0.0 {
-        for mut piece in crate::shells::pager(
-            cfg.chassis.shell,
+        for mut piece in crate::chassis::pager(
+            cfg.chassis.name,
             plastic,
             (pager_rect.width, pager_rect.height),
             strips.page_index,
             strips.page_count,
             cfg,
         ) {
-            // The shells build the pager in its own coordinates; the bank
+            // The chassis build the pager in its own coordinates; the bank
             // is where it stands.
             piece.rect.x += pager_rect.x;
             piece.rect.y += pager_rect.y;
@@ -765,12 +765,12 @@ mod tests {
         let rows = chassis.geometry().rows_visible(768, chassis.pager_height()).unwrap() as usize;
         let page = BankStrips::cold_start(rows);
         let g = chassis.geometry();
-        let shell = crate::shell_metrics(&cfg);
+        let metrics = crate::chassis_metrics(&cfg);
 
         // The rectangle the hit test uses is the one the drawing used, which is
         // the whole point of sharing `strip_rect`: a press in the middle of the
         // third window is the third row and nothing else.
-        let third = strip_rect(g, &shell, 2);
+        let third = strip_rect(g, &metrics, 2);
         let mid = |r: Rect| (r.x + r.width / 2.0, r.y + r.height / 2.0);
         let (x, y) = mid(third);
         assert_eq!(chassis.strip_at(&page, x, y), Some(StripHit::Row(2)));
@@ -782,39 +782,39 @@ mod tests {
         assert_eq!(chassis.strip_at(&page, third.x - 1.0, y), None);
         // ...and so is the air between two rows, where the pitch exceeds the
         // window's own height.
-        let fourth = strip_rect(g, &shell, 3);
+        let fourth = strip_rect(g, &metrics, 3);
         assert!(fourth.y > third.y + third.height);
         assert_eq!(chassis.strip_at(&page, x, third.y + third.height), None);
         // A row past the page's last engraved key is nobody's.
         assert_eq!(
-            chassis.strip_at(&page, x, mid(strip_rect(g, &shell, rows)).1),
+            chassis.strip_at(&page, x, mid(strip_rect(g, &metrics, rows)).1),
             None
         );
         // A band takes the first pitch, a window like the rows' under it.
         let page = BankStrips { band: Some("tmux -CC # @host".into()), ..page };
-        let band = strip_rect(g, &shell, 0);
+        let band = strip_rect(g, &metrics, 0);
         assert_eq!(chassis.strip_at(&page, x, mid(band).1), Some(StripHit::Band));
         assert_eq!(chassis.strip_at(&page, x, y), Some(StripHit::Row(1)));
     }
 
     /// A press in the pager's left half is PREV and the right half NEXT on
-    /// the annunciator; a shell with a counter between its keys reads thirds.
+    /// the annunciator; a chassis with a counter between its keys reads thirds.
     #[test]
     fn a_press_on_the_pagers_ends_walks_the_pages() {
         let cfg = Config::default();
         let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
         let bank = (chassis.layout().bank.width, chassis.layout().bank.height);
-        let pager = pager_rect(chassis.geometry(), &crate::shell_metrics(&cfg), bank);
+        let pager = pager_rect(chassis.geometry(), &crate::chassis_metrics(&cfg), bank);
         let y = pager.y + pager.height / 2.0;
         assert_eq!(chassis.pager_at(pager.x + pager.width / 6.0, y), Some(-1));
         assert_eq!(chassis.pager_at(pager.x + pager.width * 5.0 / 6.0, y), Some(1));
         assert_eq!(chassis.pager_at(pager.x + pager.width / 2.0 - 1.0, y), Some(-1));
         assert_eq!(chassis.pager_at(pager.x + pager.width / 2.0, y), Some(1));
         let mut counter = cfg.clone();
-        counter.chassis.shell = config::Shell::SlideRule;
+        counter.chassis.name = config::ChassisName::SlideRule;
         let slide = Chassis::from_config(&counter, 1024.0, 768.0);
         let bank = (slide.layout().bank.width, slide.layout().bank.height);
-        let rail = pager_rect(slide.geometry(), &crate::shell_metrics(&counter), bank);
+        let rail = pager_rect(slide.geometry(), &crate::chassis_metrics(&counter), bank);
         let mid = (rail.x + rail.width / 2.0, rail.y + rail.height / 2.0);
         assert_eq!(slide.pager_at(mid.0, mid.1), None);
         // Above the pager are the rows, whose press is `strip_at`'s.
@@ -839,11 +839,11 @@ mod tests {
             cfg.general.led_characters = characters;
             let chassis = Chassis::from_config(&cfg, 1400.0, 900.0);
             let bank = (chassis.layout().bank.width, chassis.layout().bank.height);
-            let pager = pager_rect(chassis.geometry(), &crate::shell_metrics(&cfg), bank);
+            let pager = pager_rect(chassis.geometry(), &crate::chassis_metrics(&cfg), bank);
             assert_eq!(pager.height, height, "{characters} characters");
 
             // Keys 40 tall, 49 in from the lane's ends.
-            let screws = crate::shells::screws(cfg.chassis.shell, bank);
+            let screws = crate::chassis::screws(cfg.chassis.name, bank);
             let (left, right) = (screws[2].rect, screws[3].rect);
             let key_y = pager.y + pager.height - 57.0 + 26.0;
             assert_eq!(key_y, left.y + left.height / 2.0);
@@ -901,7 +901,7 @@ mod tests {
         assert_eq!(spill(strip_piece(1)), 0.0); // dark
 
         // The strip stands past the numeral lane, the row pitch is the
-        // shell's, and the drawn rectangle is the strip grown by its spill
+        // chassis's, and the drawn rectangle is the strip grown by its spill
         // margins.
         let g = chassis.geometry();
         let strip_x = (g.content_x + 46 + 16) as f64;
@@ -915,7 +915,7 @@ mod tests {
             strip_piece(1).rect.y - strip_piece(0).rect.y,
             g.row_height as f64 + g.row_spacing
         );
-        // The strip's right edge is the bank less the shell's right padding.
+        // The strip's right edge is the bank less the chassis's right padding.
         assert_eq!(strip_x + g.strip_width as f64, 205.0 - 14.0);
         // ...and the grown rectangle overhangs the bank on purpose: the
         // spill is light thrown on the plate, and the plate runs on.
@@ -934,7 +934,7 @@ mod tests {
         );
 
         // The pager stands last, in the content lane, its own height above
-        // the shell's bottom padding.
+        // the chassis's bottom padding.
         let pager = pieces.last().unwrap();
         assert_eq!(pager.pass, Pass::Painted);
         assert_eq!(pager.rect.x, g.content_x as f64);
@@ -952,14 +952,14 @@ mod tests {
     #[test]
     fn the_switchboard_has_no_plate_and_stamps_tape() {
         let mut cfg = Config::default();
-        cfg.chassis.shell = config::Shell::Switchboard;
+        cfg.chassis.name = config::ChassisName::Switchboard;
         cfg.chassis.channel_display = config::ChannelDisplay::Tape;
         cfg.chassis.channel_indicator = config::ChannelIndicator::Switch;
         let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
         let pieces = chassis.furniture(&BankStrips::cold_start(3));
         // The switchboard chassis has no plate region and no screws on the
         // casting at all, so the first piece is already a row. This
-        // shell's row is four of them, because its plate is a `plate_metal`
+        // chassis's row is four of them, because its plate is a `plate_metal`
         // pass under painted rivets, well and numeral, and the tape kit lays a
         // painted well under its stamped label.
         assert_eq!(
@@ -996,23 +996,23 @@ mod tests {
     #[test]
     fn the_slide_rule_screws_its_rail_over_the_casting() {
         let mut cfg = Config::default();
-        cfg.chassis.shell = config::Shell::SlideRule;
+        cfg.chassis.name = config::ChassisName::SlideRule;
         let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
         let pieces = chassis.furniture(&BankStrips::cold_start(2));
         assert_eq!(pieces[0].pass, Pass::Plate);
         // x 29, width 41, inset 29 top and bottom: the rail, which is this
-        // shell's plate region.
+        // chassis's plate region.
         assert_eq!(pieces[0].rect, Rect::new(29.0, 29.0, 41.0, 768.0 - 58.0));
     }
 
     /// The done-test's per-piece readback for the slide rule's page counter
-    /// lamps (`shells::slide_rule::counter_lamps`): a second display-kit
+    /// lamps (`chassis::slide_rule::counter_lamps`): a second display-kit
     /// instance mounts behind the page window, at a two-character,
     /// no-padding, throttled-spill configuration.
     #[test]
     fn the_slide_rule_pagers_counter_lamps_burn_the_page_number() {
         let mut cfg = Config::default();
-        cfg.chassis.shell = config::Shell::SlideRule;
+        cfg.chassis.name = config::ChassisName::SlideRule;
         let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
         let rows = chassis.geometry().rows_visible(768, chassis.pager_height()).unwrap();
         let mut strips = BankStrips::cold_start(rows as usize);
@@ -1020,7 +1020,7 @@ mod tests {
         strips.page_index = 0; // "01"
         let pieces = chassis.furniture(&strips);
         // `bank_pieces`'s own doc: "Last, and over everything": the pager,
-        // and within it the counter lamps are the last thing this shell's
+        // and within it the counter lamps are the last thing this chassis's
         // own `pager` pushes.
         let counter = pieces.last().expect("a pager");
         assert_eq!(counter.pass, Pass::LedMatrix);

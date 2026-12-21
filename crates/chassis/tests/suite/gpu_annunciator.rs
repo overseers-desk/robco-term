@@ -1,9 +1,9 @@
 //! Optional GPU-backed done-test, kept because it strengthens the claim
-//! cheaply: renders the annunciator shell's `chassis_metal` region
+//! cheaply: renders the annunciator chassis's `chassis_metal` region
 //! through the real shader body (`shaders/wgsl/chassis_metal.wgsl`) using
-//! the parameters `frame::chassis_params` builds for that shell, and checks the
+//! the parameters `frame::chassis_params` builds for that chassis, and checks the
 //! readback against [`oracle`] -- the same cross-check
-//! `tests/suite/chassis_metal.rs` runs, here anchored to this shell's actual fixed
+//! `tests/suite/chassis_metal.rs` runs, here anchored to this chassis's actual fixed
 //! parameters instead of arbitrary test values.
 
 use chassis::WindowLayout;
@@ -40,13 +40,13 @@ fn annunciator_chassis_metal_region_renders_as_the_oracle_predicts() {
     };
 
     // A bank 349 px wide beside a 1200x1080 screen well, a plausible real
-    // layout for this shell.
+    // layout for this chassis.
     let cfg = config::Config::default();
-    assert_eq!(cfg.chassis.shell, config::Shell::Annunciator);
+    assert_eq!(cfg.chassis.name, config::ChassisName::Annunciator);
     let layout = WindowLayout::new(1549.0, 1080.0, 349.0);
     let params = chassis::frame::chassis_params(
         &chassis::chassis_style(&cfg),
-        &chassis::shell_metrics(&cfg),
+        &chassis::chassis_metrics(&cfg),
         &layout,
     );
 

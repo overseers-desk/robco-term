@@ -271,7 +271,7 @@ fn a_screw_head_is_domed_lit_and_slotted() {
     let gpu = device!();
     let mut chrome = Chrome::new(&gpu.device, gpu::harness::OUTPUT_FORMAT);
 
-    let head = piece_of(chassis::shells::common::screw_head(28.0, 24.0), 28.0, 28.0);
+    let head = piece_of(chassis::chassis::common::screw_head(28.0, 24.0), 28.0, 28.0);
     let out = render_piece(&gpu, &mut chrome, &head, 1.0);
     let px = |x: u32, y: u32| px8(&out, 28, x, y);
     // The countersink's outer ring is dark and the head inside it is not:
@@ -290,7 +290,7 @@ fn a_screw_head_is_domed_lit_and_slotted() {
 }
 
 /// The per-piece readback for the switchboard's lever assembly at rest
-/// (`shells::switchboard::row_furniture`): the machined chamfer, the drop
+/// (`chassis::switchboard::row_furniture`): the machined chamfer, the drop
 /// shadow sunk into the well, and the retaining screw's dark recess, each
 /// where the resting (not current) lever puts them.
 #[test]
@@ -299,7 +299,7 @@ fn the_switchboard_lever_lies_flat_over_the_well_at_rest() {
     let mut chrome = Chrome::new(&gpu.device, gpu::harness::OUTPUT_FORMAT);
 
     let mut cfg = Config::default();
-    cfg.chassis.shell = config::Shell::Switchboard;
+    cfg.chassis.name = config::ChassisName::Switchboard;
     let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
     let pieces = chassis.furniture(&BankStrips::cold_start(3));
     // `the_switchboard_has_no_plate_and_stamps_tape`: the row's own
@@ -358,7 +358,7 @@ fn the_switchboard_tape_well_composites_its_chrome() {
     let mut chrome = Chrome::new(&gpu.device, gpu::harness::OUTPUT_FORMAT);
 
     let mut cfg = Config::default();
-    cfg.chassis.shell = config::Shell::Switchboard;
+    cfg.chassis.name = config::ChassisName::Switchboard;
     cfg.chassis.channel_display = config::ChannelDisplay::Tape;
     cfg.chassis.channel_indicator = config::ChannelIndicator::Switch;
     let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
@@ -408,17 +408,17 @@ fn the_switchboard_tape_well_composites_its_chrome() {
 ///
 /// Only the annunciator over LEDs is measured against the recorded floor
 /// (it is the shipped appliance and the configuration that floor was
-/// measured on), so this is the net under the other eight: a shell
+/// measured on), so this is the net under the other eight: a chassis
 /// whose numeral lane went negative or whose pager squeezed to nothing
 /// fails here rather than in a screenshot nobody takes.
 #[test]
-fn every_shell_and_kit_paints_a_bank_that_rasterises() {
-    use config::{ChannelDisplay, ChannelIndicator, Shell};
+fn every_chassis_and_kit_paints_a_bank_that_rasterises() {
+    use config::{ChannelDisplay, ChannelIndicator, ChassisName};
 
     let gpu = device!();
     let mut chrome = Chrome::new(&gpu.device, gpu::harness::OUTPUT_FORMAT);
 
-    for shell in [Shell::Annunciator, Shell::SlideRule, Shell::Switchboard] {
+    for chassis_name in [ChassisName::Annunciator, ChassisName::SlideRule, ChassisName::Switchboard] {
         for display in [ChannelDisplay::Led, ChannelDisplay::Tape] {
             for indicator in [
                 ChannelIndicator::Glow,
@@ -426,7 +426,7 @@ fn every_shell_and_kit_paints_a_bank_that_rasterises() {
                 ChannelIndicator::Switch,
             ] {
                 let mut cfg = Config::default();
-                cfg.chassis.shell = shell;
+                cfg.chassis.name = chassis_name;
                 cfg.chassis.channel_display = display;
                 cfg.chassis.channel_indicator = indicator;
                 let chassis = Chassis::from_config(&cfg, 1448.0, 1086.0);
@@ -442,7 +442,7 @@ fn every_shell_and_kit_paints_a_bank_that_rasterises() {
                 });
                 strips.page_count = 4;
                 let pieces = chassis.furniture(&strips);
-                let what = format!("{shell:?}/{display:?}/{indicator:?}");
+                let what = format!("{chassis_name:?}/{display:?}/{indicator:?}");
                 let painted: Vec<&Piece> =
                     pieces.iter().filter(|p| p.pass == Pass::Painted).collect();
                 assert!(!painted.is_empty(), "{what} draws nothing at all");
@@ -468,7 +468,7 @@ fn every_shell_and_kit_paints_a_bank_that_rasterises() {
     }
 }
 
-/// The per-piece readback for `chassis::shells::slide_rule::screw_places`:
+/// The per-piece readback for `chassis::chassis::slide_rule::screw_places`:
 /// the hinge bracket's three screws, at their measured bank-coordinate
 /// centres, turned from the bracket's own sheet metal.
 #[test]
@@ -477,7 +477,7 @@ fn the_slide_rule_bolts_its_hinge_bracket_screws_to_the_casting() {
     let mut chrome = Chrome::new(&gpu.device, gpu::harness::OUTPUT_FORMAT);
 
     let mut cfg = Config::default();
-    cfg.chassis.shell = config::Shell::SlideRule;
+    cfg.chassis.name = config::ChassisName::SlideRule;
     let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
     let pieces = chassis.furniture(&BankStrips::cold_start(2));
     assert_eq!(pieces[0].pass, Pass::Plate, "the rail");
@@ -517,7 +517,7 @@ fn a_vertical_gradient_runs_top_to_bottom_across_the_items_own_height() {
     let mut chrome = Chrome::new(&gpu.device, gpu::harness::OUTPUT_FORMAT);
 
     // The default gradient orientation, and the one every moulding in
-    // the three shells uses: position 0 is the item's top edge.
+    // the three chassis uses: position 0 is the item's top edge.
     let black = Rgba::new(0.0, 0.0, 0.0, 1.0);
     let white = Rgba::new(1.0, 1.0, 1.0, 1.0);
     let mut p = Painting::new();

@@ -3,7 +3,7 @@
 //!
 //! The config file is a diff against defaults (`docs/config-format.md`), so
 //! a tool showing effective values needs the defaults, the built-in screens
-//! `[screen] name` selects among, the chassis kits `[chassis] shell` selects
+//! `[screen] name` selects among, the chassis kits `[chassis] name` selects
 //! among, and the value lists for the enum-shaped keys. All of that lives in
 //! this crate (and, for the font catalogue, in the running binary), so
 //! `robco-term --dump-settings` prints it: the settings window reads this at
@@ -14,15 +14,15 @@
 //! what a fresh `[[ssh.host]]` row holds (row defaults, not a config table
 //! of its own),
 //! `[[screen_presets]]` the screens and `[[chassis_kits]]` the kit
-//! each shell comes with, every field resolved (a consumer never redoes the
+//! each chassis comes with, every field resolved (a consumer never redoes the
 //! diff-against-default resolution `presets.rs` states them in),
 //! `[[screen_groups]]` the headings the screens are offered under, the
 //! user's own last, each naming its screens in the order offered and giving
 //! a `descriptions` list and a `files` list (each screen's file name, which
 //! names its picture; for a user's screen its full path) in the same order,
 //! `[chassis_descriptions]` a line for each name the settings window's
-//! Shell row offers, the shells and `OSD`, `[osd_kit]` the keys the OSD
-//! chassis lays over its shell's kit, `[[fonts]]`
+//! Chassis row offers, the chassis and `OSD`, `[osd_kit]` the keys the OSD
+//! chassis lays over its chassis's kit, `[[fonts]]`
 //! the bundled font catalogue, and `[values]` the admissible strings for
 //! each enum key.
 //!
@@ -35,7 +35,7 @@ use serde::Serialize;
 
 use crate::schema::{
     ChannelDisplay, ChannelIndicator, ChassisSettings, GeneralSettings, Rasterization,
-    ScreenSettings, SelectionModel, Shell, CritterTiming,
+    ScreenSettings, SelectionModel, ChassisName, CritterTiming,
 };
 
 /// One font catalogue entry: the key settings persist, the label a menu
@@ -64,7 +64,7 @@ struct ScreenGroupListing {
 #[derive(Serialize)]
 struct Values {
     rasterization: Vec<Rasterization>,
-    shell: Vec<Shell>,
+    name: Vec<ChassisName>,
     channel_indicator: Vec<ChannelIndicator>,
     channel_display: Vec<ChannelDisplay>,
     selection_model: Vec<SelectionModel>,
@@ -93,7 +93,7 @@ struct Dump {
     values: Values,
 }
 
-/// What `shown = false` puts over the kit its shell names, where the file
+/// What `shown = false` puts over the kit its chassis names, where the file
 /// does not name the key itself ([`crate::toml::resolve_bases`]).
 #[derive(Serialize)]
 struct OsdKit {
@@ -126,13 +126,13 @@ pub fn dump(fonts: Vec<FontListing>, config_dir: Option<&std::path::Path>) -> St
             })
             .collect(),
         chassis_kits: crate::presets::chassis_kits(),
-        chassis_descriptions: SHELLS
+        chassis_descriptions: CHASSIS_NAMES
             .iter()
-            .map(|&shell| {
-                let name = serde_json::to_value(shell).expect("a shell serializes");
+            .map(|&chassis| {
+                let name = serde_json::to_value(chassis).expect("a chassis serializes");
                 (
-                    name.as_str().expect("a shell is a string").to_string(),
-                    crate::presets::shell_description(shell),
+                    name.as_str().expect("a chassis is a string").to_string(),
+                    crate::presets::chassis_description(chassis),
                 )
             })
             .chain([(crate::presets::OSD.to_string(), crate::presets::OSD_DESCRIPTION)])
@@ -141,7 +141,7 @@ pub fn dump(fonts: Vec<FontListing>, config_dir: Option<&std::path::Path>) -> St
         fonts,
         values: Values {
             rasterization: RASTERIZATIONS.to_vec(),
-            shell: SHELLS.to_vec(),
+            name: CHASSIS_NAMES.to_vec(),
             channel_indicator: CHANNEL_INDICATORS.to_vec(),
             channel_display: CHANNEL_DISPLAYS.to_vec(),
             selection_model: SELECTION_MODELS.to_vec(),
@@ -177,7 +177,7 @@ const RASTERIZATIONS: [Rasterization; 5] = [
     Rasterization::SubpixelRasterization,
     Rasterization::ModernRasterization,
 ];
-const SHELLS: [Shell; 3] = [Shell::Annunciator, Shell::SlideRule, Shell::Switchboard];
+const CHASSIS_NAMES: [ChassisName; 3] = [ChassisName::Annunciator, ChassisName::SlideRule, ChassisName::Switchboard];
 const CHANNEL_INDICATORS: [ChannelIndicator; 3] = [
     ChannelIndicator::Glow,
     ChannelIndicator::Pointer,
@@ -196,7 +196,7 @@ mod tests {
     #[allow(dead_code)]
     fn all_variants_are_listed(
         r: Rasterization,
-        s: Shell,
+        s: ChassisName,
         i: ChannelIndicator,
         d: ChannelDisplay,
         m: SelectionModel,
@@ -210,7 +210,7 @@ mod tests {
             | Rasterization::ModernRasterization => {}
         }
         match s {
-            Shell::Annunciator | Shell::SlideRule | Shell::Switchboard => {}
+            ChassisName::Annunciator | ChassisName::SlideRule | ChassisName::Switchboard => {}
         }
         match i {
             ChannelIndicator::Glow | ChannelIndicator::Pointer | ChannelIndicator::Switch => {}
@@ -284,8 +284,8 @@ mod tests {
         let kits = doc["chassis_kits"].as_array_of_tables().unwrap();
         assert_eq!(kits.len(), crate::presets::chassis_kits().len());
 
-        // A description for each shell and for the OSD, under the name the
-        // Shell row offers it by.
+        // A description for each chassis and for the OSD, under the name the
+        // Chassis row offers it by.
         let described = doc["chassis_descriptions"].as_table().unwrap();
         let mut names: Vec<&str> = described.iter().map(|(name, _)| name).collect();
         names.sort_unstable();
@@ -308,7 +308,7 @@ mod tests {
             Some("no_rasterization")
         );
         assert_eq!(
-            doc["values"]["shell"]
+            doc["values"]["name"]
                 .as_array()
                 .unwrap()
                 .iter()

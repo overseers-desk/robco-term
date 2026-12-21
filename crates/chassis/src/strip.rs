@@ -3,7 +3,7 @@
 //!
 //! A strip reads nothing from the channel model. The app builds these from
 //! the page its pager has on view and takes the press back; the furniture
-//! (the shells' numerals, mouldings and the LED/tape strips) draws from
+//! (the chassis' numerals, mouldings and the LED/tape strips) draws from
 //! them. This module is **only** the shape, with the laws a strip's lamp and
 //! stamp follow.
 //!
@@ -166,7 +166,7 @@ impl BankGeometry {
     ///
     /// `pager_centre_y` is the middle of the pager item in the bank's
     /// coordinates, which is the drawing code's own measure and not one this
-    /// crate has: the pager is a shell component whose height only the shell
+    /// crate has: the pager is a chassis component whose height only the chassis
     /// knows. `first` is the pitch the page's first numbered row stands at:
     /// 1 under a band, 0 without.
     pub fn pointer_y(&self, current_row: Option<i32>, first: usize, pager_centre_y: f64) -> f64 {
@@ -183,11 +183,11 @@ impl BankGeometry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::metrics::{shells, LedMetrics};
+    use crate::metrics::{chassis, LedMetrics};
 
     fn geometry() -> BankGeometry {
         BankGeometry::new(
-            &shells::annunciator(),
+            &chassis::annunciator(),
             &LedMetrics::default(),
             12,
             ChannelIndicator::Pointer,
