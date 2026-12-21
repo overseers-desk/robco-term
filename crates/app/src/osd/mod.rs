@@ -13,6 +13,7 @@
 //! painting a picture is `crate::chrome`'s.
 
 pub mod glass;
+pub mod mark;
 pub mod multisync;
 pub mod picture;
 
