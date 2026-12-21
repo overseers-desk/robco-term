@@ -154,7 +154,7 @@ that fit the page on the glass, never more than twice as tall as wide.
 
 An early-90s European Sony Trinitron TV. `Ctrl`+`Shift`+`B` raises its
 programme table at the glass's top left, in green 8 x 8 blocks on a dark
-band the session shows faintly through, and takes the keys under
+plate the session shows faintly through, and takes the keys under
 [Working the page](#working-the-page).
 
 The header reads `PROGRAMME TABLE` with the clock (`10:42`) at the right,
@@ -174,10 +174,10 @@ scale, or fewer where the glass is too narrow for the header.
 The `multisync`'s column, the `ceefax`'s page and the `trinitron`'s
 programme table are worked alike. The rows carry their slot numbers, 1 to
 99, counted on across pages, so the `ceefax`'s second page reads 21 to 40,
-and the `multisync`'s, on a glass that fits 17 rows, 18 to 34. A slot keeps its number when a resize
-changes how many rows a page holds. These are the numbers `Alt`+digit and
-`Alt`+`Shift`+digit name with no bank drawn, whether the page is up or
-not.
+and the `multisync`'s, on a glass that fits 17 rows, 18 to 34. A slot
+keeps its number when a resize changes how many rows a page holds. These
+are the numbers `Alt`+digit and `Alt`+`Shift`+digit name with no bank
+drawn, whether the page is up or not.
 
 The page comes up on the page that holds the channel on screen, with the
 selection on that channel. A bank's title row is skipped by the

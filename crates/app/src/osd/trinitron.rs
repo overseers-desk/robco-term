@@ -1,6 +1,6 @@
 //! The trinitron, an early-90s European Sony Trinitron TV: the page raised is
-//! its programme table, the stored programmes listed by number in green
-//! blocks on a dark band at the glass's top left, the time in its header and
+//! its programme table, the channels listed by number in green
+//! blocks on a dark plate at the glass's top left, the time in its header and
 //! the selection on a green bar. A choice takes the table away at once and
 //! shows the channel's number large in the corner, as does a channel chosen
 //! with the table down.
@@ -24,7 +24,7 @@ const GREEN: [f32; 4] = [0.24, 1.0, 0.24, 1.0];
 const BRIGHT: [f32; 4] = [0.8, 1.0, 0.8, 1.0];
 /// A line on the selection's bar.
 const DARK: [f32; 4] = [0.0, 0.08, 0.0, 1.0];
-/// The band behind the table: dark enough that the session's text under it
+/// The plate behind the table: dark enough that the session's text under it
 /// does not tangle with its own, the session still showing faintly.
 const BACKING: [f32; 4] = [0.0, 0.03, 0.0, 0.92];
 
@@ -54,8 +54,8 @@ const ON_SCREEN: char = '►';
 const TYPE_TIMES: f64 = 3.0;
 /// The face pixels between one row's type and the next's.
 const LEADING: u32 = 2;
-/// The table's rows that list no slot, in rows: the header, the foot, and
-/// the half rows above, below and between them and the list.
+/// The rows that hold no slot: the header, the foot, and half a row above
+/// the header, below the foot and either side of the list.
 const FRAME_ROWS: i32 = 4;
 /// The rows kept clear above the table and below it.
 const MARGIN_ROWS: i32 = 1;
@@ -185,7 +185,7 @@ impl Table {
     }
 }
 
-/// The table on the glass: the dark band, the header with the clock, a
+/// The table on the glass: the dark plate, the header with the clock, a
 /// rule under it, the page's lines, the selection on a green bar, and the
 /// page on view and the page count at the foot.
 fn table_picture(ctx: &FrameCtx) -> Picture {
@@ -345,8 +345,8 @@ mod tests {
     }
 
     /// On a glass 720 x 673 the 8 x 8 face is magnified three times, each
-    /// row 30 px, and the table lists the 22 rows the glass holds less the
-    /// header, the foot and a row clear above and below.
+    /// row 30 px, and the table lists the 22 rows the glass holds less
+    /// `FRAME_ROWS` and a row clear above and below.
     #[test]
     fn the_table_lists_what_the_glass_holds() {
         let glass = glass(720.0, 673.0);
@@ -379,7 +379,7 @@ mod tests {
         let Item::Plate { rect, fill, .. } = &picture.items[0] else { panic!() };
         assert_eq!(*fill, BACKING);
         let [x, y, w, h] = *rect;
-        assert!(w < 720.0 / 2.0 + 300.0 && h < 673.0, "a band, not the whole glass: {rect:?}");
+        assert!(w < 720.0 / 2.0 + 300.0 && h < 673.0, "a plate, not the whole glass: {rect:?}");
         assert!(x >= 0.0 && y >= 0.0 && x + w <= 720.0 && y + h <= 673.0, "{rect:?}");
     }
 

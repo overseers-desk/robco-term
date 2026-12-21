@@ -49,7 +49,8 @@ impl ChannelMark {
 
     /// The mark on the glass at `ctx.now`, lettered as `look` says, or `None`
     /// once it has faded: the number kept one of its cells in from the
-    /// grid's right and top edges where the glass shows them over it.
+    /// grid's right edge beside it and its top edge above it, as the glass
+    /// shows them.
     pub fn picture(&self, ctx: &FrameCtx, look: &MarkLook) -> Option<Picture> {
         let alpha = self.alpha(ctx.now);
         let cell = ctx.cell;
