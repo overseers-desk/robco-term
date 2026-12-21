@@ -88,6 +88,16 @@ test schema-1.1e {the dump names which chassis show no channel titles} -constrai
     }
 } -result {1 1 1 1 0 1}
 
+test schema-1.1f {every OSD chassis's description names the chord that shows the channels} -constraints realBinary -body {
+    set osd [lmap name [::rcsettings::model::enum name] {
+        if {![::rcsettings::model::is_osd $name]} continue
+        set name
+    }]
+    list $osd [lmap name $osd {
+        string match *Ctrl+Shift+B* [::rcsettings::model::chassis_description $name]
+    }]
+} -result {{multisync trinitron ceefax} {1 1 1}}
+
 test schema-1.2 {fonts are catalogue key and display name} -constraints realBinary -body {
     lsearch -inline -index 0 [::rcsettings::model::fonts] COZETTE_SCALED
 } -result {COZETTE_SCALED Cozette 13 true 13}
