@@ -38,13 +38,13 @@ impl OsdStyle for Trinitron {
     fn raised(&mut self, now: Instant, on_air: OnAir) -> Raised {
         self.mark = match self.mark {
             Some(mark) if mark.alpha(now) > 0.0 => None,
-            _ => Some(ChannelMark { since: now, number: on_air.slot, clock: Some(ClockFormat::HoursMinutes) }),
+            _ => Some(ChannelMark::new(now, on_air.slot, Some(ClockFormat::HoursMinutes))),
         };
         Raised::Glance
     }
 
     fn choice_landed(&mut self, now: Instant, _: bool, on_air: OnAir) -> AfterChoice {
-        self.mark = Some(ChannelMark { since: now, number: on_air.slot, clock: None });
+        self.mark = Some(ChannelMark::new(now, on_air.slot, None));
         AfterChoice::Gone
     }
 
@@ -59,8 +59,7 @@ impl OsdStyle for Trinitron {
     /// The mark's own changes, and once it has faded one frame more to draw
     /// it gone; then nothing.
     fn frame_drawn(&mut self, now: Instant, wall: chrono::NaiveDateTime, _: &OsdState) -> Option<Instant> {
-        let mark = self.mark?;
-        let next = mark.next_change(now, wall);
+        let next = self.mark.as_mut()?.next_change(now, wall);
         if next.is_none() {
             self.mark = None;
             return Some(now);
@@ -88,7 +87,7 @@ mod tests {
         let at = Instant::now();
         let mut tv = Trinitron::default();
         assert_eq!(tv.raised(at, ON_AIR), Raised::Glance);
-        assert_eq!(tv.mark, Some(ChannelMark { since: at, number: 12, clock: Some(ClockFormat::HoursMinutes) }));
+        assert_eq!(tv.mark, Some(ChannelMark::new(at, 12, Some(ClockFormat::HoursMinutes))));
         assert_eq!(tv.raised(at + NOTICE_HOLD, ON_AIR), Raised::Glance);
         assert_eq!(tv.mark, None, "the chord again hides it");
         tv.raised(at, ON_AIR);
@@ -102,7 +101,7 @@ mod tests {
         let at = Instant::now();
         let mut tv = Trinitron::default();
         assert_eq!(tv.choice_landed(at, false, OnAir { bank: 0, slot: 3 }), AfterChoice::Gone);
-        assert_eq!(tv.mark, Some(ChannelMark { since: at, number: 3, clock: None }));
+        assert_eq!(tv.mark, Some(ChannelMark::new(at, 3, None)));
         tv.lowered(at);
         assert_eq!(tv.mark, None);
     }

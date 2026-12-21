@@ -74,7 +74,7 @@ impl OsdStyle for Ceefax {
     }
 
     fn choice_landed(&mut self, now: Instant, _: bool, on_air: OnAir) -> AfterChoice {
-        self.mark = Some(ChannelMark { since: now, number: on_air.slot, clock: None });
+        self.mark = Some(ChannelMark::new(now, on_air.slot, None));
         self.clock_due = None;
         AfterChoice::Gone
     }
@@ -104,8 +104,7 @@ impl OsdStyle for Ceefax {
             return Some(if owed { now } else { next });
         }
         self.clock_due = None;
-        let mark = self.mark?;
-        let next = mark.next_change(now, wall);
+        let next = self.mark.as_mut()?.next_change(now, wall);
         if next.is_none() {
             self.mark = None;
             return Some(now);
@@ -493,7 +492,7 @@ mod tests {
 
         let mut tv = Ceefax::default();
         assert_eq!(tv.choice_landed(at, false, OnAir { bank: 0, slot: 4 }), AfterChoice::Gone);
-        assert_eq!(tv.mark, Some(ChannelMark { since: at, number: 4, clock: None }));
+        assert_eq!(tv.mark, Some(ChannelMark::new(at, 4, None)));
         tv.raised(at, OnAir { bank: 0, slot: 4 });
         assert_eq!(tv.mark, None, "the page covers it");
     }

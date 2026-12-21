@@ -196,9 +196,19 @@ pub trait OsdStyle {
     fn lowered(&mut self, now: Instant);
     /// The picture of the OSD in `state`, or `None` for nothing on the glass.
     fn frame(&self, state: &OsdState, ctx: &FrameCtx) -> Option<Picture>;
-    /// When the chassis next needs a frame drawn, asked at `now`: at or
-    /// before `now` for one owed at once, and `None` once it draws nothing
+    /// When the chassis next needs a frame drawn, asked at `now` with the
+    /// clock on the wall reading `wall`, and `None` once it draws nothing
     /// more.
+    ///
+    /// The window asks once on each tick of its loop: each time it wakes,
+    /// whether for an instant given here or for anything else, and once per
+    /// frame while frames are drawn. An instant at or before `now` means a
+    /// frame is owed now: the window asks for one and asks again a frame
+    /// later. A later instant is when to wake, and waking then draws nothing
+    /// unless this answers it with `now`. Every answer is acted on, so a
+    /// style may change its state when asked: one that remembers the instant
+    /// it gave, and answers `now` once it is reached, owes exactly the frame
+    /// that instant was for.
     fn frame_drawn(&mut self, now: Instant, wall: chrono::NaiveDateTime, state: &OsdState) -> Option<Instant>;
 }
 

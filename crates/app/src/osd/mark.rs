@@ -72,9 +72,17 @@ pub struct ChannelMark {
     pub number: u32,
     /// The clock under it, or none.
     pub clock: Option<ClockFormat>,
+    /// The instant the clock was last found to turn next, while it is held.
+    clock_due: Option<Instant>,
 }
 
 impl ChannelMark {
+    /// The mark put up at `since`, showing `number` and, where `clock` says,
+    /// the clock.
+    pub fn new(since: Instant, number: u32, clock: Option<ClockFormat>) -> Self {
+        ChannelMark { since, number, clock, clock_due: None }
+    }
+
     /// How strongly it is drawn at `now`, [`hold_then_fade`].
     pub fn alpha(&self, now: Instant) -> f32 {
         hold_then_fade(self.since, now)
@@ -123,8 +131,10 @@ impl ChannelMark {
     /// When the mark next looks different, asked at `now` with the clock on
     /// the wall reading `wall`: while held, the clock's next turn where it
     /// shows one and otherwise the hold's end; every frame through the fade;
-    /// `None` once it has gone.
-    pub fn next_change(&self, now: Instant, wall: chrono::NaiveDateTime) -> Option<Instant> {
+    /// `None` once it has gone. Asked as [`super::OsdStyle::frame_drawn`] is:
+    /// the turn it gave, once reached, is answered with `now`, a frame owed
+    /// to draw the clock's new reading, and the turn after it is given next.
+    pub fn next_change(&mut self, now: Instant, wall: chrono::NaiveDateTime) -> Option<Instant> {
         let hold_end = self.since + NOTICE_HOLD;
         if now >= hold_end + NOTICE_FADE {
             return None;
@@ -132,10 +142,16 @@ impl ChannelMark {
         if now >= hold_end {
             return Some(now);
         }
-        Some(match self.clock {
-            Some(format) => hold_end.min(now + format.until_change(wall)),
-            None => hold_end,
-        })
+        let Some(format) = self.clock else {
+            return Some(hold_end);
+        };
+        if let Some(due) = self.clock_due.filter(|&due| due > now) {
+            return Some(hold_end.min(due));
+        }
+        let owed = self.clock_due.is_some();
+        let due = now + format.until_change(wall);
+        self.clock_due = Some(due);
+        Some(if owed { now } else { hold_end.min(due) })
     }
 }
 
@@ -258,7 +274,7 @@ mod tests {
     }
 
     fn mark(since: Instant, clock: Option<ClockFormat>) -> ChannelMark {
-        ChannelMark { since, number: 12, clock }
+        ChannelMark::new(since, 12, clock)
     }
 
     /// Each line's text and magnification, shadows left out.
@@ -343,15 +359,36 @@ mod tests {
     #[test]
     fn it_wakes_when_it_next_looks_different() {
         let at = Instant::now();
-        let minutes = mark(at, Some(ClockFormat::HoursMinutes));
+        let mut minutes = mark(at, Some(ClockFormat::HoursMinutes));
         assert_eq!(minutes.next_change(at, wall(10, 42, 58, 500)), Some(at + Duration::from_millis(1500)));
-        assert_eq!(minutes.next_change(at, wall(10, 42, 7, 0)), Some(at + NOTICE_HOLD));
-        let seconds = mark(at, Some(ClockFormat::HoursMinutesSeconds));
+        assert_eq!(mark(at, Some(ClockFormat::HoursMinutes)).next_change(at, wall(10, 42, 7, 0)), Some(at + NOTICE_HOLD));
+        let mut seconds = mark(at, Some(ClockFormat::HoursMinutesSeconds));
         assert_eq!(seconds.next_change(at, wall(10, 42, 7, 250)), Some(at + Duration::from_millis(750)));
         assert_eq!(mark(at, None).next_change(at, wall(10, 42, 59, 900)), Some(at + NOTICE_HOLD));
 
         let fading = at + NOTICE_HOLD + NOTICE_FADE / 2;
         assert_eq!(minutes.next_change(fading, wall(10, 42, 7, 0)), Some(fading));
         assert_eq!(minutes.next_change(at + NOTICE_HOLD + NOTICE_FADE, wall(10, 42, 7, 0)), None);
+    }
+
+    /// Woken when the clock turns, it owes the frame that draws the new
+    /// reading, and asked again after that frame it gives the turn after.
+    #[test]
+    fn the_clocks_turn_owes_a_frame() {
+        let at = Instant::now();
+        let mut minutes = mark(at, Some(ClockFormat::HoursMinutes));
+        let turn = at + Duration::from_millis(1500);
+        assert_eq!(minutes.next_change(at, wall(10, 42, 58, 500)), Some(turn));
+        assert_eq!(minutes.next_change(at + Duration::from_millis(500), wall(10, 42, 59, 0)), Some(turn), "nothing between");
+        assert_eq!(minutes.next_change(turn, wall(10, 43, 0, 0)), Some(turn), "owed as it turns");
+        let frame = turn + Duration::from_millis(16);
+        assert_eq!(minutes.next_change(frame, wall(10, 43, 0, 16)), Some(at + NOTICE_HOLD), "then the hold's end");
+
+        let mut seconds = mark(at, Some(ClockFormat::HoursMinutesSeconds));
+        let tick = at + Duration::from_millis(750);
+        assert_eq!(seconds.next_change(at, wall(10, 42, 7, 250)), Some(tick));
+        assert_eq!(seconds.next_change(tick, wall(10, 42, 8, 0)), Some(tick), "owed as it turns");
+        let frame = tick + Duration::from_millis(16);
+        assert_eq!(seconds.next_change(frame, wall(10, 42, 8, 16)), Some(frame + Duration::from_millis(984)));
     }
 }
