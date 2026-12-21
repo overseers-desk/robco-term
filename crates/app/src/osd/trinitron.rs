@@ -14,8 +14,6 @@ use super::mark::{ChannelMark, ClockFormat, MarkLook};
 use super::picture::Picture;
 use super::{AfterChoice, FrameCtx, OnAir, OsdState, OsdStyle, Raised};
 
-/// Green blocks about a tenth of the glass high, the clock half that, each
-/// on a black shadow.
 pub const LOOK: MarkLook = MarkLook {
     color: [0.24, 1.0, 0.24, 1.0],
     number_scale: 0.1,
@@ -30,7 +28,8 @@ pub struct Trinitron {
 }
 
 impl OsdStyle for Trinitron {
-    /// No list: one page holds every slot, so a chord's digits name the slot.
+    /// No list: one page holds every slot, so the digit chord names the slot
+    /// of its number.
     fn page_rows(&self, _: &Glass, _: CellMetrics) -> i32 {
         CHANNEL_CAP as i32
     }

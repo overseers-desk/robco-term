@@ -210,7 +210,7 @@ pub enum DrawnChassis {
 }
 
 /// A chassis that draws nothing around the tube: the tube stands bare in
-/// its own moulding, and its bank is raised over the glass as an on-screen
+/// its own moulding, and it shows the channels over the glass as an on-screen
 /// display.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OsdChassis {

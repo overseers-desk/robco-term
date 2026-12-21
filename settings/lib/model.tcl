@@ -68,7 +68,7 @@ namespace eval ::rcsettings::model {
     # screen name -> its file's name, from each group's parallel `files`.
     variable Files [dict create]
     variable Kits [dict create]
-    # The chassis that draw none and raise their bank over the glass: the
+    # The chassis that draw none and show the channels over the glass: the
     # dump's `osd_chassis`.
     variable OsdChassis {}
     # The chassis that show no channel titles: the dump's `titleless_chassis`.
