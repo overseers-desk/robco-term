@@ -15,9 +15,6 @@ use super::glass::Glass;
 use super::picture::{Item, Picture};
 use super::{cut, glyphs, type_scale, AfterChoice, FrameCtx, OnAir, OsdState, OsdStyle, Raised};
 
-/// The rows of a page, where the glass holds them.
-const PAGE_ROWS: i32 = 12;
-
 /// The multisync's half of the OSD.
 #[derive(Debug, Default)]
 pub struct MultiSync {
@@ -26,9 +23,9 @@ pub struct MultiSync {
 }
 
 impl OsdStyle for MultiSync {
+    /// As many rows as the glass holds.
     fn page_rows(&self, glass: &Glass, cell: CellMetrics) -> i32 {
-        let row_height = cell.height * type_scale(glass.scale_factor);
-        PAGE_ROWS.min(rows_held(glass.height() as u32, row_height))
+        rows_held(glass.height() as u32, cell.height * type_scale(glass.scale_factor))
     }
 
     fn raised(&mut self, _: Instant, _: OnAir) -> Raised {
@@ -415,9 +412,9 @@ mod tests {
         assert_eq!(glyphs, [(0, ' '), (1, '1'), (2, ' '), (3, ' '), (4, '日'), (6, '本')]);
     }
 
-    /// The cap and the column are one rule: a page of as many rows as a
-    /// glass holds, under a band, lays out to a plate that leaves a row of
-    /// its type clear above and below.
+    /// The page length and the column are one rule: a page of as many rows
+    /// as a glass holds, under a band, lays out to a plate that leaves a row
+    /// of its type clear above and below.
     #[test]
     fn a_page_of_the_rows_held_fits_its_glass() {
         let line = cell(face(&config::Config::default())).height * TYPE_SCALE;
@@ -455,10 +452,9 @@ mod tests {
         assert!(lines.lines.iter().any(|line| line.selected && line.text == " 3  htop"));
     }
 
-    /// The page is twelve rows where the glass holds them, and what it holds
-    /// on a shorter one.
+    /// The page is as many rows as the glass holds, however tall.
     #[test]
-    fn a_page_is_twelve_rows_or_what_the_glass_holds() {
+    fn a_page_is_what_the_glass_holds() {
         let glass = |height: f64| Glass {
             left: 0.0,
             params: term::DistortionParams {
@@ -475,8 +471,9 @@ mod tests {
         };
         let unifont = CellMetrics { width: 8, height: 16, baseline: 14 };
         let osd = MultiSync::default();
-        assert_eq!(osd.page_rows(&glass(900.0), unifont), 12);
+        assert_eq!(osd.page_rows(&glass(900.0), unifont), 24);
         assert_eq!(osd.page_rows(&glass(10.0 * 32.0), unifont), 6);
+        assert_eq!(osd.page_rows(&glass(2000.0), unifont), 58, "no cap");
     }
 
     /// The stay lasts as long as a notice: the chosen row holds, then fades.

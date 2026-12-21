@@ -44,7 +44,7 @@ struct Kit {
     stays: bool,
 }
 
-const MULTISYNC: Kit = Kit { name: config::ChassisName::Multisync, rows: 12, stays: true };
+const MULTISYNC: Kit = Kit { name: config::ChassisName::Multisync, rows: 17, stays: true };
 const CEEFAX: Kit = Kit { name: config::ChassisName::Ceefax, rows: 20, stays: false };
 
 /// Each of the key table's tests, run under every chassis that lists the
@@ -113,8 +113,8 @@ fn loaded(kit: Kit) -> TerminalSurface {
     surface
 }
 
-/// Fifteen home channels under the multisync, the fifteenth on screen.
-fn fifteen() -> TerminalSurface {
+/// [`loaded`] under the multisync.
+fn three_pages() -> TerminalSurface {
     loaded(MULTISYNC)
 }
 
@@ -334,14 +334,16 @@ fn every_other_key_is_held_and_after_a_choice_the_next_is_the_programs(kit: Kit)
 
 /// The window is resized while it is up: the page is measured again and
 /// turns to keep the selected slot on view. A glass 313 px tall holds five
-/// rows of Unifont at twice its 16 px, fewer than the multisync's page.
+/// rows of Unifont at twice its 16 px.
 #[test]
 fn a_resize_while_up_keeps_the_selection_on_view() {
-    let mut surface = fifteen();
+    let on_screen = MULTISYNC.rows + 3;
+    let mut surface = three_pages();
     surface.raise_osd_bank();
     surface.resized(winit::dpi::PhysicalSize::new(WINDOW_W, 313));
-    assert_eq!(selection(&surface), Some((0, 15)));
-    assert_eq!(page(&surface), (2, (11..=15).collect()));
+    assert_eq!(selection(&surface), Some((0, on_screen)));
+    let index = (on_screen - 1) / 5;
+    assert_eq!(page(&surface), (index as i32, (5 * index + 1..=5 * index + 5).collect()));
 }
 
 /// A channel exits while it is up: it stays up and its selection stands.
@@ -408,7 +410,7 @@ fn cycling_channels_shows_the_number_under_the_ceefax_and_nothing_under_the_mult
 /// bank stands.
 #[test]
 fn the_chassis_turned_on_takes_it_down() {
-    let mut surface = fifteen();
+    let mut surface = three_pages();
     surface.raise_osd_bank();
     surface.set_config(Config::default());
     surface.redraw();
@@ -497,9 +499,10 @@ fn a_press_and_a_store_land_alike_on_a_strip_and_by_enter() {
 /// again with its border.
 #[test]
 fn the_chord_raises_it_under_the_multisync_and_takes_it_down() {
-    let mut surface = fifteen();
+    let on_screen = MULTISYNC.rows + 3;
+    let mut surface = three_pages();
     character(&mut surface, "b", CTRL_SHIFT);
-    assert_eq!(selection(&surface), Some((0, 15)));
+    assert_eq!(selection(&surface), Some((0, on_screen)));
     character(&mut surface, "b", CTRL_SHIFT);
     assert_eq!(surface.osd_state(), OsdState::Down);
     assert!(surface.chassis().is_none(), "no chassis is drawn, so nothing folds");
@@ -509,7 +512,7 @@ fn the_chord_raises_it_under_the_multisync_and_takes_it_down() {
     named(&mut surface, NamedKey::Enter, NONE);
     assert!(matches!(surface.osd_state(), OsdState::After { .. }));
     character(&mut surface, "b", CTRL_SHIFT);
-    assert_eq!(selection(&surface), Some((0, 14)), "raised again on the channel chosen");
+    assert_eq!(selection(&surface), Some((0, on_screen - 1)), "raised again on the channel chosen");
 }
 
 /// The chord, with a chassis drawn: it folds the bank and unfolds it as it

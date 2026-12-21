@@ -123,8 +123,8 @@ other rows. A border round one row marks the selection. A tmux or SSH
 bank's title row heads each of its pages. The foot reads the page on view
 and the page count, counted across every bank.
 
-A page holds 12 rows, and fewer where the glass is too short for them. The
-column is lettered in Unifont, which carries Japanese and most other
+A page holds as many rows as the glass fits, so a taller window shows more
+of the bank at once. The column is lettered in Unifont, which carries Japanese and most other
 scripts, unless `chassis.bank_font_name` names another face. Its size is
 twice the face's own pixels at the display's scale, and does not follow the
 screen's font.
@@ -165,10 +165,12 @@ the slot of that number, 1 to 99.
 ### Working the page
 
 The `multisync`'s column and the `ceefax`'s page are worked alike. The
-rows carry their slot numbers, 1 to 99, so the `multisync`'s second page
-reads 13 to 24 and the `ceefax`'s 21 to 40. These are the numbers
-`Alt`+digit and `Alt`+`Shift`+digit name with no bank drawn, whether the
-page is up or not.
+rows carry their slot numbers, 1 to 99, counted on across pages, so the
+`ceefax`'s second page reads 21 to 40, and the `multisync`'s, on a glass
+that fits 17 rows, 18 to 34. A slot keeps its number when a resize
+changes how many rows a page holds. These are the numbers `Alt`+digit and
+`Alt`+`Shift`+digit name with no bank drawn, whether the page is up or
+not.
 
 The page comes up on the page that holds the channel on screen, with the
 selection on that channel. A bank's title row is skipped by the
