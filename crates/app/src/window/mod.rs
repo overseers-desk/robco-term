@@ -570,6 +570,9 @@ pub struct TerminalSurface {
     /// (`crate::osd`): down, up with its selection, or staying after a
     /// choice.
     osd: crate::osd::OsdBank,
+    /// The OSD type's cell and the face it was measured for
+    /// ([`Self::osd_cell`]).
+    osd_cell: Option<(&'static str, term::CellMetrics)>,
     /// The digits typed against those numerals (`crate::chord`).
     chord: ChordInput,
     /// Whether the chord modifier is down, so its release can commit -- Alt
@@ -1085,6 +1088,7 @@ impl TerminalSurface {
             session_config: session.clone(),
             pager: BankPager::new(),
             osd: crate::osd::OsdBank::Down,
+            osd_cell: None,
             chord: ChordInput::new(),
             chord_modifier: false,
             degauss: Degauss::new(),
@@ -1736,11 +1740,11 @@ impl TerminalSurface {
 
     /// The page length with no bank drawn: the multisync's twelve rows,
     /// capped by the rows of the OSD bank's type the glass holds
-    /// ([`crate::osd::rows_held`]).
+    /// ([`crate::osd::multisync::rows_held`]).
     fn unshown_rows(&self) -> i32 {
         const PAGE: i32 = 12;
         let row_height = crate::osd::row_height(self.osd_face(), self.well.scale_factor());
-        PAGE.min(crate::osd::rows_held(self.well.height, row_height))
+        PAGE.min(crate::osd::multisync::rows_held(self.well.height, row_height))
     }
 
     /// Tell the window host the bank a window opened next stands with: its width,
@@ -1956,18 +1960,11 @@ impl TerminalSurface {
         let marked = self.marked_range();
         // And the link under the pointer, on the same terms.
         let link = self.hover.as_ref().map(|(range, _)| *range);
-        // The OSD bank's column off the model as this frame finds it, and
-        // where it stands on the glass.
-        let osd = self.osd_column(Instant::now()).map(|(column, held, rest)| {
-            let origin = self.osd_origin(&column);
-            (column, origin, held, rest)
-        });
-        let osd_chars: Vec<char> = osd
-            .iter()
-            .flat_map(|(column, _, _, _)| &column.lines)
-            .flat_map(|line| line.text.chars())
-            .collect();
-        let scale = crate::osd::type_scale(self.well.scale_factor());
+        // The OSD bank's picture off the model as this frame finds it, laid
+        // out in its type's cell, which is measured before the atlas is.
+        let osd_cell = self.osd_cell();
+        let osd = self.osd_picture(Instant::now(), osd_cell);
+        let osd_chars: Vec<char> = osd.iter().flat_map(crate::osd::Picture::chars).collect();
         let osd_face = self.osd_face();
 
         let Some(gpu) = self.gpu.as_mut() else { return };
@@ -1995,22 +1992,16 @@ impl TerminalSurface {
                     for c in entries.iter().flat_map(|e| e.text.chars()) {
                         glass.renderer.admit_glyph(&gpu.device, &gpu.queue, &mut glass.font, c, false);
                     }
-                    let bank_osd = osd.as_ref().and_then(|(column, origin, held, rest)| {
-                        let face = osd::OsdType::ready(
+                    let osd_draw = osd.as_ref().and_then(|picture| {
+                        let held = osd::OsdType::ready(
                             &mut glass.osd_type,
                             &gpu.device,
                             &gpu.queue,
                             osd_face,
+                            osd_cell,
                             &osd_chars,
                         )?;
-                        Some(crate::chrome::BankOsd {
-                            column,
-                            origin: *origin,
-                            held: *held,
-                            rest: *rest,
-                            atlas: &face.atlas,
-                            scale,
-                        })
+                        Some(crate::chrome::OsdDraw { picture, atlas: &held.atlas })
                     });
                     glass.chrome.render(
                         &gpu.device,
@@ -2027,7 +2018,7 @@ impl TerminalSurface {
                             atlas: glass.renderer.atlas(),
                             scale: glass.resolved.integer_scale,
                             entries: &entries,
-                            osd: bank_osd,
+                            osd: osd_draw,
                         }),
                     );
                 }
@@ -2251,24 +2242,18 @@ impl TerminalSurface {
         for c in entries.iter().filter(|e| e.opacity > 0.0).flat_map(|e| e.text.chars()) {
             glass.renderer.admit_glyph(&gpu.device, &gpu.queue, &mut glass.font, c, false);
         }
-        // The OSD bank's column is struck from its own type's atlas, which
+        // The OSD bank's picture is struck from its own type's atlas, which
         // takes what it does not hold the same way.
-        let bank_osd = osd.as_ref().and_then(|(column, origin, held, rest)| {
-            let face = osd::OsdType::ready(
+        let osd_draw = osd.as_ref().and_then(|picture| {
+            let held = osd::OsdType::ready(
                 &mut glass.osd_type,
                 &gpu.device,
                 &gpu.queue,
                 osd_face,
+                osd_cell,
                 &osd_chars,
             )?;
-            Some(crate::chrome::BankOsd {
-                column,
-                origin: *origin,
-                held: *held,
-                rest: *rest,
-                atlas: &face.atlas,
-                scale,
-            })
+            Some(crate::chrome::OsdDraw { picture, atlas: &held.atlas })
         });
         glass.chrome.render(
             &gpu.device,
@@ -2285,7 +2270,7 @@ impl TerminalSurface {
                 atlas: glass.renderer.atlas(),
                 scale: glass.resolved.integer_scale,
                 entries: &entries,
-                osd: bank_osd,
+                osd: osd_draw,
             }),
         );
         frame.mark(Mark::ChromeEnd);

@@ -1,13 +1,14 @@
 //! The OSD bank's keys and what a choice made on it does.
 //!
-//! Its state and its column are [`crate::osd`]'s, and its pages are the
+//! Its state and its picture are [`crate::osd`]'s, and its pages are the
 //! pager's as they stand with no bank drawn. What is here is what needs the
 //! window: raising it, reading its keys ahead of everything else, the press
 //! and store a choice makes, which are the bank's own
-//! ([`TerminalSurface::press_slot`], `store`), and where its column stands
-//! on the glass.
+//! ([`TerminalSurface::press_slot`], `store`), and the glass and the cell
+//! its picture is laid out on.
 //!
-//! Fields touched: `osd`, the state; `pager`, which a page key turns;
+//! Fields touched: `osd`, the state; `osd_cell`, its type's cell; `pager`,
+//! which a page key turns;
 //! `output_pending`, set by each change so a frame shows it; and through the
 //! shared lookup, `bindings`, whose rows the OSD bank reads to find the digit
 //! chords, the page actions and `fold_bank`.
@@ -16,10 +17,10 @@ use std::time::Instant;
 
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
-use term::{distortion, FontContext, GlyphAtlas};
+use term::{CellMetrics, FontContext, GlyphAtlas};
 
 use crate::bindings::{Action, Bound};
-use crate::osd::{Column, OsdBank};
+use crate::osd::{multisync, Glass, OsdBank, Picture};
 use crate::overlay::{NOTICE_FADE, NOTICE_HOLD};
 
 use super::TerminalSurface;
@@ -39,23 +40,18 @@ pub(super) struct OsdType {
 impl OsdType {
     /// The OSD bank's type in `slot`, in `face` and holding every one of
     /// `chars`: built if the window has none in that face yet, and given
-    /// each character it does not hold.
+    /// each character it does not hold. `cell` is the cell the picture was
+    /// laid out in ([`crate::osd::cell`]), which is the atlas's own.
     pub(super) fn ready<'a>(
         slot: &'a mut Option<OsdType>,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         face: &'static term::FontEntry,
+        cell: CellMetrics,
         chars: &[char],
     ) -> Option<&'a OsdType> {
         if slot.as_ref().is_none_or(|held| held.face.name != face.name) {
-            // Struck at its own pixels; the painter magnifies by the whole
-            // multiple [`crate::osd::type_scale`] gives.
-            let request = term::SizingRequest {
-                pixel_scale: 1,
-                device_pixel_ratio: 1.0,
-                line_spacing: 0.0,
-                ..term::SizingRequest::default()
-            };
+            let request = crate::osd::type_request();
             let (_, font, atlas) = term::build_font(device, queue, face, &request);
             log::info!(
                 "OSD bank type: {} in a {}x{} atlas",
@@ -66,6 +62,7 @@ impl OsdType {
             *slot = Some(OsdType { face, font, atlas });
         }
         let held = slot.as_mut()?;
+        debug_assert_eq!(held.atlas.cell, cell, "a picture laid out in another cell than its atlas's");
         for &c in chars {
             held.atlas.glyph_for(device, queue, &mut held.font, c, false);
         }
@@ -109,12 +106,36 @@ impl TerminalSurface {
         }
     }
 
-    /// The OSD bank's picture at `now`, how strongly the row of the channel
-    /// on screen is drawn, and how strongly the rest of it; `None` while it
-    /// is off the glass. It is built afresh from the pager's page
-    /// on each call, as the drawn bank's strips are ([`Self::bank_strips`]),
-    /// so a frame shows the model as that frame finds it.
-    pub fn osd_column(&self, now: Instant) -> Option<(Column, f32, f32)> {
+    /// The cell of the OSD bank's face ([`crate::osd::cell`]), measured
+    /// once for each face it is lettered in.
+    pub(super) fn osd_cell(&mut self) -> CellMetrics {
+        let face = self.osd_face();
+        match self.osd_cell {
+            Some((name, cell)) if name == face.name => cell,
+            _ => {
+                let cell = crate::osd::cell(face);
+                self.osd_cell = Some((face.name, cell));
+                cell
+            }
+        }
+    }
+
+    /// The glass as the OSD places things on it: the well beside the drawn
+    /// bank, and the grid on the air as the curvature in use shows it.
+    pub(super) fn osd_glass(&self) -> Glass {
+        let size = self.on_air_size().unwrap_or_else(|| self.well.term_size());
+        Glass {
+            left: f64::from(self.bank_physical()),
+            params: self.distortion_params(size),
+            scale_factor: self.well.scale_factor(),
+        }
+    }
+
+    /// The OSD bank's picture at `now` in cells `cell`, or `None` while it
+    /// is off the glass. It is built afresh from the pager's page on each
+    /// call, as the drawn bank's strips are ([`Self::bank_strips`]), so a
+    /// frame shows the model as that frame finds it.
+    pub(super) fn osd_picture(&self, now: Instant, cell: CellMetrics) -> Option<Picture> {
         if !self.osd.shown_at(now) {
             return None;
         }
@@ -123,34 +144,15 @@ impl TerminalSurface {
             None => self.base.general.led_characters,
         };
         let page = self.pager.page(&self.channels);
-        let column = crate::osd::column(&page, self.osd.selection(), title_cells.max(0) as usize);
-        Some((column, self.osd.opacity_at(now), self.osd.rest_opacity_at(now)))
-    }
-
-    /// Where the OSD bank's plate stands in the window, its top-left in
-    /// physical pixels. It is centred down the well. Its left edge is the
-    /// grid's left edge where that stands furthest in over the plate's rows,
-    /// found on each row by bisection through
-    /// `distortion::correct_distortion`, the exact map the pointer is read
-    /// through, so the frame and the curvature of the screen in use place it
-    /// on the glass.
-    pub(super) fn osd_origin(&self, column: &Column) -> (i32, i32) {
-        let size = self.on_air_size().unwrap_or_else(|| self.well.term_size());
-        let params = self.distortion_params(size);
-        let row_height = crate::osd::row_height(self.osd_face(), self.well.scale_factor());
-        let plate_h = column.rows() as f64 * f64::from(row_height);
-        let top = ((f64::from(self.well.height) - plate_h) / 2.0).max(0.0);
-        let rows = column.rows().max(1);
-        let left = (0..=rows)
-            .map(|row| {
-                let y = top + plate_h * row as f64 / rows as f64;
-                grid_left_edge(y, &params)
-            })
-            .fold(0.0, f64::max);
-        (
-            self.bank_physical() as i32 + left.ceil() as i32,
-            top.round() as i32,
-        )
+        let column = multisync::column(&page, self.osd.selection(), title_cells.max(0) as usize);
+        Some(multisync::column_picture(
+            &column,
+            &self.osd_glass(),
+            cell,
+            crate::osd::type_scale(self.well.scale_factor()),
+            self.osd.opacity_at(now),
+            self.osd.rest_opacity_at(now),
+        ))
     }
 
     /// The OSD bank's state, for a test or for whoever draws it.
@@ -253,24 +255,4 @@ impl TerminalSurface {
         self.settle_bank();
         self.output_pending = true;
     }
-}
-
-/// The well's x at height `y` where the glass shows the grid's left edge:
-/// where [`distortion::correct_distortion`] turns to grid x = 0, which it
-/// reaches climbing from the well's left edge, found by bisection over the
-/// well's left half.
-fn grid_left_edge(y: f64, params: &distortion::DistortionParams) -> f64 {
-    let (mut outside, mut inside) = (0.0, params.width / 2.0);
-    if distortion::correct_distortion(outside, y, params).x >= 0.0 {
-        return outside;
-    }
-    for _ in 0..32 {
-        let mid = (outside + inside) / 2.0;
-        if distortion::correct_distortion(mid, y, params).x < 0.0 {
-            outside = mid;
-        } else {
-            inside = mid;
-        }
-    }
-    inside
 }

@@ -852,13 +852,18 @@ impl Chrome {
         // over the glass under a scissor of its own. The badges are appended
         // to the kept records and cut away again below, so a settled bank
         // reaches this point without allocating.
-        // The OSD bank's instances go first, under the badges, and end at
+        // The OSD's instances go first, under the badges, and end at
         // `osd_end`: they read an atlas of their own, so they are a draw of
         // their own.
         let mut osd_end = chassis_count;
         if let Some(badges) = badges.as_ref() {
             if let Some(osd) = badges.osd.as_ref() {
-                osd_instances(osd, scale_factor, &mut draw.vectors, &mut draw.instances);
+                picture_instances(
+                    osd.picture,
+                    |c| osd.atlas.slot(c).copied(),
+                    &mut draw.vectors,
+                    &mut draw.instances,
+                );
                 osd_end = draw.instances.len();
             }
             rects = badge_instances(
@@ -964,9 +969,9 @@ impl Chrome {
             pass.set_scissor_rect(0, 0, w, h);
             pass.draw(0..6, 0..chassis_count as u32);
         }
-        // The OSD bank and the badges are over the glass, so their clip is
-        // the whole target. The OSD bank's glyphs are read from its own
-        // atlas, bound for its draw alone.
+        // The OSD and the badges are over the glass, so their clip is the
+        // whole target. The OSD's glyphs are read from its own atlas, bound
+        // for its draw alone.
         pass.set_scissor_rect(0, 0, target.0, target.1);
         if let Some(osd) = badges.as_ref().and_then(|b| b.osd.as_ref()) {
             if osd_end > chassis_count {
@@ -1096,7 +1101,7 @@ impl Chrome {
 }
 
 /// The badge's corner radius, in logical pixels.
-const CORNER_RADIUS: f32 = 5.0;
+pub(crate) const CORNER_RADIUS: f32 = 5.0;
 
 /// One badge in the stack: what it says, and how strongly.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1118,28 +1123,16 @@ pub struct Badges<'a> {
     pub scale: u32,
     /// Top first.
     pub entries: &'a [Entry<'a>],
-    /// The OSD bank, under the stack.
-    pub osd: Option<BankOsd<'a>>,
+    /// The OSD, under the stack.
+    pub osd: Option<OsdDraw<'a>>,
 }
 
-/// The OSD bank as a frame carries it: its column ([`crate::osd::column`]),
-/// where its plate's top-left stands on the target in physical pixels, how
-/// strongly the row of the channel on screen is drawn (`held`) and how
-/// strongly the rest of it (`rest`), and the type it is struck in.
-pub struct BankOsd<'a> {
-    pub column: &'a crate::osd::Column,
-    pub origin: (i32, i32),
-    pub held: f32,
-    pub rest: f32,
-    /// The OSD bank's own type, struck at its own pixels, and the whole
-    /// multiple it is drawn at ([`crate::osd::type_scale`]).
+/// The OSD as a frame carries it: the picture its chassis drew, and the
+/// atlas of the OSD type its lines are struck from.
+pub struct OsdDraw<'a> {
+    pub picture: &'a crate::osd::Picture,
     pub atlas: &'a GlyphAtlas,
-    pub scale: u32,
 }
-
-/// The strength of a line of the OSD bank's that is not the channel on
-/// screen, as a grey on its black plate.
-const OSD_DIM: f32 = 0.55;
 
 /// Where a badge went, in physical pixels: origin and size. Returned so a
 /// test can assert on the rectangle the mount chose rather than re-deriving
@@ -1280,36 +1273,15 @@ fn badge_instances(
     rects
 }
 
-/// The OSD bank's instances, appended to the frame's buffers: a badge's
-/// plate a cell wider than the column on each side and as tall as its rows,
-/// its lines struck from its own type's atlas at two greys, and the
-/// selection's border, a rounded rectangle with no fill laid over its line's
-/// own row. The row of the channel on screen is drawn at `held` and the
-/// rest at `rest`; where `held` is the stronger, a strip of plate behind
-/// that row makes up the difference, so the row stands on a plate of its
-/// own as the rest fades.
-fn osd_instances(
-    osd: &BankOsd,
-    scale_factor: f64,
+/// A picture's instances, appended to the frame's buffers: each plate a
+/// rounded rectangle, each line's glyphs read from the atlas `glyph` looks
+/// them up in.
+fn picture_instances(
+    picture: &crate::osd::Picture,
+    glyph: impl Fn(char) -> Option<term::atlas::GlyphSlot>,
     vectors: &mut Vec<VectorRecord>,
     instances: &mut Vec<Instance>,
 ) {
-    let alpha = osd.rest.clamp(0.0, 1.0);
-    let held = osd.held.clamp(0.0, 1.0);
-    let scale = osd.scale.max(1) as i32;
-    let cell = osd.atlas.cell;
-    if alpha.max(held) <= 0.0 || cell.width == 0 || cell.height == 0 {
-        return;
-    }
-    let (cell_w, cell_h) = (cell.width as i32 * scale, cell.height as i32 * scale);
-    let (x, y) = osd.origin;
-    let plate = [
-        x as f32,
-        y as f32,
-        ((osd.column.width as i32 + 2) * cell_w) as f32,
-        (osd.column.rows() as i32 * cell_h) as f32,
-    ];
-    let radius = CORNER_RADIUS * scale_factor.max(f64::EPSILON) as f32;
     let mut push = |rect: [f32; 4], kind: u32, record: VectorRecord| {
         vectors.push(record);
         instances.push(Instance {
@@ -1319,84 +1291,55 @@ fn osd_instances(
             _pad: [0, 0],
         });
     };
-    push(
-        plate,
-        KIND_RRECT,
-        VectorRecord {
-            rect: plate,
-            color: [0.0, 0.0, 0.0, alpha],
-            radius,
-            opacity: 1.0,
-            ..VectorRecord::default()
-        },
-    );
-
-    let top = y + crate::osd::PADDING_ROWS as i32 * cell_h / 2;
-    for (i, line) in osd.column.lines.iter().enumerate() {
-        let line_y = top + i as i32 * cell_h;
-        let line_alpha = if line.on_screen { held } else { alpha };
-        if line.on_screen && held > alpha {
-            // Over the plate at `alpha`, a strip at this strength comes to
-            // `held`: 1 - (1 - alpha)(1 - strip) = held.
-            let strip_alpha = 1.0 - (1.0 - held) / (1.0 - alpha).max(f32::EPSILON);
-            let strip = [plate[0], line_y as f32, plate[2], cell_h as f32];
-            push(
-                strip,
-                KIND_RRECT,
-                VectorRecord {
-                    rect: strip,
-                    color: [0.0, 0.0, 0.0, strip_alpha],
-                    radius,
-                    opacity: 1.0,
-                    ..VectorRecord::default()
-                },
-            );
-        }
-        if line.selected {
-            let ring = [
-                x as f32 + cell_w as f32 / 2.0,
-                line_y as f32,
-                plate[2] - cell_w as f32,
-                cell_h as f32,
-            ];
-            push(
-                ring,
-                KIND_RRECT,
-                VectorRecord {
-                    rect: ring,
-                    border_width: scale_factor.max(1.0).round() as f32,
-                    border_color: [1.0, 1.0, 1.0, alpha],
-                    radius,
-                    opacity: 1.0,
-                    ..VectorRecord::default()
-                },
-            );
-        }
-        let grey = if line.strong { 1.0 } else { OSD_DIM };
-        for (at, c) in line.glyphs() {
-            let Some(glyph) = osd.atlas.slot(c) else {
-                continue;
-            };
-            if glyph.width == 0 || glyph.height == 0 {
-                continue;
+    for item in &picture.items {
+        match *item {
+            crate::osd::Item::Plate { rect, fill, radius, border } => {
+                let (border_width, border_color) = border.unwrap_or_default();
+                push(
+                    rect,
+                    KIND_RRECT,
+                    VectorRecord {
+                        rect,
+                        color: fill,
+                        border_width,
+                        border_color,
+                        radius,
+                        opacity: 1.0,
+                        ..VectorRecord::default()
+                    },
+                );
             }
-            let quad = [
-                (x + cell_w + at as i32 * cell_w + glyph.left * scale) as f32,
-                (line_y + (cell.baseline - glyph.top) * scale) as f32,
-                (glyph.width * scale as u32) as f32,
-                (glyph.height * scale as u32) as f32,
-            ];
-            push(
-                quad,
-                KIND_GLYPH,
-                VectorRecord {
-                    rect: quad,
-                    color: [grey, grey, grey, line_alpha],
-                    g0: [glyph.atlas_x as f32, glyph.atlas_y as f32, scale as f32, 0.0],
-                    opacity: 1.0,
-                    ..VectorRecord::default()
-                },
-            );
+            crate::osd::Item::Text { origin, ref glyphs, cell, scale: (sx, sy), color } => {
+                // `chrome_glyph` magnifies by `g0.z` both ways; `g0.w` is
+                // where a height magnification of its own would go.
+                debug_assert_eq!(sx, sy, "the glyph shader reads one magnification");
+                let (x, y) = origin;
+                for &(at, c) in glyphs {
+                    let Some(slot) = glyph(c) else {
+                        continue;
+                    };
+                    if slot.width == 0 || slot.height == 0 {
+                        continue;
+                    }
+                    let quad = [
+                        (x + (at as i32 * cell.width as i32 + slot.left) * sx as i32) as f32,
+                        (y + (cell.baseline - slot.top) * sy as i32) as f32,
+                        (slot.width * sx) as f32,
+                        (slot.height * sy) as f32,
+                    ];
+                    push(
+                        quad,
+                        KIND_GLYPH,
+                        VectorRecord {
+                            rect: quad,
+                            color,
+                            g0: [slot.atlas_x as f32, slot.atlas_y as f32, sx as f32, 0.0],
+                            opacity: 1.0,
+                            ..VectorRecord::default()
+                        },
+                    );
+                }
+            }
         }
     }
 }
@@ -2045,5 +1988,88 @@ mod tests {
         );
         // Entirely off the piece.
         assert_eq!(op_rect(-30.0, 0.0, -10.0, 20.0, dest), None);
+    }
+
+    /// A column on flat glass, laid out by the multisync and turned into
+    /// records: the plate, the strip that holds the chosen row stronger than
+    /// the rest, the selection's ring, then each line's glyphs, at the
+    /// places worked out by hand below.
+    #[test]
+    fn a_multisync_column_becomes_these_records() {
+        use crate::osd::multisync::{column_picture, Column, Line};
+        let line = |text: &str, chosen: bool| Line {
+            text: text.to_string(),
+            strong: chosen,
+            on_screen: chosen,
+            selected: chosen,
+        };
+        let column = Column {
+            lines: vec![line("1 a", true), line("  2/2", false)],
+            width: 5,
+        };
+        let glass = crate::osd::Glass {
+            left: 10.0,
+            params: term::DistortionParams {
+                width: 400.0,
+                height: 300.0,
+                frame_size: 0.0,
+                screen_curvature: 0.0,
+                screen_curvature_size: 0.6,
+                normalized_screen_scale: 1.0,
+                total_width: 400.0,
+                total_height: 300.0,
+            },
+            scale_factor: 1.0,
+        };
+        let cell = term::CellMetrics { width: 8, height: 16, baseline: 14 };
+        let picture = column_picture(&column, &glass, cell, 2, 0.9, 0.5);
+        let slot = term::atlas::GlyphSlot {
+            atlas_x: 3,
+            atlas_y: 4,
+            width: 6,
+            height: 10,
+            left: 1,
+            top: 12,
+        };
+        let (mut vectors, mut instances) = (Vec::new(), Vec::new());
+        picture_instances(
+            &picture,
+            |c| (c != ' ').then_some(slot),
+            &mut vectors,
+            &mut instances,
+        );
+
+        // Cells 16 by 32. Three rows of plate (two lines and the padding),
+        // 96 tall, centred in 300: y 102. Seven cells wide: 112. The lines
+        // start half a row down, at 118 and 150, a cell in from the plate.
+        let rects: Vec<[f32; 4]> = instances.iter().map(|i| i.rect).collect();
+        assert_eq!(
+            rects,
+            [
+                [10.0, 102.0, 112.0, 96.0],
+                [10.0, 118.0, 112.0, 32.0],
+                [18.0, 118.0, 96.0, 32.0],
+                [28.0, 122.0, 12.0, 20.0],
+                [60.0, 122.0, 12.0, 20.0],
+                [60.0, 154.0, 12.0, 20.0],
+                [76.0, 154.0, 12.0, 20.0],
+                [92.0, 154.0, 12.0, 20.0],
+            ]
+        );
+        let kinds: Vec<u32> = instances.iter().map(|i| i.kind).collect();
+        assert_eq!(kinds, [KIND_RRECT, KIND_RRECT, KIND_RRECT, KIND_GLYPH, KIND_GLYPH, KIND_GLYPH, KIND_GLYPH, KIND_GLYPH]);
+        assert!(instances.iter().enumerate().all(|(i, inst)| inst.index == i as u32));
+
+        assert_eq!(vectors[0].color, [0.0, 0.0, 0.0, 0.5]);
+        assert_eq!(vectors[0].radius, CORNER_RADIUS);
+        assert_eq!(vectors[0].border_width, 0.0);
+        // 1 - (1 - 0.5)(1 - 0.8) = 0.9.
+        assert!((vectors[1].color[3] - 0.8).abs() < 1e-6, "{:?}", vectors[1].color);
+        assert_eq!(vectors[2].color, [0.0; 4]);
+        assert_eq!(vectors[2].border_width, 1.0);
+        assert_eq!(vectors[2].border_color, [1.0, 1.0, 1.0, 0.5]);
+        assert_eq!(vectors[3].color, [1.0, 1.0, 1.0, 0.9]);
+        assert_eq!(vectors[3].g0, [3.0, 4.0, 2.0, 0.0]);
+        assert_eq!(vectors[5].color, [0.55, 0.55, 0.55, 0.5]);
     }
 }
