@@ -110,12 +110,17 @@ Built-in screen names, in the groups the settings window offers them under:
 The group is where the window shows a screen, not a key: nothing in the
 file names it.
 
-Chassis names: `annunciator`, `slide-rule`, `switchboard`.
+Chassis names: `annunciator`, `slide-rule`, `switchboard`, `multisync`,
+`trinitron`, `ceefax`.
 
-The settings window's Chassis row offers the three chassis and `OSD`. The
-OSD chassis is `shown = false`: no chassis is drawn, and `Ctrl`+`Shift`+`B`
-raises the bank over the glass. Under the row stands one line on the
-chassis chosen.
+The first three are drawn around the tube, their bank of channels beside
+the glass. The other three, the OSD chassis, draw no chassis: the tube
+stands bare in its own moulding, and `Ctrl`+`Shift`+`B` shows the channels
+over the glass, `multisync` as a monitor's on-screen menu, `ceefax` as a
+Teletext index page, and `trinitron` as a TV's channel number and clock in
+the corner ([controls.md](controls.md#the-osd-chassis)). The settings
+window's Chassis row offers all six, and under the row stands a description
+of the chassis chosen.
 
 ## Profiles
 
@@ -261,16 +266,17 @@ effects that age them.
 | `font_width` | `1.0` | Cell width as a multiple of the face's own. Bitmap faces want pixel-exact ratios. |
 | `line_spacing` | `0.1` | Extra height per row, as a fraction of the glyph height the face draws. |
 | `margin` | `0.0` | Inset between the type and the bezel. |
-| `frame_size` | `0.1` | The tube's own moulding. Governs only when `chassis.shown` is off. |
-| `screen_radius` | `0.3` | Corner radius of that moulding, `4` to `120` pixels across the range. Governs only when `chassis.shown` is off. |
+| `frame_size` | `0.1` | The tube's own moulding. Governs only when no chassis is drawn, under `multisync`, `trinitron` or `ceefax`. |
+| `screen_radius` | `0.3` | Corner radius of that moulding, `4` to `120` pixels across the range. Governs only when no chassis is drawn, under `multisync`, `trinitron` or `ceefax`. |
 | `frame_color` | `"#2a241c"` | As above: the bare tube's moulding. |
 | `frame_shininess` | `0.1` | As above. |
 | `blinking_cursor` | `false` | Carried for schema parity. The cursor does not blink in this build regardless of the value. |
 
 The four frame keys exist in both `[screen]` and `[chassis]` because a tube
 has its own moulding and a chassis has another. Whichever is showing is the
-one that governs: with `chassis.shown = true` the `[chassis]` values
-win, and with it off the `[screen]` values do.
+one that governs: under a drawn chassis the `[chassis]` values win, and
+under an OSD chassis (`multisync`, `trinitron`, `ceefax`), which draws none,
+the `[screen]` values do.
 
 The bundled `font_name` keys are the `name`s `robco-term --dump-settings`
 lists under `[[fonts]]`, the faces the settings window's Font menu offers.
@@ -288,18 +294,20 @@ The chassis the tube is mounted in, and the way its bank marks which channel
 is on air. The chassis is drawn outside the CRT chain, so it stays straight
 while the picture behind the glass bulges. Its glass always sits inside a
 frame, so even a flat screen loses exact pixels in it: the picture is shrunk
-slightly to clear the bezel.
+slightly to clear the bezel. An OSD chassis (`multisync`, `trinitron`,
+`ceefax`) draws none of this: the tube stands in its own moulding, and the
+channels are shown over the glass in the chassis's `bank_font_name`.
 
 | Key | Default | What it does |
 |---|---|---|
-| `name` | `"annunciator"` | Which chassis, and so which kit, paints the body: `annunciator`, `slide-rule`, or `switchboard`. Note the hyphen. It also selects the kit the rest of the table is measured against. See above. |
+| `name` | `"annunciator"` | Which chassis, and so which kit, paints the body: `annunciator`, `slide-rule`, `switchboard`, `multisync`, `trinitron`, or `ceefax`. Note the hyphen. The last three draw no chassis but show the channels over the glass on `Ctrl`+`Shift`+`B`; under them the rest of this table is not read but for `bank_font_name`, and the moulding is `[screen]`'s. It also selects the kit the rest of the table is measured against. See above. |
 | `channel_indicator` | `"glow"` | How the bank marks the live channel: `glow`, `pointer`, or `switch`. |
 | `channel_display` | `"led"` | What the bank's channel windows are made of: `led` or `tape`. |
 | `frame_size` | `0.3` | The chassis's bezel around the glass. The glass always sits inside the chassis's moulding, so a flat screen, or a short window, can show a wider bezel than a low value asks for. |
 | `screen_radius` | `0.2` | Corner radius of that bezel, `4` to `120` pixels across the range. |
 | `frame_color` | `"#001735"` | Bezel colour. |
 | `frame_shininess` | `0.3` | How hard the bezel's highlight is. |
-| `bank_font_name` | `"COZETTE_SCALED"` | The face this chassis letters its channel bank in. Each chassis carries its own: the lamp chassis letter their strips in Cozette, `Switchboard` stamps its tape in Departure Mono, and the OSD (`shown = false`) letters the OSD bank's column in `UNIFONT`, whatever `name` names. A name matching no bundled face falls back to the kit's own, or to `UNIFONT` under the OSD. Bundled faces are listed under `[screen]`'s `font_name`. |
+| `bank_font_name` | `"COZETTE_SCALED"` | The face this chassis letters its channels in. Each chassis carries its own: the lamp chassis letter their strips in Cozette, `switchboard` stamps its tape in Departure Mono, `multisync` letters its column in `UNIFONT`, `trinitron` its corner number and clock in `IBM_EGA_8x8`, and `ceefax` its page and corner number in `UNSCII_8_SCALED`. A name matching no bundled face falls back to the kit's own. Bundled faces are listed under `[screen]`'s `font_name`. |
 
 The chassis differ in more than colour: each has its own furniture, and
 each comes with the indicator, display style, bezel and bank face it was

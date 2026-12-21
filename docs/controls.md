@@ -25,7 +25,7 @@ so the same bindings are typed there by pressing `Esc` and then the key.
 | `Ctrl`+`PageUp` / `PageDown` | Previous / next channel |
 | `Ctrl`+`Shift`+`Left` / `Right` | Move the channel on screen one slot |
 | `Alt`+`PageUp` / `PageDown` | Page the bank |
-| `Ctrl`+`Shift`+`B` | Fold the bank away, or bring it back. With the chassis off, raise the OSD bank, or take it down |
+| `Ctrl`+`Shift`+`B` | Fold the bank away, or bring it back. Under an OSD chassis, show the channels over the glass, or take them away |
 | `Ctrl`+`Shift`+`O` | On a tmux window, step to its next pane |
 | `Alt`+`Shift`+`D` | Let the bank on view go: detach a tmux attachment, close an SSH connection |
 
@@ -38,7 +38,7 @@ of nine, `Alt` then `3` switches immediately, while on a bank of thirty it
 waits to see whether a second digit is coming. The digit chords name the
 numerals engraved on the bank while one is drawn, and the channel itself
 where none is. Only the pager keys need a bank on show, the drawn bank or
-the OSD bank, having nothing to step without one.
+an OSD chassis's page, having nothing to step without one.
 
 Paging over another screenful of the same bank leaves the channel on screen
 alone, so a bank of more slots than the window fits can be read through
@@ -98,35 +98,81 @@ slot on the page on view, and the channel lands there.
 No store, by key or by drag, moves the channel the destination picker or a
 connection's question stands on, or lands on that channel's slot.
 
-## The OSD bank
+## The OSD chassis
 
-With the OSD chassis (`chassis.shown = false` in [config.md](config.md),
-or the Chassis row's `OSD` in the settings window), no bank stands beside
-the glass. `Ctrl`+`Shift`+`B` raises one page of it
-over the glass instead, as an on-screen display: a column on a dark plate,
-against the left edge of the text. The glass keeps its full size, and the
-session's text stays where it is under the column.
+Three chassis draw nothing around the tube: `multisync`, `trinitron` and
+`ceefax` (`chassis.name` in [config.md](config.md), or the Chassis row in
+the settings window). No bank stands beside the glass, and
+`Ctrl`+`Shift`+`B` shows the channels over the glass instead, each chassis
+in the manner of the set it is named for. The glass keeps its full size,
+and the session's text stays where it is under what is shown. Each letters
+what it shows in its own face, `chassis.bank_font_name` in
+[config.md](config.md).
+
+### `multisync`
+
+A 90s NEC MultiSync monitor's on-screen menu. `Ctrl`+`Shift`+`B` raises a
+page of the bank as a column on a dark plate, against the left edge of the
+text, and takes the keys under
+[Working the page](#working-the-page).
 
 Each row is a slot: its number, then its channel's title, cut to
 `general.led_characters` cells as a strip's window cuts it. An empty slot
 shows its number alone. The channel on screen is set brighter than the
-other rows. A border round one row marks the selection, which the keys
-below act on. A tmux or SSH bank's title row heads each of its pages, and
-the selection skips it. The foot reads the page on view and the page count,
-counted across every bank.
+other rows. A border round one row marks the selection. A tmux or SSH
+bank's title row heads each of its pages. The foot reads the page on view
+and the page count, counted across every bank.
 
-The rows carry their slot numbers, 1 to 99, so with 13 rows to a page the
-second page reads 14 to 26. These are the numbers `Alt`+digit and
-`Alt`+`Shift`+digit name with no bank drawn, whether the OSD bank is up or
-not. A page holds as many rows as the configured chassis's bank would show
-in the same window, and fewer where the glass is too short for them. The
-column is lettered in the OSD chassis's bank font, `chassis.bank_font_name`
-in [config.md](config.md), and Unifont, which carries Japanese and most
-other scripts, unless set. Its size is twice the face's own pixels at the
-display's scale, and does not follow the screen's font.
+A page holds 12 rows, and fewer where the glass is too short for them. The
+column is lettered in Unifont, which carries Japanese and most other
+scripts, unless `chassis.bank_font_name` names another face. Its size is
+twice the face's own pixels at the display's scale, and does not follow the
+screen's font.
 
-It comes up on the page that holds the channel on screen, with the
-selection on that channel. While it is up it takes these keys:
+### `ceefax`
+
+BBC Ceefax teletext of the 80s. `Ctrl`+`Shift`+`B` raises a channel index
+page, an opaque 40 x 25 Teletext page centred on the glass, and takes the
+keys under [Working the page](#working-the-page).
+
+The header reads ` P100  CEEFAX 100  Mon 21 Dec  10:42:07 `, the date and
+the clock the wall clock's, the clock ticking each second. Under it stands
+a double-height `CHANNELS`, with the page on view and the page count at the
+right. Then come the page's slots, each its number and its channel's
+title, cut to `general.led_characters` cells or to the page's width: the
+channel on screen in yellow, the selection on a blue bar, and a tmux or
+SSH bank's title in cyan heading each of its pages. The Fastext row at the
+foot names the keys in their colours: red Prev (`PageUp`), green Next
+(`PageDown`), yellow Enter, cyan Exit (`Esc`).
+
+A page holds 20 slots. On a glass too short for 25 rows the page keeps its
+header, title and Fastext row and holds as many slots as are left. It is
+lettered in Unscii's 8 x 8 cell, magnified by the largest whole multiples
+that fit the page on the glass, never more than twice as tall as wide.
+
+### `trinitron`
+
+An 80s Sony Trinitron TV, which keeps no channel list. `Ctrl`+`Shift`+`B`
+is the remote's DISPLAY button: the number of the channel on screen shows
+large in the glass's top-right corner, in green 8 x 8 blocks about a tenth
+of the glass high, with the clock (`10:42`) under it. It holds for three
+seconds and then fades. It takes no keys: every key stays the program's.
+The chord pressed while the number shows takes it away.
+
+With no list there are no pages: `Alt`+digit and `Alt`+`Shift`+digit name
+the slot of that number, 1 to 99.
+
+### Working the page
+
+The `multisync`'s column and the `ceefax`'s page are worked alike. The
+rows carry their slot numbers, 1 to 99, so the `multisync`'s second page
+reads 13 to 24 and the `ceefax`'s 21 to 40. These are the numbers
+`Alt`+digit and `Alt`+`Shift`+digit name with no bank drawn, whether the
+page is up or not.
+
+The page comes up on the page that holds the channel on screen, with the
+selection on that channel. A bank's title row is skipped by the
+selection. While the page is up it takes these keys:
 
 | Key | What it does |
 |---|---|
@@ -136,46 +182,64 @@ selection on that channel. While it is up it takes these keys:
 | `Shift`+`Enter` | Move the channel on screen to the selected slot. An occupied slot swaps the two |
 | `Alt`+digit | Bring the channel of that number to the screen, whichever page is on view |
 | `Alt`+`Shift`+digit | Move the channel on screen to the slot of that number |
-| `Esc`, or `Ctrl`+`Shift`+`B` | Take the OSD bank down. Nothing has changed |
+| `Esc`, or `Ctrl`+`Shift`+`B` | Take the page down. Nothing has changed |
 
 Every other key does nothing while it is up, the terminal's own chords
 included. Nothing reaches the program: no key, no paste, no composed text,
 and no press, drag or wheel on the glass. A selection and the find line
 stay as they were. The right button still opens the settings window. Raised
 over the find line, a connection's question or the destination picker's
-page, the OSD bank takes the keys ahead of them and leaves them standing,
-and they have the keys again once it is down. The OSD bank is not worked
-by the pointer.
+page, the page takes the keys ahead of them and leaves them standing, and
+they have the keys again once it is down. The page is not worked by the
+pointer.
 
-Turning the page changes only what the OSD bank shows. The channel on
-screen stays until a choice is made, also when the page on view belongs to
+Turning the page changes only what the page shows. The channel on screen
+stays until a choice is made, also when the page on view belongs to
 another bank, so `Esc` leaves everything as it was. A drawn bank switches
-banks the moment it pages onto one; the OSD bank waits for `Enter`.
+banks the moment it pages onto one; the page waits for `Enter`.
 
 `Enter`, `Shift`+`Enter` and the two digit chords are choices, and `Enter`
 on the channel already on screen counts as one. When a choice lands, the
-glass shows what was chosen, the border goes, and the next key is the
-program's. The rest of the column fades at once, and the row of the
-chosen channel, now the one on screen, stays on its own strip of plate for
-three seconds, as a card does, to show the result, a moved channel in its
-new slot or a chosen one at full brightness, and then fades. `Ctrl`+`Shift`+`B` before it has gone raises it again, with
-its border.
+glass shows what was chosen and the next key is the program's; what the
+chassis shows after it is under [After a choice](#after-a-choice).
 
-A choice that cannot land leaves the OSD bank up as it was. `Alt`+digit
-cannot land on a number with no channel. `Shift`+`Enter` and
-`Alt`+`Shift`+digit cannot land on another bank's page, because a channel
-does not leave its bank.
+A choice that cannot land leaves the page up as it was. `Alt`+digit cannot
+land on a number with no channel. `Shift`+`Enter` and `Alt`+`Shift`+digit
+cannot land on another bank's page, because a channel does not leave its
+bank.
 
-The column follows the channels while it is up: one that opens, exits
-or takes a new title shows there at once. A resized window measures the
-page again and keeps the selection on view. If the bank on view goes, by a
+The page follows the channels while it is up: one that opens, exits or
+takes a new title shows there at once. A resized window measures the page
+again and keeps the selection on view. If the bank on view goes, by a
 detach or a closed connection, the view returns to the bank on screen.
-Turning the chassis on takes the OSD bank down, and the drawn bank stands.
+Choosing another chassis takes the page down, and under a drawn chassis
+the drawn bank stands.
 
-Only the chord raises it; the terminal never does so of its own accord. It
-is drawn over the glass and never into the grid, so a copy of the screen
-holds only what the session sent. With the chassis on, `Ctrl`+`Shift`+`B`
-folds the bank and nothing raises the OSD bank, folded or not.
+### After a choice
+
+- `multisync`: the border goes and the rest of the column fades at once.
+  The row of the chosen channel, now the one on screen, stays on its own
+  strip of plate for three seconds, as a card does, to show the result, a
+  moved channel in its new slot or a chosen one at full brightness, and
+  then fades. `Ctrl`+`Shift`+`B` before it has gone raises the column
+  again, with its border. A choice made with the column down shows nothing.
+- `ceefax`: the page goes at once, and the number of the channel now on
+  screen shows in the top-right corner in yellow Teletext double height,
+  holds for three seconds and fades. A choice made with the page down shows
+  the number the same way.
+- `trinitron`: the number of the channel now on screen shows in the corner
+  as `Ctrl`+`Shift`+`B` shows it, without the clock.
+
+The number in the corner shows only on the user's own channel commands:
+`Alt`+digit, `Alt`+`Shift`+digit, `Ctrl`+`Shift`+`Left` / `Right`, and
+`Enter` or `Shift`+`Enter` on the page. A channel exiting, a tmux event or
+anything else that changes the channel on screen shows nothing.
+
+Only the user raises anything here; the terminal never does so of its own
+accord. All of it is drawn over the glass and never into the grid, so a
+copy of the screen holds only what the session sent. Under a drawn chassis
+`Ctrl`+`Shift`+`B` folds the bank, and nothing shows the channels over the
+glass, folded or not.
 
 ## Windows
 
@@ -391,8 +455,9 @@ window, the chassis standing around it; the same chord brings the bank back
 at its configured width. It is this window's state and not a setting: a
 reload leaves a folded bank folded, and a new window opens with its bank.
 The digit chords keep naming channels while the bank is folded, as they do
-with the chassis off. With the chassis off there is no bank to fold, and the
-chord raises the [OSD bank](#the-osd-bank) instead.
+under an OSD chassis. Under an OSD chassis there is no bank to fold, and
+the chord shows the channels as [that chassis](#the-osd-chassis) does
+instead.
 
 ## Not bound
 

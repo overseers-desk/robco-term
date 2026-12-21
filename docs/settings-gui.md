@@ -17,16 +17,19 @@ the right. One row there is the user's own and moves with no choice: the
 font size, the Size row under Font.
 
 The **Chassis** tab is what the screen stands in. Its first group, Chassis
-Style and bank, is headed by the **Chassis** row. Choosing a chassis shows its
+Style and bank, is headed by the **Chassis** row, which offers six chassis:
+`annunciator`, `slide-rule` and `switchboard`, drawn around the tube, and
+`multisync`, `trinitron` and `ceefax`, which draw none and show the
+channels over the glass on `Ctrl`+`Shift`+`B`. Choosing a chassis shows its
 kit whole: the channel indicator, channel display, bezel and bank font
 become the ones that chassis comes with, and anything tuned on the last
-chassis goes. Its last choice, **OSD**, takes the chassis away
-(`chassis.shown = false`), and the channel indicator and channel display
-rows grey out while it stands; the bank font stays live, since the OSD bank
-is lettered in it. The bank's width, LED characters, is the user's own and moves with
-no choice. The **Moulding** group edits the frame that is showing, the
-chassis's bezel while one is drawn and the tube's own moulding while none
-is.
+chassis goes. Under the three that draw none, the channel indicator and
+channel display rows grey out; the bank font stays live, since each of them
+letters what it shows in it. The bank's width, LED characters, is the
+user's own and moves with no choice; it greys under `trinitron`, which
+shows no channel titles to cut. The **Moulding** group edits the frame that
+is showing, the chassis's bezel while one is drawn and the tube's own
+moulding while none is.
 
 The **Window** tab holds the window's scaling, what the effects cost the
 GPU, and two behaviours headed by the moment they act at, when you drag to
