@@ -5,7 +5,7 @@
 //! nothing needs to: a fullscreen window is an ordinary window the compositor
 //! resized, so what reaches the surface is a `Resized` carrying the whole
 //! display and, on a monitor of another density, a scale factor. Both arrive
-//! here through the same two methods the shell calls, and the gestures that
+//! here through the same two methods the window host calls, and the gestures that
 //! follow are the real `mouse_pressed`/`cursor_moved`/`mouse_released`.
 //!
 //! Three things the reported symptom could have been, each driven rather than
@@ -30,7 +30,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use app::settings::SettingsHandle;
-use app::shell::Surface;
+use app::window_host::Surface;
 use app::window::TerminalSurface;
 use chassis::Chassis;
 use term::{CellSize, SessionConfig, Well};

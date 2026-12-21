@@ -17,7 +17,7 @@
 //! `MINIMUM_HEIGHT` are the surviving pair, in logical pixels;
 //! `chassis::layout::min_inner_size_physical` scales them for the
 //! `Size::Physical` hint winit and `WM_NORMAL_HINTS` measure in, and
-//! `app::shell` calls it where it settles a window's hint.
+//! `app::window_host` calls it where it settles a window's hint.
 //!
 //! Contract item 4 measures the hint through `xprop -id <wid>
 //! WM_NORMAL_HINTS`: the program-specified minimum width must equal the
@@ -25,7 +25,7 @@
 //! display's narrowest strip, not the width it happens to be drawn at --
 //! plus the screen well's floor. Both terms are the window's own and move
 //! at runtime, the bank with a seam drag, a fold or the settings and the
-//! floor with the font or the screen well's margin, so the shell asks the
+//! floor with the font or the screen well's margin, so the window host asks the
 //! window's surface for them and re-applies the hint whenever it moves.
 
 /// The window's initial size, in logical pixels: a window opened on a

@@ -15,7 +15,7 @@
 use std::time::{Duration, Instant};
 
 use app::clipboard::Target;
-use app::shell::Surface;
+use app::window_host::Surface;
 use app::window::TerminalSurface;
 use term::{CellSize, SessionConfig, Well};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
@@ -55,7 +55,7 @@ fn surface(script: &str, rows: u32) -> TerminalSurface {
     surface
 }
 
-/// The middle of a cell, in window pixels: what the shell would hand the
+/// The middle of a cell, in window pixels: what the window host would hand the
 /// surface if the pointer were there.
 fn at(column: u32, row: u32) -> PhysicalPosition<f64> {
     PhysicalPosition::new(
@@ -84,7 +84,7 @@ fn none() -> ModifiersState {
     ModifiersState::empty()
 }
 
-/// Let a wheel glide arrive: tick the surface, as the shell's loop would,
+/// Let a wheel glide arrive: tick the surface, as the window host's loop would,
 /// until the view stops moving. A notch sets the view gliding over
 /// `term::viewport::WHEEL_GLIDE`; the offset it settles on is the one the
 /// notch asked for.

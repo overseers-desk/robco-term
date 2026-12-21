@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use app::osd::OsdBank;
 use app::overlay::{NOTICE_FADE, NOTICE_HOLD};
-use app::shell::Surface;
+use app::window_host::Surface;
 use app::window::TerminalSurface;
 use chassis::Chassis;
 use config::Config;

@@ -17,7 +17,7 @@
 //!
 //! # Wiring
 //!
-//! [`SeamDrag`] is shaped for `app::shell`'s `Surface` trait, one method each:
+//! [`SeamDrag`] is shaped for `app::window_host`'s `Surface` trait, one method each:
 //!
 //! | `Surface` method | call |
 //! |---|---|
@@ -30,7 +30,7 @@
 //! took is the seam's and must not also reach the grid. When
 //! [`SeamDrag::pointer_moved`] returns a count, write it to the settings'
 //! `general.led_characters`, rebuild the [`BankGeometry`], and hand
-//! [`crate::chassis::Chassis::opening_bank`] to `app::shell::Shell::set_bank_width`
+//! [`crate::chassis::Chassis::opening_bank`] to `app::window_host::WindowHost::set_bank_width`
 //! so a window opened next is sized for the bank.
 
 use crate::bank::BankGeometry;

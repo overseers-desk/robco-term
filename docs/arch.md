@@ -25,7 +25,7 @@ One process holds one `wgpu` device and a `winit` window. Inside it:
 | `gpu` | The wgpu device concerns every crate shares: the feature set a device is created with, the offscreen target and its readback, and, for tests only, the machine-wide device lock. |
 | `chassis` | The chassis: bank geometry, shells, channel displays, the procedural metal, and the furniture drawn over it as descriptions. It holds no device and draws nothing. |
 | `tmux-cc` | The control-mode protocol codec, and nothing else. Session and window policy live with the gateway that uses it. |
-| `app` | The process: command line, window shell, single-instance arbitration, input, crash logger, and the tmux gateway. |
+| `app` | The process: command line, window host, single-instance arbitration, input, crash logger, and the tmux gateway. |
 | `xtask` | The evaluation harness and the packaging targets. |
 | `shader-oracle` | CPU reimplementations of the shader math, as a development dependency. Tests render a pixel on the GPU and compare it against the same closed form computed here. |
 

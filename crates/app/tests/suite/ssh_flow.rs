@@ -479,7 +479,7 @@ fn no_store_moves_a_channel_a_question_stands_on() {
     press(&mut s, Key::Named(NamedKey::ArrowRight), ctrl_shift);
     assert_eq!(s.channels().on_air(), (bank, 1), "Ctrl+Shift+Right moved the channel");
     press(&mut s, Key::Character("3".into()), CHORD | ModifiersState::SHIFT);
-    app::shell::Surface::modifiers_changed(&mut s, ModifiersState::empty());
+    app::window_host::Surface::modifiers_changed(&mut s, ModifiersState::empty());
     assert_eq!(s.channels().on_air(), (bank, 1), "the store chord moved the channel");
 
     type_line(&mut s, "tumblers");

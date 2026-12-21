@@ -18,7 +18,7 @@
 //!
 //! What it deliberately does not check: anything requiring a terminal
 //! session to be running inside the window (`-e`, `--workdir`), which is
-//! the renderer's and the session's business rather than the shell's. Those
+//! the renderer's and the session's business rather than the window host's. Those
 //! are checked by the terminal session's own tests.
 
 use anyhow::{bail, Context, Result};

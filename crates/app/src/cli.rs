@@ -1,4 +1,4 @@
-//! Command-line parsing for the application shell.
+//! Command-line parsing for the application.
 //!
 //! This is a hand-rolled parser rather than clap, for one reason that runs
 //! through the whole contract: `-e` **catches every argument after it**,
@@ -48,7 +48,7 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-/// Everything the shell needs off the command line.
+/// Everything the application needs off the command line.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Options {
     /// `--default-settings`: start from built-in defaults, never touching
@@ -120,7 +120,7 @@ pub struct Command {
 /// What `parse` decided the process should do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
-    /// Run the shell with these options.
+    /// Run the application with these options.
     Run(Options),
     /// Print this text on stdout and exit 0 (`--help`, `--version`).
     Print(String),

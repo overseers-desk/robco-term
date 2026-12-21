@@ -7,7 +7,7 @@ name = "robco-app"
 version.workspace = true
 edition = "2021"
 rust-version = "1.93.1"
-description = "RobCo Terminal application: the CLI contract, the single-instance shell, the winit window and its wgpu surface, the event loop driving a term session, input encoding, and the live settings handle."
+description = "RobCo Terminal application: the CLI contract, the single-instance window host, the winit window and its wgpu surface, the event loop driving a term session, input encoding, and the live settings handle."
 license = "MIT"
 publish = false
 

@@ -57,7 +57,7 @@
 //!    [`frame::frame_params`] when the shell's bezel is its body, and
 //!    [`frame::chassis_params`] over the bank column.
 //! 5. Hand [`chassis::Chassis::opening_bank`] to
-//!    `app::shell::Shell::set_bank_width`, so a window opened next is sized
+//!    `app::window_host::WindowHost::set_bank_width`, so a window opened next is sized
 //!    for the bank, and answer the window's minimum-size hint with
 //!    [`chassis::Chassis::min_bank_width`].
 //!
@@ -65,7 +65,7 @@
 //! why that loop is stable rather than drifting.
 //!
 //! [`chassis::Chassis`] is that whole order assembled, shaped so an
-//! `app::shell::Surface` forwards to it method for method. Everything under it
+//! `app::window_host::Surface` forwards to it method for method. Everything under it
 //! stays usable alone: the geometry, the layout and the seam are plain values
 //! and pure functions, testable with no window and no device.
 //!

@@ -127,11 +127,11 @@ pub(crate) fn named(surface: &mut TerminalSurface, key: NamedKey, modifiers: Mod
 
 /// The chord modifier coming up: what commits a waiting chord.
 pub(crate) fn release_chord(surface: &mut TerminalSurface) {
-    app::shell::Surface::modifiers_changed(surface, ModifiersState::empty());
+    app::window_host::Surface::modifiers_changed(surface, ModifiersState::empty());
 }
 
 pub(crate) fn title(surface: &TerminalSurface) -> Option<String> {
-    app::shell::Surface::title(surface)
+    app::window_host::Surface::title(surface)
 }
 
 /// A point at each end of the pager, PREV then NEXT, on the
@@ -162,7 +162,7 @@ fn pager_keys(surface: &TerminalSurface) -> (PhysicalPosition<f64>, PhysicalPosi
 /// The button going down, which is the whole gesture as far as the bank's
 /// keys are concerned: the strips and the pager both act on the press.
 pub(crate) fn press(surface: &mut TerminalSurface, at: PhysicalPosition<f64>) {
-    app::shell::Surface::mouse_pressed(surface, MouseButton::Left, at, ModifiersState::empty());
+    app::window_host::Surface::mouse_pressed(surface, MouseButton::Left, at, ModifiersState::empty());
 }
 
 /// Contract item 3: "`Ctrl+Shift+T` opens one more channel/tab" (`xtask
@@ -608,11 +608,11 @@ pub(crate) fn strip_key(surface: &TerminalSurface, row: usize) -> PhysicalPositi
 }
 
 pub(crate) fn drag(surface: &mut TerminalSurface, to: PhysicalPosition<f64>) {
-    app::shell::Surface::cursor_moved(surface, to, ModifiersState::empty());
+    app::window_host::Surface::cursor_moved(surface, to, ModifiersState::empty());
 }
 
 pub(crate) fn release(surface: &mut TerminalSurface, at: PhysicalPosition<f64>) {
-    app::shell::Surface::mouse_released(surface, MouseButton::Left, at, ModifiersState::empty());
+    app::window_host::Surface::mouse_released(surface, MouseButton::Left, at, ModifiersState::empty());
 }
 
 /// A window dragged onto a dark one shows the drop before it is made, and

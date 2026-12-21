@@ -1,6 +1,6 @@
 //! RobCo Terminal application.
 //!
-//! This crate is the process: the command line, the window shell, the
+//! This crate is the process: the command line, the window host, the
 //! single-instance arbitration, the crash logger, and everything hanging
 //! inside a window: the wgpu surface, the rio-vt session behind it, the
 //! input path in front of it, and the live settings handle beside it.
@@ -21,7 +21,7 @@
 //!
 //! - [`cli`] -- argument parsing, including `-e`'s catch-everything rule.
 //! - [`instance`] -- single-instance lock and the new-window IPC.
-//! - [`shell`] -- winit event loop, multi-window, geometry hints, title.
+//! - [`window_host`] -- winit event loop, multi-window, geometry hints, title.
 //! - [`channels`] / [`bank`] / [`chord`] -- what a window's sessions are
 //!   numbered, which page of them the bank is showing, and the digit chord
 //!   that names one. The three state machines of the channel bank.
@@ -31,7 +31,7 @@
 //! - [`crashlog`] -- the fatal-signal backtrace logger.
 //! - [`paths`] -- where per-user files live.
 //! - [`window`] / [`gpu`] -- the wgpu surface and the session it drives,
-//!   which is what fills a shell window ([`window::TerminalSurface`]).
+//!   which is what fills a window-host window ([`window::TerminalSurface`]).
 //! - [`chrome`] -- the bank column's metal, everything standing on it, and
 //!   the badges over the glass, composited over the frame the chain drew.
 //! - [`input`], [`mouse`], [`clipboard`] -- keyboard encoding,
@@ -52,7 +52,7 @@
 //!   connection is dialled.
 //! - [`menu`] -- the application menu the platform draws, where it draws
 //!   one: on macOS the bar carrying About, Settings, Hide and Quit, whose
-//!   items reach the shell as events rather than acting themselves.
+//!   items reach the window host as events rather than acting themselves.
 //! - [`settings`] -- `robco-config` behind a typed, live-reloading handle.
 //! - [`settings_embed`] -- the settings window when it is inside this binary
 //!   rather than beside it: the Windows single-exe build's link into the
@@ -85,7 +85,7 @@ pub mod picker;
 pub mod prompt;
 pub mod settings;
 pub mod settings_embed;
-pub mod shell;
+pub mod window_host;
 pub mod ssh;
 pub mod ssh_config;
 pub mod tmux;

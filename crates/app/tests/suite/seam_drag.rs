@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use app::overlay::GridSize;
 use app::settings::SettingsHandle;
-use app::shell::Surface;
+use app::window_host::Surface;
 use app::window::TerminalSurface;
 use chassis::Chassis;
 use config::Config;
@@ -246,7 +246,7 @@ fn a_fold_takes_this_windows_hint_down_and_leaves_the_next_windows_bank_standing
     assert_eq!(opening, (STOCK_BANK, least));
 
     // Folded, this window keeps no bank; a window opened next still opens
-    // with one, and the shell is told the same bank it was.
+    // with one, and the window host is told the same bank it was.
     assert!(surface.toggle_bank_fold());
     assert_eq!(surface.bank_minimum(), 0);
     assert_eq!(surface.chassis().unwrap().opening_bank(), opening);

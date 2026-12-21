@@ -15,7 +15,7 @@
 
 use std::time::{Duration, Instant};
 
-use app::shell::Surface;
+use app::window_host::Surface;
 use app::window::TerminalSurface;
 use term::{CellSize, SessionConfig, Well};
 use winit::dpi::PhysicalPosition;
@@ -239,7 +239,7 @@ fn opening() -> ModifiersState {
 /// is on the glass while output evicts five lines under it, run `between`
 /// two halves of a gesture made at `column` of the target's row: the first
 /// half before the eviction, the second after it. The view is synced to
-/// the terminal as the shell's tick syncs it, so the cell under the pointer
+/// the terminal as the window host's tick syncs it, so the cell under the pointer
 /// is the one the glass shows.
 fn across_an_eviction(
     column: u32,

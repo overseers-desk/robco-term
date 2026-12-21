@@ -9,12 +9,12 @@
 //! are answered by AppKit itself.
 //!
 //! It opens nothing and closes nothing itself. Settings and Quit post a
-//! [`ShellEvent`] and stop there, because both are decisions the menu cannot
+//! [`WindowHostEvent`] and stop there, because both are decisions the menu cannot
 //! see: which window a settings press means, and whether the loop still has
-//! windows to close. The shell answers both, the same way it answers the
+//! windows to close. The window host answers both, the same way it answers the
 //! seam drag that arrives over the same channel.
 //!
-//! Off macOS both entry points are visible no-ops, so [`crate::shell`] calls
+//! Off macOS both entry points are visible no-ops, so [`crate::window_host`] calls
 //! them with no `cfg` of its own -- the shape [`crate::settings_embed`] uses
 //! for the settings interpreter.
 
@@ -32,7 +32,7 @@ mod platform {
     use winit::event_loop::{EventLoopBuilder, EventLoopProxy};
     use winit::platform::macos::EventLoopBuilderExtMacOS;
 
-    use crate::shell::ShellEvent;
+    use crate::window_host::WindowHostEvent;
 
     /// The menu's way back to the loop.
     ///
@@ -44,13 +44,13 @@ mod platform {
     ///
     /// Written once, from `install`, on the main thread, before the menu that
     /// reads it exists.
-    static SHELL: OnceLock<EventLoopProxy<ShellEvent>> = OnceLock::new();
+    static WINDOW_HOST: OnceLock<EventLoopProxy<WindowHostEvent>> = OnceLock::new();
 
-    /// Hand one event to the shell, shrugging at a loop that has already
+    /// Hand one event to the window host, shrugging at a loop that has already
     /// stopped: a menu click during teardown is a click with nothing left to
     /// act on.
-    fn post(event: ShellEvent) {
-        match SHELL.get() {
+    fn post(event: WindowHostEvent) {
+        match WINDOW_HOST.get() {
             Some(proxy) => {
                 let _ = proxy.send_event(event);
             }
@@ -78,7 +78,7 @@ mod platform {
             const NAME: &'static str = "RobcoTermMenuTarget";
         }
 
-        // No ivars: the proxy is the `SHELL` static above.
+        // No ivars: the proxy is the `WINDOW_HOST` static above.
         impl DeclaredClass for MenuTarget {}
 
         // SAFETY: both take the (receiver, selector, sender) shape AppKit
@@ -86,12 +86,12 @@ mod platform {
         unsafe impl MenuTarget {
             #[method(robcoOpenSettings:)]
             fn open_settings(&self, _sender: Option<&AnyObject>) {
-                post(ShellEvent::OpenSettings);
+                post(WindowHostEvent::OpenSettings);
             }
 
             #[method(robcoQuit:)]
             fn quit(&self, _sender: Option<&AnyObject>) {
-                post(ShellEvent::Quit);
+                post(WindowHostEvent::Quit);
             }
         }
 
@@ -105,21 +105,21 @@ mod platform {
     /// [`install`] rides in on; a menu of ours put up first would be
     /// replaced. Ours is not an amendment of winit's either: its Quit item
     /// calls AppKit's `terminate:`, and this program's Quit has to reach the
-    /// loop instead ([`ShellEvent::Quit`]).
-    pub fn suppress_default(builder: &mut EventLoopBuilder<ShellEvent>) {
+    /// loop instead ([`WindowHostEvent::Quit`]).
+    pub fn suppress_default(builder: &mut EventLoopBuilder<WindowHostEvent>) {
         builder.with_default_menu(false);
     }
 
-    /// Put the menu up. Once per process, from the shell's `resumed`, where
+    /// Put the menu up. Once per process, from the window host's `resumed`, where
     /// the application exists and has finished launching.
-    pub fn install(identity: &str, proxy: EventLoopProxy<ShellEvent>) {
+    pub fn install(identity: &str, proxy: EventLoopProxy<WindowHostEvent>) {
         let Some(mtm) = MainThreadMarker::new() else {
             // Unreachable through `resumed`: winit refuses to build an event
             // loop off the main thread. Not a reason to end the process.
             log::warn!("the application menu was asked for off the main thread");
             return;
         };
-        if SHELL.set(proxy).is_err() {
+        if WINDOW_HOST.set(proxy).is_err() {
             log::debug!("the application menu is already up");
             return;
         }
@@ -242,16 +242,16 @@ mod platform {
 mod platform {
     use winit::event_loop::{EventLoopBuilder, EventLoopProxy};
 
-    use crate::shell::ShellEvent;
+    use crate::window_host::WindowHostEvent;
 
     /// Nothing to suppress: macOS is the only platform that draws a menu bar
     /// for an application that never asked for one.
-    pub fn suppress_default(_builder: &mut EventLoopBuilder<ShellEvent>) {}
+    pub fn suppress_default(_builder: &mut EventLoopBuilder<WindowHostEvent>) {}
 
     /// No application menu here. The settings window is reached by the
     /// right-click that reaches it everywhere, and the process ends when its
     /// last window closes.
-    pub fn install(_identity: &str, _proxy: EventLoopProxy<ShellEvent>) {}
+    pub fn install(_identity: &str, _proxy: EventLoopProxy<WindowHostEvent>) {}
 }
 
 pub use platform::{install, suppress_default};

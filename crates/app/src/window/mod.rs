@@ -1,4 +1,4 @@
-//! What fills a shell window: the wgpu surface, the rio-vt session
+//! What fills a window-host window: the wgpu surface, the rio-vt session
 //! behind it, and the input path in front of it.
 //!
 //! Two events change the grid, and only one of them is a resize.
@@ -8,9 +8,9 @@
 //! applies it to the session, so neither can be handled correctly and
 //! the other forgotten.
 //!
-//! The event loop itself is [`crate::shell`]'s, not this module's: the
+//! The event loop itself is [`crate::window_host`]'s, not this module's: the
 //! PTY is not a winit event source, so [`TerminalSurface::tick`] asks
-//! the shell to wake it again through [`Tick::wake_at`] rather than
+//! the window host to wake it again through [`Tick::wake_at`] rather than
 //! spinning a loop of its own.
 //!
 //! Two paths through this module put several separately-tested pieces in a
@@ -111,7 +111,7 @@ use crate::gpu::Gpu;
 use crate::opener::Opener;
 use crate::overlay::GridSize;
 use crate::settings::{self, SettingsHandle};
-use crate::shell::{ShellEvent, Surface, Tick};
+use crate::window_host::{WindowHostEvent, Surface, Tick};
 use crate::ssh::SshRequest;
 use crate::tmux::Gateway;
 use crate::window::keys::{key_text, modifiers_from, number_row_digit};
@@ -370,10 +370,10 @@ fn sizing_request(cfg: &Config, scale_factor: f64) -> SizingRequest {
 
 /// The well's floor for a profile, in physical pixels: what a window drawn
 /// under `cfg` at `scale_factor` will answer from
-/// [`crate::shell::Surface::well_minimum`], measured before there is a window
+/// [`crate::window_host::Surface::well_minimum`], measured before there is a window
 /// to ask.
 ///
-/// The shell opens its first window at least this big, because a window is
+/// The window host opens its first window at least this big, because a window is
 /// mapped at the size it was created with: a floor found afterwards can only
 /// be applied as a resize the user watches happen.
 pub fn well_minimum_for(cfg: &Config, scale_factor: f64) -> (u32, u32) {
@@ -396,7 +396,7 @@ pub fn well_minimum_for(cfg: &Config, scale_factor: f64) -> (u32, u32) {
 /// so the conversion rounds up: a well half a physical pixel short of the
 /// grid is a well short of the grid. This is the seam's copy of the rule;
 /// the window's own minimum-size hint takes the physical number as it
-/// stands, through [`crate::shell::Surface::well_minimum`].
+/// stands, through [`crate::window_host::Surface::well_minimum`].
 fn logical_well_minimum(well: &Well) -> (i32, i32) {
     let (width, height) = well.minimum();
     let scale = well.scale_factor().max(f64::EPSILON);
@@ -533,7 +533,7 @@ struct BankRuntime {
 }
 
 /// The surface the binary runs behind the
-/// [`crate::shell::Surface`] seam: the shell owns the event loop and the
+/// [`crate::window_host::Surface`] seam: the window host owns the event loop and the
 /// window, this owns what is inside it.
 pub struct TerminalSurface {
     /// `None` in a headless surface (see [`TerminalSurface::headless`]).
@@ -633,10 +633,10 @@ pub struct TerminalSurface {
     /// The shape the window was last told to wear, so it is told only when
     /// the shape changes.
     pointer_shape: CursorIcon,
-    /// How this surface reaches its shell. The bank's width sizes the window
-    /// opened next and the shell opens every window, so a seam drag or a
-    /// settings change has to cross back ([`ShellEvent::SetBankWidth`]).
-    shell_events: Option<EventLoopProxy<ShellEvent>>,
+    /// How this surface reaches its window host. The bank's width sizes the window
+    /// opened next and the window host opens every window, so a seam drag or a
+    /// settings change has to cross back ([`WindowHostEvent::SetBankWidth`]).
+    window_host_events: Option<EventLoopProxy<WindowHostEvent>>,
     /// The chords in force, and the `[bindings]` rows they were built from,
     /// so a reload that moved no row rebuilds nothing.
     bindings: crate::bindings::Bindings,
@@ -667,7 +667,7 @@ pub struct TerminalSurface {
     /// Whether the pointer is inside the window at all, so a modifier
     /// pressed with it over another window raises no underline here.
     pointer_present: bool,
-    /// The modifiers as the shell last reported them, so output or a scroll
+    /// The modifiers as the window host last reported them, so output or a scroll
     /// that moves a link under a resting pointer can ask whether the chord
     /// that opens one is held.
     modifiers: term::pointer::Modifiers,
@@ -742,10 +742,10 @@ pub struct TerminalSurface {
     /// windowed one whose chain failed to load, which is a window that clears
     /// rather than a process that dies.
     glass: Option<Glass>,
-    /// The size badge as the shell last reported it: the text and the opacity
+    /// The size badge as the window host last reported it: the text and the opacity
     /// its envelope has reached. Held rather than acted on, because it arrives
     /// from the loop's clock and is spent on the next frame
-    /// ([`crate::shell::Surface::set_size_badge`]).
+    /// ([`crate::window_host::Surface::set_size_badge`]).
     size_badge: (String, f32),
     /// The second badge in the stack: what this appliance has to say for itself
     /// right now (a write queue shedding, a look saved). Raised here and drawn
@@ -916,7 +916,7 @@ fn critter_cast(settings: &CritterSettings) -> [bool; critters::ART.len()] {
 }
 
 impl TerminalSurface {
-    /// Builds a surface for a window the shell has already created, under
+    /// Builds a surface for a window the window host has already created, under
     /// `settings`, or `base` where no file is watched
     /// ([`Self::set_config`]). Both are in place before channel 1 is spawned
     /// or the connection dialled, since the spawn and the dial both read them.
@@ -1090,7 +1090,7 @@ impl TerminalSurface {
             pending_led_characters: None,
             seam_cursor: false,
             pointer_shape: CursorIcon::Default,
-            shell_events: None,
+            window_host_events: None,
             bindings: crate::bindings::Bindings::shipped(),
             binding_rows: Vec::new(),
             ime: ImeState::default(),
@@ -1128,7 +1128,7 @@ impl TerminalSurface {
         }
     }
 
-    /// Drain every channel's PTY once. The shell calls [`Surface::tick`] for
+    /// Drain every channel's PTY once. The window host calls [`Surface::tick`] for
     /// this; a test with no event loop calls it directly.
     ///
     /// Every channel and not only the one on the air: every channel keeps
@@ -1613,21 +1613,21 @@ impl TerminalSurface {
         self.gpu.as_ref().map(Gpu::frame_stats)
     }
 
-    /// How this surface reaches its shell.
+    /// How this surface reaches its window host.
     ///
     /// Among what travels this way: the bank's width, which sizes the window
-    /// opened next and is therefore the shell's to keep. A surface with no
+    /// opened next and is therefore the window host's to keep. A surface with no
     /// proxy (every headless one) still drags its seam; a next window is
     /// simply not a thing it has.
-    pub fn set_shell_events(&mut self, proxy: EventLoopProxy<ShellEvent>) {
-        self.shell_events = Some(proxy);
+    pub fn set_window_host_events(&mut self, proxy: EventLoopProxy<WindowHostEvent>) {
+        self.window_host_events = Some(proxy);
     }
 
     /// Stand this surface in a chassis.
     ///
     /// [`TerminalSurface::new`] builds one from the profile; this is for a
     /// headless surface, which otherwise has none at all. Either way the well
-    /// is re-divided on the spot and the shell is told the new bank width.
+    /// is re-divided on the spot and the window host is told the new bank width.
     pub fn set_chassis(&mut self, chassis: Chassis) {
         self.chassis = Some(chassis);
         self.relayout();
@@ -1733,21 +1733,21 @@ impl TerminalSurface {
         }
     }
 
-    /// Tell the shell the bank a window opened next stands with: its width,
+    /// Tell the window host the bank a window opened next stands with: its width,
     /// which sizes that window, and its least, which floors it. This window's
-    /// fold is not in it; its own hint the shell asks it for
+    /// fold is not in it; its own hint the window host asks it for
     /// ([`Surface::bank_minimum`]).
     fn announce_bank_width(&self) {
-        let (Some(proxy), Some(chassis)) = (self.shell_events.as_ref(), self.chassis.as_ref())
+        let (Some(proxy), Some(chassis)) = (self.window_host_events.as_ref(), self.chassis.as_ref())
         else {
             return;
         };
         let (width, minimum) = chassis.opening_bank();
         if proxy
-            .send_event(ShellEvent::SetBankWidth { width, minimum })
+            .send_event(WindowHostEvent::SetBankWidth { width, minimum })
             .is_err()
         {
-            log::debug!("the shell is gone; the bank width has nowhere to go");
+            log::debug!("the window host is gone; the bank width has nowhere to go");
         }
     }
 
@@ -2188,14 +2188,14 @@ impl TerminalSurface {
         //
         // The size badge rides along, over the glass and over the casting
         // both, drawn topmost. It is centred in the *well*, so it starts
-        // where the column stops. `opacity` gates it: the shell's overlay
+        // where the column stops. `opacity` gates it: the window host's overlay
         // reports zero whenever the badge is not up, and the mount draws
         // nothing rather than a transparent quad.
         //
         // `showTerminalSize` is gated here and not at the state machine,
         // because it is live-reloadable and this is the side of the seam that
         // holds live settings: `glass.applied` is whatever the last config
-        // edit said, and the shell holds no settings. This stops the drawing
+        // edit said, and the window host holds no settings. This stops the drawing
         // itself rather than the timer that drives it.
         //
         // Below it, in the stack's second slot, whatever the appliance itself
@@ -2770,7 +2770,7 @@ impl Surface for TerminalSurface {
     }
 
     /// The window's title tracks the current channel's title. `None` falls
-    /// back to the application's name, which the shell already holds as its
+    /// back to the application's name, which the window host already holds as its
     /// identity.
     fn title(&self) -> Option<String> {
         self.channels.current_title().map(String::from)
@@ -2778,7 +2778,7 @@ impl Surface for TerminalSurface {
 
     /// The release of the chord modifier commits whatever digits are
     /// waiting. winit has no key-release filter of its own, so the edge is
-    /// taken off the modifier state the shell already tracks: the modifier
+    /// taken off the modifier state the window host already tracks: the modifier
     /// was down, and now it is not.
     fn modifiers_changed(&mut self, modifiers: ModifiersState) {
         let down = crate::chord::modifier_down(modifiers);

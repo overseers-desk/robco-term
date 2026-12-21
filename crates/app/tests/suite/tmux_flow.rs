@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command as OsCommand;
 use std::time::{Duration, Instant};
 
-use app::shell::Surface;
+use app::window_host::Surface;
 use app::window::TerminalSurface;
 use term::rio_vt::crosswords::grid::Dimensions;
 use term::{CellSize, SessionConfig, Well};

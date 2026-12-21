@@ -15,7 +15,7 @@
 
 use crate::bindings::{Action, Bound};
 use crate::instance::NewWindow;
-use crate::shell::ShellEvent;
+use crate::window_host::WindowHostEvent;
 use std::time::Instant;
 use term::{Align, ChannelSession};
 use winit::keyboard::{Key, KeyCode, ModifiersState, PhysicalKey};
@@ -208,7 +208,7 @@ impl TerminalSurface {
     ///
     /// Which key does what is data, [`crate::bindings`]: the shipped set is
     /// `docs/controls.md`, and the config file's `[bindings]` rows lay over
-    /// it. `F11` alone is the shell's (a window, not a channel), read off
+    /// it. `F11` alone is the window host's (a window, not a channel), read off
     /// the physical key whatever is held, and never reaches here.
     fn shortcut_key(
         &mut self,
@@ -249,7 +249,7 @@ impl TerminalSurface {
     /// a declined action is as if the key were unbound: the press continues
     /// down the chain to the keytab, so `Alt+PageUp` with no bank drawn
     /// still reaches the program as its own escape, and a window key with
-    /// no shell to send it to reaches the program the same way. The digit
+    /// no window host to send it to reaches the program the same way. The digit
     /// chords keep `chord_digit`'s side effect of arming the release edge.
     pub(super) fn run_action(&mut self, action: Action, logical: &winit::keyboard::Key) -> bool {
         match action {
@@ -307,11 +307,11 @@ impl TerminalSurface {
             }
             Action::FoldBank => self.toggle_bank_fold(),
             Action::NextPane => self.next_pane(),
-            Action::NewWindow => self.ask_shell(ShellEvent::NewWindow(NewWindow {
+            Action::NewWindow => self.ask_window_host(WindowHostEvent::NewWindow(NewWindow {
                 fullscreen: false,
                 ssh: None,
             })),
-            Action::CloseWindow => self.ask_shell(ShellEvent::CloseWindow),
+            Action::CloseWindow => self.ask_window_host(WindowHostEvent::CloseWindow),
             Action::ScreenHeight => match logical {
                 Key::Character(c) => match c.as_bytes() {
                     [d @ b'1'..=b'4'] => self.screen_height(usize::from(d - b'0')),
@@ -376,14 +376,14 @@ impl TerminalSurface {
         true
     }
 
-    /// A window key, or the settings window, is the shell's to act on; the
+    /// A window key, or the settings window, is the window host's to act on; the
     /// surface only asks.
-    pub(super) fn ask_shell(&self, event: ShellEvent) -> bool {
-        let Some(proxy) = self.shell_events.as_ref() else {
+    pub(super) fn ask_window_host(&self, event: WindowHostEvent) -> bool {
+        let Some(proxy) = self.window_host_events.as_ref() else {
             return false;
         };
         if proxy.send_event(event).is_err() {
-            log::debug!("the shell is gone; a request to it has nowhere to go");
+            log::debug!("the window host is gone; a request to it has nowhere to go");
         }
         true
     }

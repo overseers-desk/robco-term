@@ -10,7 +10,7 @@
 //! It is gated by the `showTerminalSize` setting.
 //!
 //! This is a pure state machine over elapsed time, deliberately holding no
-//! renderer: the shell feeds it size changes and the frame clock, and the
+//! renderer: the window host feeds it size changes and the frame clock, and the
 //! glyph renderer asks it for text and opacity. That is what
 //! lets it be tested without a display, and what lets it merge with the
 //! window's renderer code without either owning the other.
@@ -146,7 +146,7 @@ pub const NOTICE_OPACITY: f32 = 0.8;
 /// Time is carried as an [`Instant`] rather than accumulated deltas, unlike
 /// [`SizeOverlay`]: a notice is raised by an event (a shed, a save) and sampled
 /// by a frame, and those two clocks are the same wall clock. The size overlay
-/// is fed the frame delta by the shell and keeps its own running sum instead;
+/// is fed the frame delta by the window host and keeps its own running sum instead;
 /// nothing here needs a second clock shape.
 #[derive(Debug, Clone, Default)]
 pub struct Notice {

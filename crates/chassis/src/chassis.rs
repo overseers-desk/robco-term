@@ -3,7 +3,7 @@
 //!
 //! Everything under it is usable on its own: the geometry, the layout and the
 //! seam are plain values and pure functions, and stay that way. This is the
-//! assembled form, shaped so that a `app::shell::Surface` implementation
+//! assembled form, shaped so that a `app::window_host::Surface` implementation
 //! forwards to it method for method and does no chassis arithmetic itself.
 //!
 //! # Wiring a `Surface` to it
@@ -21,7 +21,7 @@
 //!         if let Some(update) = self.chassis.cursor_moved(x) {
 //!             self.settings.set_led_characters(update.led_characters);
 //!             let (width, minimum) = self.chassis.opening_bank();
-//!             self.shell.set_bank_width(width, minimum);
+//!             self.window_host.set_bank_width(width, minimum);
 //!             self.window.set_cursor(CursorIcon::EwResize);
 //!             return;
 //!         }
@@ -57,11 +57,11 @@
 //! less than), and on a 2x display each of them is drawn at twice the
 //! physical size, because these coordinates are logical throughout.
 //!
-//! `app::shell`'s `Surface` delivers physical pixels: `PhysicalSize`,
+//! `app::window_host`'s `Surface` delivers physical pixels: `PhysicalSize`,
 //! `PhysicalPosition`. So a host on a scaled display divides by the window's
 //! scale factor on the way in. On the way out it does not have to: the
 //! minimum-size hint is converted per window inside
-//! `chassis::layout::min_inner_size_physical`, because a shell holds several
+//! `chassis::layout::min_inner_size_physical`, because a window host holds several
 //! windows and they need not share a factor.
 //! [`Chassis::bank_width_physical`] is the multiplication for the other
 //! direction of the same question: the bank's footprint in device pixels, for
@@ -73,11 +73,11 @@
 //! Neither is the chassis's to discharge. [`SeamUpdate::led_characters`] has
 //! to reach the settings, because the seam is a settings edit and the
 //! configuration file is the source of truth; and the bank the drag leaves
-//! ([`Chassis::opening_bank`]) has to reach `Shell::set_bank_width`, because
-//! the shell sizes the window opened next by it. The window's minimum-size
+//! ([`Chassis::opening_bank`]) has to reach `WindowHost::set_bank_width`, because
+//! the window host sizes the window opened next by it. The window's minimum-size
 //! hint answers a different question -- the bank at its narrowest, from
 //! [`Chassis::min_bank_width`], not the width a drag just landed -- and the
-//! shell asks the window for it. The chassis updates its own copy of the
+//! window host asks the window for it. The chassis updates its own copy of the
 //! character count as it goes, so a settings reload that arrives later
 //! carrying the same value is a no-op rather than a jump.
 
@@ -147,7 +147,7 @@ pub struct SeamUpdate {
     /// The new `general.led_characters`, for the settings.
     pub led_characters: i32,
     /// The new bank width in logical pixels, which sizes a window opened next
-    /// (`app::shell::Shell::set_bank_width`); the shell's windows need not
+    /// (`app::window_host::WindowHost::set_bank_width`); the window host's windows need not
     /// share a scale factor, so each converts it for itself. Use
     /// [`Chassis::bank_width_physical`] for the other question: the bank's
     /// own footprint in device pixels, for drawing it.
@@ -412,7 +412,7 @@ impl Chassis {
     /// This is the bank term of the window's minimum-size hint. The hint is a
     /// constraint on the window's width, so it cannot be a function of the
     /// window's width: a hint that rose as the bank widened would chase a
-    /// window the user had narrowed, `Shell` growing the window to meet a
+    /// window the user had narrowed, `WindowHost` growing the window to meet a
     /// hint it had just raised.
     pub fn min_bank_width(&self) -> u32 {
         if !self.bank_stands() {
@@ -426,7 +426,7 @@ impl Chassis {
     /// bank whatever this one's fold, so the fold does not enter; with the
     /// chassis hidden no window has a bank, and both are zero.
     ///
-    /// This is what `app::shell::Shell::set_bank_width` takes. The window's
+    /// This is what `app::window_host::WindowHost::set_bank_width` takes. The window's
     /// own minimum-size hint is [`Chassis::min_bank_width`], which a fold
     /// does take down.
     pub fn opening_bank(&self) -> (u32, u32) {
@@ -812,7 +812,7 @@ mod tests {
     #[test]
     fn the_hint_holds_still_while_the_bank_fits() {
         // The hint is a constraint on the window's width, so it does not move
-        // with the window's width. Were it to, the shell would grow a window
+        // with the window's width. Were it to, the window host would grow a window
         // to meet a hint its own narrowing had just raised.
         let mut c = stock();
         let hint = c.min_inner_size();

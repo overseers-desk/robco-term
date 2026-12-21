@@ -12,8 +12,8 @@
 //! pointer rests on and how far its title has rolled;
 //! `pending_led_characters`, what a drag has landed and the settings file
 //! does not carry yet; `seam_cursor`, whether the seam claims the pointer's shape; and
-//! `shell_events`, because the bank's width is the window's minimum-width
-//! hint and only the shell can apply one.
+//! `window_host_events`, because the bank's width is the window's minimum-width
+//! hint and only the window host can apply one.
 
 use std::time::Instant;
 

@@ -549,7 +549,7 @@ pub fn settings_command(_identity: &str) -> (std::path::PathBuf, Vec<&'static st
 /// already open, and holding it is what lets the next press reap it: a
 /// `Child` dropped without a wait leaves a zombie until the terminal itself
 /// exits, and the terminal is a process that can stay up for weeks. The
-/// shell holds the process's one, so the child is held and reaped whichever
+/// window host holds the process's one, so the child is held and reaped whichever
 /// window asked and whichever closes.
 #[derive(Default)]
 pub struct SettingsApp {

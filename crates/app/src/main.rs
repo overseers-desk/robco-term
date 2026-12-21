@@ -12,8 +12,8 @@
 //!    connection, which is what makes it fast and what makes it work when
 //!    the second invocation has no display of its own.
 //!
-//! The shell is the outer frame; what it puts in a window is the wgpu
-//! surface and rio-vt session, behind the `shell::Surface` seam, with the
+//! The window host is the outer frame; what it puts in a window is the wgpu
+//! surface and rio-vt session, behind the `window_host::Surface` seam, with the
 //! settings handle watching the config file alongside.
 
 // A GUI-subsystem binary, or Windows allocates a console window beside the
@@ -27,7 +27,7 @@ use std::sync::{Arc, OnceLock};
 
 use app::cli::{self, Outcome};
 use app::instance::{self, NewWindow, Role};
-use app::shell::{Shell, ShellConfig, ShellEvent};
+use app::window_host::{WindowHost, WindowHostConfig, WindowHostEvent};
 use app::window::TerminalSurface;
 use app::{crashlog, paths, settings};
 use term::{rio_vt::clipboard::Clipboard, SessionConfig};
@@ -283,12 +283,12 @@ fn main() -> ExitCode {
     // The config file behind a live handle. `--default-settings`
     // is the contract's "never touch the user's real config" switch, so
     // that is the one case where nothing is loaded and nothing is watched.
-    // This is attached to every `TerminalSurface` the shell opens
+    // This is attached to every `TerminalSurface` the window host opens
     // (below), so the pointer's inverse-distortion transform reads live
     // margin/frame/curvature settings rather than the identity
     // placeholder.
     // Filled once the event loop exists; the watch starts before it.
-    let settings_wake: Arc<OnceLock<winit::event_loop::EventLoopProxy<ShellEvent>>> =
+    let settings_wake: Arc<OnceLock<winit::event_loop::EventLoopProxy<WindowHostEvent>>> =
         Arc::new(OnceLock::new());
     let settings_handle = if options.default_settings {
         None
@@ -308,7 +308,7 @@ fn main() -> ExitCode {
                     new.screen.bloom
                 );
                 if let Some(proxy) = wake.get() {
-                    let _ = proxy.send_event(ShellEvent::SettingsChanged);
+                    let _ = proxy.send_event(WindowHostEvent::SettingsChanged);
                 }
             },
         ) {
@@ -342,8 +342,8 @@ fn main() -> ExitCode {
     // exists to measure one: the chassis the shipped or the
     // user's profile asks for. The bank's width does not depend on the window's
     // size, so the default size is only there to build a chassis at all. Every
-    // later change -- a settings reload, a seam drag -- reaches the shell as
-    // `ShellEvent::SetBankWidth` from the surface that measured it.
+    // later change -- a settings reload, a seam drag -- reaches the window host as
+    // `WindowHostEvent::SetBankWidth` from the surface that measured it.
     let initial_config = match &settings_handle {
         Some(handle) => handle.current(),
         None => {
@@ -399,7 +399,7 @@ fn main() -> ExitCode {
     );
     let (bank_width, bank_minimum) = bank.opening_bank();
 
-    let (event_loop, proxy) = match Shell::event_loop() {
+    let (event_loop, proxy) = match WindowHost::event_loop() {
         Ok(pair) => pair,
         Err(e) => {
             eprintln!("cannot create the event loop: {e}");
@@ -421,7 +421,7 @@ fn main() -> ExitCode {
                 );
             }
             primary.serve(move |request| {
-                let _ = proxy.send_event(ShellEvent::NewWindow(request));
+                let _ = proxy.send_event(WindowHostEvent::NewWindow(request));
             });
             Some(primary)
         }
@@ -449,20 +449,20 @@ fn main() -> ExitCode {
         move || handle.as_ref().map_or_else(|| base.clone(), |handle| handle.current())
     };
 
-    let mut shell_config = ShellConfig::empty(&identity);
-    shell_config.fullscreen = options.fullscreen;
+    let mut window_host_config = WindowHostConfig::empty(&identity);
+    window_host_config.fullscreen = options.fullscreen;
     // The flag outranks the config's default connection for the window this
     // launch opens. Its spelling was validated at the CLI, before any window
     // existed; one that fails anyway names nothing, and the default stands.
-    shell_config.ssh = options
+    window_host_config.ssh = options
         .ssh
         .as_deref()
         .and_then(|spec| app::ssh::SshRequest::parse(spec).ok());
-    shell_config.bank_width = bank_width;
-    shell_config.bank_minimum = bank_minimum;
-    // At the scale factor the shell measures the desktop at, which it hands in;
+    window_host_config.bank_width = bank_width;
+    window_host_config.bank_minimum = bank_minimum;
+    // At the scale factor the window host measures the desktop at, which it hands in;
     // each window re-measures against its own factor once it has one.
-    shell_config.well_minimum = Box::new({
+    window_host_config.well_minimum = Box::new({
         let live_config = live_config.clone();
         move |scale_factor| app::window::well_minimum_for(&live_config(), scale_factor)
     });
@@ -473,10 +473,10 @@ fn main() -> ExitCode {
     let instance = app::gpu::create_instance(event_loop.owned_display_handle());
     let display = event_loop.display_handle().expect("the event loop's display").as_raw();
     // SAFETY: the GPU instance and each window hold the display past the loop;
-    // `Shell::drop` swaps in a no-op before they drop, unwinding included.
-    *shell_config.clipboard.borrow_mut() = unsafe { Clipboard::new(display) };
-    let clipboard = shell_config.clipboard.clone();
-    shell_config.surface_factory = Box::new(move |window, ssh| {
+    // `WindowHost::drop` swaps in a no-op before they drop, unwinding included.
+    *window_host_config.clipboard.borrow_mut() = unsafe { Clipboard::new(display) };
+    let clipboard = window_host_config.clipboard.clone();
+    window_host_config.surface_factory = Box::new(move |window, ssh| {
         // A window no launch named a destination for starts on the `[ssh]`
         // table's default as it reads now, the request resolved here so the
         // row's key travels with it; no default opens it on a shell.
@@ -500,11 +500,11 @@ fn main() -> ExitCode {
             initial_config.clone(),
             settings_handle.clone(),
         );
-        surface.set_shell_events(surface_proxy.clone());
+        surface.set_window_host_events(surface_proxy.clone());
         Box::new(surface)
     });
 
-    if let Err(e) = Shell::new(shell_config).run(event_loop) {
+    if let Err(e) = WindowHost::new(window_host_config).run(event_loop) {
         eprintln!("event loop stopped: {e}");
         return ExitCode::FAILURE;
     }

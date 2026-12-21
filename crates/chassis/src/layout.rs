@@ -143,7 +143,7 @@ pub fn min_inner_size(bank_width: i32, well_minimum: (i32, i32)) -> (i32, i32) {
 ///
 /// The two arguments arrive in different units, each in the one it is exact
 /// in. The bank is logical because the chassis is laid out in logical pixels
-/// and the shell's windows need not share a scale factor, so the conversion happens
+/// and the window host's windows need not share a scale factor, so the conversion happens
 /// here, at the one point that knows which window is being hinted;
 /// [`Chassis::bank_width_physical`](crate::chassis::Chassis::bank_width_physical)
 /// is the same conversion for a caller that wants the bank's own footprint to

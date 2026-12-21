@@ -173,8 +173,8 @@ fn the_fold_chord_folds_the_bank() {
 }
 
 #[test]
-fn a_window_key_with_no_shell_declines_to_the_program() {
-    // Headless, there is no shell to ask, and a declined action is an
+fn a_window_key_with_no_window_host_declines_to_the_program() {
+    // Headless, there is no window host to ask, and a declined action is an
     // unbound key: the press reaches the program instead of vanishing.
     let mut surface = surface();
     character(&mut surface, "a", ModifiersState::empty());

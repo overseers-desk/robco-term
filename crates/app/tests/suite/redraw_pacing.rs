@@ -10,7 +10,7 @@
 
 use std::time::{Duration, Instant};
 
-use app::shell::Surface;
+use app::window_host::Surface;
 use app::window::{TerminalSurface, EFFECTS_BASE_FRAME};
 use term::{CellSize, SessionConfig, Well};
 

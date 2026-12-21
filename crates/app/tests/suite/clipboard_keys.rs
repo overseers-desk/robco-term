@@ -16,7 +16,7 @@
 use std::time::{Duration, Instant};
 
 use app::clipboard::Target;
-use app::shell::Surface;
+use app::window_host::Surface;
 use app::window::TerminalSurface;
 use term::{CellSize, SessionConfig, Well};
 use winit::dpi::PhysicalPosition;

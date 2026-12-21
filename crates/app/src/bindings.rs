@@ -123,7 +123,7 @@ pub struct Binding {
     pub bound: Bound,
 }
 
-/// The chords as shipped: `docs/controls.md`, and the shell's window keys.
+/// The chords as shipped: `docs/controls.md`, and the window host's window keys.
 /// `chord` is the platform's chord modifier ([`crate::chord::modifier_mask`]).
 const SHIPPED: &[(&str, &str, Action)] = &[
     ("digit", "chord", Action::SelectChannel),

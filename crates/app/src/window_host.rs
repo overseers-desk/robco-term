@@ -1,7 +1,7 @@
-//! The window shell: winit event loop, multi-window bookkeeping, and the
+//! The window host: winit event loop, multi-window bookkeeping, and the
 //! window-level behavior the CLI/window contract measures.
 //!
-//! What this owns is the *shell*: how many windows there are, what
+//! What this owns is the *window host*: how many windows there are, what
 //! identity they present to the window manager, what geometry hints they
 //! carry, what their titles say, and how a new-window request from another
 //! process becomes a window. What it deliberately does not own is what is
@@ -9,7 +9,7 @@
 //! grid, and input handling all belong elsewhere. Each window therefore
 //! holds a [`Surface`] trait object rather than a renderer, so the
 //! renderer drops in at one seam
-//! ([`ShellConfig::surface_factory`]) without either side rewriting the
+//! ([`WindowHostConfig::surface_factory`]) without either side rewriting the
 //! other.
 //!
 //! The window contract, in full:
@@ -51,23 +51,23 @@ const OVERLAY_FRAME: std::time::Duration = std::time::Duration::from_millis(16);
 /// Whatever the renderer hangs inside a window: the wgpu surface and
 /// the terminal session behind it.
 ///
-/// The shell forwards the raw window events and decides none of them.
+/// The window host forwards the raw window events and decides none of them.
 /// It takes its own keyboard shortcuts (F11, Ctrl+Shift+N/Q) first
 /// because those are window management, and it tracks the pointer
 /// position because winit's button events do not carry one; what any of
 /// it *means* (a keystroke's bytes, whether a click marks the screen or
 /// reaches the program) is the surface's, since it depends on terminal
-/// state the shell cannot see. Every method below has a no-op default,
+/// state the window host cannot see. Every method below has a no-op default,
 /// so [`EmptySurface`] and the contract harness ignore the lot.
 pub trait Surface {
     /// The window was resized to this physical pixel size.
     fn resized(&mut self, _size: PhysicalSize<u32>) {}
-    /// A key went down. The shell has already taken its own shortcuts
+    /// A key went down. The window host has already taken its own shortcuts
     /// (F11, Ctrl+Shift+N/Q); everything left is the surface's.
     fn key_pressed(&mut self, _event: &KeyEvent, _modifiers: ModifiersState) {}
     /// The modifier set changed, in either direction.
     ///
-    /// The shell tracks this for its own shortcuts anyway. It is forwarded
+    /// The window host tracks this for its own shortcuts anyway. It is forwarded
     /// because a *release* is a real event for a surface holding a chord: the
     /// channel chord commits when the modifier that was holding it comes up,
     /// and winit reports no key-release for a modifier that the
@@ -84,7 +84,7 @@ pub trait Surface {
     fn ime(&mut self, _event: &Ime) {}
     /// A mouse button went down at this physical-pixel position.
     ///
-    /// winit's `MouseInput` carries no position of its own, so the shell
+    /// winit's `MouseInput` carries no position of its own, so the window host
     /// tracks the last `CursorMoved` per window and passes it here. That
     /// keeps every surface from having to keep the same shadow copy.
     fn mouse_pressed(
@@ -118,7 +118,7 @@ pub trait Surface {
     /// The PTY is not a winit event source: nothing wakes the loop when
     /// the child writes, so a surface that owns one asks to be woken again
     /// through [`Tick::wake_at`]. A surface with nothing to poll returns
-    /// the default and the loop waits, which is what the empty shell the
+    /// the default and the loop waits, which is what the empty window host the
     /// contract harness drives does.
     fn tick(&mut self) -> Tick {
         Tick::default()
@@ -161,7 +161,7 @@ pub trait Surface {
     /// reserves beside the channel bank ([`Surface::bank_minimum`]).
     ///
     /// The default answers it for the default cell, through the same
-    /// arithmetic the real surface uses, so a shell whose windows are empty
+    /// arithmetic the real surface uses, so a window host whose windows are empty
     /// still carries a floor that means something.
     fn well_minimum(&self) -> PhysicalSize<u32> {
         let cell = self.cell_size();
@@ -177,9 +177,9 @@ pub trait Surface {
     /// The size badge to put on the next frame: its text, and the opacity
     /// [`crate::overlay::SizeOverlay`] has faded it to.
     ///
-    /// The shell pushes rather than the surface pulling, because the overlay
-    /// is the shell's: it is fed by window resizes and by the loop's own
-    /// clock, both of which are shell events, and a surface that reached back
+    /// The window host pushes rather than the surface pulling, because the overlay
+    /// is the window host's: it is fed by window resizes and by the loop's own
+    /// clock, both of which are window host events, and a surface that reached back
     /// for it would need a handle on the thing that owns it. An opacity of
     /// zero means "draw nothing", so a surface can hold this verbatim and let
     /// [`crate::chrome::Badges`] decide.
@@ -206,37 +206,37 @@ pub struct Tick {
     pub redraw: bool,
     /// Wake the loop no later than this, whatever else happens.
     pub wake_at: Option<Instant>,
-    /// The thing behind the window is over (the child exited). The shell
+    /// The thing behind the window is over (the child exited). The window host
     /// closes the window, and the process with it if it was the last one.
     pub finished: bool,
 }
 
-/// A window with nothing in it. This is what the shell runs with until the
+/// A window with nothing in it. This is what the window host runs with until the
 /// real renderer is merged in, and what the contract harness
 /// drives: every property the contract measures (class, geometry, hints,
-/// title, count) is the shell's, not the renderer's.
+/// title, count) is the window host's, not the renderer's.
 pub struct EmptySurface;
 
 impl Surface for EmptySurface {}
 
-/// Events the shell's event loop accepts from elsewhere: another thread, or a
-/// [`Surface`] that has something to say back to the shell that owns it.
+/// Events the window host's event loop accepts from elsewhere: another thread, or a
+/// [`Surface`] that has something to say back to the window host that owns it.
 #[derive(Debug, Clone)]
-pub enum ShellEvent {
+pub enum WindowHostEvent {
     /// Another launch of this binary asked for a window.
     NewWindow(NewWindow),
     /// A surface re-measured the channel bank a window opened next stands
     /// with, in logical pixels (`chassis::Chassis::opening_bank`): a seam
     /// drag re-fitted it, or a settings change moved or hid it.
     ///
-    /// This is a surface reaching its shell, because the bank's width is the
-    /// chassis's and the size a window opens at is the shell's, which opens
+    /// This is a surface reaching its window host, because the bank's width is the
+    /// chassis's and the size a window opens at is the window host's, which opens
     /// the windows. It names no window and needs none: the width is a setting
     /// every window shares, and a new window opens with its bank whatever the
     /// fold of the window that measured it. Each standing window's own
-    /// minimum-size hint is not carried here; the shell asks the window
+    /// minimum-size hint is not carried here; the window host asks the window
     /// ([`Surface::bank_minimum`]). A surface holds an `EventLoopProxy`
-    /// rather than a `&mut Shell` for the ordinary reason: the shell owns the
+    /// rather than a `&mut WindowHost` for the ordinary reason: the window host owns the
     /// surface, so the arrow cannot run the other way directly.
     SetBankWidth {
         /// The bank standing at its fit, which sizes a window opened next.
@@ -248,12 +248,12 @@ pub enum ShellEvent {
     /// Open the settings window: a right-click on a surface's glass, or the
     /// application menu's Settings item ([`crate::menu`]).
     ///
-    /// The shell answers it because the settings window is one per process,
+    /// The window host answers it because the settings window is one per process,
     /// not one per window ([`crate::settings::SettingsApp`]): a second request
     /// while one is up is declined, from whichever window it came.
     OpenSettings,
-    /// A surface's `close_window` chord. The window is the shell's to
-    /// remove, and which window is the shell's answer ([`menu_target`]).
+    /// A surface's `close_window` chord. The window is the window host's to
+    /// remove, and which window is the window host's answer ([`menu_target`]).
     CloseWindow,
     /// The config file changed. A window applies settings only when it draws,
     /// and an unfocused one draws nothing on its own.
@@ -270,8 +270,8 @@ pub enum ShellEvent {
     Quit,
 }
 
-/// Everything the shell needs to know that it does not decide itself.
-pub struct ShellConfig {
+/// Everything the window host needs to know that it does not decide itself.
+pub struct WindowHostConfig {
     /// The binary's basename: WM_CLASS, and the fallback window title.
     pub identity: String,
     /// Whether the first window comes up fullscreen (`--fullscreen`).
@@ -287,12 +287,12 @@ pub struct ShellConfig {
     /// because a new window opens with its bank.
     ///
     /// On the shipped profile that is 247 px, which is the annunciator's
-    /// furniture around twelve characters of the measured lamp cell. A shell
-    /// whose windows are empty ([`ShellConfig::empty`], the contract
+    /// furniture around twelve characters of the measured lamp cell. A window host
+    /// whose windows are empty ([`WindowHostConfig::empty`], the contract
     /// harness's shape) keeps it at zero.
     ///
     /// It moves at runtime, because the seam drag re-fits the strips and the
-    /// settings move them: a surface sends [`ShellEvent::SetBankWidth`]. A
+    /// settings move them: a surface sends [`WindowHostEvent::SetBankWidth`]. A
     /// window standing open is held by its own bank instead
     /// ([`Surface::bank_minimum`]).
     pub bank_width: u32,
@@ -300,7 +300,7 @@ pub struct ShellConfig {
     /// at the display's least strip, which is the floor a window opened next
     /// opens at (`chassis::Chassis::opening_bank`).
     ///
-    /// Apart from [`ShellConfig::bank_width`] because the two answer different
+    /// Apart from [`WindowHostConfig::bank_width`] because the two answer different
     /// questions. The bank's width says how much room the appliance uses and
     /// sizes the window; its least says how much room a window is obliged to
     /// keep, and holding still is the whole of its job: a hint that rose as
@@ -314,8 +314,8 @@ pub struct ShellConfig {
     /// `term::FLOOR_COLS` x `term::FLOOR_ROWS` grid. It is the same number the
     /// window's own [`Surface::well_minimum`] answers once it stands, which
     /// is what makes the size it opens at one its hint will not grow. Zero
-    /// leaves the default window size alone, which is what a shell whose
-    /// windows are empty ([`ShellConfig::empty`]) wants.
+    /// leaves the default window size alone, which is what a window host whose
+    /// windows are empty ([`WindowHostConfig::empty`]) wants.
     ///
     /// It is asked for before the window exists, because that is the only
     /// moment it can be acted on: a window is mapped at the size it was
@@ -327,15 +327,15 @@ pub struct ShellConfig {
     /// Builds whatever goes inside a window. Called once per window, so
     /// each window gets its own surface and session.
     pub surface_factory: SurfaceFactory,
-    /// The process's one clipboard, made a no-op in `Shell::drop` while the
+    /// The process's one clipboard, made a no-op in `WindowHost::drop` while the
     /// display is still open.
     pub clipboard: Rc<RefCell<Clipboard>>,
 }
 
-impl ShellConfig {
-    /// A shell with empty windows: the shape the contract harness drives.
+impl WindowHostConfig {
+    /// A window host with empty windows: the shape the contract harness drives.
     pub fn empty(identity: impl Into<String>) -> Self {
-        ShellConfig {
+        WindowHostConfig {
             identity: identity.into(),
             fullscreen: false,
             ssh: None,
@@ -364,7 +364,7 @@ struct WindowState {
     /// The minimum-size hint as this window last carried it. Winit does not
     /// read one back, and both halves of it move at runtime, so the last one
     /// set is kept to tell a hint that moved from a hint asked for again.
-    /// Both halves are this window's own, so the shell keeps no copy.
+    /// Both halves are this window's own, so the window host keeps no copy.
     hint: (u32, u32),
     /// Set as the window leaves fullscreen and spent on the next `Resized`,
     /// which carries the size the window manager restored: see
@@ -424,9 +424,9 @@ impl WindowState {
     }
 }
 
-/// The application shell.
-pub struct Shell {
-    config: ShellConfig,
+/// The window host.
+pub struct WindowHost {
+    config: WindowHostConfig,
     windows: HashMap<WindowId, WindowState>,
     modifiers: ModifiersState,
     last_tick: Instant,
@@ -442,17 +442,17 @@ pub struct Shell {
     /// focused with no window at all, so [`menu_target`] reads it as a
     /// preference over the windows that actually stand.
     focused: Option<WindowId>,
-    /// The menu's way back to this loop, taken in [`Shell::run`] where the
+    /// The menu's way back to this loop, taken in [`WindowHost::run`] where the
     /// loop is in hand and handed on at `resumed`.
-    menu_proxy: Option<EventLoopProxy<ShellEvent>>,
+    menu_proxy: Option<EventLoopProxy<WindowHostEvent>>,
     /// The settings window, which is the process's and outlives the window
-    /// that asked for it ([`ShellEvent::OpenSettings`]).
+    /// that asked for it ([`WindowHostEvent::OpenSettings`]).
     settings: crate::settings::SettingsApp,
 }
 
-impl Shell {
-    pub fn new(config: ShellConfig) -> Self {
-        Shell {
+impl WindowHost {
+    pub fn new(config: WindowHostConfig) -> Self {
+        WindowHost {
             config,
             windows: HashMap::new(),
             modifiers: ModifiersState::empty(),
@@ -464,13 +464,13 @@ impl Shell {
         }
     }
 
-    /// Builds the event loop the shell runs on, and a proxy for handing
+    /// Builds the event loop the window host runs on, and a proxy for handing
     /// new-window requests to it from the single-instance listener
     /// thread.
     pub fn event_loop(
-    ) -> Result<(EventLoop<ShellEvent>, EventLoopProxy<ShellEvent>), winit::error::EventLoopError>
+    ) -> Result<(EventLoop<WindowHostEvent>, EventLoopProxy<WindowHostEvent>), winit::error::EventLoopError>
     {
-        let mut builder = EventLoop::<ShellEvent>::with_user_event();
+        let mut builder = EventLoop::<WindowHostEvent>::with_user_event();
         // Before the loop is built, because the menu bar this program puts up
         // goes where winit would otherwise have put its own, a few lines
         // earlier in the same launch. A no-op off macOS (`crate::menu`).
@@ -483,7 +483,7 @@ impl Shell {
     /// Runs until the last window closes.
     pub fn run(
         mut self,
-        event_loop: EventLoop<ShellEvent>,
+        event_loop: EventLoop<WindowHostEvent>,
     ) -> Result<(), winit::error::EventLoopError> {
         // The menu's way back to this loop, taken here because this is where
         // the loop is in hand and `resumed` is where the menu goes up.
@@ -668,7 +668,7 @@ fn grid_size(size: PhysicalSize<u32>, cell: PhysicalSize<u32>) -> GridSize {
     }
 }
 
-impl ApplicationHandler<ShellEvent> for Shell {
+impl ApplicationHandler<WindowHostEvent> for WindowHost {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.started {
             return;
@@ -686,9 +686,9 @@ impl ApplicationHandler<ShellEvent> for Shell {
         self.open_window(event_loop, fullscreen, ssh.as_ref());
     }
 
-    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: ShellEvent) {
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: WindowHostEvent) {
         match event {
-            ShellEvent::NewWindow(request) => {
+            WindowHostEvent::NewWindow(request) => {
                 // A handoff that named a destination gets it; one that did
                 // not, and a window asked for here, starts where sessions
                 // start, like any other new window. The handoff crosses as
@@ -701,9 +701,9 @@ impl ApplicationHandler<ShellEvent> for Shell {
                     .and_then(|spec| crate::ssh::SshRequest::parse(spec).ok());
                 self.open_window(event_loop, request.fullscreen, ssh.as_ref());
             }
-            ShellEvent::SetBankWidth { width, minimum } => self.set_bank_width(width, minimum),
-            ShellEvent::OpenSettings => self.settings.open(&self.config.identity),
-            ShellEvent::CloseWindow => {
+            WindowHostEvent::SetBankWidth { width, minimum } => self.set_bank_width(width, minimum),
+            WindowHostEvent::OpenSettings => self.settings.open(&self.config.identity),
+            WindowHostEvent::CloseWindow => {
                 let open: Vec<WindowId> = self.windows.keys().copied().collect();
                 if let Some(id) = menu_target(self.focused, &open) {
                     self.windows.remove(&id);
@@ -712,12 +712,12 @@ impl ApplicationHandler<ShellEvent> for Shell {
                     }
                 }
             }
-            ShellEvent::SettingsChanged => {
+            WindowHostEvent::SettingsChanged => {
                 for state in self.windows.values() {
                     state.window.request_redraw();
                 }
             }
-            ShellEvent::Quit => event_loop.exit(),
+            WindowHostEvent::Quit => event_loop.exit(),
         }
     }
 
@@ -823,7 +823,7 @@ impl ApplicationHandler<ShellEvent> for Shell {
                             );
                         }
                     }
-                    // Not one of the shell's own; the surface decides
+                    // Not one of the window host's own; the surface decides
                     // what it means (the input crate's keytab encoding).
                     _ => {
                         let modifiers = self.modifiers;
@@ -938,7 +938,7 @@ impl ApplicationHandler<ShellEvent> for Shell {
             }
             // The well's floor moves with the font and with the screen's
             // margin, and the bank with a drag, a fold and the settings, none
-            // of which reaches the shell as an event naming this window. The
+            // of which reaches the window host as an event naming this window. The
             // check is arithmetic over numbers the surface already holds, and
             // the hint is only written when it moved.
             state.settle_min_inner_size();
@@ -969,7 +969,7 @@ impl ApplicationHandler<ShellEvent> for Shell {
 }
 
 /// On every exit, a panic's too, before the fields holding the display drop.
-impl Drop for Shell {
+impl Drop for WindowHost {
     fn drop(&mut self) {
         *self.config.clipboard.borrow_mut() = Clipboard::new_nop();
     }
@@ -1007,9 +1007,9 @@ mod tests {
     /// makes it so for a payload that is `Send`. This fails to compile on
     /// every platform the moment a variant carries something that is not.
     #[test]
-    fn the_shell_event_stays_sendable_across_the_menu_static() {
+    fn the_window_host_event_stays_sendable_across_the_menu_static() {
         fn assert_shareable<T: Send + Sync>() {}
-        assert_shareable::<EventLoopProxy<ShellEvent>>();
+        assert_shareable::<EventLoopProxy<WindowHostEvent>>();
     }
 
     #[test]

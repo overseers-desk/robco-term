@@ -1,6 +1,6 @@
 //! How wide the desktop actually is, panels and docks taken off.
 //!
-//! One caller, one moment: [`crate::shell::Shell`] sizing a window it opens.
+//! One caller, one moment: [`crate::window_host::WindowHost`] sizing a window it opens.
 //! A window is mapped at the size it was created with, so a floor discovered
 //! afterwards can only be applied as a resize the user watches happen. Once
 //! the window stands, nothing here is consulted again: the chassis fits its
