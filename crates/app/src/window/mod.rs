@@ -169,6 +169,37 @@ pub const EFFECTS_BASE_FRAME: Duration = Duration::from_micros(16_667);
 /// a page of output being read is a terminal in use.
 const UNATTENDED_AFTER: Duration = Duration::from_secs(300);
 
+/// Keep drawing after output or scrolling until even a white pixel left
+/// behind on black has faded. Count the steps actually sent to the shader:
+/// the decay clock clamps long gaps, and the freshness mask protects the
+/// previous image on the frame that first replaces it.
+#[derive(Default)]
+struct PhosphorFade {
+    view: Option<(u64, i32, i32)>,
+    output: bool,
+    suspended: bool,
+    remaining: f32,
+}
+
+impl PhosphorFade {
+    fn needs_frame(&self) -> bool {
+        !self.suspended && self.remaining > 0.0
+    }
+
+    fn presented(&mut self, view: (u64, i32, i32), burn_in: f64, decay: f32) {
+        let moved = self.view.replace(view).is_some_and(|old| old != view);
+        self.remaining = if burn_in <= 0.0 {
+            0.0
+        } else if moved || self.output {
+            1.0
+        } else {
+            (self.remaining - decay).max(0.0)
+        };
+        self.output = false;
+        self.suspended = false;
+    }
+}
+
 /// What the badge says when a PTY channel's write queue sheds: the child this
 /// program spawned has stopped reading its tty and the keystrokes aimed at it
 /// are being thrown away. See [`TerminalSurface::watch_the_write_queues`] for
@@ -496,6 +527,7 @@ struct Glass {
     /// rather than a process that dies.
     chrome: Chrome,
     pacing: Pacing,
+    fade: PhosphorFade,
     /// The settings the chain was last given, so a redraw can tell whether
     /// there is anything to apply.
     applied: Config,
@@ -730,15 +762,9 @@ pub struct TerminalSurface {
     /// output left behind, which is a still photograph of a CRT rather than a
     /// CRT.
     ///
-    /// Owed only while somebody is there. A still photograph is exactly what
-    /// an unattended window should be, so [`Self::unattended`] takes this to
-    /// `None` and the first frame after a person comes back is due at once.
+    /// Unfocused windows keep this deadline only until phosphor trails fade.
     next_effects_frame: Option<Instant>,
-    /// Whether this window has the keyboard, and when it was last touched.
-    /// Together they say whether anyone is attending the glass, which is what
-    /// the effects clock paces itself against: a screen nobody is looking at
-    /// animates for nobody. A surface with no window to lose focus from
-    /// starts attended, so a headless one keeps the cadence it always had.
+    /// Keyboard focus and last interaction govern continuous animation.
     focused: bool,
     last_input: Instant,
     /// Nobody is at this glass, as of the last tick: the keyboard is
@@ -837,6 +863,7 @@ impl Glass {
             // One clock per window, started here, never read anywhere else.
             pacing: Pacing::new(Instant::now()),
             applied: cfg.clone(),
+            fade: PhosphorFade::default(),
             logged_geometry: None,
             osd_type: None,
         })
@@ -1976,6 +2003,11 @@ impl TerminalSurface {
         let osd_chars: Vec<char> = osd.iter().flat_map(crate::osd::Picture::chars).collect();
         let osd_face = self.osd_face();
 
+        // If acquisition fails (e.g. occlusion) or there is no channel,
+        // wait for an external redraw before requesting another fade frame.
+        if let Some(glass) = self.glass.as_mut() {
+            glass.fade.suspended = true;
+        }
         let Some(gpu) = self.gpu.as_mut() else { return };
         let Some(mut frame) = gpu.acquire() else {
             return;
@@ -2285,6 +2317,11 @@ impl TerminalSurface {
         frame.mark(Mark::ChromeEnd);
         frame.mark(Mark::FrameEnd);
         gpu.present(frame);
+        glass.fade.presented(
+            (on_air.scroll.screen(), on_air.scroll.top(), shift as i32),
+            params.burn_in(),
+            glass.chain.last_burn_in_decay().unwrap_or(1.0),
+        );
     }
 
     /// Bring the scroll position of the channel on the air up to its
@@ -2682,20 +2719,15 @@ impl Surface for TerminalSurface {
             wake_at = wake_at.min(deadline);
         }
 
-        // Whether anybody is there. A window that has lost the keyboard, or
-        // has held it untouched for `UNATTENDED_AFTER`, is a screen nobody
-        // is looking at, and the two things this window does of its own
-        // accord -- animating the tube, walking a critter across it -- are
-        // both done for a person. Neither is done for an empty chair.
+        // Losing focus stops continuous animation, but a visible window
+        // still needs to finish fading the last scroll or burst of output.
         self.unattended = !self.focused || now.duration_since(self.last_input) >= UNATTENDED_AFTER;
-
-        // The effects clock. A window with no glass has no effects to run, so
-        // it keeps to drawing only what changed; an unattended one holds the
-        // picture it has, which is the same thing for a different reason.
-        // Output still draws either way, so a screen left alone still shows
-        // what its child says: what stops is the animation over it.
         let mut effects_due = false;
-        if self.glass.is_some() && !self.unattended {
+        let animate = self.glass.as_mut().is_some_and(|glass| {
+            glass.fade.output |= bytes > 0;
+            !self.unattended || glass.fade.needs_frame()
+        });
+        if animate {
             let cfg = self.live_config().general;
             let interval = EFFECTS_BASE_FRAME * cfg.effects_frame_skip.max(1) as u32;
             match self.next_effects_frame {
@@ -2811,6 +2843,34 @@ impl Surface for TerminalSurface {
 mod tests {
     use super::*;
     use crt::{DegaussState, Geometry, Params};
+
+    #[test]
+    fn phosphor_fade_finishes_after_the_last_scroll_or_output_frame() {
+        let mut fade = PhosphorFade::default();
+        let view = (1, 0, 0);
+        fade.presented(view, 0.05, 0.0);
+        assert_eq!(fade.remaining, 0.0);
+        fade.presented((1, -1, 0), 0.05, 1.0);
+        assert_eq!(fade.remaining, 1.0);
+        fade.presented((1, -1, 0), 0.05, 0.75);
+        assert_eq!(fade.remaining, 0.25);
+        assert!(fade.needs_frame());
+        fade.suspended = true;
+        assert!(!fade.needs_frame());
+        let shifted = (1, -1, 3);
+        fade.presented(shifted, 0.05, 0.5);
+        assert_eq!(fade.remaining, 1.0);
+        assert!(fade.needs_frame());
+        for _ in 0..5 {
+            fade.presented(shifted, 0.05, 0.25);
+        }
+        assert_eq!(fade.remaining, 0.0);
+        fade.output = true;
+        fade.presented(shifted, 0.05, 1.0);
+        assert_eq!(fade.remaining, 1.0);
+        fade.presented(view, 0.0, 1.0);
+        assert_eq!(fade.remaining, 0.0);
+    }
 
     /// One frame's uniforms from a geometry, with the clock and the transient
     /// held still.
