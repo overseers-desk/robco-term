@@ -14,10 +14,10 @@
 //! clears; `find`, which comes down with the switch and ahead of a store;
 //! `picker` and the question on `banks`, whose slots a store may not move;
 //! `strip_held`, `strip_target` and `strip_hover`, the bank window held or
-//! rested on, which a switch, a store or a page turn lets go; `chassis`,
-//! which the pager keys ask about because a page nobody can see is not
-//! worth turning; and `osd`, whose selection the view follows while it is
-//! up and which a choice that lands sends to its stay.
+//! rested on, which a switch, a store or a page turn lets go; and `chassis`
+//! ([`super::standing`]), which the page keys, a close and the fold chord
+//! ask, whose selection the view follows while it takes the keys, and which
+//! is told of a choice that lands.
 
 use std::time::Instant;
 
@@ -27,7 +27,9 @@ use crate::bank::Page;
 use crate::channels::{BankId, Close, Manager, CHANNEL_CAP};
 use crate::chord::Chord;
 
+use super::standing::Changed;
 use super::TerminalSurface;
+use crate::osd::OnAir;
 
 impl TerminalSurface {
     /// `Ctrl+Shift+T`. A new channel is another of whatever the bank on view
@@ -170,7 +172,7 @@ impl TerminalSurface {
         let before = self.channels.on_air();
         self.channels.cycle_open(direction);
         self.channel_changed();
-        if self.channels.on_air() != before && !self.osd.is_up() {
+        if self.channels.on_air() != before && !self.chassis.takes_keys() {
             self.landed();
         }
     }
@@ -252,45 +254,34 @@ impl TerminalSurface {
         self.channel_changed();
     }
 
-    /// Whether a bank stands in this window: a chassis drawn and its bank
-    /// unfolded. The two pager shortcuts are the only keys that need one: a
-    /// page nobody can see is not worth turning. Every other shortcut stands
-    /// with or without it, the digit chord included.
-    pub(super) fn has_bank(&self) -> bool {
-        self.chassis.as_ref().is_some_and(|c| c.is_shown())
-    }
-
     /// The page length a close reads to find the channel the air lands on
     /// ([`crate::channels::Channels::close_channel`]): the pager's while a
-    /// drawn bank or the OSD bank shows its pages, and the whole bank while
-    /// nothing shows a page, so the next channel up takes the air wherever
-    /// a page would end.
+    /// page is on show, and the whole bank while none is, so the next
+    /// channel up takes the air wherever a page would end.
     pub(super) fn rows_on_show(&self) -> i32 {
-        if self.has_bank() || self.osd.shows_page() {
+        if self.chassis.page_on_show() {
             self.pager.rows_visible()
         } else {
             CHANNEL_CAP as i32
         }
     }
 
-    /// The bank folds away and the well takes the whole window, or it
-    /// comes back at its configured count. This window's runtime state,
-    /// like fullscreen: no setting is written, and a reload leaves it as it
-    /// stands. With no chassis drawn nothing folds and the OSD bank is raised
-    /// instead, or taken down while it is up. Answers whether the chord was
-    /// taken, which it always is.
+    /// The fold chord, which the chassis answers
+    /// ([`super::standing::Chassis::fold_bank`]): a drawn bank folds away and the
+    /// well takes the whole window, or comes back at its configured count,
+    /// and the OSD bank is raised, or taken down while it is up. This
+    /// window's runtime state, like fullscreen: no setting is written, and a
+    /// reload leaves it as it stands. Answers whether the chord was taken,
+    /// which it always is.
     pub fn toggle_bank_fold(&mut self) -> bool {
-        if self.osd.is_up() {
-            self.lower_osd_bank();
-            return true;
+        match self.chassis.fold_bank(Instant::now(), OnAir::of(&self.channels)) {
+            Changed::Layout => self.relayout(),
+            Changed::Picture => {
+                self.settle_bank();
+                self.output_pending = true;
+            }
+            Changed::Nothing => {}
         }
-        let Some(chassis) = self.chassis.as_mut() else {
-            self.raise_osd_bank();
-            return true;
-        };
-        let folded = !chassis.is_folded();
-        chassis.set_folded(folded);
-        self.relayout();
         true
     }
 
@@ -298,9 +289,10 @@ impl TerminalSurface {
     /// a page without stealing the air; landing on another bank's stretch
     /// brings back the channel that bank last had on the air
     /// ([`crate::channels::Channels::select_bank`] owns that rule), and a card
-    /// names a managed bank. Answers whether there was a bank to step.
+    /// names a managed bank. Answers whether the keys turn a page here: a
+    /// page nobody can see is not worth turning.
     pub fn step_bank(&mut self, direction: i32) -> bool {
-        if !self.has_bank() {
+        if !self.chassis.steps_pages() {
             return false;
         }
         let before = self.pager.view(&self.channels).bank;
@@ -456,13 +448,12 @@ impl TerminalSurface {
     /// and the strip held or hovered, a window of the page that left. The
     /// next motion finds the hovered one again.
     pub(super) fn settle_bank(&mut self) {
-        // With no bank drawn the view stands where the OSD bank anchors it:
-        // on its selection while it is up, and otherwise on the channel on
-        // screen. A bank collapsing shortens the flattened space and would
-        // otherwise leave it on a neighbour's stretch, which `Ctrl+Shift+T`,
+        // The chassis may anchor the view: the OSD bank on its selection
+        // while it is up, and otherwise on the channel on screen.
+        // A bank collapsing shortens the flattened space and would otherwise
+        // leave it on a neighbour's stretch, which `Ctrl+Shift+T`,
         // `Alt+Shift+D` and the digit chord all act on.
-        if !self.has_bank() {
-            let (bank, slot) = self.osd.anchor(&self.pager, &self.channels);
+        if let Some((bank, slot)) = self.chassis.anchor(&self.pager, &self.channels) {
             self.pager.turn_to(bank, slot, &self.channels);
         }
         if self.pager.refresh(&self.channels) {

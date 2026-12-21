@@ -32,7 +32,7 @@ namespace eval ::rcsettings::model {
         ssh_default ssh_hosts row_spec set_ssh_default add_ssh_host \
         remove_ssh_host set_ssh_host \
         load_schema shipped has_default table_keys screen_names has_screen \
-        screen_groups chassis_description is_osd \
+        screen_groups chassis_description is_drawn \
         kit enum enum_names fonts face_size face_kind system_fonts \
         system_fonts_text installed
 
@@ -68,9 +68,9 @@ namespace eval ::rcsettings::model {
     # screen name -> its file's name, from each group's parallel `files`.
     variable Files [dict create]
     variable Kits [dict create]
-    # The chassis that draw none and show the channels over the glass: the
-    # dump's `osd_chassis`.
-    variable OsdChassis {}
+    # The chassis drawn around the tube, each bringing its own frame and
+    # bank: the dump's `drawn_chassis`.
+    variable DrawnChassis {}
     # Chassis name -> description.
     variable ChassisDescriptions [dict create]
     variable Values [dict create]
@@ -98,7 +98,7 @@ namespace eval ::rcsettings::model {
         variable Descriptions
         variable Files
         variable Kits
-        variable OsdChassis
+        variable DrawnChassis
         variable ChassisDescriptions
         variable Values
         variable Fonts
@@ -132,9 +132,10 @@ namespace eval ::rcsettings::model {
         foreach entry [dict get $parsed arrays chassis_kits] {
             dict set Kits [::tomledit::plain [dict get $entry name]] $entry
         }
-        set OsdChassis {}
-        if {[dict exists $parsed tables {} osd_chassis]} {
-            set OsdChassis [string_array [dict get $parsed tables {} osd_chassis]]
+        # A dump that does not say reads every chassis as drawn.
+        set DrawnChassis [dict keys $Kits]
+        if {[dict exists $parsed tables {} drawn_chassis]} {
+            set DrawnChassis [string_array [dict get $parsed tables {} drawn_chassis]]
         }
         set ChassisDescriptions [dict create]
         if {[dict exists $parsed tables chassis_descriptions]} {
@@ -238,11 +239,17 @@ namespace eval ::rcsettings::model {
         return ""
     }
 
-    # Whether the chassis `name` is an OSD chassis: it draws nothing around
-    # the tube, whose own moulding is then the frame, and stands no bank.
-    proc is_osd {name} {
-        variable OsdChassis
-        return [expr {$name in $OsdChassis}]
+    # Whether the chassis `name` is drawn around the tube, with a frame and
+    # a bank of its own. One that is not leaves the tube in its own moulding
+    # and stands no bank. A name with no kit is read as the terminal reads
+    # it, as the default chassis.
+    proc is_drawn {name} {
+        variable DrawnChassis
+        variable Kits
+        if {![dict exists $Kits $name]} {
+            set name [::tomledit::plain [shipped chassis name]]
+        }
+        return [expr {$name in $DrawnChassis}]
     }
 
     proc has_screen {name} {

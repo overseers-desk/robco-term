@@ -858,8 +858,8 @@ proc ::rcsettings::ui::form::write {id script} {
 proc ::rcsettings::ui::form::row_table {row} {
     set table [dict get $row table]
     if {$table ne "frame"} { return $table }
-    expr {[::rcsettings::model::is_osd [::rcsettings::model::chassis]]
-        ? "screen" : "chassis"}
+    expr {[::rcsettings::model::is_drawn [::rcsettings::model::chassis]]
+        ? "chassis" : "screen"}
 }
 
 # A chassis brings its kit, so the chassis row's write moves every chassis row
@@ -1255,8 +1255,8 @@ proc ::rcsettings::ui::form::refresh_row {id} {
     [dict get $row reset] state [expr {$pinned ? "!disabled" : "disabled"}]
     variable BankRows
     if {$id in $BankRows} {
-        $w state [expr {[::rcsettings::model::is_osd [::rcsettings::model::chassis]]
-            ? "disabled" : "!disabled"}]
+        $w state [expr {[::rcsettings::model::is_drawn [::rcsettings::model::chassis]]
+            ? "!disabled" : "disabled"}]
     }
 }
 

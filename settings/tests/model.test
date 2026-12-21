@@ -76,15 +76,20 @@ test schema-1.1c {every entry of the Chassis row has a description from the dump
         [::rcsettings::model::chassis_description none]
 } -result {{1 1 1 1 1 1} {}}
 
-test schema-1.1d {the dump names which chassis are OSD chassis} -constraints realBinary -body {
+test schema-1.1d {the dump names which chassis are drawn around the tube} -constraints realBinary -body {
     lmap name [::rcsettings::model::enum name] {
-        ::rcsettings::model::is_osd $name
+        ::rcsettings::model::is_drawn $name
     }
-} -result {0 0 0 1 1 1}
+} -result {1 1 1 0 0 0}
+
+test schema-1.1e {a chassis name with no kit reads as the default chassis, as the terminal reads it} -constraints realBinary -body {
+    list [::rcsettings::model::is_drawn switchbord] \
+        [::rcsettings::model::is_drawn [::tomledit::plain [::rcsettings::model::shipped chassis name]]]
+} -result {1 1}
 
 test schema-1.1f {every OSD chassis's description names the chord that shows the channels} -constraints realBinary -body {
     set osd [lmap name [::rcsettings::model::enum name] {
-        if {![::rcsettings::model::is_osd $name]} continue
+        if {[::rcsettings::model::is_drawn $name]} continue
         set name
     }]
     list $osd [lmap name $osd {
@@ -298,8 +303,8 @@ test chassis-7.3 {an OSD chassis is a chassis like any other: its kit comes whol
     ::rcsettings::model::set_chassis multisync
     list [::rcsettings::model::chassis] \
         [::tomledit::get [on_disk] chassis.frame_color] \
-        [::rcsettings::model::is_osd [::rcsettings::model::chassis]]
-} -result {multisync {} 1}
+        [::rcsettings::model::is_drawn [::rcsettings::model::chassis]]
+} -result {multisync {} 0}
 
 test chassis-7.4 {the multisync letters its bank in Unifont unless the file names a face} -constraints realBinary -setup {
     with_config "\[chassis\]\nname = \"switchboard\"\n"

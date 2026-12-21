@@ -77,7 +77,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use chassis::Chassis;
 use config::{Config, CritterSettings, CritterTiming};
 use critters::Critters;
 use crt::{Chain, Degauss, Geometry, Pacing, Params};
@@ -124,6 +123,7 @@ mod picker;
 mod pointer;
 mod prompt;
 mod seam;
+mod standing;
 mod ssh;
 mod tmux;
 
@@ -264,17 +264,6 @@ fn chain_geometry(
     }
 }
 
-/// The bank column's footprint in physical pixels, held to at most one pixel
-/// short of the window so the screen well never has none.
-///
-/// Free rather than a method because [`TerminalSurface::new`] needs it before
-/// there is a surface to ask.
-fn bank_physical(chassis: &Chassis, scale_factor: f64, window_width: u32) -> u32 {
-    chassis
-        .bank_width_physical(scale_factor)
-        .min(window_width.saturating_sub(1))
-}
-
 /// The catalogue entry `screen.font_name` names, looked up in the catalogue
 /// `screen.font_source` selects, or the shipped default if it names nothing
 /// there.
@@ -399,13 +388,6 @@ fn sizing_request(cfg: &Config, scale_factor: f64) -> SizingRequest {
     }
 }
 
-/// The OSD of the chassis `cfg` names, down; a drawn chassis's is the
-/// multisync's.
-fn osd_for(cfg: &Config) -> crate::osd::Osd {
-    let chassis = cfg.chassis.name.osd().unwrap_or(config::OsdChassis::Multisync);
-    crate::osd::Osd::for_chassis(chassis)
-}
-
 /// The well's floor for a profile, in physical pixels: what a window drawn
 /// under `cfg` at `scale_factor` will answer from
 /// [`crate::window_host::Surface::well_minimum`], measured before there is a window
@@ -426,6 +408,13 @@ pub fn well_minimum_for(cfg: &Config, scale_factor: f64) -> (u32, u32) {
     let mut well = Well::new(0, 0, scale_factor, cell);
     well.margin = settings::distortion_margin(cfg);
     well.minimum()
+}
+
+/// The bank a window `width` by `height` logical pixels opens with under
+/// `cfg`, before there is a surface to ask: its width and its least, both
+/// zero where nothing stands beside the glass.
+pub fn opening_bank(cfg: &Config, width: f64, height: f64) -> (u32, u32) {
+    standing::for_config(cfg, width, height).opening_bank()
 }
 
 /// The well's floor in the logical pixels the chassis is laid out in.
@@ -605,12 +594,12 @@ pub struct TerminalSurface {
     /// Where the bank's numerals stand (`crate::bank`), which is what the
     /// chord's slots and a press on a strip are resolved against.
     pager: BankPager,
-    /// The bank raised over the glass by an OSD chassis (`crate::osd`). A
-    /// drawn chassis keeps the multisync's, never raised: it only gives the
-    /// pager its page length while that chassis's bank is folded.
-    osd: crate::osd::Osd,
-    /// The OSD type's cell and the face it was measured for
-    /// ([`Self::osd_cell`]).
+    /// The chassis this window stands in ([`standing::Chassis`]), which its
+    /// profile names: [`standing::NoChassis`] on a headless surface until a
+    /// test stands it in one ([`TerminalSurface::set_chassis`]).
+    chassis: Box<dyn standing::Chassis>,
+    /// The cell of the type a list over the glass is lettered in, and the
+    /// face it was measured for ([`Self::osd_cell`]).
     osd_cell: Option<(&'static str, term::CellMetrics)>,
     /// The digits typed against those numerals (`crate::chord`).
     chord: ChordInput,
@@ -640,20 +629,7 @@ pub struct TerminalSurface {
     /// The last clipped-frame report, so the log carries one line per
     /// distinct disagreement rather than one per frame.
     logged_clip: Option<(u32, u32, u32, u32, u32)>,
-    /// The chassis the well is set into, or `None` for a surface that stands in
-    /// no drawn chassis: one whose settings name an OSD chassis, and every
-    /// headless one unless a test asks for one
-    /// ([`TerminalSurface::set_chassis`]), which is what keeps a surface with
-    /// no chassis identical to the pre-chassis behaviour rather than merely
-    /// close to it.
-    chassis: Option<Chassis>,
-    /// The surface stands in the chassis its settings name: a window always,
-    /// a headless surface once a test sets one. A mounted surface builds and
-    /// drops [`Self::chassis`] as the name moves between a drawn chassis and
-    /// an OSD one, and raises the OSD bank while it holds no chassis; an
-    /// unmounted one has neither.
-    mounted: bool,
-    /// The profile the chassis was last measured for, so a redraw can tell
+    /// The profile the bank was last measured for, so a redraw can tell
     /// whether the lamp font or the chassis moved. Re-measuring reads a font
     /// face, which is not a per-frame cost worth paying for nothing.
     chassis_cfg: Config,
@@ -1002,14 +978,12 @@ impl TerminalSurface {
         // A window stands in a chassis, and the chassis is what says how much
         // of it is glass.
         let window_size = (physical.width.max(1), physical.height.max(1));
-        let mut chassis = Chassis::from_config(
+        let mut chassis = standing::for_config(
             &cfg,
             f64::from(window_size.0) / scale_factor.max(f64::EPSILON),
             f64::from(window_size.1) / scale_factor.max(f64::EPSILON),
         );
-        let bank = chassis
-            .as_ref()
-            .map_or(0, |chassis| bank_physical(chassis, scale_factor, window_size.0));
+        let bank = chassis.bank_column_width(scale_factor, window_size.0);
         let mut well = Well::new(
             window_size.0.saturating_sub(bank).max(1),
             window_size.1,
@@ -1018,9 +992,7 @@ impl TerminalSurface {
         );
         well.margin = settings::distortion_margin(&cfg);
         let (floor_w, floor_h) = logical_well_minimum(&well);
-        if let Some(chassis) = chassis.as_mut() {
-            chassis.set_well_minimum(floor_w, floor_h);
-        }
+        chassis.set_well_minimum(floor_w, floor_h);
 
         let gpu = match Gpu::new(instance, Arc::clone(&window), frame_stats_enabled) {
             Ok(g) => {
@@ -1045,7 +1017,6 @@ impl TerminalSurface {
             window_size,
             chassis,
         );
-        surface.mounted = true;
         surface.glass = glass;
         surface.set_config(base);
         if let Some(handle) = settings {
@@ -1083,7 +1054,8 @@ impl TerminalSurface {
     /// that wants one asks, and it is the only way a headless surface gets one.
     pub fn headless(session: &SessionConfig, well: Well) -> Self {
         let window_size = (well.width, well.height);
-        let mut surface = Self::assemble(None, None, None, session, well, window_size, None);
+        let mut surface =
+            Self::assemble(None, None, None, session, well, window_size, Box::new(standing::NoChassis));
         let size = surface.well.term_size();
         surface.channels.start(|| spawn(session, size));
         // Its pages are measured now, as a surface standing in a chassis has
@@ -1103,7 +1075,7 @@ impl TerminalSurface {
         session: &SessionConfig,
         well: Well,
         window_size: (u32, u32),
-        chassis: Option<Chassis>,
+        chassis: Box<dyn standing::Chassis>,
     ) -> Self {
         let columns = well.term_size().cols();
         let window_has_display = window.is_some();
@@ -1121,7 +1093,7 @@ impl TerminalSurface {
             on_air,
             session_config: session.clone(),
             pager: BankPager::new(),
-            osd: osd_for(&Config::default()),
+            chassis,
             osd_cell: None,
             chord: ChordInput::new(),
             chord_modifier: false,
@@ -1130,8 +1102,6 @@ impl TerminalSurface {
             well,
             window_size,
             synced_geometry: None,
-            chassis,
-            mounted: false,
             chassis_cfg: Config::default(),
             seam_press: false,
             strip_held: false,
@@ -1675,35 +1645,35 @@ impl TerminalSurface {
     }
 
     /// Stand this surface in a chassis: `chassis` as
-    /// [`Chassis::from_config`] gives it, `None` for an OSD chassis.
+    /// [`chassis::Chassis::from_config`] gives it, and for `None` the OSD of the
+    /// profile the surface holds.
     ///
     /// [`TerminalSurface::new`] builds one from the profile; this is for a
     /// headless surface, which otherwise stands in none at all and has no
     /// OSD bank. Either way the surface then follows the chassis its
     /// settings name, the well is re-divided on the spot and the window host
     /// is told the new bank width.
-    pub fn set_chassis(&mut self, chassis: Option<Chassis>) {
-        self.chassis = chassis;
-        self.mounted = true;
+    pub fn set_chassis(&mut self, chassis: Option<chassis::Chassis>) {
+        self.chassis = match chassis {
+            Some(drawn) => Box::new(drawn),
+            None => Box::new(standing::osd_for(&self.live_config())),
+        };
         self.relayout();
         self.announce_bank_width();
     }
 
     /// The chassis, for a test measuring what a drag landed.
-    pub fn chassis(&self) -> Option<&Chassis> {
-        self.chassis.as_ref()
+    pub fn chassis(&self) -> Option<&chassis::Chassis> {
+        self.chassis.drawn()
     }
 
     // ---- the window's division ---------------------------------------
 
-    /// The bank column's width in physical pixels: zero with no chassis, and
-    /// never so wide that the well has no pixels left (a window manager is
-    /// free to ignore the minimum-size hint).
+    /// The bank column's width in physical pixels: zero with nothing beside
+    /// the glass, and never so wide that the well has no pixels left (a
+    /// window manager is free to ignore the minimum-size hint).
     fn bank_physical(&self) -> u32 {
-        match self.chassis.as_ref() {
-            Some(chassis) => bank_physical(chassis, self.well.scale_factor(), self.window_size.0),
-            None => 0,
-        }
+        self.chassis.bank_column_width(self.well.scale_factor(), self.window_size.0)
     }
 
     /// Re-divide the window into the bank column and the screen well, and
@@ -1712,9 +1682,7 @@ impl TerminalSurface {
     fn relayout(&mut self) {
         let scale = self.well.scale_factor().max(f64::EPSILON);
         let (window_w, window_h) = self.window_size;
-        if let Some(chassis) = self.chassis.as_mut() {
-            chassis.resized(f64::from(window_w) / scale, f64::from(window_h) / scale);
-        }
+        self.chassis.resized(f64::from(window_w) / scale, f64::from(window_h) / scale);
         self.well.height = window_h.max(1);
         // Whichever event re-divides the window, it is divided with the
         // margin the live settings give now.
@@ -1731,21 +1699,18 @@ impl TerminalSurface {
         self.settle_rows();
     }
 
-    /// Hand the chassis the well's floor as this window's font now measures
+    /// Hand the bank the well's floor as this window's font now measures
     /// it, so the seam drag stops where the window's own hint stops.
     fn settle_well_minimum(&mut self) {
         let (width, height) = logical_well_minimum(&self.well);
-        if let Some(chassis) = self.chassis.as_mut() {
-            chassis.set_well_minimum(width, height);
-        }
+        self.chassis.set_well_minimum(width, height);
     }
 
-    /// How many rows the bank shows and how they are numbered: a drawn
-    /// bank's count off the window it now stands in, under its engraved
-    /// numerals. With no bank standing, under an OSD chassis or folded, the
-    /// pages are the OSD bank's ([`Self::unshown_rows`]) and each row is
-    /// numbered as its slot, whether the OSD bank is up or not, so raising
-    /// and lowering it re-settle nothing. A drawn bank standing takes the OSD bank down.
+    /// How many rows the bank shows and how they are numbered, as the
+    /// chassis says ([`standing::Chassis::rows`]): a drawn bank's count off
+    /// the window it now stands in, under its engraved numerals, and the OSD
+    /// bank's off the glass, each row numbered as its slot, whether the OSD
+    /// bank is up or not, so raising and lowering it re-settle nothing.
     ///
     /// This runs on every resize with no debounce: it is arithmetic over a
     /// `Vec`, and running it on the spot costs nothing. The height the
@@ -1754,42 +1719,30 @@ impl TerminalSurface {
     fn settle_rows(&mut self) {
         let height = (f64::from(self.window_size.1) / self.well.scale_factor().max(f64::EPSILON))
             .round() as i32;
-        let Some(chassis) = self.chassis.as_ref().filter(|c| c.is_shown()) else {
-            let rows = self.unshown_rows();
-            self.pager.settle(Some(rows), crate::bank::Numbering::Slot, &self.channels);
-            // What belonged to a drawn bank goes with it: the cursor the
-            // seam claimed, and the strip hovered or held.
+        let osd = self.osd_cell().map(|cell| (self.osd_glass(), cell));
+        let osd = osd.as_ref().map(|(glass, cell)| (glass, *cell));
+        let (rows, numbering) = self.chassis.rows(height, osd);
+        if !self.chassis.bank_stands() {
+            // What belonged to a bank beside the glass goes with it: the
+            // cursor the seam claimed, and the strip hovered or held.
             self.set_seam_cursor(false);
             self.strip_hover = None;
             self.drop_strip();
-            self.settle_bank();
-            return;
-        };
-        let rows = chassis.standing_rows(height);
-        if self.osd.shows_page() {
-            self.osd.lower(Instant::now());
         }
-        self.pager
-            .settle(rows, crate::bank::Numbering::PerPage, &self.channels);
+        self.pager.settle(rows, numbering, &self.channels);
         self.settle_bank();
-    }
-
-    /// The page length with no bank drawn: the OSD chassis's, on this glass.
-    fn unshown_rows(&mut self) -> i32 {
-        let cell = self.osd_cell();
-        self.osd.page_rows(&self.osd_glass(), cell)
     }
 
     /// Tell the window host the bank a window opened next stands with: its width,
     /// which sizes that window, and its least, which floors it. This window's
     /// fold is not in it; its own hint the window host asks it for
-    /// ([`Surface::bank_minimum`]). With no chassis drawn a window opens with
-    /// no bank, and both are zero.
+    /// ([`Surface::bank_minimum`]). With nothing beside the glass a window
+    /// opens with no bank, and both are zero.
     fn announce_bank_width(&self) {
         let Some(proxy) = self.window_host_events.as_ref() else {
             return;
         };
-        let (width, minimum) = self.chassis.as_ref().map_or((0, 0), Chassis::opening_bank);
+        let (width, minimum) = self.chassis.opening_bank();
         if proxy
             .send_event(WindowHostEvent::SetBankWidth { width, minimum })
             .is_err()
@@ -1798,28 +1751,28 @@ impl TerminalSurface {
         }
     }
 
-    /// Take a profile the chassis has not seen. Re-measuring reads the lamp
-    /// font, so it happens on a change and not on a frame. A drawn chassis
-    /// named where an OSD one stood is built, at this window's size, and an
-    /// OSD chassis named where a drawn one stood drops it.
+    /// Take a profile the bank has not seen. Re-measuring reads the lamp
+    /// font, so it happens on a change and not on a frame. A profile that
+    /// names another chassis than the one standing has that one built, at
+    /// this window's size, in its place.
     fn apply_chassis_settings(&mut self, cfg: &Config) {
-        if !self.mounted || *cfg == self.chassis_cfg {
+        if *cfg == self.chassis_cfg {
             return;
         }
-        if cfg.chassis.name != self.chassis_cfg.chassis.name {
-            self.osd = osd_for(cfg);
+        match self.chassis.apply_config(cfg) {
+            standing::Applied::Ignored => return,
+            standing::Applied::Taken => {}
+            standing::Applied::Another => {
+                let scale = self.well.scale_factor().max(f64::EPSILON);
+                let (window_w, window_h) = self.window_size;
+                self.chassis = standing::for_config(
+                    cfg,
+                    f64::from(window_w) / scale,
+                    f64::from(window_h) / scale,
+                );
+            }
         }
         self.chassis_cfg = cfg.clone();
-        let applied = self.chassis.as_mut().and_then(|chassis| chassis.apply_config(cfg));
-        if applied.is_none() {
-            let scale = self.well.scale_factor().max(f64::EPSILON);
-            let (window_w, window_h) = self.window_size;
-            self.chassis = Chassis::from_config(
-                cfg,
-                f64::from(window_w) / scale,
-                f64::from(window_h) / scale,
-            );
-        }
         self.relayout();
         self.announce_bank_width();
     }
@@ -1979,14 +1932,11 @@ impl TerminalSurface {
         // is where the chain's picture goes and the column is what the casting
         // is drawn into, and with no bank standing the second of them is empty.
         let bank = self.bank_physical();
-        let shown = self.chassis.as_ref().filter(|chassis| chassis.is_shown());
-        let column_params = shown.map(|chassis| chassis.chassis_params());
         // What stands on the casting: the real rows of the real channel model,
         // exactly what `bank_strips` hands the keyboard and the hit test.
         let strips = self.bank_strips();
-        let column_pieces = shown
-            .map(|chassis| chassis.furniture(&strips))
-            .unwrap_or_default();
+        let (column_params, column_pieces) = self.chassis.casting(&strips).unzip();
+        let column_pieces = column_pieces.unwrap_or_default();
         // What the pointer has marked, taken before the glass is borrowed
         // for the same reason the division above is. A selection that has
         // been cleared, or was never made, leaves this `None` and the glass
@@ -1998,10 +1948,9 @@ impl TerminalSurface {
         let link = self.hover.as_ref().map(|(range, _)| *range);
         // The OSD bank's picture off the model as this frame finds it, laid
         // out in its type's cell, which is measured before the atlas is.
-        let osd_cell = self.osd_cell();
-        let osd = self.osd_picture(Instant::now(), osd_cell);
+        let osd_type = self.osd_face().zip(self.osd_cell());
+        let osd = osd_type.and_then(|(_, cell)| self.osd_picture(Instant::now(), cell));
         let osd_chars: Vec<char> = osd.iter().flat_map(crate::osd::Picture::chars).collect();
-        let osd_face = self.osd_face();
 
         // If acquisition fails (e.g. occlusion) or there is no channel,
         // wait for an external redraw before requesting another fade frame.
@@ -2034,6 +1983,7 @@ impl TerminalSurface {
                         glass.renderer.admit_glyph(&gpu.device, &gpu.queue, &mut glass.font, c, false);
                     }
                     let osd_draw = osd.as_ref().and_then(|picture| {
+                        let (osd_face, osd_cell) = osd_type?;
                         let held = osd::OsdType::ready(
                             &mut glass.osd_type,
                             &gpu.device,
@@ -2286,6 +2236,7 @@ impl TerminalSurface {
         // The OSD bank's picture is struck from its own type's atlas, which
         // takes what it does not hold the same way.
         let osd_draw = osd.as_ref().and_then(|picture| {
+            let (osd_face, osd_cell) = osd_type?;
             let held = osd::OsdType::ready(
                 &mut glass.osd_type,
                 &gpu.device,
@@ -2536,7 +2487,7 @@ impl TerminalSurface {
     fn paste_from(&mut self, target: clipboard::Target, force_bracketed: bool) {
         // The OSD bank holds a paste as it holds the keys, a question's line
         // included.
-        if self.osd.is_up() {
+        if self.chassis.takes_keys() {
             return;
         }
         let text = self.clipboard.get(target);
@@ -2606,7 +2557,7 @@ impl Surface for TerminalSurface {
     }
 
     fn bank_minimum(&self) -> u32 {
-        self.chassis.as_ref().map_or(0, Chassis::min_bank_width)
+        self.chassis.bank_minimum()
     }
 
     fn well_minimum(&self) -> winit::dpi::PhysicalSize<u32> {

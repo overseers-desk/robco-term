@@ -7,7 +7,8 @@
 //! ([`TerminalSurface::press_slot`], `store`), and the glass and the cell
 //! its picture is laid out on.
 //!
-//! Fields touched: `osd`, the OSD; `osd_cell`, its type's cell; `pager`,
+//! Fields touched: `chassis`, which under an OSD chassis is the OSD
+//! ([`super::standing`]); `osd_cell`, its type's cell; `pager`,
 //! which a page key turns; `chord`, which a bare digit feeds and whose
 //! waiting digits the picture shows;
 //! `output_pending`, set by each change so a frame shows it; and through the
@@ -72,52 +73,44 @@ impl OsdType {
 
 impl TerminalSurface {
     /// Raise the OSD bank on the page of the channel on screen, the
-    /// selection on that channel. Nothing is raised while a chassis is
-    /// drawn, its bank standing or folded, nor on a surface that stands in
-    /// no chassis the settings name (a headless one never given one).
+    /// selection on that channel. Nothing is raised under a chassis with no
+    /// OSD.
     pub fn raise_osd_bank(&mut self) {
-        if !self.mounted || self.chassis_turned_on() {
+        if !self.chassis.raise_osd_bank(Instant::now(), OnAir::of(&self.channels)) {
             return;
         }
-        self.osd.raise(Instant::now(), OnAir::of(&self.channels));
         self.settle_bank();
         self.output_pending = true;
     }
 
     /// Take the OSD bank down at once, whatever it was showing.
     pub(super) fn lower_osd_bank(&mut self) {
-        self.osd.lower(Instant::now());
+        self.chassis.lower_osd_bank(Instant::now());
         self.settle_bank();
         self.output_pending = true;
     }
 
-    /// Whether a chassis is drawn around the tube, its bank standing or
-    /// folded. The window holds one exactly while the settings name a drawn
-    /// chassis ([`TerminalSurface::set_chassis`] says when that is not so).
-    pub(super) fn chassis_turned_on(&self) -> bool {
-        self.chassis.is_some()
-    }
-
-    /// The face the OSD bank is lettered in, as the settings say now.
-    pub(super) fn osd_face(&self) -> &'static term::FontEntry {
+    /// The face the OSD bank is lettered in, as the settings say now, under
+    /// a chassis that has one.
+    pub(super) fn osd_face(&self) -> Option<&'static term::FontEntry> {
         match self.settings.as_ref() {
-            Some(handle) => handle.with(crate::osd::face),
-            None => crate::osd::face(&self.base),
+            Some(handle) => handle.with(|cfg| self.chassis.osd_face(cfg)),
+            None => self.chassis.osd_face(&self.base),
         }
     }
 
     /// The cell of the OSD bank's face ([`crate::osd::cell`]), measured
     /// once for each face it is lettered in.
-    pub(super) fn osd_cell(&mut self) -> CellMetrics {
-        let face = self.osd_face();
-        match self.osd_cell {
+    pub(super) fn osd_cell(&mut self) -> Option<CellMetrics> {
+        let face = self.osd_face()?;
+        Some(match self.osd_cell {
             Some((name, cell)) if name == face.name => cell,
             _ => {
                 let cell = crate::osd::cell(face);
                 self.osd_cell = Some((face.name, cell));
                 cell
             }
-        }
+        })
     }
 
     /// The glass as the OSD places things on it: the well beside the drawn
@@ -141,11 +134,11 @@ impl TerminalSurface {
             None => self.base.general.led_characters,
         };
         let page = self.pager.page(&self.channels);
-        self.osd.picture(&FrameCtx {
+        self.chassis.osd_picture(&FrameCtx {
             now,
             wall: chrono::Local::now().naive_local(),
             page: &page,
-            selection: self.osd.selection(),
+            selection: self.chassis.selection(),
             glass: &self.osd_glass(),
             cell,
             title_cells: title_cells.max(0) as usize,
@@ -156,14 +149,12 @@ impl TerminalSurface {
 
     /// Whether the OSD puts anything on the glass at `now`, for a test.
     pub fn osd_shown_at(&mut self, now: Instant) -> bool {
-        let cell = self.osd_cell();
-        self.osd_picture(now, cell).is_some()
+        self.osd_cell().is_some_and(|cell| self.osd_picture(now, cell).is_some())
     }
 
     /// Each line of type the OSD puts on the glass at `now`, for a test.
     pub fn osd_lines_at(&mut self, now: Instant) -> Vec<String> {
-        let cell = self.osd_cell();
-        let Some(picture) = self.osd_picture(now, cell) else {
+        let Some(picture) = self.osd_cell().and_then(|cell| self.osd_picture(now, cell)) else {
             return Vec::new();
         };
         picture
@@ -178,7 +169,7 @@ impl TerminalSurface {
 
     /// The OSD's state, for a test.
     pub fn osd_state(&self) -> OsdState {
-        self.osd.state()
+        self.chassis.osd_state()
     }
 
     /// A choice landed: a select, a press or a store. With the OSD up the
@@ -187,7 +178,7 @@ impl TerminalSurface {
     /// so a chassis that marks a choice marks nothing on a channel exiting
     /// or a tmux event.
     pub(super) fn landed(&mut self) {
-        self.osd.choice_landed(Instant::now(), OnAir::of(&self.channels));
+        self.chassis.choice_landed(Instant::now(), OnAir::of(&self.channels));
         self.output_pending = true;
     }
 
@@ -195,7 +186,7 @@ impl TerminalSurface {
     /// is asked for, and the OSD asked again a frame later; otherwise the
     /// instant it next needs one. Public for a test.
     pub fn osd_wake(&mut self, now: Instant) -> Option<Instant> {
-        let next = self.osd.frame_drawn(now, chrono::Local::now().naive_local())?;
+        let next = self.chassis.frame_drawn(now, chrono::Local::now().naive_local())?;
         if next > now {
             return Some(next);
         }
@@ -218,13 +209,13 @@ impl TerminalSurface {
     /// lets them go, the page staying up; any other key but a digit or a
     /// modifier alone lets them go and then does what it does.
     pub(super) fn osd_key(&mut self, chord_key: &Key, logical: &Key, modifiers: ModifiersState) -> bool {
-        if !self.osd.is_up() {
+        if !self.chassis.takes_keys() {
             return false;
         }
         // The view stands on the selection before any key reads it: a press
         // lands on the bank on view, and a store on the selection's bank.
         self.settle_bank();
-        let Some((bank, slot)) = self.osd.selection() else {
+        let Some((bank, slot)) = self.chassis.selection() else {
             return false;
         };
         let plain = modifiers.is_empty();
@@ -282,7 +273,7 @@ impl TerminalSurface {
 
     /// The selection moves `rows` rows, and the view follows it.
     fn osd_row(&mut self, rows: i32) {
-        self.osd.step_row(rows, &self.pager, &self.channels);
+        self.chassis.step_row(rows, &self.pager, &self.channels);
         self.settle_bank();
         self.output_pending = true;
     }
@@ -290,7 +281,7 @@ impl TerminalSurface {
     /// The OSD bank's page turns, the selection with it, and nothing else
     /// moves until a choice: a page of another bank is only on view.
     fn osd_page(&mut self, direction: i32) {
-        self.osd.turn_page(direction, &mut self.pager, &self.channels);
+        self.chassis.turn_page(direction, &mut self.pager, &self.channels);
         self.settle_bank();
         self.output_pending = true;
     }

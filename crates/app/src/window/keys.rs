@@ -150,7 +150,7 @@ impl TerminalSurface {
     /// or a middle-click paste is held here as a key is held ahead of the
     /// keytab.
     pub(super) fn type_bytes(&mut self, bytes: &[u8]) {
-        if self.osd.is_up() {
+        if self.chassis.takes_keys() {
             return;
         }
         self.gesture.wheel_pixels = 0.0;

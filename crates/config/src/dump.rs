@@ -21,9 +21,9 @@
 //! a `descriptions` list and a `files` list (each screen's file name, which
 //! names its picture; for a user's screen its full path) in the same order,
 //! `[chassis_descriptions]` a line for each chassis by its stored name,
-//! `osd_chassis` the stored names of the chassis that draw none and show
-//! the channels over the glass, `[[fonts]]` the bundled font catalogue, and
-//! `[values]` the admissible strings for each enum key.
+//! `drawn_chassis` the stored names of the chassis that are drawn around
+//! the tube, each bringing its own frame and bank, `[[fonts]]` the bundled
+//! font catalogue, and `[values]` the admissible strings for each enum key.
 //!
 //! What the machine has installed is [`dump_fonts_only`], a `[[fonts]]`
 //! document of its own, because that answer costs a walk of the platform's
@@ -87,7 +87,7 @@ struct Dump {
     screen_groups: Vec<ScreenGroupListing>,
     chassis_kits: Vec<ChassisSettings>,
     chassis_descriptions: std::collections::BTreeMap<String, &'static str>,
-    osd_chassis: Vec<ChassisName>,
+    drawn_chassis: Vec<ChassisName>,
     fonts: Vec<FontListing>,
     values: Values,
 }
@@ -128,7 +128,7 @@ pub fn dump(fonts: Vec<FontListing>, config_dir: Option<&std::path::Path>) -> St
                 )
             })
             .collect(),
-        osd_chassis: CHASSIS_NAMES.iter().copied().filter(|name| name.osd().is_some()).collect(),
+        drawn_chassis: CHASSIS_NAMES.iter().copied().filter(|name| name.drawn().is_some()).collect(),
         fonts,
         values: Values {
             rasterization: RASTERIZATIONS.to_vec(),
@@ -293,13 +293,13 @@ mod tests {
         names.sort_unstable();
         assert_eq!(names, ["annunciator", "ceefax", "multisync", "slide-rule", "switchboard", "trinitron"]);
         assert!(described.iter().all(|(_, d)| !d.as_str().unwrap().is_empty()));
-        let osd: Vec<&str> = doc["osd_chassis"]
+        let drawn: Vec<&str> = doc["drawn_chassis"]
             .as_array()
             .unwrap()
             .iter()
             .map(|name| name.as_str().unwrap())
             .collect();
-        assert_eq!(osd, ["multisync", "trinitron", "ceefax"]);
+        assert_eq!(drawn, ["annunciator", "slide-rule", "switchboard"]);
 
         assert_eq!(doc["screen"]["name"].as_str(), Some(shipped.as_str()));
         assert_eq!(
