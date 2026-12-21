@@ -5,10 +5,12 @@
 //! compare what the model holds after, so the two ways of showing the bank
 //! cannot drift apart unseen.
 //!
-//! The harness is `channel_bank.rs`'s, under the multisync chassis: the
-//! window is 720 x 673, whose glass holds more than the multisync's twelve
-//! rows, so the pages are twelve slot-numbered rows. Nothing here draws; the
-//! OSD bank's state and the pager's page are read through the surface.
+//! The harness is `channel_bank.rs`'s, under an OSD chassis that lists the
+//! channels: the window is 720 x 673, whose glass holds a whole page of each,
+//! the multisync's twelve slot-numbered rows and the ceefax's twenty. The key
+//! table's tests run under both ([`under_each_chassis`]); the rest under the
+//! multisync. Nothing here draws; the OSD bank's state and the pager's page
+//! are read through the surface.
 
 use std::time::{Duration, Instant};
 
@@ -28,45 +30,99 @@ use crate::channel_bank::{
     wait_for_prompt, wait_for_title, CELL_H, CELL_W, CHORD, CTRL_SHIFT, WINDOW_H, WINDOW_W,
 };
 
-/// The multisync's page length, which this harness's glass holds whole.
-const OSD_ROWS: u32 = 12;
-
 const NONE: ModifiersState = ModifiersState::empty();
 const SHIFT: ModifiersState = ModifiersState::SHIFT;
 
-fn multisync() -> Config {
+/// An OSD chassis that lists the channels, and what the key table's tests
+/// expect of it.
+#[derive(Clone, Copy)]
+struct Kit {
+    name: config::ChassisName,
+    /// Its page length, which this harness's glass holds whole.
+    rows: u32,
+    /// Whether a choice made with it up keeps it on the glass a while.
+    stays: bool,
+}
+
+const MULTISYNC: Kit = Kit { name: config::ChassisName::Multisync, rows: 12, stays: true };
+const CEEFAX: Kit = Kit { name: config::ChassisName::Ceefax, rows: 20, stays: false };
+
+/// Each of the key table's tests, run under every chassis that lists the
+/// channels.
+macro_rules! under_each_chassis {
+    ($($test:ident),* $(,)?) => {
+        mod multisync {
+            $(#[test] fn $test() { super::$test(super::MULTISYNC) })*
+        }
+        mod ceefax {
+            $(#[test] fn $test() { super::$test(super::CEEFAX) })*
+        }
+    };
+}
+
+under_each_chassis!(
+    it_is_raised_on_the_page_of_the_channel_on_screen,
+    the_arrows_move_the_selection_and_turn_the_page_at_its_edge,
+    the_page_keys_turn_the_page_and_carry_the_selection,
+    enter_brings_the_selected_channel_or_starts_one_on_an_empty_slot,
+    shift_enter_moves_the_channel_on_screen_to_the_selected_slot,
+    alt_digit_brings_the_channel_of_that_number,
+    alt_shift_digit_moves_the_channel_on_screen_to_that_number,
+    esc_takes_it_down_and_changes_nothing,
+    every_other_key_is_held_and_after_a_choice_the_next_is_the_programs,
+    a_channel_exiting_while_up_leaves_it_up,
+);
+
+fn config_of(kit: Kit) -> Config {
     let mut cfg = Config::default();
-    cfg.chassis = config::presets::chassis_kit(config::ChassisName::Multisync);
+    cfg.chassis = config::presets::chassis_kit(kit.name);
     cfg
 }
 
-/// A surface `height` tall under the multisync chassis, its settings saying
-/// so, so a redraw that applies them changes nothing until a test changes
-/// them.
-fn surface_of_height(height: u32) -> TerminalSurface {
+fn multisync() -> Config {
+    config_of(MULTISYNC)
+}
+
+/// A surface `height` tall under `kit`'s chassis, its settings saying so,
+/// so a redraw that applies them changes nothing until a test changes them.
+fn surface_under(kit: Kit, height: u32) -> TerminalSurface {
     let well = Well::new(WINDOW_W, height, 1.0, CellSize::new(CELL_W, CELL_H));
     let mut surface = TerminalSurface::headless(&scripted(), well);
-    surface.set_chassis(Chassis::from_config(
-        &multisync(),
-        f64::from(WINDOW_W),
-        f64::from(height),
-    ));
-    surface.set_config(multisync());
+    let cfg = config_of(kit);
+    surface.set_chassis(Chassis::from_config(&cfg, f64::from(WINDOW_W), f64::from(height)));
+    surface.set_config(cfg);
     surface.redraw();
     surface
 }
 
-/// Fifteen home channels, the fifteenth on screen: three pages of twelve,
-/// the second holding the channel on screen.
-fn fifteen() -> TerminalSurface {
-    let mut surface = surface_of_height(WINDOW_H);
+fn surface_of_height(height: u32) -> TerminalSurface {
+    surface_under(MULTISYNC, height)
+}
+
+/// Three channels more than `kit`'s page holds, the last on screen: three
+/// pages, the second holding the channel on screen.
+fn loaded(kit: Kit) -> TerminalSurface {
+    let n = kit.rows;
+    let mut surface = surface_under(kit, WINDOW_H);
     wait_for_prompt(&mut surface);
-    for _ in 2..=15 {
+    for _ in 2..=n + 3 {
         character(&mut surface, "t", CTRL_SHIFT);
     }
-    assert_eq!(surface.channels().on_air(), (0, 15));
-    assert_eq!(surface.bank_strips().rows.len() as u32, OSD_ROWS);
+    assert_eq!(surface.channels().on_air(), (0, n + 3));
+    assert_eq!(surface.bank_strips().rows.len() as u32, n);
     surface
+}
+
+/// Fifteen home channels under the multisync, the fifteenth on screen.
+fn fifteen() -> TerminalSurface {
+    loaded(MULTISYNC)
+}
+
+/// The chord typed for slot `slot`, a digit at a time.
+fn chord(surface: &mut TerminalSurface, slot: u32, modifiers: ModifiersState) {
+    for digit in slot.to_string().chars() {
+        character(surface, &digit.to_string(), modifiers);
+    }
 }
 
 fn selection(surface: &TerminalSurface) -> Option<(u32, u32)> {
@@ -91,9 +147,9 @@ fn model(surface: &TerminalSurface) -> (Vec<u32>, (u32, u32)) {
 /// It is raised on the page of the channel on screen, the selection on that
 /// channel, each row numbered as its slot; raising it writes nothing on the
 /// glass.
-#[test]
-fn it_is_raised_on_the_page_of_the_channel_on_screen() {
-    let mut surface = fifteen();
+fn it_is_raised_on_the_page_of_the_channel_on_screen(kit: Kit) {
+    let n = kit.rows;
+    let mut surface = loaded(kit);
     assert_eq!(surface.osd_state(), OsdState::Down, "never raised of its own accord");
     for _ in 0..4 {
         surface.pump();
@@ -101,124 +157,124 @@ fn it_is_raised_on_the_page_of_the_channel_on_screen() {
     assert_eq!(surface.osd_state(), OsdState::Down);
     let glass = surface.viewport_text();
     surface.raise_osd_bank();
-    assert_eq!(selection(&surface), Some((0, 15)));
-    assert_eq!(page(&surface), (1, (13..=24).collect()));
-    assert_eq!(surface.bank_strips().rows[0].label, 13, "a row reads its slot's number");
+    assert_eq!(selection(&surface), Some((0, n + 3)));
+    assert_eq!(page(&surface), (1, (n + 1..=2 * n).collect()));
+    assert_eq!(surface.bank_strips().rows[0].label, n + 1, "a row reads its slot's number");
     assert_eq!(surface.viewport_text(), glass, "the glass holds only what the session sent");
 }
 
 /// `Up` / `Down`: one row; at the page's edge the page turns with it; the
 /// first and the last row of the bank are walls.
-#[test]
-fn the_arrows_move_the_selection_and_turn_the_page_at_its_edge() {
-    let mut surface = fifteen();
+fn the_arrows_move_the_selection_and_turn_the_page_at_its_edge(kit: Kit) {
+    let n = kit.rows;
+    let mut surface = loaded(kit);
     surface.raise_osd_bank();
     for _ in 0..3 {
         named(&mut surface, NamedKey::ArrowUp, NONE);
     }
-    assert_eq!(selection(&surface), Some((0, 12)));
+    assert_eq!(selection(&surface), Some((0, n)));
     assert_eq!(page(&surface).0, 0, "the page turned with the selection");
     named(&mut surface, NamedKey::ArrowDown, NONE);
-    assert_eq!(selection(&surface), Some((0, 13)));
+    assert_eq!(selection(&surface), Some((0, n + 1)));
     assert_eq!(page(&surface).0, 1);
-    for _ in 0..20 {
+    for _ in 0..2 * n {
         named(&mut surface, NamedKey::ArrowUp, NONE);
     }
     assert_eq!(selection(&surface), Some((0, 1)));
-    for _ in 0..50 {
+    for _ in 0..4 * n {
         named(&mut surface, NamedKey::ArrowDown, NONE);
     }
-    assert_eq!(selection(&surface), Some((0, 36)), "the last row of the bank's pages");
+    assert_eq!(selection(&surface), Some((0, 3 * n)), "the last row of the bank's pages");
     assert_eq!(page(&surface).0, 2);
-    assert_eq!(surface.channels().on_air(), (0, 15), "moving chooses nothing");
+    assert_eq!(surface.channels().on_air(), (0, n + 3), "moving chooses nothing");
     assert!(surface.osd_state().is_up());
 }
 
 /// `PageUp` / `PageDown`, alone or with `Alt`: the page turns and the
 /// selection moves a page with it.
-#[test]
-fn the_page_keys_turn_the_page_and_carry_the_selection() {
-    let mut surface = fifteen();
+fn the_page_keys_turn_the_page_and_carry_the_selection(kit: Kit) {
+    let n = kit.rows;
+    let mut surface = loaded(kit);
     surface.raise_osd_bank();
     named(&mut surface, NamedKey::PageUp, NONE);
     assert_eq!(selection(&surface), Some((0, 3)));
     assert_eq!(page(&surface).0, 0);
     named(&mut surface, NamedKey::PageDown, NONE);
-    assert_eq!(selection(&surface), Some((0, 15)));
+    assert_eq!(selection(&surface), Some((0, n + 3)));
     named(&mut surface, NamedKey::PageDown, CHORD);
-    assert_eq!(selection(&surface), Some((0, 27)));
+    assert_eq!(selection(&surface), Some((0, 2 * n + 3)));
     assert_eq!(page(&surface).0, 2);
     named(&mut surface, NamedKey::PageDown, CHORD);
-    assert_eq!(selection(&surface), Some((0, 27)), "the last page holds it");
+    assert_eq!(selection(&surface), Some((0, 2 * n + 3)), "the last page holds it");
     named(&mut surface, NamedKey::PageUp, CHORD);
-    assert_eq!(selection(&surface), Some((0, 15)));
-    assert_eq!(surface.channels().on_air(), (0, 15), "turning a page chooses nothing");
+    assert_eq!(selection(&surface), Some((0, n + 3)));
+    assert_eq!(surface.channels().on_air(), (0, n + 3), "turning a page chooses nothing");
 }
 
 /// `Enter`: the selected channel comes to the screen; on an empty slot a
 /// channel starts there; on the channel already on screen it still counts
-/// as a choice. Each goes to the stay, which lasts as long as a notice.
-#[test]
-fn enter_brings_the_selected_channel_or_starts_one_on_an_empty_slot() {
-    let mut surface = fifteen();
+/// as a choice. Each shows its result as long as a notice: the multisync's
+/// stay, the ceefax's number in the corner with the page gone.
+fn enter_brings_the_selected_channel_or_starts_one_on_an_empty_slot(kit: Kit) {
+    let n = kit.rows;
+    let mut surface = loaded(kit);
     surface.raise_osd_bank();
     named(&mut surface, NamedKey::ArrowUp, NONE);
     named(&mut surface, NamedKey::Enter, NONE);
-    assert_eq!(surface.channels().on_air(), (0, 14));
+    assert_eq!(surface.channels().on_air(), (0, n + 2));
     let now = Instant::now();
     assert!(!surface.osd_state().is_up());
-    assert!(surface.osd_shown_at(now), "it stays to show the result");
+    assert!(surface.osd_shown_at(now), "it shows the result");
     assert!(!surface.osd_shown_at(now + NOTICE_HOLD + NOTICE_FADE));
 
     surface.raise_osd_bank();
     named(&mut surface, NamedKey::ArrowDown, NONE);
     named(&mut surface, NamedKey::ArrowDown, NONE);
-    assert_eq!(selection(&surface), Some((0, 16)));
+    assert_eq!(selection(&surface), Some((0, n + 4)));
     named(&mut surface, NamedKey::Enter, NONE);
-    assert_eq!(surface.channels().len(), 16);
-    assert_eq!(surface.channels().on_air(), (0, 16));
+    assert_eq!(surface.channels().len() as u32, n + 4);
+    assert_eq!(surface.channels().on_air(), (0, n + 4));
     assert!(!surface.osd_state().is_up());
 
     surface.raise_osd_bank();
     named(&mut surface, NamedKey::Enter, NONE);
-    assert_eq!(surface.channels().on_air(), (0, 16));
-    assert!(matches!(surface.osd_state(), OsdState::After { .. }));
+    assert_eq!(surface.channels().on_air(), (0, n + 4));
+    assert_eq!(matches!(surface.osd_state(), OsdState::After { .. }), kit.stays);
 }
 
 /// `Shift+Enter`: the channel on screen moves to the selected slot, and an
 /// occupied slot swaps the two.
-#[test]
-fn shift_enter_moves_the_channel_on_screen_to_the_selected_slot() {
-    let mut surface = fifteen();
+fn shift_enter_moves_the_channel_on_screen_to_the_selected_slot(kit: Kit) {
+    let n = kit.rows;
+    let mut surface = loaded(kit);
     surface.raise_osd_bank();
     named(&mut surface, NamedKey::ArrowDown, NONE);
     named(&mut surface, NamedKey::Enter, SHIFT);
-    assert_eq!(surface.channels().on_air(), (0, 16));
-    assert_eq!(surface.channels().slot_title(0, 15), None, "the slot it left");
+    assert_eq!(surface.channels().on_air(), (0, n + 4));
+    assert_eq!(surface.channels().slot_title(0, n + 3), None, "the slot it left");
     assert!(!surface.osd_state().is_up());
 
     surface.raise_osd_bank();
     named(&mut surface, NamedKey::ArrowUp, NONE);
     named(&mut surface, NamedKey::ArrowUp, NONE);
     named(&mut surface, NamedKey::Enter, SHIFT);
-    assert_eq!(surface.channels().on_air(), (0, 14));
-    assert!(surface.channels().slot_title(0, 16).is_some(), "the two swapped");
-    assert_eq!(surface.channels().len(), 15);
+    assert_eq!(surface.channels().on_air(), (0, n + 2));
+    assert!(surface.channels().slot_title(0, n + 4).is_some(), "the two swapped");
+    assert_eq!(surface.channels().len() as u32, n + 3);
 }
 
 /// `Alt+digit`: the channel of that number comes to the screen, from any
 /// page. A number with no channel is a choice that cannot land, and leaves
 /// the OSD bank up as it was.
-#[test]
-fn alt_digit_brings_the_channel_of_that_number() {
-    let mut surface = fifteen();
+fn alt_digit_brings_the_channel_of_that_number(kit: Kit) {
+    let n = kit.rows;
+    let mut surface = loaded(kit);
     surface.raise_osd_bank();
     named(&mut surface, NamedKey::PageDown, NONE);
-    character(&mut surface, "1", CHORD);
-    character(&mut surface, "6", CHORD);
+    chord(&mut surface, n + 4, CHORD);
     release_chord(&mut surface);
-    assert_eq!(surface.channels().on_air(), (0, 15), "slot 16 is empty");
-    assert_eq!(selection(&surface), Some((0, 27)), "up as it was");
+    assert_eq!(surface.channels().on_air(), (0, n + 3), "the slot named is empty");
+    assert_eq!(selection(&surface), Some((0, 2 * n + 3)), "up as it was");
 
     character(&mut surface, "3", CHORD);
     assert_eq!(surface.channels().on_air(), (0, 3));
@@ -227,22 +283,20 @@ fn alt_digit_brings_the_channel_of_that_number() {
 
 /// `Alt+Shift+digit`: the channel on screen moves to the slot of that
 /// number.
-#[test]
-fn alt_shift_digit_moves_the_channel_on_screen_to_that_number() {
-    let mut surface = fifteen();
+fn alt_shift_digit_moves_the_channel_on_screen_to_that_number(kit: Kit) {
+    let n = kit.rows;
+    let mut surface = loaded(kit);
     surface.raise_osd_bank();
-    character(&mut surface, "2", CHORD | SHIFT);
-    character(&mut surface, "0", CHORD | SHIFT);
+    chord(&mut surface, n + 5, CHORD | SHIFT);
     release_chord(&mut surface);
-    assert_eq!(surface.channels().on_air(), (0, 20));
-    assert_eq!(surface.channels().slot_title(0, 15), None);
+    assert_eq!(surface.channels().on_air(), (0, n + 5));
+    assert_eq!(surface.channels().slot_title(0, n + 3), None);
     assert!(!surface.osd_state().is_up());
 }
 
 /// `Esc`: down at once, and nothing has changed.
-#[test]
-fn esc_takes_it_down_and_changes_nothing() {
-    let mut surface = fifteen();
+fn esc_takes_it_down_and_changes_nothing(kit: Kit) {
+    let mut surface = loaded(kit);
     let before = model(&surface);
     surface.raise_osd_bank();
     named(&mut surface, NamedKey::PageUp, NONE);
@@ -255,12 +309,11 @@ fn esc_takes_it_down_and_changes_nothing() {
 /// Every other key does nothing while it is up, a window shortcut included,
 /// and nothing typed by another road reaches the program. Once a choice has
 /// landed, the next key is the program's.
-#[test]
-fn every_other_key_is_held_and_after_a_choice_the_next_is_the_programs() {
-    let mut surface = fifteen();
+fn every_other_key_is_held_and_after_a_choice_the_next_is_the_programs(kit: Kit) {
+    let mut surface = loaded(kit);
     surface.raise_osd_bank();
     character(&mut surface, "t", CTRL_SHIFT);
-    assert_eq!(surface.channels().len(), 15, "a shortcut is inert");
+    assert_eq!(surface.channels().len() as u32, kit.rows + 3, "a shortcut is inert");
     character(&mut surface, "q", NONE);
     character(&mut surface, "q", NONE);
     surface.ime_input(&Ime::Commit("zz".into()));
@@ -292,15 +345,46 @@ fn a_resize_while_up_keeps_the_selection_on_view() {
 }
 
 /// A channel exits while it is up: it stays up and its selection stands.
-#[test]
-fn a_channel_exiting_while_up_leaves_it_up() {
-    let mut surface = fifteen();
+fn a_channel_exiting_while_up_leaves_it_up(kit: Kit) {
+    let n = kit.rows;
+    let mut surface = loaded(kit);
     surface.raise_osd_bank();
     named(&mut surface, NamedKey::ArrowUp, NONE);
     end_shell(&mut surface);
-    assert_eq!(surface.channels().len(), 14);
+    assert_eq!(surface.channels().len() as u32, n + 2);
     assert!(surface.osd_state().is_up());
-    assert_eq!(selection(&surface), Some((0, 14)));
+    assert_eq!(selection(&surface), Some((0, n + 2)));
+}
+
+/// Under the ceefax a channel chosen with the page down shows its number,
+/// the page staying down; with the page up its clock wakes a frame each
+/// second, and once the number has gone nothing wakes.
+#[test]
+fn under_the_ceefax_a_choice_shows_the_number_and_the_clock_ticks() {
+    let mut surface = surface_under(CEEFAX, WINDOW_H);
+    wait_for_prompt(&mut surface);
+    character(&mut surface, "t", CTRL_SHIFT);
+    wait_for_prompt(&mut surface);
+    assert!(!surface.osd_shown_at(Instant::now()), "opening a channel shows nothing");
+    character(&mut surface, "1", CHORD);
+    release_chord(&mut surface);
+    let chosen = Instant::now();
+    assert_eq!(surface.channels().on_air(), (0, 1));
+    assert_eq!(surface.osd_state(), OsdState::Down);
+    assert!(surface.osd_shown_at(chosen));
+    let gone = chosen + NOTICE_HOLD + NOTICE_FADE;
+    assert!(surface.osd_wake(gone).is_some(), "the frame that draws it gone");
+    assert_eq!(surface.osd_wake(gone), None);
+
+    character(&mut surface, "b", CTRL_SHIFT);
+    assert!(surface.osd_state().is_up());
+    let now = Instant::now();
+    let tick = surface.osd_wake(now).expect("the clock's next turn");
+    assert!(tick > now && tick <= now + Duration::from_secs(1), "{:?}", tick - now);
+    assert_eq!(surface.osd_wake(now), Some(tick), "nothing owed before it");
+    character(&mut surface, "b", CTRL_SHIFT);
+    assert_eq!(surface.osd_state(), OsdState::Down);
+    assert_eq!(surface.osd_wake(Instant::now()), None);
 }
 
 /// The chassis is turned on while it is up: it comes down and the drawn

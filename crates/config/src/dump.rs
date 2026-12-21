@@ -171,12 +171,13 @@ const RASTERIZATIONS: [Rasterization; 5] = [
     Rasterization::SubpixelRasterization,
     Rasterization::ModernRasterization,
 ];
-const CHASSIS_NAMES: [ChassisName; 5] = [
+const CHASSIS_NAMES: [ChassisName; 6] = [
     ChassisName::Annunciator,
     ChassisName::SlideRule,
     ChassisName::Switchboard,
     ChassisName::Multisync,
     ChassisName::Trinitron,
+    ChassisName::Ceefax,
 ];
 const CHANNEL_INDICATORS: [ChannelIndicator; 3] = [
     ChannelIndicator::Glow,
@@ -214,7 +215,8 @@ mod tests {
             | ChassisName::SlideRule
             | ChassisName::Switchboard
             | ChassisName::Multisync
-            | ChassisName::Trinitron => {}
+            | ChassisName::Trinitron
+            | ChassisName::Ceefax => {}
         }
         match i {
             ChannelIndicator::Glow | ChannelIndicator::Pointer | ChannelIndicator::Switch => {}
@@ -292,7 +294,7 @@ mod tests {
         let described = doc["chassis_descriptions"].as_table().unwrap();
         let mut names: Vec<&str> = described.iter().map(|(name, _)| name).collect();
         names.sort_unstable();
-        assert_eq!(names, ["annunciator", "multisync", "slide-rule", "switchboard", "trinitron"]);
+        assert_eq!(names, ["annunciator", "ceefax", "multisync", "slide-rule", "switchboard", "trinitron"]);
         assert!(described.iter().all(|(_, d)| !d.as_str().unwrap().is_empty()));
         let osd: Vec<&str> = doc["osd_chassis"]
             .as_array()
@@ -300,7 +302,7 @@ mod tests {
             .iter()
             .map(|name| name.as_str().unwrap())
             .collect();
-        assert_eq!(osd, ["multisync", "trinitron"]);
+        assert_eq!(osd, ["multisync", "trinitron", "ceefax"]);
         let titleless: Vec<&str> = doc["titleless_chassis"]
             .as_array()
             .unwrap()

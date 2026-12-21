@@ -35,7 +35,7 @@ impl ClockFormat {
     }
 
     /// How long after `wall` the clock next reads differently.
-    fn until_change(self, wall: chrono::NaiveDateTime) -> Duration {
+    pub(super) fn until_change(self, wall: chrono::NaiveDateTime) -> Duration {
         // A leap second's nanoseconds run past a whole second.
         let into_second = Duration::from_nanos(u64::from(wall.nanosecond().min(999_999_999)));
         let second = Duration::from_secs(1) - into_second;
@@ -56,6 +56,9 @@ pub struct MarkLook {
     pub number_scale: f64,
     /// The same for the clock's.
     pub clock_scale: f64,
+    /// How many times the face is magnified down for each time across: 1
+    /// for square, 2 for Teletext's double height.
+    pub height_ratio: u32,
     /// A copy of each line one face pixel down and right, under it.
     pub shadow: Option<[f32; 4]>,
 }
@@ -90,10 +93,13 @@ impl ChannelMark {
             return None;
         }
         let height = ctx.glass.height();
-        let number = Line::new(self.number.to_string(), magnification(look.number_scale, height, cell), cell);
-        let clock = self
-            .clock
-            .map(|format| Line::new(format.text(ctx.wall), magnification(look.clock_scale, height, cell), cell));
+        let scale = |share: f64| {
+            let ratio = look.height_ratio.max(1);
+            let across = magnification(share / f64::from(ratio), height, cell);
+            (across, across * ratio)
+        };
+        let number = Line::new(self.number.to_string(), scale(look.number_scale), cell);
+        let clock = self.clock.map(|format| Line::new(format.text(ctx.wall), scale(look.clock_scale), cell));
         let gap = clock.as_ref().map_or(0, |clock| clock.height / 2);
         let width = number.width.max(clock.as_ref().map_or(0, |clock| clock.width));
         let box_height = number.height + clock.as_ref().map_or(0, |clock| gap + clock.height);
@@ -105,8 +111,8 @@ impl ChannelMark {
         for line in std::iter::once(&number).chain(clock.as_ref()) {
             let origin = (x + width - line.width, top);
             if let Some(shadow) = look.shadow {
-                let step = line.scale as i32;
-                items.push(line.item((origin.0 + step, origin.1 + step), cell, faded(shadow, alpha)));
+                let (dx, dy) = (line.scale.0 as i32, line.scale.1 as i32);
+                items.push(line.item((origin.0 + dx, origin.1 + dy), cell, faded(shadow, alpha)));
             }
             items.push(line.item(origin, cell, faded(look.color, alpha)));
             top += line.height + gap;
@@ -136,15 +142,16 @@ impl ChannelMark {
 /// A line of the mark, its size in the window's pixels.
 struct Line {
     text: String,
-    scale: u32,
+    /// Across and down.
+    scale: (u32, u32),
     width: i32,
     height: i32,
 }
 
 impl Line {
-    fn new(text: String, scale: u32, cell: CellMetrics) -> Self {
+    fn new(text: String, scale: (u32, u32), cell: CellMetrics) -> Self {
         let cells = text.chars().count() as i32;
-        let (width, height) = (cells * (cell.width * scale) as i32, (cell.height * scale) as i32);
+        let (width, height) = (cells * (cell.width * scale.0) as i32, (cell.height * scale.1) as i32);
         Line { text, scale, width, height }
     }
 
@@ -153,7 +160,7 @@ impl Line {
             origin,
             glyphs: self.text.chars().enumerate().collect(),
             cell,
-            scale: (self.scale, self.scale),
+            scale: self.scale,
             color,
         }
     }
@@ -205,6 +212,7 @@ mod tests {
         color: [0.24, 1.0, 0.24, 1.0],
         number_scale: 0.1,
         clock_scale: 0.05,
+        height_ratio: 1,
         shadow: Some([0.0, 0.0, 0.0, 0.75]),
     };
 

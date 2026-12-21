@@ -858,7 +858,7 @@ test chassis-9.2 {under the Chassis row, the chosen chassis's description in a f
     set about [dict get $::rcsettings::ui::form::Rows chassis.name about]
     set seen {}
     set heights {}
-    foreach name {annunciator multisync switchboard trinitron} {
+    foreach name {annunciator multisync switchboard trinitron ceefax} {
         if {$name ne "annunciator"} {
             ::rcsettings::ui::form::set_value chassis.name $name
             update
@@ -873,7 +873,7 @@ test chassis-9.2 {under the Chassis row, the chosen chassis's description in a f
         [string match *Ctrl+Shift+B* [::rcsettings::model::chassis_description multisync]] \
         [llength [lsort -unique $heights]] \
         [expr {[winfo height $about.text] >= [winfo reqheight $about.text]}]
-} -cleanup {destroy .t92a} -result {{annunciator slide-rule switchboard multisync trinitron} {{annunciator 1} {multisync 1} {switchboard 1} {trinitron 1}} TLabelframe 1 1 1}
+} -cleanup {destroy .t92a} -result {{annunciator slide-rule switchboard multisync trinitron ceefax} {{annunciator 1} {multisync 1} {switchboard 1} {trinitron 1} {ceefax 1}} TLabelframe 1 1 1}
 
 test chassis-9.4 {under the multisync the drawn bank's rows are greyed and LED characters and Bank font, which the OSD bank cuts to and letters in, are not} -constraints {tk realBinary} -body {
     sf_init ""

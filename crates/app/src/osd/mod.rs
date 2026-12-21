@@ -8,11 +8,12 @@
 //! every OSD chassis shares: its state, the row its selection is on, how the
 //! keys move that row, and its type ([`face`], [`cell`]). What differs, its
 //! page length, what raising it and a choice do, and its [`Picture`] on the
-//! [`Glass`], is the chassis's [`OsdStyle`] ([`multisync`], [`trinitron`]),
-//! and a chassis may show the channel [`mark`] in the corner. The window's
-//! half, which keys reach it and when a choice lands, is `crate::window`'s;
-//! painting a picture is `crate::chrome`'s.
+//! [`Glass`], is the chassis's [`OsdStyle`] ([`multisync`], [`trinitron`],
+//! [`ceefax`]), and a chassis may show the channel [`mark`] in the corner.
+//! The window's half, which keys reach it and when a choice lands, is
+//! `crate::window`'s; painting a picture is `crate::chrome`'s.
 
+pub mod ceefax;
 pub mod glass;
 pub mod mark;
 pub mod multisync;
@@ -66,6 +67,37 @@ pub fn type_request() -> term::SizingRequest {
 /// the cell the type's atlas is built to, measured without one.
 pub fn cell(face: &term::FontEntry) -> term::CellMetrics {
     term::FontContext::new(face).cell_metrics(&term::resolve(face, &type_request()))
+}
+
+/// The cells a character takes on the grid, by [`term::grid::char_width`];
+/// a control character takes none.
+fn cells_of(c: char) -> usize {
+    term::grid::char_width(c).max(0) as usize
+}
+
+/// `text` cut to at most `cells` cells. A wide character that would cross
+/// the cut goes, with whatever follows it.
+pub(crate) fn cut(text: &str, cells: usize) -> String {
+    let mut used = 0;
+    text.chars()
+        .take_while(|&c| {
+            used += cells_of(c);
+            used <= cells
+        })
+        .collect()
+}
+
+/// Each character of `text` that takes a cell, with the cell it starts in.
+/// A wide character takes the next cell as well; one that takes none is left
+/// out, there being no cell to strike it in.
+pub(crate) fn glyphs(text: &str) -> impl Iterator<Item = (usize, char)> + '_ {
+    text.chars()
+        .scan(0, |at, c| {
+            let start = *at;
+            *at += cells_of(c);
+            Some((start, c))
+        })
+        .filter(|&(_, c)| cells_of(c) > 0)
 }
 
 /// The OSD's state in one window.
@@ -182,6 +214,7 @@ impl Osd {
         let style: Box<dyn OsdStyle> = match chassis {
             config::OsdChassis::Multisync => Box::new(multisync::MultiSync::default()),
             config::OsdChassis::Trinitron => Box::new(trinitron::Trinitron::default()),
+            config::OsdChassis::Ceefax => Box::new(ceefax::Ceefax::default()),
         };
         Osd { state: OsdState::Down, style }
     }

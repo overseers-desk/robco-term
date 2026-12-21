@@ -187,8 +187,8 @@ pub enum ChannelDisplay {
 
 /// Which chassis the screen stands in: one of `"annunciator"` /
 /// `"slide-rule"` / `"switchboard"`, which are drawn around the tube, or
-/// `"multisync"` / `"trinitron"`, OSD chassis, which draw none and show the
-/// channels over the glass. Kebab-case matches the stored string literals exactly
+/// `"multisync"` / `"trinitron"` / `"ceefax"`, OSD chassis, which draw none
+/// and show the channels over the glass. Kebab-case matches the stored string literals exactly
 /// (`"slide-rule"`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -198,6 +198,7 @@ pub enum ChassisName {
     Switchboard,
     Multisync,
     Trinitron,
+    Ceefax,
 }
 
 /// A chassis that is drawn around the tube: the kinds the chassis crate
@@ -216,6 +217,7 @@ pub enum DrawnChassis {
 pub enum OsdChassis {
     Multisync,
     Trinitron,
+    Ceefax,
 }
 
 impl ChassisName {
@@ -226,7 +228,7 @@ impl ChassisName {
             ChassisName::Annunciator => Some(DrawnChassis::Annunciator),
             ChassisName::SlideRule => Some(DrawnChassis::SlideRule),
             ChassisName::Switchboard => Some(DrawnChassis::Switchboard),
-            ChassisName::Multisync | ChassisName::Trinitron => None,
+            ChassisName::Multisync | ChassisName::Trinitron | ChassisName::Ceefax => None,
         }
     }
 
@@ -235,6 +237,7 @@ impl ChassisName {
         match self {
             ChassisName::Multisync => Some(OsdChassis::Multisync),
             ChassisName::Trinitron => Some(OsdChassis::Trinitron),
+            ChassisName::Ceefax => Some(OsdChassis::Ceefax),
             ChassisName::Annunciator | ChassisName::SlideRule | ChassisName::Switchboard => None,
         }
     }
@@ -247,7 +250,8 @@ impl ChassisName {
             ChassisName::Annunciator
             | ChassisName::SlideRule
             | ChassisName::Switchboard
-            | ChassisName::Multisync => true,
+            | ChassisName::Multisync
+            | ChassisName::Ceefax => true,
         }
     }
 }

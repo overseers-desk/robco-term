@@ -5,7 +5,6 @@
 
 use std::time::Instant;
 
-use term::grid::char_width;
 use term::CellMetrics;
 
 use crate::bank::Page;
@@ -14,7 +13,7 @@ use crate::overlay::{hold_then_fade, NOTICE_FADE, NOTICE_HOLD};
 
 use super::glass::Glass;
 use super::picture::{Item, Picture};
-use super::{type_scale, AfterChoice, FrameCtx, OnAir, OsdState, OsdStyle, Raised};
+use super::{cut, glyphs, type_scale, AfterChoice, FrameCtx, OnAir, OsdState, OsdStyle, Raised};
 
 /// The rows of a page, where the glass holds them.
 const PAGE_ROWS: i32 = 12;
@@ -143,18 +142,9 @@ pub struct Line {
 }
 
 impl Line {
-    /// Each character that takes a cell, with the cell it starts in. A wide
-    /// character takes the next cell as well; one that takes none is left
-    /// out, there being no cell to strike it in.
+    /// [`glyphs`] of its text.
     pub fn glyphs(&self) -> impl Iterator<Item = (usize, char)> + '_ {
-        self.text
-            .chars()
-            .scan(0, |at, c| {
-                let start = *at;
-                *at += cells_of(c);
-                Some((start, c))
-            })
-            .filter(|&(_, c)| cells_of(c) > 0)
+        glyphs(&self.text)
     }
 }
 
@@ -172,24 +162,6 @@ impl Column {
     pub fn rows(&self) -> usize {
         self.lines.len() + PADDING_ROWS
     }
-}
-
-/// The cells a character takes on the grid, by [`char_width`]; a control
-/// character takes none.
-fn cells_of(c: char) -> usize {
-    char_width(c).max(0) as usize
-}
-
-/// `text` cut to at most `cells` cells. A wide character that would cross
-/// the cut goes, with whatever follows it.
-fn cut(text: &str, cells: usize) -> String {
-    let mut used = 0;
-    text.chars()
-        .take_while(|&c| {
-            used += cells_of(c);
-            used <= cells
-        })
-        .collect()
 }
 
 /// The column of `page`: each row its number, then its title cut to

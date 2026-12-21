@@ -18,6 +18,7 @@ pub const LOOK: MarkLook = MarkLook {
     color: [0.24, 1.0, 0.24, 1.0],
     number_scale: 0.1,
     clock_scale: 0.05,
+    height_ratio: 1,
     shadow: Some([0.0, 0.0, 0.0, 0.8]),
 };
 

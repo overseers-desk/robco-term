@@ -413,6 +413,7 @@ key = "/home/overseer/.ssh/id_gw"
                 ChassisName::Switchboard,
                 ChassisName::Multisync,
                 ChassisName::Trinitron,
+                ChassisName::Ceefax,
             ]
         );
     }

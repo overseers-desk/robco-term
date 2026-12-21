@@ -298,6 +298,13 @@ pub fn chassis_kits() -> Vec<ChassisSettings> {
         ChassisSettings {
             name: ChassisName::Trinitron,
             bank_font_name: "IBM_EGA_8x8".to_string(),
+            ..annunciator.clone()
+        },
+        // Unscii's 8x8, the bundled face nearest a Teletext set's
+        // blocky capitals.
+        ChassisSettings {
+            name: ChassisName::Ceefax,
+            bank_font_name: "UNSCII_8_SCALED".to_string(),
             ..annunciator
         },
     ]
@@ -323,6 +330,9 @@ pub fn chassis_description(chassis: ChassisName) -> &'static str {
         }
         ChassisName::Trinitron => {
             "An 80s Sony Trinitron TV: no chassis, the tube bare in its own moulding; Ctrl+Shift+B shows the channel number and the time in the corner, as the remote's DISPLAY button did, and choosing a channel shows its number."
+        }
+        ChassisName::Ceefax => {
+            "BBC Ceefax teletext of the 80s: no chassis, the tube bare in its own moulding; Ctrl+Shift+B raises a channel index page across the glass, its clock ticking in the header; choosing a channel shows its number in the corner."
         }
     }
 }
