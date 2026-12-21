@@ -62,8 +62,7 @@ pub struct Ceefax {
 }
 
 impl OsdStyle for Ceefax {
-    /// Twenty, or what is left of the rows a short glass holds once the
-    /// page's own are taken.
+    /// The rows left once the page's own are taken, fewer on a short glass.
     fn page_rows(&self, glass: &Glass, cell: CellMetrics) -> i32 {
         (Grid::on(glass, cell).rows - FRAME_ROWS) as i32
     }

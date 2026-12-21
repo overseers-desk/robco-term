@@ -250,9 +250,9 @@ fn parse(text: &str) -> DocumentMut {
 
 /// One kit per chassis, Annunciator first.
 ///
-/// An OSD chassis draws no frame and marks the channel on air in its own
-/// bank, so it reads only `bank_font_name` of its kit. Its other keys are the
-/// Annunciator's, there for a complete table and read by nothing.
+/// An OSD chassis draws nothing around the tube, so it reads only
+/// `bank_font_name` of its kit, the face it letters in. Its other keys are
+/// the Annunciator's, there for a complete table and read by nothing.
 pub fn chassis_kits() -> Vec<ChassisSettings> {
     let annunciator = ChassisSettings {
         name: ChassisName::Annunciator,

@@ -6,11 +6,11 @@
 //! cannot drift apart unseen.
 //!
 //! The harness is `channel_bank.rs`'s, under an OSD chassis that lists the
-//! channels: the window is 720 x 673, whose glass holds a whole page of each,
-//! the multisync's twelve slot-numbered rows and the ceefax's twenty. The key
-//! table's tests run under both ([`under_each_chassis`]); the rest under the
-//! multisync. Nothing here draws; the OSD bank's state and the pager's page
-//! are read through the surface.
+//! channels: the window is 720 x 673, whose glass holds a whole page of each
+//! (`Kit::rows`), its rows numbered as their slots. The key table's tests run
+//! under both ([`under_each_chassis`]); the rest under the multisync. Nothing
+//! here draws; the OSD bank's state and the pager's page are read through the
+//! surface.
 
 use std::time::{Duration, Instant};
 
@@ -334,7 +334,7 @@ fn every_other_key_is_held_and_after_a_choice_the_next_is_the_programs(kit: Kit)
 
 /// The window is resized while it is up: the page is measured again and
 /// turns to keep the selected slot on view. A glass 313 px tall holds five
-/// rows of Unifont at twice its 16 px, fewer than the multisync's twelve.
+/// rows of Unifont at twice its 16 px, fewer than the multisync's page.
 #[test]
 fn a_resize_while_up_keeps_the_selection_on_view() {
     let mut surface = fifteen();

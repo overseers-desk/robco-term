@@ -415,8 +415,8 @@ mod tests {
         assert_eq!(osd.selection(), Some((0, 3)));
     }
 
-    /// A chassis that only glances: raising it shows nothing of the base's,
-    /// and a choice takes it away.
+    /// A chassis that only glances and draws nothing: a choice takes it
+    /// away.
     struct Glance;
 
     impl OsdStyle for Glance {

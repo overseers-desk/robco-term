@@ -574,8 +574,8 @@ pub struct TerminalSurface {
     /// chord's slots and a press on a strip are resolved against.
     pager: BankPager,
     /// The bank raised over the glass by an OSD chassis (`crate::osd`). A
-    /// drawn chassis keeps the multisync's, never raised: its page length is
-    /// the pager's while that chassis's bank is folded.
+    /// drawn chassis keeps the multisync's, never raised: it only gives the
+    /// pager its page length while that chassis's bank is folded.
     osd: crate::osd::Osd,
     /// The OSD type's cell and the face it was measured for
     /// ([`Self::osd_cell`]).
@@ -618,8 +618,8 @@ pub struct TerminalSurface {
     /// The surface stands in the chassis its settings name: a window always,
     /// a headless surface once a test sets one. A mounted surface builds and
     /// drops [`Self::chassis`] as the name moves between a drawn chassis and
-    /// an OSD one, and raises the OSD bank while it holds none; an unmounted
-    /// one has neither.
+    /// an OSD one, and raises the OSD bank while it holds no chassis; an
+    /// unmounted one has neither.
     mounted: bool,
     /// The profile the chassis was last measured for, so a redraw can tell
     /// whether the lamp font or the chassis moved. Re-measuring reads a font
