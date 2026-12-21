@@ -532,7 +532,7 @@ fn the_chassis_bezel_is_pushed_whole_when_it_holds_the_slot() {
     assert!(cfg.chassis.shown);
     let geom = Geometry::default();
     let whole =
-        chassis::frame::frame_params(&chassis::frame_style(&cfg), &chassis::chassis_metrics(&cfg));
+        chassis::frame::frame_params(&chassis::frame_style(cfg.chassis.name.drawn().unwrap()), &chassis::chassis_metrics(cfg.chassis.name.drawn().unwrap()));
     assert_eq!(whole.len(), 31);
 
     let p = params_for(&cfg, &geom);

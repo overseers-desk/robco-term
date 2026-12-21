@@ -417,6 +417,7 @@ fn within(r: Rect, x: f64, y: f64) -> bool {
 /// its coordinates with the origin at its top-left corner. The order is the
 /// order to draw in: the plate goes down first and the rows stand on it.
 pub fn bank_pieces(
+    kind: config::DrawnChassis,
     cfg: &Config,
     chassis: &ChassisMetrics,
     display: &Display,
@@ -429,7 +430,7 @@ pub fn bank_pieces(
         return pieces;
     }
 
-    if let Some((rect, params)) = crate::chassis::plate_region(cfg.chassis.name, bank) {
+    if let Some((rect, params)) = crate::chassis::plate_region(kind, bank) {
         if rect.width > 0.0 && rect.height > 0.0 {
             pieces.push(Piece::shaded(
                 Rect::new(rect.x, rect.y, rect.width, rect.height),
@@ -441,7 +442,7 @@ pub fn bank_pieces(
 
     // The chassis's screws are drawn after its plate, so they sit on the
     // plate and under everything the bank draws.
-    pieces.extend(crate::chassis::screws(cfg.chassis.name, bank));
+    pieces.extend(crate::chassis::screws(kind, bank));
 
     if geometry.strip_width <= 0 || geometry.strip_height <= 0 {
         return pieces;
@@ -466,7 +467,7 @@ pub fn bank_pieces(
             let pager_mid = pager_rect.y + pager_rect.height / 2.0;
             let target = geometry.pointer_y(strips.current_row, first, pager_mid);
             let painting = crate::chassis::selector_track(
-                cfg.chassis.name,
+                kind,
                 plastic,
                 (track.width, track.height),
                 target,
@@ -496,7 +497,7 @@ pub fn bank_pieces(
             strip.height,
         );
         for mut piece in crate::chassis::row_furniture(
-            cfg.chassis.name,
+            kind,
             plastic,
             &row.numeral,
             (row_rect.width, row_rect.height),
@@ -529,7 +530,7 @@ pub fn bank_pieces(
     // the bank.
     if pager_rect.width > 0.0 && pager_rect.height > 0.0 {
         for mut piece in crate::chassis::pager(
-            cfg.chassis.name,
+            kind,
             plastic,
             (pager_rect.width, pager_rect.height),
             strips.page_index,
@@ -765,7 +766,7 @@ mod tests {
         let rows = chassis.geometry().rows_visible(768, chassis.pager_height()).unwrap() as usize;
         let page = BankStrips::cold_start(rows);
         let g = chassis.geometry();
-        let metrics = crate::chassis_metrics(&cfg);
+        let metrics = crate::chassis_metrics(cfg.chassis.name.drawn().unwrap());
 
         // The rectangle the hit test uses is the one the drawing used, which is
         // the whole point of sharing `strip_rect`: a press in the middle of the
@@ -804,7 +805,7 @@ mod tests {
         let cfg = Config::default();
         let chassis = Chassis::from_config(&cfg, 1024.0, 768.0);
         let bank = (chassis.layout().bank.width, chassis.layout().bank.height);
-        let pager = pager_rect(chassis.geometry(), &crate::chassis_metrics(&cfg), bank);
+        let pager = pager_rect(chassis.geometry(), &crate::chassis_metrics(cfg.chassis.name.drawn().unwrap()), bank);
         let y = pager.y + pager.height / 2.0;
         assert_eq!(chassis.pager_at(pager.x + pager.width / 6.0, y), Some(-1));
         assert_eq!(chassis.pager_at(pager.x + pager.width * 5.0 / 6.0, y), Some(1));
@@ -814,7 +815,7 @@ mod tests {
         counter.chassis.name = config::ChassisName::SlideRule;
         let slide = Chassis::from_config(&counter, 1024.0, 768.0);
         let bank = (slide.layout().bank.width, slide.layout().bank.height);
-        let rail = pager_rect(slide.geometry(), &crate::chassis_metrics(&counter), bank);
+        let rail = pager_rect(slide.geometry(), &crate::chassis_metrics(counter.chassis.name.drawn().unwrap()), bank);
         let mid = (rail.x + rail.width / 2.0, rail.y + rail.height / 2.0);
         assert_eq!(slide.pager_at(mid.0, mid.1), None);
         // Above the pager are the rows, whose press is `strip_at`'s.
@@ -839,11 +840,11 @@ mod tests {
             cfg.general.led_characters = characters;
             let chassis = Chassis::from_config(&cfg, 1400.0, 900.0);
             let bank = (chassis.layout().bank.width, chassis.layout().bank.height);
-            let pager = pager_rect(chassis.geometry(), &crate::chassis_metrics(&cfg), bank);
+            let pager = pager_rect(chassis.geometry(), &crate::chassis_metrics(cfg.chassis.name.drawn().unwrap()), bank);
             assert_eq!(pager.height, height, "{characters} characters");
 
             // Keys 40 tall, 49 in from the lane's ends.
-            let screws = crate::chassis::screws(cfg.chassis.name, bank);
+            let screws = crate::chassis::screws(cfg.chassis.name.drawn().unwrap(), bank);
             let (left, right) = (screws[2].rect, screws[3].rect);
             let key_y = pager.y + pager.height - 57.0 + 26.0;
             assert_eq!(key_y, left.y + left.height / 2.0);

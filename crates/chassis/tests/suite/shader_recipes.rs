@@ -30,8 +30,8 @@ fn casting(chassis: ChassisName, bank: f64, well: f64) -> ChassisMetalParams {
     let cfg = wearing(chassis);
     let layout = WindowLayout::new(bank + well, 1080.0, bank);
     frame::chassis_params(
-        &chassis::chassis_style(&cfg),
-        &chassis::chassis_metrics(&cfg),
+        &chassis::chassis_style(cfg.chassis.name.drawn().unwrap()),
+        &chassis::chassis_metrics(cfg.chassis.name.drawn().unwrap()),
         &layout,
     )
 }
@@ -39,7 +39,7 @@ fn casting(chassis: ChassisName, bank: f64, well: f64) -> ChassisMetalParams {
 /// The bezel's uniforms as the chain takes them.
 fn bezel(chassis: ChassisName) -> Vec<Param> {
     let cfg = wearing(chassis);
-    frame::frame_params(&chassis::frame_style(&cfg), &chassis::chassis_metrics(&cfg))
+    frame::frame_params(&chassis::frame_style(cfg.chassis.name.drawn().unwrap()), &chassis::chassis_metrics(cfg.chassis.name.drawn().unwrap()))
 }
 
 fn param(params: &[Param], name: &str) -> f32 {
@@ -238,7 +238,7 @@ fn switchboard_has_no_plate_metal_call_at_all() {
     // that omission an intentional, checked fact rather than a silent gap:
     // if a later change adds plate/rail furniture to this chassis, the module
     // gains a function and this comment goes with it.
-    assert!(chassis::chassis::plate_region(ChassisName::Switchboard, (700.0, 1080.0)).is_none());
+    assert!(chassis::chassis::plate_region(config::DrawnChassis::Switchboard, (700.0, 1080.0)).is_none());
     let cp = casting(ChassisName::Switchboard, 700.0, 1500.0);
     assert_rgb_close(cp.chassis_color, "#232830");
     assert_eq!(cp.metal.grain_amount, 0.45);

@@ -45,8 +45,8 @@ fn annunciator_chassis_metal_region_renders_as_the_oracle_predicts() {
     assert_eq!(cfg.chassis.name, config::ChassisName::Annunciator);
     let layout = WindowLayout::new(1549.0, 1080.0, 349.0);
     let params = chassis::frame::chassis_params(
-        &chassis::chassis_style(&cfg),
-        &chassis::chassis_metrics(&cfg),
+        &chassis::chassis_style(cfg.chassis.name.drawn().unwrap()),
+        &chassis::chassis_metrics(cfg.chassis.name.drawn().unwrap()),
         &layout,
     );
 

@@ -196,6 +196,27 @@ pub enum ChassisName {
     Switchboard,
 }
 
+/// A chassis that is drawn around the tube: the kinds the chassis crate
+/// holds a casting, a bezel and a bank for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DrawnChassis {
+    Annunciator,
+    SlideRule,
+    Switchboard,
+}
+
+impl ChassisName {
+    /// The drawn chassis this name stands for, or `None` for a name that
+    /// draws none.
+    pub fn drawn(self) -> Option<DrawnChassis> {
+        Some(match self {
+            ChassisName::Annunciator => DrawnChassis::Annunciator,
+            ChassisName::SlideRule => DrawnChassis::SlideRule,
+            ChassisName::Switchboard => DrawnChassis::Switchboard,
+        })
+    }
+}
+
 /// The `[chassis]` table. "The chassis the screen is mounted in": its
 /// casting, its bezel, and the way its bank marks the channel on air.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

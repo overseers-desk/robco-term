@@ -219,7 +219,7 @@ pub fn frame_size(cfg: &Config, well_width: f64, well_height: f64) -> f64 {
         return asked;
     }
 
-    let line = moulding_line(&crate::frame_style(cfg), w, h);
+    let line = moulding_line(&crate::frame_style(cfg.chassis.name.drawn().expect("a drawn chassis")), w, h);
     let radius = cfg.screen_radius_px();
     let clears = |frame_size: f64| {
         let warp = DistortionParams {

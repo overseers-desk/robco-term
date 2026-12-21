@@ -143,7 +143,7 @@ fn pager_keys(surface: &TerminalSurface) -> (PhysicalPosition<f64>, PhysicalPosi
     let bank = (chassis.layout().bank.width, chassis.layout().bank.height);
     let cfg = Config::default();
     let pager =
-        chassis::furniture::pager_rect(chassis.geometry(), &chassis::chassis_metrics(&cfg), bank);
+        chassis::furniture::pager_rect(chassis.geometry(), &chassis::chassis_metrics(cfg.chassis.name.drawn().unwrap()), bank);
     let y = pager.y + pager.height / 2.0;
     let at = |x: f64, direction: i32| {
         assert_eq!(
@@ -602,7 +602,7 @@ fn a_press_on_a_strip_opens_a_dark_slot_and_selects_an_open_one() {
 /// own chassis, in physical pixels at the harness's scale of 1.
 pub(crate) fn strip_key(surface: &TerminalSurface, row: usize) -> PhysicalPosition<f64> {
     let chassis = surface.chassis().expect("the harness gave it a chassis");
-    let metrics = chassis::chassis_metrics(&Config::default());
+    let metrics = chassis::chassis_metrics(Config::default().chassis.name.drawn().unwrap());
     let strip = chassis::furniture::strip_rect(chassis.geometry(), &metrics, row);
     PhysicalPosition::new(strip.x + strip.width / 2.0, strip.y + strip.height / 2.0)
 }

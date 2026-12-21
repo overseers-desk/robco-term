@@ -225,6 +225,8 @@ pub struct Chassis {
     display: Display,
     chassis: ChassisMetrics,
     chassis_style: ChassisStyle,
+    /// The drawn chassis this one is built as.
+    kind: config::DrawnChassis,
     geometry: BankGeometry,
     layout: WindowLayout,
     well_minimum: (i32, i32),
@@ -248,7 +250,8 @@ impl Chassis {
     /// (see the module doc on which pixel, and why it matters only on a scaled
     /// display).
     pub fn new(cfg: &Config, display: Display, width: f64, height: f64) -> Self {
-        let chassis = crate::chassis_metrics(cfg);
+        let kind = cfg.chassis.name.drawn().expect("a drawn chassis");
+        let chassis = crate::chassis_metrics(kind);
         // A starting value: the bare tube's own floor, which stands until the
         // host has resolved a font and can say what a terminal grid costs it
         // (`set_well_minimum`). The bank is fitted against it from the first
@@ -265,7 +268,8 @@ impl Chassis {
             cfg: cfg.clone(),
             display,
             chassis,
-            chassis_style: crate::chassis_style(cfg),
+            chassis_style: crate::chassis_style(kind),
+            kind,
             geometry,
             layout,
             well_minimum,
@@ -360,8 +364,9 @@ impl Chassis {
     pub fn apply_settings(&mut self, cfg: &Config, display: Display) -> u32 {
         self.cfg = cfg.clone();
         self.display = display;
-        self.chassis = crate::chassis_metrics(cfg);
-        self.chassis_style = crate::chassis_style(cfg);
+        self.kind = cfg.chassis.name.drawn().expect("a drawn chassis");
+        self.chassis = crate::chassis_metrics(self.kind);
+        self.chassis_style = crate::chassis_style(self.kind);
         self.remeasure();
         self.bank_width()
     }
@@ -587,6 +592,7 @@ impl Chassis {
         }
         let pieces: std::sync::Arc<[crate::Piece]> =
             std::sync::Arc::from(crate::furniture::bank_pieces(
+                self.kind,
                 &self.cfg,
                 &self.chassis,
                 &self.display,
@@ -692,19 +698,19 @@ impl Chassis {
 /// chassis and drawn whatever the profile's indicator law says: the law decides
 /// whether a *carriage* rides the rail, not whether the rail is cast.
 pub fn plate_region(
-    chassis: config::ChassisName,
+    chassis: config::DrawnChassis,
     chassis_size: (f64, f64),
 ) -> Option<(Rect, PlateMetalParams)> {
     let rect = match chassis {
-        config::ChassisName::Annunciator => annunciator::plate_rect(chassis_size),
-        config::ChassisName::SlideRule => slide_rule::rail_rect(chassis_size),
-        config::ChassisName::Switchboard => return None,
+        config::DrawnChassis::Annunciator => annunciator::plate_rect(chassis_size),
+        config::DrawnChassis::SlideRule => slide_rule::rail_rect(chassis_size),
+        config::DrawnChassis::Switchboard => return None,
     };
     let size_px = [rect.width as f32, rect.height as f32];
     let params = match chassis {
-        config::ChassisName::Annunciator => annunciator::plate_metal_params(size_px),
-        config::ChassisName::SlideRule => slide_rule::rail_metal_params(size_px),
-        config::ChassisName::Switchboard => unreachable!("returned above"),
+        config::DrawnChassis::Annunciator => annunciator::plate_metal_params(size_px),
+        config::DrawnChassis::SlideRule => slide_rule::rail_metal_params(size_px),
+        config::DrawnChassis::Switchboard => unreachable!("returned above"),
     };
     Some((rect, params))
 }
@@ -731,7 +737,7 @@ pub fn plate_region(
 /// a row's overhang lands under the next row's furniture exactly as a
 /// simple top-to-bottom stack puts it.
 pub fn row_furniture(
-    chassis: config::ChassisName,
+    chassis: config::DrawnChassis,
     plastic: Rgba,
     numeral: &str,
     row: (f64, f64),
@@ -751,19 +757,19 @@ pub fn row_furniture(
         }
     };
     match chassis {
-        config::ChassisName::Annunciator => one(annunciator::row_furniture(
+        config::DrawnChassis::Annunciator => one(annunciator::row_furniture(
             plastic,
             numeral,
             row,
             display_rect,
         )),
-        config::ChassisName::SlideRule => one(slide_rule::row_furniture(
+        config::DrawnChassis::SlideRule => one(slide_rule::row_furniture(
             plastic,
             numeral,
             row,
             display_rect,
         )),
-        config::ChassisName::Switchboard => {
+        config::DrawnChassis::Switchboard => {
             let (top, bottom) = (top, bottom);
             switchboard::row_furniture(plastic, numeral, row, current, glow)
                 .into_iter()
@@ -789,11 +795,11 @@ pub fn row_furniture(
 /// - The **switchboard** stands its plate four pixels proud at each end, and
 ///   the lit well's spill reaches thirteen past the well, which is itself
 ///   52 tall in a 48 band.
-fn row_overhang(chassis: config::ChassisName) -> (f64, f64) {
+fn row_overhang(chassis: config::DrawnChassis) -> (f64, f64) {
     match chassis {
-        config::ChassisName::Annunciator => (0.0, 0.0),
-        config::ChassisName::SlideRule => (0.0, 3.0),
-        config::ChassisName::Switchboard => (16.0, 16.0),
+        config::DrawnChassis::Annunciator => (0.0, 0.0),
+        config::DrawnChassis::SlideRule => (0.0, 3.0),
+        config::DrawnChassis::Switchboard => (16.0, 16.0),
     }
 }
 
@@ -806,7 +812,7 @@ fn row_overhang(chassis: config::ChassisName) -> (f64, f64) {
 /// between them, and the switchboard rivets everything onto a `plate_metal`
 /// rail. Only the annunciator's rocker is painting end to end.
 pub fn pager(
-    chassis: config::ChassisName,
+    chassis: config::DrawnChassis,
     plastic: Rgba,
     size: (f64, f64),
     page_index: i32,
@@ -814,9 +820,9 @@ pub fn pager(
     cfg: &config::Config,
 ) -> Vec<Piece> {
     match chassis {
-        config::ChassisName::Annunciator => annunciator::pager(plastic, size, page_count),
-        config::ChassisName::SlideRule => slide_rule::pager(plastic, size, page_index, page_count, cfg),
-        config::ChassisName::Switchboard => switchboard::pager(plastic, size, page_index, page_count),
+        config::DrawnChassis::Annunciator => annunciator::pager(plastic, size, page_count),
+        config::DrawnChassis::SlideRule => slide_rule::pager(plastic, size, page_index, page_count, cfg),
+        config::DrawnChassis::Switchboard => switchboard::pager(plastic, size, page_index, page_count),
     }
 }
 
@@ -827,15 +833,15 @@ pub fn pager(
 /// metrics never offer a lane, so a pointer profile on that chassis gets
 /// an empty painting rather than a track drawn from another chassis's rules.
 pub fn selector_track(
-    chassis: config::ChassisName,
+    chassis: config::DrawnChassis,
     plastic: Rgba,
     size: (f64, f64),
     target_y: f64,
 ) -> Painting {
     match chassis {
-        config::ChassisName::Annunciator => annunciator::selector_track(plastic, size, target_y),
-        config::ChassisName::SlideRule => slide_rule::selector_track(plastic, size, target_y),
-        config::ChassisName::Switchboard => Painting::new(),
+        config::DrawnChassis::Annunciator => annunciator::selector_track(plastic, size, target_y),
+        config::DrawnChassis::SlideRule => slide_rule::selector_track(plastic, size, target_y),
+        config::DrawnChassis::Switchboard => Painting::new(),
     }
 }
 
@@ -848,17 +854,17 @@ pub fn selector_track(
 /// default steel (`common::ScrewColors`'s own doc) -- what colour. The
 /// switchboard screws nothing to its casting (it has no plate to screw down),
 /// so its list is empty.
-pub fn screws(chassis: config::ChassisName, chassis_size: (f64, f64)) -> Vec<Piece> {
+pub fn screws(chassis: config::DrawnChassis, chassis_size: (f64, f64)) -> Vec<Piece> {
     match chassis {
-        config::ChassisName::Annunciator => annunciator::screw_places(chassis_size)
+        config::DrawnChassis::Annunciator => annunciator::screw_places(chassis_size)
             .into_iter()
             .map(|(rect, angle)| Piece::painted(rect, common::screw_head(rect.width, angle)))
             .collect(),
-        config::ChassisName::SlideRule => slide_rule::screw_places(chassis_size)
+        config::DrawnChassis::SlideRule => slide_rule::screw_places(chassis_size)
             .into_iter()
             .map(|(rect, angle)| Piece::painted(rect, slide_rule::bracket_screw(rect.width, angle)))
             .collect(),
-        config::ChassisName::Switchboard => Vec::new(),
+        config::DrawnChassis::Switchboard => Vec::new(),
     }
 }
 

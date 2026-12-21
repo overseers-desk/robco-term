@@ -1150,7 +1150,7 @@ fn phase_17_paging_across_banks_brings_each_one_back_to_the_channel_it_was_left_
     // label naming the key that detaches.
     surface.press_slot(2);
     assert_eq!(surface.channels().on_air(), (bank, 2));
-    let metrics = chassis::chassis_metrics(&config::Config::default());
+    let metrics = chassis::chassis_metrics(config::Config::default().chassis.name.drawn().unwrap());
     let band = chassis::furniture::strip_rect(surface.chassis().unwrap().geometry(), &metrics, 0);
     let at = winit::dpi::PhysicalPosition::new(band.x + 4.0, band.y + 4.0);
     surface.mouse_pressed(winit::event::MouseButton::Left, at, ModifiersState::empty());

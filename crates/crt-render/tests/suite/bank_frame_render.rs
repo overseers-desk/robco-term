@@ -191,7 +191,7 @@ fn every_screen_sits_inside_every_chassiss_moulding() {
             let mut cfg = Config::default();
             cfg.chassis = config::presets::chassis_kit(chassis);
             cfg.screen = screen;
-            let style = chassis::frame_style(&cfg);
+            let style = chassis::frame_style(cfg.chassis.name.drawn().unwrap());
             let [left, top, right, bottom] = style.bezel_margins;
 
             for (w, h) in wells {

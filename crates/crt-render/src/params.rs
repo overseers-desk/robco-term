@@ -330,8 +330,8 @@ impl Params {
         // defaults, which are not the shipped chassis's numbers.
         // `chassis::frame::frame_params` is the rest, and none of the five.
         if cfg.chassis.shown {
-            let bezel = chassis::frame_style(cfg);
-            let chassis = chassis::chassis_metrics(cfg);
+            let bezel = chassis::frame_style(cfg.chassis.name.drawn().expect("a drawn chassis"));
+            let chassis = chassis::chassis_metrics(cfg.chassis.name.drawn().expect("a drawn chassis"));
             values.extend(chassis::frame::frame_params(&bezel, &chassis));
         }
 

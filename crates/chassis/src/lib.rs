@@ -106,30 +106,30 @@ pub use strip::{BankStrips, StripRow};
 
 use config::Config;
 
-/// The chassis metrics the profile asks for.
-pub fn chassis_metrics(cfg: &Config) -> ChassisMetrics {
-    match cfg.chassis.name {
-        config::ChassisName::Annunciator => metrics::chassis::annunciator(),
-        config::ChassisName::SlideRule => metrics::chassis::slide_rule(),
-        config::ChassisName::Switchboard => metrics::chassis::switchboard(),
+/// The metrics of a drawn chassis.
+pub fn chassis_metrics(kind: config::DrawnChassis) -> ChassisMetrics {
+    match kind {
+        config::DrawnChassis::Annunciator => metrics::chassis::annunciator(),
+        config::DrawnChassis::SlideRule => metrics::chassis::slide_rule(),
+        config::DrawnChassis::Switchboard => metrics::chassis::switchboard(),
     }
 }
 
-/// The bezel the profile asks for.
-pub fn frame_style(cfg: &Config) -> frame::FrameStyle {
-    match cfg.chassis.name {
-        config::ChassisName::Annunciator => frame::styles::annunciator_frame(),
-        config::ChassisName::SlideRule => frame::styles::slide_rule_frame(),
-        config::ChassisName::Switchboard => frame::styles::switchboard_frame(),
+/// The bezel of a drawn chassis.
+pub fn frame_style(kind: config::DrawnChassis) -> frame::FrameStyle {
+    match kind {
+        config::DrawnChassis::Annunciator => frame::styles::annunciator_frame(),
+        config::DrawnChassis::SlideRule => frame::styles::slide_rule_frame(),
+        config::DrawnChassis::Switchboard => frame::styles::switchboard_frame(),
     }
 }
 
-/// The chassis surface the profile asks for.
-pub fn chassis_style(cfg: &Config) -> frame::ChassisStyle {
-    match cfg.chassis.name {
-        config::ChassisName::Annunciator => frame::styles::annunciator_chassis(),
-        config::ChassisName::SlideRule => frame::styles::slide_rule_chassis(),
-        config::ChassisName::Switchboard => frame::styles::switchboard_chassis(),
+/// The casting surface of a drawn chassis.
+pub fn chassis_style(kind: config::DrawnChassis) -> frame::ChassisStyle {
+    match kind {
+        config::DrawnChassis::Annunciator => frame::styles::annunciator_chassis(),
+        config::DrawnChassis::SlideRule => frame::styles::slide_rule_chassis(),
+        config::DrawnChassis::Switchboard => frame::styles::switchboard_chassis(),
     }
 }
 
@@ -248,15 +248,13 @@ mod tests {
         // values attached: a fourth chassis added to `robco-config` fails to
         // compile here rather than falling back to the amber one at run time.
         for chassis in [
-            config::ChassisName::Annunciator,
-            config::ChassisName::SlideRule,
-            config::ChassisName::Switchboard,
+            config::DrawnChassis::Annunciator,
+            config::DrawnChassis::SlideRule,
+            config::DrawnChassis::Switchboard,
         ] {
-            let mut cfg = Config::default();
-            cfg.chassis.name = chassis;
-            let m = chassis_metrics(&cfg);
-            let f = frame_style(&cfg);
-            let c = chassis_style(&cfg);
+            let m = chassis_metrics(chassis);
+            let f = frame_style(chassis);
+            let c = chassis_style(chassis);
             // A chassis that declares no measures would divide the bank by zero.
             assert!(m.min_row_height > 0, "{chassis:?} has no row height");
             assert!(m.numeral_width > 0, "{chassis:?} has no numeral column");
@@ -408,7 +406,7 @@ mod tests {
         // And the whole composition, end to end, at this crate's own
         // default window size.
         let g = BankGeometry::new(
-            &chassis_metrics(&cfg),
+            &chassis_metrics(cfg.chassis.name.drawn().unwrap()),
             &LedMetrics::default(),
             cfg.general.led_characters,
             channel_indicator(&cfg),

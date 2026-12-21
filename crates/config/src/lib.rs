@@ -35,7 +35,7 @@ pub use profile::Profile;
 pub use schema::{
     BindingsSettings, ChannelDisplay, ChannelIndicator, ChassisSettings, CritterSettings,
     CritterTiming, FontSource, GeneralSettings, KeyBinding, Rasterization, ScreenSettings,
-    SerialSettings, ChassisName, SshHost, SshSettings,
+    SerialSettings, ChassisName, DrawnChassis, SshHost, SshSettings,
 };
 
 /// Every settings table together: the shape a config file written by this
