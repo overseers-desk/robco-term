@@ -22,7 +22,7 @@ The window never goes under an 80 by 24 terminal. The floor is the room that gri
 
 ## First run
 
-Just run `robco-term`. There is no configuration to do first, and no config file exists until you write one. Right-click the glass (on a Mac, `Ctrl`+click or `Cmd`+`,`) to open the settings window; [config.md](config.md) is the file underneath it.
+Just run `robco-term`. There is no configuration to do first, and no config file exists until you write one. Use `Shift`+right-click or `Ctrl`+`Shift`+`,` (`Cmd`+`,` on macOS) to open the settings window; [config.md](config.md) is the file underneath it.
 
 ## Command line
 

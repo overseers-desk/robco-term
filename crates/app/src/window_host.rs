@@ -245,7 +245,7 @@ pub enum WindowHostEvent {
         /// least size that window opens at.
         minimum: u32,
     },
-    /// Open the settings window: a right-click on a surface's glass, or the
+    /// Open the settings window: a right-click, a key binding, or the
     /// application menu's Settings item ([`crate::menu`]).
     ///
     /// The window host answers it because the settings window is one per process,

@@ -75,12 +75,8 @@ pub enum PointerAction {
     /// first and the hotspot check follows it, so a press on a link that turns
     /// into a drag selects the link text instead of following it.
     MarkAndActivateHotSpot,
-    /// Open the companion settings application. A right press on plain glass
-    /// is the only way in from the window, so the app runs the settings
-    /// binary that ships beside it rather than doing anything to the screen.
+    /// Open Settings on a right press when the terminal owns the pointer.
     OpenSettings,
-    /// Swallow it: a right press with Shift held.
-    Ignore,
 }
 
 /// The press routing table.
@@ -94,23 +90,13 @@ pub enum PointerAction {
 /// primary selection or reports, and right opens the settings application or
 /// reports. Whichever half of each pair applies is decided by the one
 /// `marks` computation below, so a program that owns the mouse still
-/// receives every button.
+/// receives every button unless Shift overrides capture.
 pub fn on_press(
     ctx: PointerContext,
     button: Button,
     modifiers: Modifiers,
     over_hot_spot: bool,
 ) -> PointerAction {
-    // A right press with Shift held is deliberately inert: Shift is the
-    // override that takes the pointer back from the program, and a press that
-    // was made to reach the emulation should not open a window over the glass
-    // in the middle of a drag the user is holding Shift for. The unmodified
-    // right press falls through to the table, where marking glass opens the
-    // settings application.
-    if modifiers.shift && button == Button::Right {
-        return PointerAction::Ignore;
-    }
-
     let marks = ctx.marks_selection() || modifiers.shift;
     match button {
         Button::Left => {

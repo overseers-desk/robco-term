@@ -49,11 +49,9 @@ impl TerminalSurface {
         self.key_input_as(logical, logical, text, modifiers);
     }
 
-    /// [`Self::key_input`] with `chord_key`, a number-row key as the digit
-    /// it is engraved with, whatever Shift or the layout made of it (`@` on
-    /// a US layout, `"` on a Spanish one, `&` on AZERTY). The chords try
-    /// `logical` first and `chord_key` after; the picker reads `chord_key`
-    /// alone.
+    /// Try the logical key before the fallback chord key. For number-row
+    /// shortcuts the fallback is the engraved digit. For Ctrl+Shift+comma
+    /// it is the comma before Shift. The picker reads only the fallback.
     pub fn key_input_as(
         &mut self,
         chord_key: &winit::keyboard::Key,
@@ -231,8 +229,7 @@ impl TerminalSurface {
     }
 
     /// The row bound to a key press, and which of the two keys it names. A
-    /// row naming what the layout produced is asked first; the number-row
-    /// digit (`chord_key`) only when none does.
+    /// row naming what the layout produced wins over a fallback chord key.
     pub(super) fn binding<'k>(
         &self,
         chord_key: &'k winit::keyboard::Key,
@@ -312,6 +309,7 @@ impl TerminalSurface {
                 ssh: None,
             })),
             Action::CloseWindow => self.ask_window_host(WindowHostEvent::CloseWindow),
+            Action::OpenSettings => self.ask_window_host(WindowHostEvent::OpenSettings),
             Action::ScreenHeight => match logical {
                 Key::Character(c) => match c.as_bytes() {
                     [d @ b'1'..=b'4'] => self.screen_height(usize::from(d - b'0')),
@@ -417,8 +415,21 @@ pub(super) fn key_text(event: &winit::event::KeyEvent) -> Option<&str> {
     event.text_with_all_modifiers()
 }
 
+/// Prefer the typed symbol in binding lookup, but also recognise the
+/// layout's comma key when Shift turns it into e.g. '<' or ';'.
+pub(super) fn chord_key(event: &winit::event::KeyEvent, modifiers: ModifiersState) -> Key {
+    use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
+    if modifiers == (ModifiersState::CONTROL | ModifiersState::SHIFT) {
+        let base = event.key_without_modifiers();
+        if base == "," {
+            return base;
+        }
+    }
+    number_row_digit(event.physical_key).unwrap_or_else(|| event.logical_key.clone())
+}
+
 /// The digit a number-row key is engraved with, for the digit chords.
-pub(super) fn number_row_digit(physical: PhysicalKey) -> Option<Key> {
+fn number_row_digit(physical: PhysicalKey) -> Option<Key> {
     let digit = match physical {
         PhysicalKey::Code(KeyCode::Digit0) => "0",
         PhysicalKey::Code(KeyCode::Digit1) => "1",

@@ -49,12 +49,17 @@ fn a_right_press_on_plain_glass_opens_the_settings_application() {
         on_press(ctx, Button::Right, Modifiers::NONE, false),
         PointerAction::OpenSettings
     );
-    assert_eq!(
-        on_press(ctx, Button::Right, Modifiers::NONE.with_shift(), false),
-        PointerAction::Ignore,
-        "Shift is the chord a marking drag is held with, and it keeps the \
-         right press inert so no window opens over the drag"
-    );
+}
+
+#[test]
+fn shift_right_click_opens_settings_even_during_mouse_reporting() {
+    for terminal_uses_mouse in [false, true] {
+        let ctx = PointerContext { terminal_uses_mouse };
+        assert_eq!(
+            on_press(ctx, Button::Right, Modifiers::NONE.with_shift(), false),
+            PointerAction::OpenSettings
+        );
+    }
 }
 
 #[test]

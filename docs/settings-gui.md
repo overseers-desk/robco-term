@@ -1,9 +1,12 @@
 # The settings window
 
-Right-clicking the glass opens `robco-settings`, a separate program shipped
-in every official package beside `robco-term`. On macOS the same window is
-also under the application menu, at **Settings…** or `Cmd`+`,`, where a Mac
-looks for it. It is the graphical face of [the config file](config.md):
+Right-click the terminal to open Settings. If the running program takes
+mouse input, use **Shift + right-click**. The keyboard shortcut is
+`Ctrl`+`Shift`+`,` on Linux and Windows. On macOS, use `Cmd`+`,` or
+**Settings…** in the application menu.
+
+Official packages include `robco-settings`, the graphical editor for
+[the config file](config.md):
 tabs -- Screen, Chassis, Window, New channels, Critters, Serial line -- with
 sliders and pickers for every key the build reads, a marker on each value the
 file pins away from its base, and a per-row reset that unpins one.
@@ -154,10 +157,9 @@ goes there too. A launch that shows nothing has left a reason behind.
 ## How it relates to the terminal
 
 The two are separate processes with the config file between them; there is
-no other channel. The terminal spawns the app on right-click, or on the
-macOS menu's Settings item, which reaches the same spawn (a sibling binary
-first, then `$PATH`); a second is declined while one runs, whichever window
-asks.
+no other channel. All Settings shortcuts and the macOS menu use the same
+launcher. It checks for a sibling binary first, then searches `$PATH`.
+Only one settings window can run at a time.
 The app asks the terminal for the schema when it opens: `robco-term
 --dump-settings` prints the defaults, the built-in screens and the chassis
 kits with every field resolved, the enum value lists and the bundled font catalogue, with
@@ -212,8 +214,8 @@ Its version has one home, the `ROBCO_SETTINGS_VERSION` line in the entry
 script. `cargo run -p xtask -- dist --settings-binary <that file>` (and
 `deb` likewise) stages it beside `robco-term`; both refuse to package
 without it, because no official package omits the settings app. A
-self-compiled terminal without it loses only the right-click: the press
-logs one warning and the file remains yours to edit. On macOS the pair
+self-compiled terminal without it logs a warning when you request Settings.
+You can still edit the file directly. On macOS the pair
 ships inside `RobCo Terminal.app` on a disk image
 (`packaging/macos/bundle.sh`); on Windows the settings archive rides
 inside the terminal exe itself. `.github/workflows/ci.yml` proves the

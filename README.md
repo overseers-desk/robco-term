@@ -30,7 +30,7 @@ Grab the `.deb` or tarball on Linux, run the `.exe` on Windows, or open the `.dm
 
 - `Ctrl`+`Shift`+`T` opens a channel. `Ctrl`+`Shift`+`F` searches its scrollback.
 - `Ctrl`+`Shift`+`B` switches on and off the list of channels (tabs) on the left side.
-- Right-click the terminal (`Cmd`+`,` on macOS) to try themes live. You can also edit config and see changes on save. [Settings](docs/settings-gui.md) · [Custom screens](docs/config.md#your-own-screens)
+- Use `Shift`+right-click or `Ctrl`+`Shift`+`,` (`Cmd`+`,` on macOS) to try themes live. You can also edit config and see changes on save. [Settings](docs/settings-gui.md) · [Custom screens](docs/config.md#your-own-screens)
 
 [Controls](docs/controls.md) · [Configuration](docs/config.md) · [MIT license](LICENSE)
 

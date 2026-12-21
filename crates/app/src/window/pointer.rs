@@ -63,6 +63,8 @@ pub(super) struct PointerGesture {
     /// the release: a Control let go while the button is still down would
     /// otherwise send a program a right press and a left release.
     pub(super) secondary_press: bool,
+    /// Keep the release local even if Shift comes up before the button.
+    settings_press: bool,
     /// When and where the last left press landed, with the grid's
     /// `lines_evicted()` its cell is numbered under ([`rebased`]), and how
     /// many presses deep the run is: 1 a click, 2 a double, 3 a triple. A
@@ -441,9 +443,9 @@ impl TerminalSurface {
                 self.paste_from(clipboard::Target::Primary, bracketed)
             }
             PointerAction::OpenSettings => {
+                self.gesture.settings_press = true;
                 self.ask_window_host(WindowHostEvent::OpenSettings);
             }
-            PointerAction::Ignore => {}
         }
     }
 
@@ -463,6 +465,9 @@ impl TerminalSurface {
             button
         };
 
+        if button == MouseButton::Right && std::mem::take(&mut self.gesture.settings_press) {
+            return;
+        }
         if self.seam_press && button == MouseButton::Left {
             self.seam_released();
             return;

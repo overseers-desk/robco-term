@@ -193,10 +193,10 @@ selection. While the page is up it takes these keys:
 | `Alt`+`Shift`+digit | Move the channel on screen to the slot of that number |
 | `Esc`, or `Ctrl`+`Shift`+`B` | Take the page down. Nothing has changed |
 
-Every other key does nothing while it is up, the terminal's own chords
-included. Nothing reaches the program: no key, no paste, no composed text,
-and no press, drag or wheel on the glass. A selection and the find line
-stay as they were. The right button still opens the settings window. Raised
+The [Settings keyboard shortcut](#windows) and `Shift`+right-click also work
+while the OSD is up. Other keys do nothing. The OSD keeps keyboard input,
+pastes and mouse events on the glass from reaching the program.
+The selection and find line stay as they were. Raised
 over the find line, a connection's question or the destination picker's
 page, the page takes the keys ahead of them and leaves them standing, and
 they have the keys again once it is down. The page is not worked by the
@@ -261,6 +261,7 @@ glass, folded or not.
 |---|---|
 | `Ctrl`+`Shift`+`N` | New window |
 | `Ctrl`+`Shift`+`Q` | Close this window |
+| `Ctrl`+`Shift`+`,` on Linux and Windows, `Cmd`+`,` on macOS | Open Settings |
 | `F11` | Fullscreen, with or without modifiers |
 
 `F11` ignores its modifiers, so the same key works for a hand used to
@@ -300,9 +301,9 @@ stays where you left it.
 Holding `Ctrl` while you middle-click forces bracketed paste onto a program
 that did not ask for it. Hold `Ctrl`+`Alt` while you drag to select a
 rectangle instead of a run of lines, and `Ctrl` alone (`Cmd` on macOS) to
-copy a wrapped command as one unbroken run. Right-click opens the settings
-window ([docs/settings-gui.md](settings-gui.md)); a program tracking the
-mouse (vim, htop) receives the button instead, as it does the others.
+copy a wrapped command as one unbroken run. Right-click opens [Settings](settings-gui.md)
+unless a program such as Vim or htop is tracking the mouse. In that case the
+program receives the click. Use `Shift`+right-click to open Settings in either case.
 
 Which model the drag itself follows is `general.selection_model`
 ([config.md](config.md)): `konsole`, the default, points at a cell and grows

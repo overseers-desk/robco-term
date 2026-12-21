@@ -40,6 +40,7 @@ pub enum Action {
     NextPane,
     NewWindow,
     CloseWindow,
+    OpenSettings,
     ScreenHeight,
     PanUp,
     PanDown,
@@ -66,6 +67,7 @@ const ACTIONS: &[(Action, &str)] = &[
     (Action::NextPane, "next_pane"),
     (Action::NewWindow, "new_window"),
     (Action::CloseWindow, "close_window"),
+    (Action::OpenSettings, "open_settings"),
     (Action::ScreenHeight, "screen_height"),
     (Action::PanUp, "pan_up"),
     (Action::PanDown, "pan_down"),
@@ -145,6 +147,8 @@ const SHIPPED: &[(&str, &str, Action)] = &[
     ("d", "chord | shift", Action::DetachBank),
     ("n", "ctrl | shift", Action::NewWindow),
     ("q", "ctrl | shift", Action::CloseWindow),
+    #[cfg(not(target_os = "macos"))]
+    (",", "ctrl | shift", Action::OpenSettings),
     ("digit", "ctrl | shift", Action::ScreenHeight),
     ("up", "ctrl | shift", Action::PanUp),
     ("down", "ctrl | shift", Action::PanDown),
@@ -353,6 +357,22 @@ mod tests {
 
     fn character(text: &str) -> Key {
         Key::Character(text.into())
+    }
+
+    #[test]
+    fn settings_can_be_rebound_and_uses_the_native_menu_on_macos() {
+        let comma = character(",");
+        let settings = Bound::Action(Action::OpenSettings);
+        let shipped = Bindings::shipped();
+        let default = (!cfg!(target_os = "macos")).then_some(&settings);
+        assert_eq!(shipped.lookup(&comma, CTRL_SHIFT), default);
+        assert_eq!(shipped.lookup(&comma, ModifiersState::CONTROL), None);
+        let custom = Bindings::build(&[
+            row(",", "ctrl | shift", "pass", ""),
+            row("s", "ctrl | shift", "open_settings", ""),
+        ]);
+        assert_eq!(custom.lookup(&comma, CTRL_SHIFT), Some(&Bound::Pass));
+        assert_eq!(custom.lookup(&character("s"), CTRL_SHIFT), Some(&settings));
     }
 
     #[test]

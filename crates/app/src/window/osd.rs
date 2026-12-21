@@ -190,10 +190,9 @@ impl TerminalSurface {
     /// whether it is up.
     ///
     /// Its own keys come first: the arrows, `PageUp` and `PageDown` alone,
-    /// `Enter`, `Shift+Enter` and `Esc`. Then a bound row: the digit chords
-    /// and `fold_bank` run as they would with it down, and the two page
-    /// actions turn its page. Every other row, `pass` and an escape
-    /// included, is swallowed with the unbound keys.
+    /// `Enter`, `Shift+Enter` and `Esc`. The digit chords, `fold_bank` and
+    /// `open_settings` work as usual. The two page actions turn its page.
+    /// All other keys are swallowed, including `pass` and escape bindings.
     pub(super) fn osd_key(&mut self, chord_key: &Key, logical: &Key, modifiers: ModifiersState) -> bool {
         if !self.osd.is_up() {
             return false;
@@ -218,7 +217,7 @@ impl TerminalSurface {
             Key::Named(NamedKey::Escape) if plain => self.lower_osd_bank(),
             _ => match self.binding(chord_key, logical, modifiers) {
                 Some((key, Bound::Action(
-                    action @ (Action::SelectChannel | Action::StoreChannel | Action::FoldBank),
+                    action @ (Action::SelectChannel | Action::StoreChannel | Action::FoldBank | Action::OpenSettings),
                 ))) => {
                     self.run_action(action, key);
                 }
