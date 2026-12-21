@@ -21,7 +21,8 @@
 //! a `descriptions` list and a `files` list (each screen's file name, which
 //! names its picture; for a user's screen its full path) in the same order,
 //! `[chassis_descriptions]` a line for each name the settings window's
-//! Shell row offers, the shells and `OSD`, `[[fonts]]`
+//! Shell row offers, the shells and `OSD`, `[osd_kit]` the keys the OSD
+//! chassis lays over its shell's kit, `[[fonts]]`
 //! the bundled font catalogue, and `[values]` the admissible strings for
 //! each enum key.
 //!
@@ -87,8 +88,16 @@ struct Dump {
     screen_groups: Vec<ScreenGroupListing>,
     chassis_kits: Vec<ChassisSettings>,
     chassis_descriptions: std::collections::BTreeMap<String, &'static str>,
+    osd_kit: OsdKit,
     fonts: Vec<FontListing>,
     values: Values,
+}
+
+/// What `shown = false` puts over the kit its shell names, where the file
+/// does not name the key itself ([`crate::toml::resolve_bases`]).
+#[derive(Serialize)]
+struct OsdKit {
+    bank_font_name: &'static str,
 }
 
 /// The whole dump as a TOML document. `fonts` comes from the caller because
@@ -128,6 +137,7 @@ pub fn dump(fonts: Vec<FontListing>, config_dir: Option<&std::path::Path>) -> St
             })
             .chain([(crate::presets::OSD.to_string(), crate::presets::OSD_DESCRIPTION)])
             .collect(),
+        osd_kit: OsdKit { bank_font_name: crate::presets::OSD_BANK_FONT },
         fonts,
         values: Values {
             rasterization: RASTERIZATIONS.to_vec(),

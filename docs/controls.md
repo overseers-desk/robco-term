@@ -118,9 +118,10 @@ second page reads 14 to 26. These are the numbers `Alt`+digit and
 `Alt`+`Shift`+digit name with no bank drawn, whether the OSD bank is up or
 not. A page holds as many rows as the configured chassis's bank would show
 in the same window, and fewer where the glass is too short for them. The
-column is lettered in a face of its own, Unifont, which carries Japanese
-and most other scripts. Its size follows the display's scale and not the
-screen's font.
+column is lettered in the OSD chassis's bank font, `chassis.bank_font_name`
+in [config.md](config.md), and Unifont, which carries Japanese and most
+other scripts, unless set. Its size is twice the face's own pixels at the
+display's scale, and does not follow the screen's font.
 
 It comes up on the page that holds the channel on screen, with the
 selection on that channel. While it is up it takes these keys:

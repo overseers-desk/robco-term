@@ -328,7 +328,16 @@ fn temp_path_for(path: &Path) -> PathBuf {
 /// A screen name that matches none of `screens`, or no name, takes the
 /// default screen and keeps its own keys. A shell that matches no kit
 /// leaves its table to the schema default.
+///
+/// The OSD chassis (`shown = false`) lays one key over its shell's kit: a
+/// `bank_font_name` the file does not name is [`presets::OSD_BANK_FONT`].
 pub fn resolve_bases(doc: &mut DocumentMut, screens: &[ScreenSettings]) {
+    if let Some(t) = doc.get_mut("chassis").and_then(|item| item.as_table_like_mut()) {
+        let osd = t.get("shown").and_then(|item| item.as_bool()) == Some(false);
+        if osd && t.get("bank_font_name").is_none() {
+            t.insert("bank_font_name", toml_edit::value(presets::OSD_BANK_FONT));
+        }
+    }
     resolve_table(doc, "screen", "name", |name| {
         let screen = name
             .and_then(|name| screens.iter().find(|s| s.name == name).cloned())
@@ -696,13 +705,27 @@ name = \"Amdek Video 310A Reborn\"\n\
         assert_eq!(chassis_only.screen, ScreenSettings::default());
     }
 
-    /// A chassis that is not drawn keeps the kit its shell names.
+    /// A chassis that is not drawn keeps the kit its shell names, less the
+    /// bank's face, which is the OSD's.
     #[test]
     fn a_hidden_chassis_keeps_its_kit() {
         let config = resolved("[chassis]\nshown = false\nshell = \"slide-rule\"\n");
         let mut expected = presets::chassis_kit(Shell::SlideRule);
         expected.shown = false;
+        expected.bank_font_name = presets::OSD_BANK_FONT.to_string();
         assert_eq!(config.chassis, expected);
+    }
+
+    /// The OSD's face is a default the file may override, with or without a
+    /// shell named.
+    #[test]
+    fn the_osd_letters_its_bank_in_unifont_unless_the_file_names_a_face() {
+        let bare = resolved("[chassis]\nshown = false\n");
+        assert_eq!(bare.chassis.bank_font_name, presets::OSD_BANK_FONT);
+        let named = resolved("[chassis]\nshown = false\nbank_font_name = \"TERMINESS_SCALED\"\n");
+        assert_eq!(named.chassis.bank_font_name, "TERMINESS_SCALED");
+        let drawn = resolved("[chassis]\nshell = \"switchboard\"\n");
+        assert_eq!(drawn.chassis.bank_font_name, "DEPARTURE_MONO_SCALED");
     }
 
     /// A name that is no built-in screen -- one the user made up -- resolves

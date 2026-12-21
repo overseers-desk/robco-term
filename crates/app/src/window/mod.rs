@@ -1725,7 +1725,7 @@ impl TerminalSurface {
     /// takes the cap alone. `None` on the pre-load beat, as
     /// [`Chassis::standing_rows`] gives it.
     fn unshown_rows(&self, height: i32) -> Option<i32> {
-        let row_height = crate::osd::row_height(self.well.scale_factor());
+        let row_height = crate::osd::row_height(self.osd_face(), self.well.scale_factor());
         let held = crate::osd::rows_held(self.well.height, row_height);
         match self.chassis.as_ref() {
             Some(chassis) => chassis.standing_rows(height).map(|rows| rows.min(held)),
@@ -1949,6 +1949,7 @@ impl TerminalSurface {
             .flat_map(|line| line.text.chars())
             .collect();
         let scale = crate::osd::type_scale(self.well.scale_factor());
+        let osd_face = self.osd_face();
 
         let Some(gpu) = self.gpu.as_mut() else { return };
         let Some(mut frame) = gpu.acquire() else {
@@ -1980,6 +1981,7 @@ impl TerminalSurface {
                             &mut glass.osd_type,
                             &gpu.device,
                             &gpu.queue,
+                            osd_face,
                             &osd_chars,
                         )?;
                         Some(crate::chrome::BankOsd {
@@ -2236,6 +2238,7 @@ impl TerminalSurface {
                 &mut glass.osd_type,
                 &gpu.device,
                 &gpu.queue,
+                osd_face,
                 &osd_chars,
             )?;
             Some(crate::chrome::BankOsd {

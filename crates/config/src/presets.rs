@@ -306,6 +306,12 @@ pub fn shell_description(shell: Shell) -> &'static str {
 /// chassis drawn, and the bank raised over the glass as the OSD bank.
 pub const OSD: &str = "OSD";
 
+/// The face the OSD chassis letters its bank in where the file names none:
+/// Unifont, a 16-pixel bitmap that carries Japanese among much else, with
+/// `UNIFONT_UPPER` behind it as the catalogue chains them. It stands over the
+/// `bank_font_name` of the kit the hidden shell names ([`crate::toml::resolve_bases`]).
+pub const OSD_BANK_FONT: &str = "UNIFONT";
+
 /// What the settings window says of the OSD. `Ctrl+Shift+B` is the shipped
 /// `fold_bank` chord on every platform.
 pub const OSD_DESCRIPTION: &str = "Ctrl+Shift+B to see OSD menu";

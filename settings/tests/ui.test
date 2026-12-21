@@ -876,7 +876,7 @@ test shell-9.2 {under the Shell row, the chosen chassis's description in a frame
         [expr {[winfo height $about.text] >= [winfo reqheight $about.text]}]
 } -cleanup {destroy .t92a} -result {{annunciator slide-rule switchboard OSD} {{annunciator 1} {OSD 1} {switchboard 1}} TLabelframe {Ctrl+Shift+B to see OSD menu} 1 1}
 
-test shell-9.4 {under OSD the drawn bank's rows are greyed and LED characters, which the OSD bank cuts to, is not} -constraints {tk realBinary} -body {
+test shell-9.4 {under OSD the drawn bank's rows are greyed and LED characters and Bank font, which the OSD bank cuts to and letters in, are not} -constraints {tk realBinary} -body {
     sf_init ""
     sf_reset_state
     sf_build_pages .t94
@@ -885,7 +885,7 @@ test shell-9.4 {under OSD the drawn bank's rows are greyed and LED characters, w
         chassis.bank_font_name general.led_characters} {
         [dict get $::rcsettings::ui::form::Rows $id control] instate disabled
     }
-} -cleanup {destroy .t94} -result {1 1 1 0}
+} -cleanup {destroy .t94} -result {1 1 0 0}
 
 test screen-9.3 {choosing a screen leaves the chassis as it stands} -constraints {tk realBinary} -body {
     sf_init "\[chassis\]\nshell = \"slide-rule\"\nframe_color = \"#123456\"\n"

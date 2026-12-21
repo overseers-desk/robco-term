@@ -143,15 +143,22 @@ pub fn chassis_style(cfg: &Config) -> frame::ChassisStyle {
 /// with no font stack at all; this is where a *profile* becomes such a value,
 /// so a host does not have to know which of the two kits reads the user's lamp
 /// font and which carries its own.
+///
+/// Under the OSD chassis `bank_font_name` is the OSD bank's face, and the
+/// bank that is not drawn is measured in its shell's kit face instead, so a
+/// page holds as many rows with the chassis off as with it on.
 pub fn display_kit(cfg: &Config) -> Display {
     let source = font_source(cfg);
+    let kit_face;
+    let face = if cfg.chassis.shown {
+        &cfg.chassis.bank_font_name
+    } else {
+        kit_face = config::presets::chassis_kit(cfg.chassis.shell).bank_font_name;
+        &kit_face
+    };
     match cfg.chassis.channel_display {
-        config::ChannelDisplay::Led => {
-            Display::Led(led_metrics(&cfg.chassis.bank_font_name, source))
-        }
-        config::ChannelDisplay::Tape => {
-            Display::Tape(tape_metrics(&cfg.chassis.bank_font_name, source))
-        }
+        config::ChannelDisplay::Led => Display::Led(led_metrics(face, source)),
+        config::ChannelDisplay::Tape => Display::Tape(tape_metrics(face, source)),
     }
 }
 
@@ -307,6 +314,13 @@ mod tests {
         let mut tape_cfg = cfg.clone();
         tape_cfg.chassis = switchboard;
         assert_eq!(display_kit(&tape_cfg), Display::Tape(tape));
+
+        // With the chassis off the face is the OSD's, and the bank not drawn
+        // is still measured in its kit's.
+        let mut osd_cfg = tape_cfg.clone();
+        osd_cfg.chassis.shown = false;
+        osd_cfg.chassis.bank_font_name = config::presets::OSD_BANK_FONT.to_string();
+        assert_eq!(display_kit(&osd_cfg), Display::Tape(tape));
     }
 
     #[test]

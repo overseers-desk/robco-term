@@ -294,7 +294,7 @@ is on air.
 | `screen_radius` | `0.2` | Corner radius of that bezel, `4` to `120` pixels across the range. |
 | `frame_color` | `"#001735"` | Bezel colour. |
 | `frame_shininess` | `0.3` | How hard the bezel's highlight is. |
-| `bank_font_name` | `"COZETTE_SCALED"` | The face this chassis letters its channel bank in. Each chassis carries its own: the lamp chassis letter their strips in Cozette, and `Switchboard` stamps its tape in Departure Mono. A name matching no bundled face falls back to the kit's own. Bundled faces are listed under `[screen]`'s `font_name`. |
+| `bank_font_name` | `"COZETTE_SCALED"` | The face this chassis letters its channel bank in. Each chassis carries its own: the lamp chassis letter their strips in Cozette, `Switchboard` stamps its tape in Departure Mono, and the OSD (`shown = false`) letters the OSD bank's column in `UNIFONT`, whatever `shell` names. A name matching no bundled face falls back to the kit's own, or to `UNIFONT` under the OSD. Bundled faces are listed under `[screen]`'s `font_name`. |
 
 The shells differ in more than colour: each has its own furniture, and
 each comes with the indicator, display style, bezel and bank face it was

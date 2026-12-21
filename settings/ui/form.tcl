@@ -189,10 +189,11 @@ namespace eval ::rcsettings::ui::form {
     # The order rows were built in, per tab, so a repaint follows the page.
     variable Order [dict create]
     # The rows that describe the drawn bank, which has nothing to describe
-    # under the OSD chassis. LED characters is not one: the OSD bank cuts
-    # its titles to it too.
+    # under the OSD chassis. LED characters and Bank font are not among
+    # them: the OSD bank cuts its titles to the one and letters them in the
+    # other.
     variable BankRows {
-        chassis.channel_indicator chassis.channel_display chassis.bank_font_name
+        chassis.channel_indicator chassis.channel_display
     }
 
     # The screen picker's frame, and the name its radio buttons share.

@@ -217,7 +217,9 @@ pub struct ChassisSettings {
     ///
     /// A name matching no bundled face falls back to the kit's own: the lamp
     /// strip's shipped face, or the tape's, depending on which display the
-    /// chassis carries.
+    /// chassis carries. Under the OSD chassis (`shown = false`) it is the
+    /// OSD bank's face, [`crate::presets::OSD_BANK_FONT`] unless the file
+    /// names one, and that face is its fallback.
     pub bank_font_name: String,
 }
 

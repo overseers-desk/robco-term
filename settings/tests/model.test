@@ -285,6 +285,18 @@ test shell-7.3 {OSD takes the chassis away and keeps its table} -constraints rea
         [::rcsettings::model::effective chassis frame_color]
 } -result {OSD switchboard #123456}
 
+test shell-7.4 {the OSD letters its bank in Unifont unless the file names a face} -constraints realBinary -setup {
+    with_config "\[chassis\]\nshell = \"switchboard\"\n"
+} -body {
+    set drawn [::rcsettings::model::effective chassis bank_font_name]
+    ::rcsettings::model::set_shell OSD
+    set osd [::rcsettings::model::effective chassis bank_font_name]
+    ::rcsettings::model::set_value chassis bank_font_name TERMINESS_SCALED
+    set named [::rcsettings::model::effective chassis bank_font_name]
+    ::rcsettings::model::set_value chassis bank_font_name UNIFONT
+    list $drawn $osd $named [::rcsettings::model::pinned chassis bank_font_name]
+} -result {DEPARTURE_MONO_SCALED UNIFONT TERMINESS_SCALED 0}
+
 # The rows as the tab draws them: the host of each, and which one the
 # file's `default` puts the check on.
 proc ssh_view {} {
