@@ -174,6 +174,15 @@ pub struct FrameCtx<'a> {
     /// The cells a title is cut to, `general.led_characters`.
     pub title_cells: usize,
     pub on_air: OnAir,
+    /// The digits of a channel number typed and waiting to settle
+    /// ([`crate::chord::ChordInput::digits`]), shown by [`pending_text`].
+    pub pending: Option<&'a str>,
+}
+
+/// How a chassis shows a number still being typed: its digits and a dash
+/// for the digit that may follow, `1-`.
+pub fn pending_text(digits: &str) -> String {
+    format!("{digits}-")
 }
 
 /// One OSD chassis's half of the OSD, its hooks named after what happened.

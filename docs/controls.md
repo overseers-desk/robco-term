@@ -121,7 +121,8 @@ Each row is a slot: its number, then its channel's title, cut to
 shows its number alone. The channel on screen is set brighter than the
 other rows. A border round one row marks the selection. A tmux or SSH
 bank's title row heads each of its pages. The foot reads the page on view
-and the page count, counted across every bank.
+and the page count, counted across every bank, and a number being typed
+shows at its left, `1-`, set brighter.
 
 A page holds as many rows as the glass fits, so a taller window shows more
 of the bank at once. The column is lettered in Unifont, which carries
@@ -143,7 +144,9 @@ title, cut to `general.led_characters` cells or to the page's width: the
 channel on screen in yellow, the selection on a blue bar, and a tmux or
 SSH bank's title in cyan heading each of its pages. The Fastext row at the
 foot names the keys in their colours: red Prev (`PageUp`), green Next
-(`PageDown`), yellow Enter, cyan Exit (`Esc`).
+(`PageDown`), yellow Enter, cyan Exit (`Esc`). A number being typed takes
+the header's page number, ` P1-   CEEFAX 100`, where a Teletext set showed
+the digits of a page asked for.
 
 A page holds 20 slots. On a glass too short for 25 rows the page keeps its
 header, title and Fastext row and holds as many slots as are left. It is
@@ -163,7 +166,8 @@ page's slots, each its number and its channel's title, cut to
 `general.led_characters` cells or to what the glass holds across: the
 channel on screen brighter and marked `►`, the selection on a green bar,
 and a tmux or SSH bank's title heading each of its pages. The foot reads
-the page on view and the page count, counted across every bank.
+the page on view and the page count, counted across every bank. A number
+being typed stands in the clock's place, `1-`, brighter.
 
 A page holds as many slots as the glass fits rows, so a taller window
 lists more at once. The face is magnified three times at the display's
@@ -189,9 +193,15 @@ selection. While the page is up it takes these keys:
 | `PageUp` / `PageDown`, alone or with `Alt` | Turn the page, and move the selection a page with it. Turning past a bank's last page, or back past its first, brings the neighbouring bank on view, with the selection on the channel that bank last showed |
 | `Enter` | Bring the selected channel to the screen. On an empty slot, start a channel in it, as pressing an empty slot does |
 | `Shift`+`Enter` | Move the channel on screen to the selected slot. An occupied slot swaps the two |
+| A digit | Type a channel's number, as on a TV's remote. The page shows the digit with a dash, `1-`, while a second may follow. A second digit brings the channel of the two at once; so does the first after a pause, or at once when no longer number could begin with it. `0` alone means 10 |
 | `Alt`+digit | Bring the channel of that number to the screen, whichever page is on view |
 | `Alt`+`Shift`+digit | Move the channel on screen to the slot of that number |
-| `Esc`, or `Ctrl`+`Shift`+`B` | Take the page down. Nothing has changed |
+| `Esc`, or `Ctrl`+`Shift`+`B` | Take the page down. Nothing has changed. While a number is being typed, `Esc` lets the number go instead and the page stays up |
+
+A typed number names a slot on the bank on view, as `Alt`+digit does, and
+waits the same pause. While it is being typed, `Enter` brings it at once
+rather than the selected row, and any key but a digit, `Esc` aside, lets
+it go and then does what it does.
 
 The [Settings keyboard shortcut](#windows) and `Shift`+right-click also work
 while the OSD is up. Other keys do nothing. The OSD keeps keyboard input,
@@ -207,15 +217,16 @@ stays until a choice is made, also when the page on view belongs to
 another bank, so `Esc` leaves everything as it was. A drawn bank switches
 banks the moment it pages onto one; the page waits for `Enter`.
 
-`Enter`, `Shift`+`Enter` and the two digit chords are choices, and `Enter`
-on the channel already on screen counts as one. When a choice lands, the
-glass shows what was chosen and the next key is the program's; what the
-chassis shows after it is under [After a choice](#after-a-choice).
+`Enter`, `Shift`+`Enter`, a typed number and the two digit chords are
+choices, and `Enter` on the channel already on screen counts as one. When
+a choice lands, the glass shows what was chosen and the next key is the
+program's; what the chassis shows after it is under
+[After a choice](#after-a-choice).
 
-A choice that cannot land leaves the page up as it was. `Alt`+digit cannot
-land on a number with no channel. `Shift`+`Enter` and `Alt`+`Shift`+digit
-cannot land on another bank's page, because a channel does not leave its
-bank.
+A choice that cannot land leaves the page up as it was. A typed number and
+`Alt`+digit cannot land on a number with no channel. `Shift`+`Enter` and
+`Alt`+`Shift`+digit cannot land on another bank's page, because a channel
+does not leave its bank.
 
 The page follows the channels while it is up: one that opens, exits or
 takes a new title shows there at once. A resized window measures the page
@@ -248,6 +259,11 @@ page. A step of `Ctrl`+`PageUp` / `PageDown` that finds no other channel
 to go to shows nothing, nor does one made with the page up. A channel
 exiting, a tmux event or anything else that changes the channel on screen
 shows nothing.
+
+With the page down, while `Alt`+digit or `Alt`+`Shift`+digit waits for a
+second digit, the `ceefax` and the `trinitron` show the digit typed in the
+corner, `1-`, which becomes the channel's number when the chord lands and
+goes if it cannot. The `multisync` shows nothing.
 
 Only the user raises anything here; the terminal never does so of its own
 accord. All of it is drawn over the glass and never into the grid, so a

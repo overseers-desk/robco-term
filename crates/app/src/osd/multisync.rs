@@ -13,7 +13,7 @@ use crate::overlay::{hold_then_fade, NOTICE_FADE, NOTICE_HOLD};
 
 use super::glass::Glass;
 use super::picture::{Item, Picture};
-use super::{cut, glyphs, type_scale, AfterChoice, FrameCtx, OnAir, OsdState, OsdStyle};
+use super::{cut, glyphs, pending_text, type_scale, AfterChoice, FrameCtx, OnAir, OsdState, OsdStyle};
 
 /// The multisync's half of the OSD.
 #[derive(Debug, Default)]
@@ -41,7 +41,8 @@ impl OsdStyle for MultiSync {
 
     fn frame(&self, state: &OsdState, ctx: &FrameCtx) -> Option<Picture> {
         let (held, rest) = strengths(state, ctx.now)?;
-        let column = column(ctx.page, ctx.selection, ctx.title_cells);
+        let pending = ctx.pending.filter(|_| state.is_up());
+        let column = column(ctx.page, ctx.selection, ctx.title_cells, pending);
         Some(column_picture(
             &column,
             ctx.glass,
@@ -163,15 +164,18 @@ impl Column {
 /// `title_cells` cells (`general.led_characters`, the measure a strip's
 /// window cuts to), the channel on screen strong, a border round
 /// `selection` where this page holds it, and the foot reading the page and
-/// the page count.
+/// the page count, and at its left a number being typed, `pending`, the foot
+/// then strong.
 ///
 /// `page` is [`crate::bank::BankPager::page`], the value a drawn bank's
 /// strips are built from too, and the window builds it afresh on every
 /// frame: a title the model takes is in the next column as it is in the
 /// next strip.
-pub fn column(page: &Page, selection: Option<(BankId, u32)>, title_cells: usize) -> Column {
-    let foot = format!("{}/{}", page.index + 1, page.count);
-    let width = (NUMBER_CELLS + GAP_CELLS + title_cells).max(foot.len());
+pub fn column(page: &Page, selection: Option<(BankId, u32)>, title_cells: usize, pending: Option<&str>) -> Column {
+    let count = format!("{}/{}", page.index + 1, page.count);
+    let typed = pending.map(pending_text).unwrap_or_default();
+    let foot_cells = if typed.is_empty() { count.len() } else { typed.len() + 1 + count.len() };
+    let width = (NUMBER_CELLS + GAP_CELLS + title_cells).max(foot_cells);
     let band = page.band.iter().map(|band| Line {
         text: cut(band, width),
         strong: true,
@@ -193,8 +197,8 @@ pub fn column(page: &Page, selection: Option<(BankId, u32)>, title_cells: usize)
         }
     });
     let foot = Line {
-        text: format!("{foot:>width$}"),
-        strong: false,
+        text: format!("{typed}{count:>w$}", w = width - typed.len()),
+        strong: pending.is_some(),
         on_screen: false,
         selected: false,
     };
@@ -312,6 +316,24 @@ mod tests {
         (set, pager)
     }
 
+    /// A flat glass 800 px wide and `height` tall.
+    fn glass(height: f64) -> Glass {
+        Glass {
+            left: 0.0,
+            params: term::DistortionParams {
+                width: 800.0,
+                height,
+                frame_size: 0.0,
+                screen_curvature: 0.0,
+                screen_curvature_size: 0.6,
+                normalized_screen_scale: 1.0,
+                total_width: 800.0,
+                total_height: height,
+            },
+            scale_factor: 1.0,
+        }
+    }
+
     #[test]
     fn a_glass_holds_its_rows_less_four_and_never_less_than_one() {
         assert_eq!(rows_held(29 * 32, 32), 25);
@@ -359,7 +381,7 @@ mod tests {
             index: 0,
             count: 2,
         };
-        let column = column(&page, Some((0, 15)), 12);
+        let column = column(&page, Some((0, 15)), 12, None);
         assert_eq!(column.width, 16);
         assert_eq!(
             texts(&column),
@@ -371,10 +393,42 @@ mod tests {
         assert_eq!(selected, [false, false, false, true, false]);
         assert_eq!(column.rows(), 6, "five lines and the padding");
 
-        let elsewhere = super::column(&page, Some((1, 15)), 12);
+        let elsewhere = super::column(&page, Some((1, 15)), 12, None);
         assert!(elsewhere.lines.iter().all(|line| !line.selected), "another bank's slot");
-        let staying = super::column(&page, None, 12);
+        let staying = super::column(&page, None, 12, None);
         assert!(staying.lines.iter().all(|line| !line.selected), "no border in the stay");
+    }
+
+    /// A number being typed stands at the foot's left, the page count still
+    /// at its right, and the foot strong while it waits.
+    #[test]
+    fn a_number_being_typed_shows_at_the_foot() {
+        let page = Page { bank: 0, rows: vec![row(1, "vim", true)], band: None, index: 0, count: 2 };
+        let column = column(&page, Some((0, 1)), 12, Some("1"));
+        let foot = column.lines.last().unwrap();
+        assert_eq!(foot.text, "1-           1/2");
+        assert!(foot.strong);
+        assert_eq!(column.width, 16, "the column keeps its width");
+
+        let at = Instant::now();
+        let (glass, cell) = (glass(900.0), CellMetrics { width: 8, height: 16, baseline: 14 });
+        let shown = |state: &OsdState| {
+            let ctx = FrameCtx {
+                now: at,
+                wall: chrono::NaiveDateTime::default(),
+                page: &page,
+                selection: state.selection(),
+                glass: &glass,
+                cell,
+                title_cells: 12,
+                on_air: OnAir { bank: 0, slot: 1 },
+                pending: Some("1"),
+            };
+            MultiSync::default().frame(state, &ctx).map(|picture| picture.chars().collect::<String>())
+        };
+        assert!(shown(&OsdState::Up { bank: 0, slot: 1 }).unwrap().contains("1-"));
+        assert!(!shown(&OsdState::After { since: at }).unwrap().contains("1-"), "not in the stay");
+        assert_eq!(shown(&OsdState::Down), None, "nothing with the column down");
     }
 
     /// A tmux or SSH bank's band heads its page, strong and never selected.
@@ -387,7 +441,7 @@ mod tests {
             index: 2,
             count: 3,
         };
-        let column = column(&page, Some((3, 1)), 12);
+        let column = column(&page, Some((3, 1)), 12, None);
         assert_eq!(texts(&column), ["tmux one", " 1  top", "             3/3"]);
         assert!(column.lines[0].strong && !column.lines[0].selected);
         assert!(column.lines[1].selected);
@@ -404,7 +458,7 @@ mod tests {
             index: 0,
             count: 1,
         };
-        let column = column(&page, None, 5);
+        let column = column(&page, None, 5, None);
         assert_eq!(texts(&column)[..2], [" 1  日本", " 2  abcde"]);
         let glyphs: Vec<(usize, char)> = column.lines[0].glyphs().collect();
         assert_eq!(glyphs, [(0, ' '), (1, '1'), (2, ' '), (3, ' '), (4, '日'), (6, '本')]);
@@ -425,7 +479,7 @@ mod tests {
                 index: 0,
                 count: 1,
             };
-            let column = column(&page, None, 12);
+            let column = column(&page, None, 12, None);
             let taken = (column.rows() + 2 * MARGIN_ROWS) as u32 * line;
             assert!(taken <= height && height - taken < line, "{height} pixels");
         }
@@ -441,11 +495,11 @@ mod tests {
         let osd = OsdState::Up { bank: 0, slot: 3 };
         set.set_title(0, 3, "vim");
         let page = pager.page(&set);
-        assert!(texts(&column(&page, osd.selection(), 12)).contains(&" 3  vim"));
+        assert!(texts(&column(&page, osd.selection(), 12, None)).contains(&" 3  vim"));
 
         set.set_title(0, 3, "htop");
         let page = pager.page(&set);
-        let lines = column(&page, osd.selection(), 12);
+        let lines = column(&page, osd.selection(), 12, None);
         assert!(texts(&lines).contains(&" 3  htop"), "{:?}", texts(&lines));
         assert!(lines.lines.iter().any(|line| line.selected && line.text == " 3  htop"));
     }
@@ -453,20 +507,6 @@ mod tests {
     /// The page is as many rows as the glass holds, however tall.
     #[test]
     fn a_page_is_what_the_glass_holds() {
-        let glass = |height: f64| Glass {
-            left: 0.0,
-            params: term::DistortionParams {
-                width: 800.0,
-                height,
-                frame_size: 0.0,
-                screen_curvature: 0.0,
-                screen_curvature_size: 0.6,
-                normalized_screen_scale: 1.0,
-                total_width: 800.0,
-                total_height: height,
-            },
-            scale_factor: 1.0,
-        };
         let unifont = CellMetrics { width: 8, height: 16, baseline: 14 };
         let osd = MultiSync::default();
         assert_eq!(osd.page_rows(&glass(900.0), unifont), 24);

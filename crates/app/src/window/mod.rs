@@ -2710,12 +2710,7 @@ impl Surface for TerminalSurface {
             .rows_mut()
             .filter_map(|row| row.session.sync_deadline())
             .fold(poll, Instant::min);
-        // The chord's own 900 ms, which nothing else would wake for: a chord
-        // typed and then left alone has to commit on its own.
-        if let Some(chord) = self.chord.tick(now) {
-            self.apply_chord(Some(chord));
-        }
-        if let Some(deadline) = self.chord.deadline() {
+        if let Some(deadline) = self.chord_wake(now) {
             wake_at = wake_at.min(deadline);
         }
 

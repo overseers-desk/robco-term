@@ -8,7 +8,8 @@
 //! its picture is laid out on.
 //!
 //! Fields touched: `osd`, the OSD; `osd_cell`, its type's cell; `pager`,
-//! which a page key turns;
+//! which a page key turns; `chord`, which a bare digit feeds and whose
+//! waiting digits the picture shows;
 //! `output_pending`, set by each change so a frame shows it; and through the
 //! shared lookup, `bindings`, whose rows the OSD bank reads to find the digit
 //! chords, the page actions and `fold_bank`.
@@ -149,6 +150,7 @@ impl TerminalSurface {
             cell,
             title_cells: title_cells.max(0) as usize,
             on_air: OnAir::of(&self.channels),
+            pending: self.chord.digits(),
         })
     }
 
@@ -156,6 +158,22 @@ impl TerminalSurface {
     pub fn osd_shown_at(&mut self, now: Instant) -> bool {
         let cell = self.osd_cell();
         self.osd_picture(now, cell).is_some()
+    }
+
+    /// Each line of type the OSD puts on the glass at `now`, for a test.
+    pub fn osd_lines_at(&mut self, now: Instant) -> Vec<String> {
+        let cell = self.osd_cell();
+        let Some(picture) = self.osd_picture(now, cell) else {
+            return Vec::new();
+        };
+        picture
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                crate::osd::Item::Text { glyphs, .. } => Some(glyphs.iter().map(|&(_, c)| c).collect()),
+                crate::osd::Item::Plate { .. } => None,
+            })
+            .collect()
     }
 
     /// The OSD's state, for a test.
@@ -189,10 +207,16 @@ impl TerminalSurface {
     /// none reaches the program. Answers whether it took the key, which is
     /// whether it is up.
     ///
-    /// Its own keys come first: the arrows, `PageUp` and `PageDown` alone,
-    /// `Enter`, `Shift+Enter` and `Esc`. The digit chords, `fold_bank` and
-    /// `open_settings` work as usual. The two page actions turn its page.
-    /// All other keys are swallowed, including `pass` and escape bindings.
+    /// Its own keys come first: a bare digit, the arrows, `PageUp` and
+    /// `PageDown` alone, `Enter`, `Shift+Enter` and `Esc`. The digit chords,
+    /// `fold_bank` and `open_settings` work as usual. The two page actions
+    /// turn its page. All other keys are swallowed, including `pass` and
+    /// escape bindings.
+    ///
+    /// A bare digit feeds the chord as `Alt+digit` does, the digits waiting
+    /// shown on the page. While they wait, `Enter` commits them and `Esc`
+    /// lets them go, the page staying up; any other key but a digit or a
+    /// modifier alone lets them go and then does what it does.
     pub(super) fn osd_key(&mut self, chord_key: &Key, logical: &Key, modifiers: ModifiersState) -> bool {
         if !self.osd.is_up() {
             return false;
@@ -204,6 +228,33 @@ impl TerminalSurface {
             return false;
         };
         let plain = modifiers.is_empty();
+        if let Some(digit) = bare_digit(chord_key).filter(|_| plain) {
+            self.feed_chord(digit, false);
+            return true;
+        }
+        // A modifier pressed on its own is a hand on its way to a chord, and
+        // leaves a number being typed alone.
+        if matches!(
+            logical,
+            Key::Named(NamedKey::Shift | NamedKey::Control | NamedKey::Alt | NamedKey::AltGraph | NamedKey::Super | NamedKey::Meta)
+        ) {
+            return true;
+        }
+        let bound = self.binding(chord_key, logical, modifiers);
+        let digit_chord = matches!(bound, Some((_, Bound::Action(Action::SelectChannel | Action::StoreChannel))));
+        if self.chord.is_pending() && !digit_chord {
+            match logical {
+                Key::Named(NamedKey::Enter) if plain => {
+                    self.commit_chord();
+                    return true;
+                }
+                Key::Named(NamedKey::Escape) if plain => {
+                    self.cancel_chord();
+                    return true;
+                }
+                _ => self.cancel_chord(),
+            }
+        }
         match logical {
             Key::Named(NamedKey::ArrowUp) if plain => self.osd_row(-1),
             Key::Named(NamedKey::ArrowDown) if plain => self.osd_row(1),
@@ -215,7 +266,7 @@ impl TerminalSurface {
                 self.channel_changed();
             }
             Key::Named(NamedKey::Escape) if plain => self.lower_osd_bank(),
-            _ => match self.binding(chord_key, logical, modifiers) {
+            _ => match bound {
                 Some((key, Bound::Action(
                     action @ (Action::SelectChannel | Action::StoreChannel | Action::FoldBank | Action::OpenSettings),
                 ))) => {
@@ -242,5 +293,16 @@ impl TerminalSurface {
         self.osd.turn_page(direction, &mut self.pager, &self.channels);
         self.settle_bank();
         self.output_pending = true;
+    }
+}
+
+/// The digit a key types, `0` to `9`, as the digit chords read it.
+fn bare_digit(chord_key: &Key) -> Option<u8> {
+    match chord_key {
+        Key::Character(c) => match c.as_bytes() {
+            &[digit] if digit.is_ascii_digit() => Some(digit),
+            _ => None,
+        },
+        _ => None,
     }
 }

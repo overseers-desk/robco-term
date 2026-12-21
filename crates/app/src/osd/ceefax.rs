@@ -15,9 +15,9 @@ use crate::channels::BankId;
 
 use super::glass::Glass;
 use super::clock::{ClockFormat, ClockTurns};
-use super::mark::{ChannelMark, MarkLook};
+use super::mark::{pending_picture, ChannelMark, MarkLook};
 use super::picture::{Item, Picture};
-use super::{cut, glyphs, AfterChoice, FrameCtx, OnAir, OsdState, OsdStyle};
+use super::{cut, glyphs, pending_text, AfterChoice, FrameCtx, OnAir, OsdState, OsdStyle};
 
 /// The Teletext page's columns and rows.
 pub const COLUMNS: usize = 40;
@@ -87,6 +87,9 @@ impl OsdStyle for Ceefax {
         if state.is_up() {
             return Some(page_picture(ctx));
         }
+        if let Some(digits) = ctx.pending {
+            return pending_picture(digits, ctx, &LOOK);
+        }
         self.mark?.picture(ctx, &LOOK)
     }
 
@@ -107,16 +110,25 @@ impl OsdStyle for Ceefax {
 }
 
 /// The header row at `wall`, 40 columns: the page number, the service, the
-/// date and the clock, a blank column at each end.
-pub fn header(wall: chrono::NaiveDateTime) -> String {
+/// date and the clock, a blank column at each end. A number being typed
+/// takes the page number's four cells, as a set showed the digits of a page
+/// asked for there: `P1- `.
+pub fn header(wall: chrono::NaiveDateTime, pending: Option<&str>) -> String {
+    let page = match pending {
+        Some(digits) => cut(&format!("P{}", pending_text(digits)), PAGE_CELLS),
+        None => "P100".to_string(),
+    };
     format!(
-        " P100  CEEFAX 100  {} {:02} {}  {} ",
+        " {page:<PAGE_CELLS$}  CEEFAX 100  {} {:02} {}  {} ",
         wall.weekday(),
         wall.day(),
         wall.format("%b"),
         ClockFormat::HoursMinutesSeconds.text(wall)
     )
 }
+
+/// The cells the header's page number takes.
+const PAGE_CELLS: usize = 4;
 
 /// The column the header's clock starts in.
 const CLOCK_COLUMN: usize = 31;
@@ -204,7 +216,7 @@ fn page_picture(ctx: &FrameCtx) -> Picture {
     let grid = Grid::on(ctx.glass, ctx.cell);
     let mut items = vec![grid.band(0, grid.rows, BLACK)];
 
-    let header = header(ctx.wall);
+    let header = header(ctx.wall, ctx.pending);
     let (service, clock) = header.split_at(CLOCK_COLUMN);
     items.push(grid.text(0, 0, service, WHITE, false));
     items.push(grid.text(CLOCK_COLUMN, 0, clock, YELLOW, false));
@@ -319,6 +331,7 @@ mod tests {
             cell: UNSCII,
             title_cells: 12,
             on_air: OnAir { bank: 0, slot: 2 },
+            pending: None,
         }
     }
 
@@ -357,12 +370,38 @@ mod tests {
 
     #[test]
     fn the_header_fills_forty_columns_from_the_wall_clock() {
-        let text = header(wall());
+        let text = header(wall(), None);
         assert_eq!(text, " P100  CEEFAX 100  Mon 21 Dec  10:42:07 ");
         assert_eq!(text.len(), COLUMNS);
         assert_eq!(&text[CLOCK_COLUMN..CLOCK_COLUMN + 8], "10:42:07");
         let new_year = chrono::NaiveDate::from_ymd_opt(2027, 1, 1).unwrap().and_hms_opt(0, 0, 0).unwrap();
-        assert_eq!(header(new_year), " P100  CEEFAX 100  Fri 01 Jan  00:00:00 ");
+        assert_eq!(header(new_year, None), " P100  CEEFAX 100  Fri 01 Jan  00:00:00 ");
+    }
+
+    /// A number being typed takes the header's page number, the row still
+    /// forty columns; with the page down it stands in the corner where the
+    /// number shows after a choice.
+    #[test]
+    fn a_number_being_typed_shows_in_the_header_or_the_corner() {
+        assert_eq!(header(wall(), Some("1")), " P1-   CEEFAX 100  Mon 21 Dec  10:42:07 ");
+        let glass = glass(720.0, 673.0);
+        let page = page(20);
+        let typing = FrameCtx { pending: Some("1"), ..ctx(&glass, &page, None) };
+        let grid = Grid::on(&glass, UNSCII);
+        assert_eq!(lines(&page_picture(&typing), &grid)[0].2, " P1-   CEEFAX 100  Mon 21 Dec  ");
+
+        let tv = Ceefax::default();
+        let corner = tv.frame(&OsdState::Down, &typing).expect("the number being typed");
+        let shown: Vec<_> = corner
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Text { glyphs, color, .. } if *color == YELLOW => Some(glyphs.iter().map(|&(_, c)| c).collect::<String>()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(shown, ["1-"]);
+        assert_eq!(tv.frame(&OsdState::Down, &ctx(&glass, &page, None)), None, "nothing once it settles");
     }
 
     /// At the suite's window, 720 x 673, the face's 8 x 8 cell is magnified

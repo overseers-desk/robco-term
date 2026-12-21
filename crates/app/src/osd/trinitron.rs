@@ -14,9 +14,9 @@ use crate::channels::BankId;
 
 use super::clock::{ClockFormat, ClockTurns};
 use super::glass::Glass;
-use super::mark::{ChannelMark, MarkLook};
+use super::mark::{pending_picture, ChannelMark, MarkLook};
 use super::picture::{Item, Picture};
-use super::{cut, glyphs, AfterChoice, FrameCtx, OnAir, OsdState, OsdStyle};
+use super::{cut, glyphs, pending_text, AfterChoice, FrameCtx, OnAir, OsdState, OsdStyle};
 
 /// The table's lettering, and the number in the corner.
 const GREEN: [f32; 4] = [0.24, 1.0, 0.24, 1.0];
@@ -93,6 +93,9 @@ impl OsdStyle for Trinitron {
     fn frame(&self, state: &OsdState, ctx: &FrameCtx) -> Option<Picture> {
         if state.is_up() {
             return Some(table_picture(ctx));
+        }
+        if let Some(digits) = ctx.pending {
+            return pending_picture(digits, ctx, &LOOK);
         }
         self.mark?.picture(ctx, &LOOK)
     }
@@ -185,7 +188,8 @@ impl Table {
     }
 }
 
-/// The table on the glass: the dark plate, the header with the clock, a
+/// The table on the glass: the dark plate, the header with the clock, or in
+/// its place a number being typed, a
 /// rule under it, the page's lines, the selection on a green bar, and the
 /// page on view and the page count at the foot.
 fn table_picture(ctx: &FrameCtx) -> Picture {
@@ -200,8 +204,11 @@ fn table_picture(ctx: &FrameCtx) -> Picture {
 
     let mut items = vec![table.plate(-1.0, width as f32 + 2.0, table.y, bottom - table.y, BACKING)];
     items.push(table.text(0, header, TITLE, GREEN));
-    let clock = CLOCK.text(ctx.wall);
-    items.push(table.text(width - clock.len(), header, &clock, GREEN));
+    let (clock, color) = match ctx.pending {
+        Some(digits) => (pending_text(digits), BRIGHT),
+        None => (CLOCK.text(ctx.wall), GREEN),
+    };
+    items.push(table.text(width - clock.len(), header, &clock, color));
     let rule = table.scale as i32;
     items.push(table.plate(0.0, width as f32, list - half / 2 - rule / 2, rule, GREEN));
 
@@ -317,6 +324,7 @@ mod tests {
             cell: EGA,
             title_cells: 12,
             on_air: ON_AIR,
+            pending: None,
         }
     }
 
@@ -381,6 +389,30 @@ mod tests {
         let [x, y, w, h] = *rect;
         assert!(w < 720.0 / 2.0 + 300.0 && h < 673.0, "a plate, not the whole glass: {rect:?}");
         assert!(x >= 0.0 && y >= 0.0 && x + w <= 720.0 && y + h <= 673.0, "{rect:?}");
+    }
+
+    /// A number being typed stands in the clock's place, brighter, and with
+    /// the table down in the corner where the number shows after a choice.
+    #[test]
+    fn a_number_being_typed_shows_in_the_header_or_the_corner() {
+        let glass = glass(720.0, 673.0);
+        let page = page(16);
+        let typing = FrameCtx { pending: Some("1"), ..ctx(&glass, &page, Some(3)) };
+        let picture = table_picture(&typing);
+        let header = &lines(&picture)[..2];
+        assert_eq!(header, [("PROGRAMME TABLE".to_string(), GREEN), ("1-".to_string(), BRIGHT)]);
+        let right = |picture: &Picture, i: usize| match &picture.items[i] {
+            Item::Text { origin, glyphs, .. } => origin.0 + glyphs.len() as i32 * 24,
+            Item::Plate { .. } => panic!(),
+        };
+        let clock = table_picture(&ctx(&glass, &page, Some(3)));
+        assert_eq!(right(&picture, 2), right(&clock, 2), "flush right, as the clock stands");
+
+        let tv = Trinitron::default();
+        let corner = tv.frame(&OsdState::Down, &typing).expect("the number being typed");
+        let shown: Vec<_> = lines(&corner).into_iter().filter(|(_, color)| *color == GREEN).collect();
+        assert_eq!(shown, [("1-".to_string(), GREEN)]);
+        assert_eq!(tv.frame(&OsdState::Down, &ctx(&glass, &page, None)), None, "nothing once it settles");
     }
 
     /// The bar stands under the selection's row and moves with it, and the

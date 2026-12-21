@@ -324,14 +324,40 @@ impl TerminalSurface {
     /// the eye and the mouse; a chord names a channel with or without it.
     pub fn chord_digit(&mut self, digit: u8, store: bool) -> bool {
         self.chord_modifier = true;
+        self.feed_chord(digit, store);
+        true
+    }
+
+    /// One digit fed to the chord, by a digit chord or bare on the OSD's
+    /// page, and whatever it commits. Digits waiting show on the glass.
+    pub(super) fn feed_chord(&mut self, digit: u8, store: bool) {
         let (pager, channels) = (&self.pager, &self.channels);
         let committed = self
             .chord
             .feed_digit(digit, store, Instant::now(), |buf, store| {
                 pager.slot_prefix_exists(channels, buf, store)
             });
+        self.output_pending = true;
         self.apply_chord(committed);
-        true
+    }
+
+    /// The digits waiting are let go, uncommitted, and the glass stops
+    /// showing them.
+    pub(super) fn cancel_chord(&mut self) {
+        if self.chord.is_pending() {
+            self.chord.cancel();
+            self.output_pending = true;
+        }
+    }
+
+    /// The chord's own clock, which nothing else wakes for: digits typed and
+    /// left alone commit at their deadline. Answers the deadline still
+    /// waiting. Public for a test.
+    pub fn chord_wake(&mut self, now: Instant) -> Option<Instant> {
+        if let Some(chord) = self.chord.tick(now) {
+            self.apply_chord(Some(chord));
+        }
+        self.chord.deadline()
     }
 
     /// The chord modifier came up, or the window went away under it: either
@@ -346,6 +372,7 @@ impl TerminalSurface {
     /// slot.
     pub(super) fn apply_chord(&mut self, committed: Option<Chord>) {
         let Some(chord) = committed else { return };
+        self.output_pending = true;
         let view = self.pager.view(&self.channels);
         let slot = self.pager.absolute_slot(&self.channels, chord.slot());
         match chord {
@@ -407,7 +434,7 @@ impl TerminalSurface {
             // air has moved, a drop or a store would land a channel the user
             // never picked. The chord's own commit has emptied it already.
             self.drop_strip();
-            self.chord.cancel();
+            self.cancel_chord();
             // This must run only when the air moves and at no other time:
             // `channel_changed` is also called from the pump, every 8ms, and
             // `ensure_visible` recomputes `page_index` from the channel on the
@@ -439,7 +466,7 @@ impl TerminalSurface {
             self.pager.turn_to(bank, slot, &self.channels);
         }
         if self.pager.refresh(&self.channels) {
-            self.chord.cancel();
+            self.cancel_chord();
             self.drop_strip();
             self.strip_hover = None;
         }

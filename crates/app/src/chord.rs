@@ -18,9 +18,12 @@
 //!   bank of nine rows, `Alt+3` selects channel 3 immediately, with no wait at
 //!   all; the timeout is only ever reached on a bank deep enough for a
 //!   two-digit slot.
-//! - The wait is **900 ms**, and it exists only for the case where the
-//!   modifier release is never observed. Releasing the modifier commits at
-//!   once, and so does the window losing focus.
+//! - The wait is **900 ms**, and it exists for a modifier release that is
+//!   never observed and for the pause that ends a bare digit. Releasing the
+//!   modifier commits at once, and so does the window losing focus.
+//! - While an OSD chassis's page is up, a digit typed **bare** feeds the
+//!   chord as `Alt+digit` does, a select. With no modifier to let go, it
+//!   commits on the predicate or at the wait's end.
 //! - `"0"` commits as **slot 10**, the way a numeric keypad's zero stands at
 //!   the end of the row rather than the start. Every other buffer is read as
 //!   a decimal integer, so `Alt+1` `Alt+0` is also 10 and `Alt+0` `Alt+1` is
@@ -92,6 +95,11 @@ impl ChordInput {
     /// Whether digits are waiting to commit.
     pub fn is_pending(&self) -> bool {
         !self.digits.is_empty()
+    }
+
+    /// The digits waiting to commit, if any.
+    pub fn digits(&self) -> Option<&str> {
+        self.is_pending().then_some(self.digits.as_str())
     }
 
     /// When the chord commits itself if nothing else does, for the host's

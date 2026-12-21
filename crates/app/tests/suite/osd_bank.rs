@@ -14,6 +14,7 @@
 
 use std::time::{Duration, Instant};
 
+use app::chord::COMMIT_TIMEOUT;
 use app::osd::OsdState;
 use app::overlay::{NOTICE_FADE, NOTICE_HOLD};
 use app::window_host::Surface;
@@ -70,6 +71,11 @@ under_each_chassis!(
     shift_enter_moves_the_channel_on_screen_to_the_selected_slot,
     alt_digit_brings_the_channel_of_that_number,
     alt_shift_digit_moves_the_channel_on_screen_to_that_number,
+    two_bare_digits_bring_the_channel_of_that_number,
+    a_bare_digit_no_longer_number_extends_brings_its_channel_at_once,
+    a_bare_digit_left_alone_brings_its_channel_at_the_pause,
+    esc_lets_a_waiting_number_go_and_leaves_it_up,
+    another_key_lets_a_waiting_number_go_and_enter_brings_it,
     esc_takes_it_down_and_changes_nothing,
     every_other_key_is_held_and_after_a_choice_the_next_is_the_programs,
     a_channel_exiting_while_up_leaves_it_up,
@@ -297,6 +303,108 @@ fn alt_shift_digit_moves_the_channel_on_screen_to_that_number(kit: Kit) {
     assert!(!surface.osd_state().is_up());
 }
 
+/// Whether a line of the OSD on the glass now reads `text`.
+fn shows(surface: &mut TerminalSurface, text: &str) -> bool {
+    surface.osd_lines_at(Instant::now()).iter().any(|line| line.contains(text))
+}
+
+/// What a choice made with it up leaves: the multisync's stay, the others
+/// down.
+fn chosen(surface: &TerminalSurface, kit: Kit) {
+    assert!(!surface.osd_state().is_up());
+    assert_eq!(matches!(surface.osd_state(), OsdState::After { .. }), kit.stays);
+}
+
+/// A bare digit, then another: the first shows as `1-` on the page while a
+/// second may follow, and the second brings the channel of the two at once,
+/// as `Enter` on its row would. `0` alone is 10.
+fn two_bare_digits_bring_the_channel_of_that_number(kit: Kit) {
+    let mut surface = loaded(kit);
+    surface.raise_osd_bank();
+    character(&mut surface, "1", NONE);
+    assert!(shows(&mut surface, "1-"), "{:?}", surface.osd_lines_at(Instant::now()));
+    assert!(surface.osd_state().is_up());
+    character(&mut surface, "3", NONE);
+    assert_eq!(surface.channels().on_air(), (0, 13));
+    chosen(&surface, kit);
+    assert!(!shows(&mut surface, "1-"));
+    assert_eq!(surface.chord_wake(Instant::now() + COMMIT_TIMEOUT), None, "nothing waits");
+
+    surface.raise_osd_bank();
+    character(&mut surface, "0", NONE);
+    assert_eq!(surface.channels().on_air(), (0, 10));
+    chosen(&surface, kit);
+}
+
+/// On a bank of nine a bare digit brings its channel at once, no longer
+/// number being one it could begin.
+fn a_bare_digit_no_longer_number_extends_brings_its_channel_at_once(kit: Kit) {
+    let mut surface = surface_under(kit, WINDOW_H);
+    wait_for_prompt(&mut surface);
+    for _ in 2..=9 {
+        character(&mut surface, "t", CTRL_SHIFT);
+    }
+    surface.raise_osd_bank();
+    character(&mut surface, "3", NONE);
+    assert_eq!(surface.channels().on_air(), (0, 3));
+    chosen(&surface, kit);
+}
+
+/// A bare digit left alone brings its channel once the chord's own wait is
+/// over, and nothing waits after it.
+fn a_bare_digit_left_alone_brings_its_channel_at_the_pause(kit: Kit) {
+    let n = kit.rows;
+    let mut surface = loaded(kit);
+    surface.raise_osd_bank();
+    character(&mut surface, "1", NONE);
+    let now = Instant::now();
+    let deadline = surface.chord_wake(now).expect("a second digit may follow");
+    assert!(deadline > now && deadline <= now + COMMIT_TIMEOUT);
+    assert_eq!(surface.channels().on_air(), (0, n + 3));
+    assert_eq!(surface.chord_wake(deadline), None);
+    assert_eq!(surface.channels().on_air(), (0, 1));
+    chosen(&surface, kit);
+}
+
+/// `Esc` with a number waiting lets the number go and leaves the page up
+/// as it was; the next `Esc` takes it down.
+fn esc_lets_a_waiting_number_go_and_leaves_it_up(kit: Kit) {
+    let n = kit.rows;
+    let mut surface = loaded(kit);
+    let before = model(&surface);
+    surface.raise_osd_bank();
+    character(&mut surface, "1", NONE);
+    named(&mut surface, NamedKey::Escape, NONE);
+    assert_eq!(selection(&surface), Some((0, n + 3)), "up as it was");
+    assert!(!shows(&mut surface, "1-"));
+    assert_eq!(surface.chord_wake(Instant::now() + COMMIT_TIMEOUT), None, "nothing waits");
+    assert_eq!(model(&surface), before);
+    named(&mut surface, NamedKey::Escape, NONE);
+    assert_eq!(surface.osd_state(), OsdState::Down);
+}
+
+/// Any other key lets a waiting number go and then does what it does: `Up`
+/// moves the selection and the number never lands. A modifier pressed on
+/// its own leaves it waiting. `Enter` brings the number waiting rather than
+/// the selected row.
+fn another_key_lets_a_waiting_number_go_and_enter_brings_it(kit: Kit) {
+    let n = kit.rows;
+    let mut surface = loaded(kit);
+    surface.raise_osd_bank();
+    character(&mut surface, "1", NONE);
+    named(&mut surface, NamedKey::Shift, SHIFT);
+    assert!(shows(&mut surface, "1-"), "a modifier alone");
+    named(&mut surface, NamedKey::ArrowUp, NONE);
+    assert_eq!(selection(&surface), Some((0, n + 2)));
+    assert_eq!(surface.chord_wake(Instant::now() + COMMIT_TIMEOUT), None);
+    assert_eq!(surface.channels().on_air(), (0, n + 3), "the number went");
+
+    character(&mut surface, "1", NONE);
+    named(&mut surface, NamedKey::Enter, NONE);
+    assert_eq!(surface.channels().on_air(), (0, 1));
+    chosen(&surface, kit);
+}
+
 /// `Esc`: down at once, and nothing has changed.
 fn esc_takes_it_down_and_changes_nothing(kit: Kit) {
     let mut surface = loaded(kit);
@@ -409,6 +517,54 @@ fn cycling_channels_shows_the_number_under_the_ceefax_and_nothing_under_the_mult
     }
 }
 
+/// With nothing raised a bare digit is the program's, under each chassis,
+/// and nothing shows on the glass.
+#[test]
+fn with_nothing_raised_bare_digits_are_the_programs() {
+    for kit in [MULTISYNC, CEEFAX, TRINITRON] {
+        let mut surface = surface_under(kit, WINDOW_H);
+        wait_for_prompt(&mut surface);
+        for _ in 2..=13 {
+            character(&mut surface, "t", CTRL_SHIFT);
+        }
+        wait_for_prompt(&mut surface);
+        character(&mut surface, "1", NONE);
+        assert!(!surface.osd_shown_at(Instant::now()));
+        character(&mut surface, "2", NONE);
+        named(&mut surface, NamedKey::Enter, NONE);
+        wait_for_title(&mut surface, "12");
+        assert_eq!(surface.channels().on_air(), (0, 13));
+        assert_eq!(surface.osd_state(), OsdState::Down);
+    }
+}
+
+/// With the page down, an `Alt`+digit chord waiting for a second digit
+/// shows `1-` in the corner under the ceefax and the trinitron, and settles
+/// into the number of the channel it brings; the multisync shows nothing.
+#[test]
+fn a_waiting_chord_shows_in_the_corner_under_the_ceefax_and_the_trinitron() {
+    for (kit, shows_it) in [(CEEFAX, true), (TRINITRON, true), (MULTISYNC, false)] {
+        let mut surface = surface_under(kit, WINDOW_H);
+        wait_for_prompt(&mut surface);
+        for _ in 2..=13 {
+            character(&mut surface, "t", CTRL_SHIFT);
+        }
+        wait_for_prompt(&mut surface);
+        character(&mut surface, "1", CHORD);
+        assert_eq!(surface.osd_lines_at(Instant::now()).contains(&"1-".to_string()), shows_it);
+        character(&mut surface, "2", CHORD);
+        release_chord(&mut surface);
+        assert_eq!(surface.channels().on_air(), (0, 12));
+        assert_eq!(surface.osd_lines_at(Instant::now()).contains(&"12".to_string()), shows_it);
+        assert!(!shows(&mut surface, "1-"));
+
+        character(&mut surface, "1", CHORD);
+        release_chord(&mut surface);
+        assert_eq!(surface.channels().on_air(), (0, 1));
+        assert!(!shows(&mut surface, "1-"), "settled into the number");
+    }
+}
+
 /// The chassis is turned on while it is up: it comes down and the drawn
 /// bank stands.
 #[test]
@@ -451,10 +607,11 @@ fn raised_over_the_pickers_page_it_leaves_the_page_standing() {
     let page_on = surface.channels().on_air();
     assert_eq!(surface.channels().len(), 2);
     surface.raise_osd_bank();
-    character(&mut surface, "1", NONE);
+    character(&mut surface, "7", NONE);
+    assert!(surface.osd_state().is_up(), "a digit naming no channel chose nothing");
     named(&mut surface, NamedKey::Escape, NONE);
     assert_eq!(surface.channels().on_air(), page_on);
-    assert_eq!(surface.channels().len(), 2, "a digit chose nothing on the page");
+    assert_eq!(surface.channels().len(), 2, "the page took no digit");
     named(&mut surface, NamedKey::Escape, NONE);
     assert_eq!(surface.channels().len(), 1, "the page has its Esc again");
 }

@@ -10,7 +10,7 @@ use crate::overlay::{hold_then_fade, NOTICE_FADE, NOTICE_HOLD};
 
 use super::glass::Glass;
 use super::picture::{Item, Picture};
-use super::FrameCtx;
+use super::{pending_text, FrameCtx};
 
 /// How one chassis letters its mark.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -52,24 +52,7 @@ impl ChannelMark {
     /// grid's right edge beside it and its top edge above it, as the glass
     /// shows them.
     pub fn picture(&self, ctx: &FrameCtx, look: &MarkLook) -> Option<Picture> {
-        let alpha = self.alpha(ctx.now);
-        let cell = ctx.cell;
-        if alpha <= 0.0 || cell.width == 0 || cell.height == 0 {
-            return None;
-        }
-        let ratio = look.height_ratio.max(1);
-        let across = magnification(look.number_scale / f64::from(ratio), ctx.glass.height(), cell);
-        let number = Line::new(self.number.to_string(), (across, across * ratio), cell);
-        let margin = (number.width / number.text.chars().count().max(1) as i32, number.height);
-        let origin = top_right(ctx.glass, (number.width, number.height), margin);
-
-        let mut items = Vec::new();
-        if let Some(shadow) = look.shadow {
-            let (dx, dy) = (number.scale.0 as i32, number.scale.1 as i32);
-            items.push(number.item((origin.0 + dx, origin.1 + dy), cell, faded(shadow, alpha)));
-        }
-        items.push(number.item(origin, cell, faded(look.color, alpha)));
-        Some(Picture { items })
+        corner(self.number.to_string(), self.alpha(ctx.now), ctx, look)
     }
 
     /// When the mark next looks different, asked at `now`: the hold's end
@@ -82,6 +65,35 @@ impl ChannelMark {
         }
         Some(if now >= hold_end { now } else { hold_end })
     }
+}
+
+/// A number still being typed, [`pending_text`], where the mark stands and
+/// lettered as it is, at full strength until it settles into a mark or is
+/// let go.
+pub fn pending_picture(digits: &str, ctx: &FrameCtx, look: &MarkLook) -> Option<Picture> {
+    corner(pending_text(digits), 1.0, ctx, look)
+}
+
+/// `text` in the glass's top-right corner at `alpha`, lettered as `look`
+/// says, or `None` at no strength.
+fn corner(text: String, alpha: f32, ctx: &FrameCtx, look: &MarkLook) -> Option<Picture> {
+    let cell = ctx.cell;
+    if alpha <= 0.0 || cell.width == 0 || cell.height == 0 {
+        return None;
+    }
+    let ratio = look.height_ratio.max(1);
+    let across = magnification(look.number_scale / f64::from(ratio), ctx.glass.height(), cell);
+    let number = Line::new(text, (across, across * ratio), cell);
+    let margin = (number.width / number.text.chars().count().max(1) as i32, number.height);
+    let origin = top_right(ctx.glass, (number.width, number.height), margin);
+
+    let mut items = Vec::new();
+    if let Some(shadow) = look.shadow {
+        let (dx, dy) = (number.scale.0 as i32, number.scale.1 as i32);
+        items.push(number.item((origin.0 + dx, origin.1 + dy), cell, faded(shadow, alpha)));
+    }
+    items.push(number.item(origin, cell, faded(look.color, alpha)));
+    Some(Picture { items })
 }
 
 /// A line of type in the mark, its size in the window's pixels.
@@ -193,6 +205,7 @@ mod tests {
             cell: EGA,
             title_cells: 12,
             on_air: OnAir { bank: 0, slot: 12 },
+            pending: None,
         }
     }
 
@@ -256,6 +269,23 @@ mod tests {
                 assert!(x + w > ix + iw / 2.0 && y < iy + ih / 2.0, "{curvature}: in the top-right");
             }
         }
+    }
+
+    /// A number being typed stands where the mark does, its dash for the
+    /// digit to come, at full strength however long it waits.
+    #[test]
+    fn a_pending_number_stands_in_the_marks_place() {
+        let (glass, page, at) = (glass(0.0), page(), Instant::now());
+        let shown = pending_picture("1", &ctx(at + NOTICE_HOLD * 9, &glass, &page), &LOOK).unwrap();
+        assert_eq!(lines(&shown), [("1-".to_string(), 10)]);
+        let mark = ChannelMark::new(at, 12).picture(&ctx(at, &glass, &page), &LOOK).unwrap();
+        let origin = |picture: &Picture| match &picture.items[1] {
+            Item::Text { origin, .. } => *origin,
+            Item::Plate { .. } => panic!(),
+        };
+        assert_eq!(origin(&shown), origin(&mark), "two cells, where the mark's two stand");
+        let Item::Text { color, .. } = &shown.items[1] else { panic!() };
+        assert_eq!(color[3], 1.0);
     }
 
     #[test]
