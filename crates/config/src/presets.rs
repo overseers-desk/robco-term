@@ -291,6 +291,13 @@ pub fn chassis_kits() -> Vec<ChassisSettings> {
         ChassisSettings {
             name: ChassisName::Multisync,
             bank_font_name: "UNIFONT".to_string(),
+            ..annunciator.clone()
+        },
+        // The IBM EGA's 8x8 cell, the chunky blocks a TV's own lettering
+        // was built from.
+        ChassisSettings {
+            name: ChassisName::Trinitron,
+            bank_font_name: "IBM_EGA_8x8".to_string(),
             ..annunciator
         },
     ]
@@ -313,6 +320,9 @@ pub fn chassis_description(chassis: ChassisName) -> &'static str {
         }
         ChassisName::Multisync => {
             "The on-screen menu of a 90s NEC MultiSync monitor: no chassis, the tube bare in its own moulding; Ctrl+Shift+B raises the channels as a column on a dark plate over the glass."
+        }
+        ChassisName::Trinitron => {
+            "An 80s Sony Trinitron TV: no chassis, the tube bare in its own moulding; Ctrl+Shift+B shows the channel number and the time in the corner, as the remote's DISPLAY button did, and choosing a channel shows its number."
         }
     }
 }

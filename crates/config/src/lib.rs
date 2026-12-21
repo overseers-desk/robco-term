@@ -412,6 +412,7 @@ key = "/home/overseer/.ssh/id_gw"
                 ChassisName::SlideRule,
                 ChassisName::Switchboard,
                 ChassisName::Multisync,
+                ChassisName::Trinitron,
             ]
         );
     }

@@ -74,13 +74,19 @@ test schema-1.1c {every entry of the Chassis row has a description from the dump
             expr {[::rcsettings::model::chassis_description $name] ne ""}
         }] \
         [::rcsettings::model::chassis_description none]
-} -result {{1 1 1 1} {}}
+} -result {{1 1 1 1 1} {}}
 
 test schema-1.1d {the dump names which chassis are OSD chassis} -constraints realBinary -body {
     lmap name [::rcsettings::model::enum name] {
         ::rcsettings::model::is_osd $name
     }
-} -result {0 0 0 1}
+} -result {0 0 0 1 1}
+
+test schema-1.1e {the dump names which chassis show no channel titles} -constraints realBinary -body {
+    lmap name [::rcsettings::model::enum name] {
+        ::rcsettings::model::shows_titles $name
+    }
+} -result {1 1 1 1 0}
 
 test schema-1.2 {fonts are catalogue key and display name} -constraints realBinary -body {
     lsearch -inline -index 0 [::rcsettings::model::fonts] COZETTE_SCALED
@@ -95,7 +101,7 @@ test schema-1.2a {a face is offered on the bitmap, outline or system list} -cons
 test schema-1.3 {the value lists} -constraints realBinary -body {
     list [::rcsettings::model::enum name] \
         [::rcsettings::model::enum channel_display]
-} -result {{annunciator slide-rule switchboard multisync} {led tape}}
+} -result {{annunciator slide-rule switchboard multisync trinitron} {led tape}}
 
 test schema-1.4 {an unknown key or kit is an error, never a guess} -constraints realBinary -body {
     list [catch {::rcsettings::model::kit no-such-chassis}] \

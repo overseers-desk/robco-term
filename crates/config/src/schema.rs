@@ -187,8 +187,8 @@ pub enum ChannelDisplay {
 
 /// Which chassis the screen stands in: one of `"annunciator"` /
 /// `"slide-rule"` / `"switchboard"`, which are drawn around the tube, or
-/// `"multisync"`, an OSD chassis, which draws none and raises its bank over
-/// the glass. Kebab-case matches the stored string literals exactly
+/// `"multisync"` / `"trinitron"`, OSD chassis, which draw none and show the
+/// channels over the glass. Kebab-case matches the stored string literals exactly
 /// (`"slide-rule"`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -197,6 +197,7 @@ pub enum ChassisName {
     SlideRule,
     Switchboard,
     Multisync,
+    Trinitron,
 }
 
 /// A chassis that is drawn around the tube: the kinds the chassis crate
@@ -214,6 +215,7 @@ pub enum DrawnChassis {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OsdChassis {
     Multisync,
+    Trinitron,
 }
 
 impl ChassisName {
@@ -224,7 +226,7 @@ impl ChassisName {
             ChassisName::Annunciator => Some(DrawnChassis::Annunciator),
             ChassisName::SlideRule => Some(DrawnChassis::SlideRule),
             ChassisName::Switchboard => Some(DrawnChassis::Switchboard),
-            ChassisName::Multisync => None,
+            ChassisName::Multisync | ChassisName::Trinitron => None,
         }
     }
 
@@ -232,7 +234,20 @@ impl ChassisName {
     pub fn osd(self) -> Option<OsdChassis> {
         match self {
             ChassisName::Multisync => Some(OsdChassis::Multisync),
+            ChassisName::Trinitron => Some(OsdChassis::Trinitron),
             ChassisName::Annunciator | ChassisName::SlideRule | ChassisName::Switchboard => None,
+        }
+    }
+
+    /// Whether the chassis shows the channels' titles, cut to
+    /// `general.led_characters`: the trinitron shows only a number.
+    pub fn shows_titles(self) -> bool {
+        match self {
+            ChassisName::Trinitron => false,
+            ChassisName::Annunciator
+            | ChassisName::SlideRule
+            | ChassisName::Switchboard
+            | ChassisName::Multisync => true,
         }
     }
 }

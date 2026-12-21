@@ -32,7 +32,7 @@ namespace eval ::rcsettings::model {
         ssh_default ssh_hosts row_spec set_ssh_default add_ssh_host \
         remove_ssh_host set_ssh_host \
         load_schema shipped has_default table_keys screen_names has_screen \
-        screen_groups chassis_description is_osd \
+        screen_groups chassis_description is_osd shows_titles \
         kit enum enum_names fonts face_size face_kind system_fonts \
         system_fonts_text installed
 
@@ -71,6 +71,8 @@ namespace eval ::rcsettings::model {
     # The chassis that draw none and raise their bank over the glass: the
     # dump's `osd_chassis`.
     variable OsdChassis {}
+    # The chassis that show no channel titles: the dump's `titleless_chassis`.
+    variable TitlelessChassis {}
     # Chassis name -> description.
     variable ChassisDescriptions [dict create]
     variable Values [dict create]
@@ -99,6 +101,7 @@ namespace eval ::rcsettings::model {
         variable Files
         variable Kits
         variable OsdChassis
+        variable TitlelessChassis
         variable ChassisDescriptions
         variable Values
         variable Fonts
@@ -135,6 +138,10 @@ namespace eval ::rcsettings::model {
         set OsdChassis {}
         if {[dict exists $parsed tables {} osd_chassis]} {
             set OsdChassis [string_array [dict get $parsed tables {} osd_chassis]]
+        }
+        set TitlelessChassis {}
+        if {[dict exists $parsed tables {} titleless_chassis]} {
+            set TitlelessChassis [string_array [dict get $parsed tables {} titleless_chassis]]
         }
         set ChassisDescriptions [dict create]
         if {[dict exists $parsed tables chassis_descriptions]} {
@@ -243,6 +250,13 @@ namespace eval ::rcsettings::model {
     proc is_osd {name} {
         variable OsdChassis
         return [expr {$name in $OsdChassis}]
+    }
+
+    # Whether the chassis `name` shows the channels' titles, which
+    # `general.led_characters` cuts.
+    proc shows_titles {name} {
+        variable TitlelessChassis
+        return [expr {$name ni $TitlelessChassis}]
     }
 
     proc has_screen {name} {

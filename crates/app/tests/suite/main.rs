@@ -34,6 +34,7 @@ mod size_badge;
 mod ssh_flow;
 mod structure_subset;
 mod tmux_flow;
+mod trinitron_mark;
 
 /// Flat glass in a bare tube: no curvature and no frame, so the pointer maps
 /// a window pixel straight onto the cell under it. A test that places its

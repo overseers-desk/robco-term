@@ -164,7 +164,10 @@ impl TerminalSurface {
     }
 
     /// A choice landed: a select, a press or a store. With the OSD up the
-    /// next key is the program's.
+    /// next key is the program's. Only the user's own commands land one --
+    /// a chord, a strip pressed or dropped, the OSD's `Enter`, a move --
+    /// so a chassis that marks a choice marks nothing on a channel exiting
+    /// or a tmux event.
     pub(super) fn landed(&mut self) {
         self.osd.choice_landed(Instant::now(), OnAir::of(&self.channels));
         self.output_pending = true;
@@ -172,8 +175,8 @@ impl TerminalSurface {
 
     /// The OSD's own clock, which nothing else wakes for: a frame owed now
     /// is asked for, and the OSD asked again a frame later; otherwise the
-    /// instant it next needs one.
-    pub(super) fn osd_wake(&mut self, now: Instant) -> Option<Instant> {
+    /// instant it next needs one. Public for a test.
+    pub fn osd_wake(&mut self, now: Instant) -> Option<Instant> {
         let next = self.osd.frame_drawn(now, chrono::Local::now().naive_local())?;
         if next > now {
             return Some(next);

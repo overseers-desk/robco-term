@@ -21,8 +21,9 @@
 //! a `descriptions` list and a `files` list (each screen's file name, which
 //! names its picture; for a user's screen its full path) in the same order,
 //! `[chassis_descriptions]` a line for each chassis by its stored name,
-//! `osd_chassis` the stored names of the chassis that draw none and raise
-//! their bank over the glass, `[[fonts]]` the bundled font catalogue, and
+//! `osd_chassis` the stored names of the chassis that draw none and show
+//! the channels over the glass, `titleless_chassis` those of the chassis
+//! that show no channel titles, `[[fonts]]` the bundled font catalogue, and
 //! `[values]` the admissible strings for each enum key.
 //!
 //! What the machine has installed is [`dump_fonts_only`], a `[[fonts]]`
@@ -88,6 +89,7 @@ struct Dump {
     chassis_kits: Vec<ChassisSettings>,
     chassis_descriptions: std::collections::BTreeMap<String, &'static str>,
     osd_chassis: Vec<ChassisName>,
+    titleless_chassis: Vec<ChassisName>,
     fonts: Vec<FontListing>,
     values: Values,
 }
@@ -129,6 +131,7 @@ pub fn dump(fonts: Vec<FontListing>, config_dir: Option<&std::path::Path>) -> St
             })
             .collect(),
         osd_chassis: CHASSIS_NAMES.iter().copied().filter(|name| name.osd().is_some()).collect(),
+        titleless_chassis: CHASSIS_NAMES.iter().copied().filter(|name| !name.shows_titles()).collect(),
         fonts,
         values: Values {
             rasterization: RASTERIZATIONS.to_vec(),
@@ -168,11 +171,12 @@ const RASTERIZATIONS: [Rasterization; 5] = [
     Rasterization::SubpixelRasterization,
     Rasterization::ModernRasterization,
 ];
-const CHASSIS_NAMES: [ChassisName; 4] = [
+const CHASSIS_NAMES: [ChassisName; 5] = [
     ChassisName::Annunciator,
     ChassisName::SlideRule,
     ChassisName::Switchboard,
     ChassisName::Multisync,
+    ChassisName::Trinitron,
 ];
 const CHANNEL_INDICATORS: [ChannelIndicator; 3] = [
     ChannelIndicator::Glow,
@@ -209,7 +213,8 @@ mod tests {
             ChassisName::Annunciator
             | ChassisName::SlideRule
             | ChassisName::Switchboard
-            | ChassisName::Multisync => {}
+            | ChassisName::Multisync
+            | ChassisName::Trinitron => {}
         }
         match i {
             ChannelIndicator::Glow | ChannelIndicator::Pointer | ChannelIndicator::Switch => {}
@@ -287,7 +292,7 @@ mod tests {
         let described = doc["chassis_descriptions"].as_table().unwrap();
         let mut names: Vec<&str> = described.iter().map(|(name, _)| name).collect();
         names.sort_unstable();
-        assert_eq!(names, ["annunciator", "multisync", "slide-rule", "switchboard"]);
+        assert_eq!(names, ["annunciator", "multisync", "slide-rule", "switchboard", "trinitron"]);
         assert!(described.iter().all(|(_, d)| !d.as_str().unwrap().is_empty()));
         let osd: Vec<&str> = doc["osd_chassis"]
             .as_array()
@@ -295,7 +300,14 @@ mod tests {
             .iter()
             .map(|name| name.as_str().unwrap())
             .collect();
-        assert_eq!(osd, ["multisync"]);
+        assert_eq!(osd, ["multisync", "trinitron"]);
+        let titleless: Vec<&str> = doc["titleless_chassis"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|name| name.as_str().unwrap())
+            .collect();
+        assert_eq!(titleless, ["trinitron"]);
 
         assert_eq!(doc["screen"]["name"].as_str(), Some(shipped.as_str()));
         assert_eq!(

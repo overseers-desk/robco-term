@@ -8,7 +8,8 @@
 //! every OSD chassis shares: its state, the row its selection is on, how the
 //! keys move that row, and its type ([`face`], [`cell`]). What differs, its
 //! page length, what raising it and a choice do, and its [`Picture`] on the
-//! [`Glass`], is the chassis's [`OsdStyle`] ([`multisync`]). The window's
+//! [`Glass`], is the chassis's [`OsdStyle`] ([`multisync`], [`trinitron`]),
+//! and a chassis may show the channel [`mark`] in the corner. The window's
 //! half, which keys reach it and when a choice lands, is `crate::window`'s;
 //! painting a picture is `crate::chrome`'s.
 
@@ -16,6 +17,7 @@ pub mod glass;
 pub mod mark;
 pub mod multisync;
 pub mod picture;
+pub mod trinitron;
 
 use std::time::Instant;
 
@@ -179,6 +181,7 @@ impl Osd {
     pub fn for_chassis(chassis: config::OsdChassis) -> Self {
         let style: Box<dyn OsdStyle> = match chassis {
             config::OsdChassis::Multisync => Box::new(multisync::MultiSync::default()),
+            config::OsdChassis::Trinitron => Box::new(trinitron::Trinitron::default()),
         };
         Osd { state: OsdState::Down, style }
     }
