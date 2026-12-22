@@ -1423,9 +1423,8 @@ impl TerminalSurface {
     /// `term::distortion::forward_distort`, the pointer's warp run the other
     /// way, and the bank column's width is added, because the well starts
     /// where the casting stops. The candidate window is told about the
-    /// caret the user can see, near enough at gentle curvature; at the
-    /// strongest presets it can land well off it, since that map is only
-    /// approximate.
+    /// caret the user can see at every curvature, since that map is the
+    /// exact inverse of the pointer's.
     ///
     /// `None` when there is no channel, or when the cursor is not on the visible
     /// screen at all (scrolled back into history): there is no caret on the
