@@ -202,9 +202,11 @@ pub mod styles {
     }
 }
 
-/// The `frameSize` the glass, its frame and the pointer all take for a well
-/// of this size in logical pixels: how far the glass stands in from the
-/// well's edge, as a fraction of the well.
+/// The `frameSize` the glass, its frame, the pointer and the grid all take
+/// for a well of this size in logical pixels: how far the frame stands over
+/// the well's edge on each side, as a fraction of the glass's own width. The
+/// well is then `1 + 2 * frameSize` times as wide as the glass, and the frame
+/// covers `frameSize / (1 + 2 * frameSize)` of the well on each side.
 ///
 /// It is the frame-size setting times 0.05, times the screen scale, and in a
 /// chassis never less than it takes to keep the glass inside the moulding.
@@ -233,7 +235,7 @@ pub fn frame_size(cfg: &Config, well_width: f64, well_height: f64) -> f64 {
             total_height: h,
         };
         line.iter().all(|&(x, y)| {
-            let p = distortion::correct_distortion(x, y, &warp);
+            let p = distortion::glass_point(x, y, &warp);
             outside_rounded_rect(p.x, p.y, w, h, radius)
         })
     };

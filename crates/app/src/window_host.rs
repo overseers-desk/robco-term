@@ -140,8 +140,8 @@ pub trait Surface {
     ///
     /// The default divides the whole window by [`Surface::cell_size`], which
     /// is the grid of a surface that is all well. A surface that stands its
-    /// screen beside a bank, or insets it by a margin, answers with the
-    /// grid it gives its session.
+    /// screen beside a bank, or insets it by a margin and a frame, answers
+    /// with the grid it gives its session.
     fn grid_size(&self, window: PhysicalSize<u32>) -> GridSize {
         grid_size(window, self.cell_size())
     }
@@ -157,12 +157,13 @@ pub trait Surface {
     }
     /// The least screen well this surface will work in, in physical pixels:
     /// the room a `term::FLOOR_COLS` x `term::FLOOR_ROWS` grid takes at the
-    /// font it is drawing with, which is what the window's minimum-size hint
-    /// reserves beside the channel bank ([`Surface::bank_minimum`]).
+    /// font it is drawing with, inside the margin and the frame it stands
+    /// in, which is what the window's minimum-size hint reserves beside the
+    /// channel bank ([`Surface::bank_minimum`]).
     ///
-    /// The default answers it for the default cell, through the same
-    /// arithmetic the real surface uses, so a window host whose windows are empty
-    /// still carries a floor that means something.
+    /// The default answers it for the default cell and no frame, through the
+    /// same arithmetic the real surface uses, so a window host whose windows
+    /// are empty still carries a floor that means something.
     fn well_minimum(&self) -> PhysicalSize<u32> {
         let cell = self.cell_size();
         let (width, height) = term::Well::new(
@@ -171,7 +172,7 @@ pub trait Surface {
             1.0,
             term::CellSize::new(cell.width as f32, cell.height as f32),
         )
-        .minimum();
+        .minimum(|_| 0.0);
         PhysicalSize::new(width, height)
     }
     /// The size badge to put on the next frame: its text, and the opacity
@@ -310,7 +311,7 @@ pub struct WindowHostConfig {
     /// handed, asked for as each window opens --
     /// `crate::window::well_minimum_for` under the settings as they stand, at
     /// the factor of the monitor [`workarea::usable_size`] measured -- for the size the
-    /// window opens at: the room the profile's font needs for a
+    /// window opens at: the room the profile's font and frame need for a
     /// `term::FLOOR_COLS` x `term::FLOOR_ROWS` grid. It is the same number the
     /// window's own [`Surface::well_minimum`] answers once it stands, which
     /// is what makes the size it opens at one its hint will not grow. Zero
@@ -936,11 +937,12 @@ impl ApplicationHandler<WindowHostEvent> for WindowHost {
                 state.surface.set_size_badge("", 0.0);
                 state.badge_shown = false;
             }
-            // The well's floor moves with the font and with the screen's
-            // margin, and the bank with a drag, a fold and the settings, none
-            // of which reaches the window host as an event naming this window. The
-            // check is arithmetic over numbers the surface already holds, and
-            // the hint is only written when it moved.
+            // The well's floor moves with the font, with the screen's margin
+            // and with its frame, and the bank with a drag, a fold and the
+            // settings, none of which reaches the window host as an event
+            // naming this window. The check is arithmetic over numbers the
+            // surface already holds, and the hint is only written when it
+            // moved.
             state.settle_min_inner_size();
             let tick = state.surface.tick();
             if tick.redraw {
@@ -1022,9 +1024,9 @@ mod tests {
 
     #[test]
     fn a_profile_wider_than_the_default_opens_at_its_own_width() {
-        // The shipped chassis with a font whose grid costs 1018 px: the
-        // window opens at the bank plus that, rather than at 1024 and being
-        // grown a frame later.
+        // The shipped chassis with a font whose grid costs 1018 px with its
+        // margin and frame: the window opens at the bank plus that, rather
+        // than at 1024 and being grown a frame later.
         let opened = opening_size((1265, 730), (1217, 730), Some(((1920, 1080), 1.0)));
         assert_eq!(opened, (1265, 768));
     }

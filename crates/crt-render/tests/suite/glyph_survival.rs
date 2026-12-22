@@ -40,7 +40,7 @@ use term::fonts::{font_by_name, FontSource};
 use term::fonts::sizing::{self, SizingRequest};
 use gpu::Image;
 use term::render::GridRenderer;
-use term::{ascii_charset, FontContext, DEFAULT_THRESHOLD};
+use term::{ascii_charset, CellSize, FontContext, Well, DEFAULT_THRESHOLD};
 
 /// One glyph of every kind a resampling defect eats first, and nothing that
 /// would pad the count with easy ink.
@@ -54,8 +54,10 @@ const STRESS: &str = "-iw|/l-i.w/-il-w";
 /// turned into the measurement's own counterexample.
 const WELL: (u32, u32) = (1201, 1086);
 
-/// A target small enough that `normalizedScreenScale` is 5.8 rather than 0.90:
-/// the same picture through the same chain, bent six times as hard.
+/// A target small enough that `normalizedScreenScale` is 5.8 rather than 0.90,
+/// for the control, which also turns the curvature up to 1.0 from the shipped
+/// 0.2: the same picture through the same chain, bent some thirty times as
+/// hard.
 const TIGHT: (u32, u32) = (256, 96);
 
 /// How much of the grid's ink and how many of its strokes must survive.
@@ -64,9 +66,9 @@ const TIGHT: (u32, u32) = (256, 96);
 /// screen curvature, so a glyph edge that lands between two pixels is split
 /// between them and one half can fall under any threshold. Measured on this
 /// line at the shipped profile and the shipped well, the chain arrives with
-/// 1.04 of the grid's lit pixels (the bloom adds a little back at the edges)
-/// and 0.97 of its lit runs. The control at [`TIGHT`] arrives with 0.54 and
-/// 0.71. The bar sits between the two rather than next to either.
+/// 1.03 of the grid's lit pixels (the bloom adds a little back at the edges)
+/// and 0.98 of its lit runs. The control at [`TIGHT`] arrives with 0.44 and
+/// 0.63. The bar sits between the two rather than next to either.
 const MIN_INK: f64 = 0.85;
 const MIN_RUNS: f64 = 0.85;
 
@@ -109,11 +111,22 @@ struct Survival {
     runs: f64,
 }
 
-/// Fill a target of this size with the stress line, run one chain frame over it
-/// at the shipped profile, and weigh what came out against what went in.
-fn measure(name: &str, (w, h): (u32, u32)) -> Survival {
+/// One frame of the path: the grid as it went into the chain, the glass as it
+/// came out, and the grid's rectangle in both, `(left, top, width, height)`.
+struct Pass {
+    grid: Image,
+    glass: Image,
+    rect: (u32, u32, u32, u32),
+}
+
+/// Fill the grid a well of this size holds under `cfg` with the stress line,
+/// run one chain frame over it, and hand back what went in and what came out.
+///
+/// The grid is the one the application draws there: counted from the glass the
+/// frame leaves (`term::Well` carrying `chassis::frame::frame_size` for the
+/// target), inset by `margin` logical pixels, and centred in the well.
+fn pass(name: &str, (w, h): (u32, u32), cfg: &Config, margin: f64) -> Pass {
     let harness = support::Harness::new(name, w, h).expect("gpu");
-    let cfg = Config::default();
 
     // The renderer the application builds, from the same catalogue entry and
     // the same sizing request: a low-resolution face at its design size,
@@ -138,11 +151,17 @@ fn measure(name: &str, (w, h): (u32, u32)) -> Survival {
         },
     );
 
-    // The whole target, filled, so the measurement covers the curved edges and
-    // not only the flat middle.
+    // DPR 1, so the logical cell is the physical one.
     let step = resolved.integer_scale.max(1);
-    let cols = (w / (atlas.cell.width * step)) as usize;
-    let rows = (h / (atlas.cell.height * step)) as usize;
+    let cell = CellSize::new(
+        (atlas.cell.width * step) as f32,
+        (atlas.cell.height * step) as f32,
+    );
+    let mut well = Well::new(w, h, 1.0, cell);
+    well.margin = margin;
+    well.frame_size = chassis::frame::frame_size(cfg, f64::from(w), f64::from(h));
+    let size = well.term_size();
+    let (cols, rows) = (size.cols(), size.rows());
     assert!(cols > 4 && rows > 1, "{name}: {cols}x{rows} is not a grid");
     let line: String = STRESS.chars().cycle().take(cols).collect();
     let lines: Vec<&str> = std::iter::repeat_n(line.as_str(), rows).collect();
@@ -198,7 +217,7 @@ fn measure(name: &str, (w, h): (u32, u32)) -> Survival {
         .read_rgba(&harness.gpu.device, &harness.gpu.queue);
 
     // The chain the application builds, at the shipped profile, one frame.
-    let mut chain = Chain::from_config(&harness.gpu.device, &harness.gpu.queue, &harness.dir, &cfg)
+    let mut chain = Chain::from_config(&harness.gpu.device, &harness.gpu.queue, &harness.dir, cfg)
         .expect("chain");
     let mut pacing = Pacing::new(Instant::now());
     let time = pacing.tick_by(Duration::from_micros(16_667));
@@ -214,9 +233,22 @@ fn measure(name: &str, (w, h): (u32, u32)) -> Survival {
         total_font_scaling: 0.75,
         device_pixel_ratio: 1.0,
     };
-    chain.set_params(&Params::build(&cfg, &geom, time, DegaussState::IDLE));
+    chain.set_params(&Params::build(cfg, &geom, time, DegaussState::IDLE));
     let glass = harness.render(&mut chain, time);
 
+    let left = (w - grid_w) / 2;
+    let top = (h - grid_h) / 2;
+    Pass {
+        grid,
+        glass,
+        rect: (left, top, grid_w, grid_h),
+    }
+}
+
+/// Run [`pass`] with no margin, so the measurement covers the curved edges and
+/// not only the flat middle, and weigh what came out against what went in.
+fn measure(name: &str, (w, h): (u32, u32), cfg: &Config) -> Survival {
+    let Pass { grid, glass, .. } = pass(name, (w, h), cfg, 0.0);
     let (ink_in, ink_out) = (lit_pixels(&grid), lit_pixels(&glass));
     let (runs_in, runs_out) = (lit_runs(&grid), lit_runs(&glass));
     assert!(
@@ -236,7 +268,7 @@ fn measure(name: &str, (w, h): (u32, u32)) -> Survival {
 
 #[test]
 fn a_stem_that_reaches_the_grid_reaches_the_glass() {
-    let s = measure("glyph-survival", WELL);
+    let s = measure("glyph-survival", WELL, &Config::default());
     assert!(
         s.ink >= MIN_INK,
         "the chain lost {:.1}% of the grid's ink; at this profile a stem is one \
@@ -252,18 +284,78 @@ fn a_stem_that_reaches_the_grid_reaches_the_glass() {
 
 /// The control, in the shape `pixel_properties` uses for the same reason: a
 /// property that holds is worth less than a property that holds *and* whose
-/// violation is shown to be detectable. Bend the same picture six times as hard
-/// and the counts fall through the bar, so a passing run above means the chain
-/// kept the strokes rather than that the measurement cannot see them go.
+/// violation is shown to be detectable. Bend the same picture some thirty times
+/// as hard and the counts fall through the bar, so a passing run above means
+/// the chain kept the strokes rather than that the measurement cannot see them
+/// go.
 #[test]
 fn the_measurement_can_see_strokes_go_missing() {
-    let s = measure("glyph-survival-control", TIGHT);
+    let mut cfg = Config::default();
+    cfg.screen.screen_curvature = 1.0;
+    let s = measure("glyph-survival-control", TIGHT, &cfg);
     assert!(
         s.ink < MIN_INK && s.runs < MIN_RUNS,
-        "a target curved six times as hard kept {:.3} of the ink and {:.3} of the \
+        "a target curved thirty times as hard kept {:.3} of the ink and {:.3} of the \
          strokes, both inside the tolerance the real measurement passes with: this \
          control no longer controls anything",
         s.ink,
         s.runs
+    );
+}
+
+/// On flat glass a frame moves nothing: under the annunciator, curvature at
+/// zero, every pixel the grid lit is lit on the glass at the same place, and no
+/// other pixel of the grid's rectangle is. The picture is drawn texel for pixel
+/// and the frame takes columns and rows, so a cell is its own size inside the
+/// frame and stands where the grid put it.
+///
+/// Every effect that could carry a pixel across [`LIT`] is off: the noise, the
+/// glowing line, the jitter, the sync tear, the flicker, the bloom, the RGB
+/// shift, the burn-in, the raster mask and the glass's ambient sheen. The
+/// margin is the glass's corner radius, so the grid's corners stand clear of
+/// the rounded glass, as the application's own margin keeps them.
+#[test]
+fn on_flat_glass_every_pixel_stands_where_the_grid_drew_it() {
+    let mut cfg = Config::default();
+    cfg.chassis = config::presets::chassis_kit(config::ChassisName::Annunciator);
+    let screen = &mut cfg.screen;
+    screen.screen_curvature = 0.0;
+    screen.static_noise = 0.0;
+    screen.glowing_line = 0.0;
+    screen.jitter = 0.0;
+    screen.horizontal_sync = 0.0;
+    screen.flickering = 0.0;
+    screen.bloom = 0.0;
+    screen.rgb_shift = 0.0;
+    screen.burn_in = 0.0;
+    screen.rasterization = config::Rasterization::NoRasterization;
+    screen.ambient_light = 0.0;
+    screen.window_opacity = 1.0;
+    let frame = chassis::frame::frame_size(&cfg, f64::from(WELL.0), f64::from(WELL.1));
+    assert!(frame > 0.0, "the annunciator stands a frame over the well");
+
+    let margin = cfg.screen_radius_px();
+    let Pass { grid, glass, rect } = pass("glyph-survival-flat", WELL, &cfg, margin);
+    let (left, top, width, height) = rect;
+    let lit = |px: [u8; 4]| px[0].max(px[1]).max(px[2]) >= LIT;
+    let (mut ink, mut moved) = (0u64, Vec::new());
+    for y in top..top + height {
+        for x in left..left + width {
+            let drawn = lit(grid.pixel(x, y));
+            ink += u64::from(drawn);
+            if drawn != lit(glass.pixel(x, y)) {
+                moved.push((x, y, drawn));
+            }
+        }
+    }
+    assert!(ink > 1000, "the grid drew almost nothing ({ink} lit)");
+    assert!(
+        moved.is_empty(),
+        "{} of the grid's {}x{} pixels at ({left}, {top}) differ on the glass \
+         under frame {frame}; the first, (x, y, lit in the grid): {:?}",
+        moved.len(),
+        width,
+        height,
+        &moved[..moved.len().min(8)]
     );
 }

@@ -36,10 +36,11 @@ mod structure_subset;
 mod tmux_flow;
 mod trinitron_mark;
 
-/// Flat glass in a bare tube: no curvature and no frame, so the pointer maps
-/// a window pixel straight onto the cell under it. A test that places its
-/// presses by cell arithmetic sets this on its surface; the shipped look
-/// bends the glass, and the pointer un-bends every press by it.
+/// Flat glass in a bare tube: no curvature, so the pointer maps a window
+/// pixel straight onto the cell under it, and no frame, so the grid is
+/// counted from the whole well. A test that places its presses by cell
+/// arithmetic sets this on its surface; the shipped look bends the glass, and
+/// the pointer un-bends every press by it.
 pub fn flat_glass() -> config::Config {
     let mut cfg = config::Config::default();
     cfg.chassis = config::presets::chassis_kit(config::ChassisName::Multisync);

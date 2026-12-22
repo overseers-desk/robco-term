@@ -256,7 +256,7 @@ effects that age them.
 | `glowing_line` | `0.2` | The travelling scan line. |
 | `burn_in` | `0.3` | How long a lit pixel's ghost survives after it goes dark. `0.0` turns the accumulator off. |
 | `bloom` | `0.4` | Glow intensity. Its *quality* is `general.bloom_quality`. |
-| `screen_curvature` | `0.2` | How far the tube bulges. Also what your clicks are mapped back through, so selection follows the curve. |
+| `screen_curvature` | `0.2` | How far the tube bulges. Also what your clicks are mapped back through, so selection follows the curve. In a drawn chassis it also sets how wide the bezel must be, so the grid's size moves with it there. |
 | `rasterization` | `"scanline_rasterization"` | Which scanline/pixel grid is laid over the type. One of `no_rasterization`, `scanline_rasterization`, `pixel_rasterization`, `subpixel_rasterization`, `modern_rasterization`. |
 | `font_name` | `"IOSEVKA"` | The glyph face, by catalogue key (see below). A key naming nothing falls back to the shipped default rather than refusing to draw. |
 | `pixel_size` | `0` | The size a pixel face is drawn at, in its own pixels: one of the sizes the face was drawn at, which the settings window offers (Terminess has nine, from 12 to 32; most faces have one). Any other value, `0` included, is the face's design size. A scalable face ignores it. |
@@ -266,7 +266,7 @@ effects that age them.
 | `font_width` | `1.0` | Cell width as a multiple of the face's own. Bitmap faces want pixel-exact ratios. |
 | `line_spacing` | `0.1` | Extra height per row, as a fraction of the glyph height the face draws. |
 | `margin` | `0.0` | Inset between the type and the bezel. |
-| `frame_size` | `0.1` | The tube's own moulding. Governs only when no chassis is drawn, under `multisync`, `trinitron` or `ceefax`. |
+| `frame_size` | `0.1` | The tube's own moulding. Its width comes off the grid's columns and rows. Governs only when no chassis is drawn, under `multisync`, `trinitron` or `ceefax`. |
 | `screen_radius` | `0.3` | Corner radius of that moulding, `4` to `120` pixels across the range. Governs only when no chassis is drawn, under `multisync`, `trinitron` or `ceefax`. |
 | `frame_color` | `"#2a241c"` | As above: the bare tube's moulding. |
 | `frame_shininess` | `0.1` | As above. |
@@ -284,26 +284,31 @@ One marked `low_resolution = true` there is a pixel face, sized by
 `pixel_size` and `pixel_scale`; the rest are outline faces, sized by
 `general.font_size`. A pixel face is drawn from its embedded strikes at
 integer scale, so an 8-pixel face renders as 8-pixel pixels and not as a
-blurred outline pretending to be one. That holds on a flat screen with no
-frame. Curvature and a frame both resample the picture to fit it on the
-glass.
+blurred outline pretending to be one. On flat glass each of its pixels stands
+where the grid put it, in any chassis: a frame takes columns and rows from the
+grid and leaves the picture its size. Curvature is the one setting that moves
+them, bending the picture to the tube. Jitter and horizontal sync shake a pixel
+about its place and RGB shift fringes it with colour, without moving it, and a
+`general.window_scaling` other than 1 composes the picture at another
+resolution, which softens a pixel where it stands.
 
 ### `[chassis]`
 
 The chassis the tube is mounted in, and the way its bank marks which channel
 is on air. The chassis is drawn outside the CRT chain, so it stays straight
 while the picture behind the glass bulges. Its glass always sits inside a
-frame, so even a flat screen loses exact pixels in it: the picture is shrunk
-slightly to clear the bezel. An OSD chassis (`multisync`, `trinitron`,
-`ceefax`) draws none of this: the tube stands in its own moulding, and the
-channels are shown over the glass in the chassis's `bank_font_name`.
+frame, which takes a few columns and rows from the grid; the picture inside it
+is the size it is under any other chassis. An OSD chassis (`multisync`,
+`trinitron`, `ceefax`) draws none of this: the tube stands in its own
+moulding, and the channels are shown over the glass in the chassis's
+`bank_font_name`.
 
 | Key | Default | What it does |
 |---|---|---|
 | `name` | `"annunciator"` | Which chassis, and so which kit, paints the body: `annunciator`, `slide-rule`, `switchboard`, `multisync`, `trinitron`, or `ceefax`. Note the hyphen. The last three draw no chassis but show the channels over the glass on `Ctrl`+`Shift`+`B`; under them the rest of this table is not read but for `bank_font_name`, and the moulding is `[screen]`'s. It also selects the kit the rest of the table is measured against. See above. |
 | `channel_indicator` | `"glow"` | How the bank marks the live channel: `glow`, `pointer`, or `switch`. |
 | `channel_display` | `"led"` | What the bank's channel windows are made of: `led` or `tape`. |
-| `frame_size` | `0.3` | The chassis's bezel around the glass. The glass always sits inside the chassis's moulding, so a flat screen, or a short window, can show a wider bezel than a low value asks for. |
+| `frame_size` | `0.3` | The chassis's bezel around the glass, whose width comes off the grid's columns and rows. The glass always sits inside the chassis's moulding, so a flat screen, or a short window, can show a wider bezel than a low value asks for, and gives up more cells to it than a curved one. |
 | `screen_radius` | `0.2` | Corner radius of that bezel, `4` to `120` pixels across the range. |
 | `frame_color` | `"#001735"` | Bezel colour. |
 | `frame_shininess` | `0.3` | How hard the bezel's highlight is. |

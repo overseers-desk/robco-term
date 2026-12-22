@@ -118,11 +118,20 @@ layout(location = 0) out vec4 FragColor;
 float min2(vec2 v) { return min(v.x, v.y); }
 float prod2(vec2 v) { return v.x * v.y; }
 
+// The curvature's displacement at a point of the glass, in the glass's own
+// span; zero on flat glass.
+vec2 bend(vec2 paddedCoords) {
+    vec2 cc = paddedCoords - vec2(0.5);
+    float dist = dot(cc, cc) * params.screenCurvature;
+    return cc * (1.0 + dist) * dist;
+}
+
+// Where a pixel of the well stands on the glass, in the span of the glass
+// opening, the text the terminal passes read their masks by: 0 and 1 are the
+// opening's edges, and this bezel covers what lies outside them.
 vec2 distortCoordinates(vec2 coords) {
     vec2 paddedCoords = coords * (vec2(1.0) + params.frameSize * 2.0) - params.frameSize;
-    vec2 cc = (paddedCoords - vec2(0.5));
-    float dist = dot(cc, cc) * params.screenCurvature;
-    return (paddedCoords + cc * (1.0 + dist) * dist);
+    return paddedCoords + bend(paddedCoords);
 }
 
 float roundedRectSdfPixels(vec2 p, vec2 topLeft, vec2 bottomRight, float radiusPixels, vec2 viewportSize) {

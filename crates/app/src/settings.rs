@@ -239,6 +239,20 @@ pub fn distortion_margin(config: &Config) -> f64 {
         + (1.0 - std::f64::consts::FRAC_1_SQRT_2) * config.screen_radius_px()
 }
 
+/// The frame over a well of `well`'s size under `config`: the fraction
+/// [`Well::frame_size`] holds for the grid, the shader's `FrameSize` draws and
+/// the pointer un-bends by. The law (`chassis::frame::frame_size`) is written
+/// for the well's logical size, as the chain's `Geometry` measures it, and
+/// this is the one place the well's physical pixels are put on that ruler.
+pub fn frame_size(config: &Config, well: &Well) -> f64 {
+    let scale = well.scale_factor().max(f64::EPSILON);
+    chassis::frame::frame_size(
+        config,
+        f64::from(well.width) / scale,
+        f64::from(well.height) / scale,
+    )
+}
+
 /// The transform a pointer position is pushed back through
 /// ([`term::distortion::correct_distortion`]) for a well of `well`'s
 /// size under `config`.
@@ -252,9 +266,9 @@ pub fn distortion_margin(config: &Config) -> f64 {
 ///
 /// `grid` is the grid on the air, whose size decides where the renderer
 /// centres it in the well (`term::distortion`). The margin is not a term
-/// here. It reaches the pointer the same way it reaches the picture, by
-/// shrinking the glass's grid (`Well::term_size`); a tmux pane's grid
-/// may be smaller still.
+/// here. Like the frame's cover, it reaches the pointer the same way it
+/// reaches the picture, by making the glass's grid smaller
+/// (`Well::term_size`); a tmux pane's grid may be smaller still.
 pub fn distortion_params(
     config: &Config,
     well: &Well,
@@ -270,7 +284,7 @@ pub fn distortion_params(
     DistortionParams {
         width,
         height,
-        frame_size: chassis::frame::frame_size(config, width / scale, height / scale),
+        frame_size: frame_size(config, well),
         screen_curvature: config.screen.screen_curvature,
         screen_curvature_size: distortion::SCREEN_CURVATURE_SIZE,
         normalized_screen_scale,
@@ -754,5 +768,48 @@ mod tests {
         config.screen.margin = (config.screen.margin + 0.4).min(1.0);
         let after = distortion_margin(&config);
         assert_ne!(before, after);
+    }
+
+    /// Under each drawn chassis, on flat glass and curved, the floor found
+    /// with [`frame_size`] as the law holds the 80x24 grid under the frame a
+    /// well of its size is given, and a pixel less on either axis does not.
+    #[test]
+    fn the_floor_holds_eighty_by_twenty_four_under_each_drawn_frame() {
+        use config::ChassisName;
+        for name in [ChassisName::Annunciator, ChassisName::SlideRule, ChassisName::Switchboard] {
+            for curvature in [0.0, 0.3] {
+                for scale in [1.0, 1.5] {
+                    let mut config = Config::default();
+                    config.chassis = config::presets::chassis_kit(name);
+                    config.screen.screen_curvature = curvature;
+                    let mut well = Well::new(0, 0, scale, term::CellSize::new(16.0, 32.0));
+                    well.margin = distortion_margin(&config);
+                    let framed = |width, height| {
+                        let mut at = well;
+                        (at.width, at.height) = (width, height);
+                        at.frame_size = frame_size(&config, &at);
+                        at
+                    };
+                    let (w, h) = well.minimum(|at| frame_size(&config, at));
+                    let at_floor = framed(w, h);
+                    assert!(at_floor.frame_size > 0.0, "{name:?} draws a frame");
+                    let grid = at_floor.term_size();
+                    assert_eq!(
+                        (grid.cols(), grid.rows()),
+                        (term::FLOOR_COLS, term::FLOOR_ROWS),
+                        "{name:?} at curvature {curvature}, scale {scale}: floor {w}x{h}"
+                    );
+                    for less in [framed(w - 1, h), framed(w, h - 1)] {
+                        let grid = less.term_size();
+                        assert!(
+                            grid.cols() < term::FLOOR_COLS || grid.rows() < term::FLOOR_ROWS,
+                            "{name:?}: {}x{} still holds the floor grid",
+                            less.width,
+                            less.height
+                        );
+                    }
+                }
+            }
+        }
     }
 }

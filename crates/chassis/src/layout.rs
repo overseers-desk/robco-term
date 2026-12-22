@@ -19,8 +19,9 @@
 ///
 /// The floor that actually stands is the host's, because it is the terminal
 /// grid that sets it: the well never goes under the pixels 80x24 characters
-/// need (`term::Well::minimum`), and a host that has resolved a font
-/// hands that in through [`Chassis::set_well_minimum`]. Both the seam clamp and
+/// need inside the margin and the frame (`term::Well::minimum`), and a host
+/// that has resolved a font hands that in through
+/// [`Chassis::set_well_minimum`]. Both the seam clamp and
 /// the window's minimum-size hint read the one the chassis holds, so they stay
 /// the same rule seen from two sides.
 ///

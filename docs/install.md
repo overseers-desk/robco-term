@@ -18,7 +18,7 @@ The [releases page](https://github.com/overseers-desk/robco-term/releases) carri
 
 You need a GPU the graphics layer can reach. It picks a backend on its own, and reports which one it chose in the first lines of its log. `WGPU_BACKEND` overrides the choice if the automatic one misbehaves, which on Mesa is worth trying with `vulkan` before anything else.
 
-The window never goes under an 80 by 24 terminal. The floor is the room that grid takes at the font and screen margin you have configured, plus the channel bank beside it, so a larger face raises it: on the shipped profile it comes to 1265 by 730, and the first window opens no smaller.
+The window never goes under an 80 by 24 terminal. The floor is the room that grid takes at the font you have configured, inside the screen margin and the frame, plus the channel bank beside it, so a larger face raises it: on the shipped profile it comes to 1219 by 665, and the first window opens no smaller.
 
 ## First run
 
