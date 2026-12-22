@@ -407,7 +407,7 @@ pub fn well_minimum_for(cfg: &Config, scale_factor: f64) -> (u32, u32) {
     );
     let mut well = Well::new(0, 0, scale_factor, cell);
     well.margin = settings::distortion_margin(cfg);
-    well.minimum()
+    well.minimum(|at| settings::frame_size(cfg, at))
 }
 
 /// The bank a window `width` by `height` logical pixels opens with under
@@ -417,16 +417,16 @@ pub fn opening_bank(cfg: &Config, width: f64, height: f64) -> (u32, u32) {
     standing::for_config(cfg, width, height).opening_bank()
 }
 
-/// The well's floor in the logical pixels the chassis is laid out in.
+/// The well's floor, given in physical pixels, in the logical pixels the
+/// chassis is laid out in at `scale_factor`.
 ///
-/// The floor itself is a physical count of cells (`Well::minimum`),
+/// The floor is whole physical pixels (`Well::minimum`),
 /// so the conversion rounds up: a well half a physical pixel short of the
 /// grid is a well short of the grid. This is the seam's copy of the rule;
 /// the window's own minimum-size hint takes the physical number as it
 /// stands, through [`crate::window_host::Surface::well_minimum`].
-fn logical_well_minimum(well: &Well) -> (i32, i32) {
-    let (width, height) = well.minimum();
-    let scale = well.scale_factor().max(f64::EPSILON);
+fn logical_well_minimum((width, height): (u32, u32), scale_factor: f64) -> (i32, i32) {
+    let scale = scale_factor.max(f64::EPSILON);
     (
         (f64::from(width) / scale).ceil() as i32,
         (f64::from(height) / scale).ceil() as i32,
@@ -620,6 +620,11 @@ pub struct TerminalSurface {
     /// The **screen well**, not the window: its size is what the grid, the
     /// offscreen target and the chain are all measured in. See the module doc.
     well: Well,
+    /// The least well this window works in, in physical pixels, as
+    /// [`Self::settle_well_minimum`] last found it: the window host asks for
+    /// it on every turn of the loop ([`Surface::well_minimum`]), and finding
+    /// it weighs the frame's law at several sizes.
+    well_floor: (u32, u32),
     /// The window's own inner size in physical pixels. The swapchain is this
     /// big; the well is this less the bank column.
     window_size: (u32, u32),
@@ -976,23 +981,23 @@ impl TerminalSurface {
         );
 
         // A window stands in a chassis, and the chassis is what says how much
-        // of it is glass.
+        // of it is glass. The well is settled in `relayout`'s order: the
+        // margin, the floor, the bank the floor allows, the width the bank
+        // leaves, and the frame for that width.
         let window_size = (physical.width.max(1), physical.height.max(1));
         let mut chassis = standing::for_config(
             &cfg,
             f64::from(window_size.0) / scale_factor.max(f64::EPSILON),
             f64::from(window_size.1) / scale_factor.max(f64::EPSILON),
         );
-        let bank = chassis.bank_column_width(scale_factor, window_size.0);
-        let mut well = Well::new(
-            window_size.0.saturating_sub(bank).max(1),
-            window_size.1,
-            scale_factor,
-            cell,
-        );
+        let mut well = Well::new(window_size.0, window_size.1, scale_factor, cell);
         well.margin = settings::distortion_margin(&cfg);
-        let (floor_w, floor_h) = logical_well_minimum(&well);
+        let well_floor = well.minimum(|at| settings::frame_size(&cfg, at));
+        let (floor_w, floor_h) = logical_well_minimum(well_floor, scale_factor);
         chassis.set_well_minimum(floor_w, floor_h);
+        let bank = chassis.bank_column_width(scale_factor, window_size.0);
+        well.width = window_size.0.saturating_sub(bank).max(1);
+        well.frame_size = settings::frame_size(&cfg, &well);
 
         let gpu = match Gpu::new(instance, Arc::clone(&window), frame_stats_enabled) {
             Ok(g) => {
@@ -1013,7 +1018,7 @@ impl TerminalSurface {
             Some(clipboard),
             gpu,
             session,
-            well,
+            (well, well_floor),
             window_size,
             chassis,
         );
@@ -1054,8 +1059,18 @@ impl TerminalSurface {
     /// that wants one asks, and it is the only way a headless surface gets one.
     pub fn headless(session: &SessionConfig, well: Well) -> Self {
         let window_size = (well.width, well.height);
-        let mut surface =
-            Self::assemble(None, None, None, session, well, window_size, Box::new(standing::NoChassis));
+        // The floor of the well as it was handed over, under the frame it
+        // carries, until a relayout weighs the settings' own.
+        let floor = well.minimum(|_| well.frame_size);
+        let mut surface = Self::assemble(
+            None,
+            None,
+            None,
+            session,
+            (well, floor),
+            window_size,
+            Box::new(standing::NoChassis),
+        );
         let size = surface.well.term_size();
         surface.channels.start(|| spawn(session, size));
         // Its pages are measured now, as a surface standing in a chassis has
@@ -1067,13 +1082,13 @@ impl TerminalSurface {
     /// Everything but channel 1, which each constructor starts once the
     /// surface holds what its session reads. The set comes up on channel 1
     /// and the tube is armed only after it, so the first channel is not a
-    /// channel change and nothing flinches.
+    /// channel change and nothing flinches. `well` comes with its floor.
     fn assemble(
         window: Option<Arc<Window>>,
         clipboard: Option<Rc<RefCell<Clipboard>>>,
         gpu: Option<Gpu>,
         session: &SessionConfig,
-        well: Well,
+        (well, well_floor): (Well, (u32, u32)),
         window_size: (u32, u32),
         chassis: Box<dyn standing::Chassis>,
     ) -> Self {
@@ -1100,6 +1115,7 @@ impl TerminalSurface {
             degauss: Degauss::new(),
             critters: shipped_critters(),
             well,
+            well_floor,
             window_size,
             synced_geometry: None,
             chassis_cfg: Config::default(),
@@ -1248,14 +1264,13 @@ impl TerminalSurface {
         self.watch_the_write_queues();
         // The grid's inset follows the live settings here as well as in
         // `apply_live_settings`, because a surface with no window never
-        // redraws and would otherwise count its columns against a margin
-        // the settings have moved off. The grid is re-divided here as well,
-        // because once the margin is taken the redraw's own check finds
-        // nothing changed. A surface that attached no handle has nothing to
-        // follow here; its base config's inset is taken at its next relayout.
+        // redraws and would otherwise count its columns against a margin or
+        // a frame the settings have moved off. A surface that attached no
+        // handle has nothing to follow here; its base config's inset is
+        // taken at its next relayout.
         if let Some(handle) = self.settings.as_ref() {
             let cfg = handle.current();
-            if self.ensure_margin(&cfg) {
+            if self.inset_moved(&cfg) {
                 self.relayout();
             }
         }
@@ -1685,24 +1700,28 @@ impl TerminalSurface {
         self.chassis.resized(f64::from(window_w) / scale, f64::from(window_h) / scale);
         self.well.height = window_h.max(1);
         // Whichever event re-divides the window, it is divided with the
-        // margin the live settings give now.
+        // margin and the frame the live settings give now.
         let cfg = self.live_config();
-        self.ensure_margin(&cfg);
+        self.well.margin = settings::distortion_margin(&cfg);
         // Floor before boundary: the bank's width is a function of the floor
         // (`apply_live_settings` says why). Ordered so this reads only the
         // cell and the margin, settled above, and nothing it is about to
         // write.
-        self.settle_well_minimum();
+        self.settle_well_minimum(&cfg);
         let bank = self.bank_physical();
         self.well.width = window_w.saturating_sub(bank).max(1);
+        // The frame last, because it follows the size just settled.
+        self.well.frame_size = settings::frame_size(&cfg, &self.well);
         self.sync_geometry();
         self.settle_rows();
     }
 
-    /// Hand the bank the well's floor as this window's font now measures
-    /// it, so the seam drag stops where the window's own hint stops.
-    fn settle_well_minimum(&mut self) {
-        let (width, height) = logical_well_minimum(&self.well);
+    /// Find the well's floor as this window's font and `cfg`'s frame now
+    /// measure it, and hand it to the bank, so the seam drag stops where the
+    /// window's own hint stops.
+    fn settle_well_minimum(&mut self, cfg: &Config) {
+        self.well_floor = self.well.minimum(|at| settings::frame_size(cfg, at));
+        let (width, height) = logical_well_minimum(self.well_floor, self.well.scale_factor());
         self.chassis.set_well_minimum(width, height);
     }
 
@@ -1821,11 +1840,10 @@ impl TerminalSurface {
         self.apply_chassis_settings(&cfg);
 
         let refonted = self.ensure_font(&cfg);
-        let remargined = self.ensure_margin(&cfg);
-        if refonted || remargined {
-            // Both of them move the floor: the cell is what the eighty
-            // columns are counted in, and the margin is what is taken off
-            // the well before they are counted.
+        if refonted || self.inset_moved(&cfg) {
+            // Each of them moves the floor: the cell is what the eighty
+            // columns are counted in, and the margin and the frame are what
+            // is taken off the well before they are counted.
             // `relayout` rather than the floor and the geometry alone: the
             // bank's width is a function of the well's floor, so a font that
             // moves the floor moves the boundary the well is measured from.
@@ -1869,17 +1887,14 @@ impl TerminalSurface {
         }
     }
 
-    /// Recompute the well's grid inset from the live settings, and say
-    /// whether it moved. The pointer path picks the result up from
-    /// [`Well::margin`], by way of [`Well::term_size`].
-    fn ensure_margin(&mut self, cfg: &Config) -> bool {
-        let margin = settings::distortion_margin(cfg);
-        if (margin - self.well.margin).abs() > f64::EPSILON {
-            self.well.margin = margin;
-            true
-        } else {
-            false
-        }
+    /// Whether `cfg` gives a well of this size another margin or another
+    /// frame than the well was divided with, so the window wants dividing
+    /// again ([`Self::relayout`], which writes both). The grid and the
+    /// pointer pick the two up from [`Well::margin`] and
+    /// [`Well::frame_size`], by way of [`Well::term_size`].
+    fn inset_moved(&self, cfg: &Config) -> bool {
+        (settings::distortion_margin(cfg) - self.well.margin).abs() > f64::EPSILON
+            || (settings::frame_size(cfg, &self.well) - self.well.frame_size).abs() > f64::EPSILON
     }
 
     /// Rebuild the atlas if the font the settings ask for is not the font the
@@ -2064,9 +2079,10 @@ impl TerminalSurface {
             self.critters.cells(),
         );
 
-        // The grid is centred in the target at a whole-pixel origin: the
-        // remainder of dividing the window by the cell is padding, and half a
-        // pixel of it would put every glyph between two of them.
+        // The grid is centred in the target at a whole-pixel origin: what the
+        // frame covers, the margin and the remainder of dividing the glass by
+        // the cell stand around it, and half a pixel of that would put every
+        // glyph between two of them.
         let (target_width, target_height) = (glass.target.width, glass.target.height);
         let (grid_width, grid_height) = glass.renderer.pixel_size();
         let geometry = (target_width, target_height, grid_width, grid_height);
@@ -2561,7 +2577,7 @@ impl Surface for TerminalSurface {
     }
 
     fn well_minimum(&self) -> winit::dpi::PhysicalSize<u32> {
-        let (width, height) = self.well.minimum();
+        let (width, height) = self.well_floor;
         winit::dpi::PhysicalSize::new(width, height)
     }
 
@@ -2936,7 +2952,7 @@ mod tests {
     /// the grid is sized from shrinks by twice the margin on each axis,
     /// `margin` itself being a lerp between two configured bounds plus a
     /// curvature term ([`settings::distortion_margin`], the same derivation
-    /// [`TerminalSurface::ensure_margin`] reads to set [`Well::margin`]).
+    /// [`TerminalSurface::relayout`] sets [`Well::margin`] by).
     #[test]
     fn the_grid_is_inset_by_the_distortion_margin_before_dividing_by_the_cell() {
         let mut cfg = Config::default();
@@ -2972,10 +2988,10 @@ mod tests {
         );
 
         // Positioning: `draw_frame` centres the grid in the well at a
-        // whole-pixel origin (`(target - grid).max(0) / 2`); with the grid
-        // now smaller by the margin on every edge, that same centring
-        // already seats it inset by (roughly) the margin rather than
-        // flush against the well's own edge.
+        // whole-pixel origin (`(target - grid).max(0) / 2`); the grid being
+        // smaller by the margin on every edge, that same centring seats it
+        // inset by (roughly) the margin rather than flush against the
+        // well's own edge.
         let (grid_w, grid_h) = size.pixel_size();
         let origin = (
             (1000i32 - i32::from(grid_w)).max(0) / 2,

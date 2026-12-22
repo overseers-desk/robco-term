@@ -8,6 +8,14 @@
 // frame (noise, jitter, flicker, horizontal sync, burn-in) is the *dynamic*
 // pass, which runs after this one and samples its output.
 //
+// The picture is the well's own, texel for pixel, and the frame stands over
+// its edge: the glass is the opening the frame leaves, and the grid is counted
+// from the glass, so nothing here scales the picture to fit it. Of the effects
+// in this pass the curvature alone moves a pixel from where the grid drew it,
+// bending the read away from the pixel's own place. The RGB shift leaves the
+// pixel where it stands and fringes it with colour either side; the bloom, the
+// frame's reflection and the brightness change it in place.
+//
 // Two notes, neither visual:
 //
 //   1. Selecting one of sixteen precompiled variants by preprocessor
@@ -78,11 +86,31 @@ float min2(vec2 v) { return min(v.x, v.y); }
 float max2(vec2 v) { return max(v.x, v.y); }
 float rand2(vec2 v) { return fract(sin(dot(v, vec2(12.9898, 78.233))) * 43758.5453); }
 
+// The curvature's displacement at a point of the glass, in the glass's own
+// span: radial, growing with the square of the distance from the centre, and
+// zero on flat glass.
+vec2 bend(vec2 paddedCoords) {
+    vec2 cc = paddedCoords - vec2(0.5);
+    float dist = dot(cc, cc) * global.ScreenCurvature;
+    return cc * (1.0 + dist) * dist;
+}
+
+// Where a pixel of the well stands on the glass, in the span of the glass
+// opening: 0 and 1 are the opening's edges, and the frame covers what lies
+// outside them. The masks are read from it, and the frame bodies draw the
+// frame's edge by the same text.
 vec2 distortCoordinates(vec2 coords) {
     vec2 paddedCoords = coords * (vec2(1.0) + global.FrameSize * 2.0) - global.FrameSize;
-    vec2 cc = (paddedCoords - vec2(0.5));
-    float dist = dot(cc, cc) * global.ScreenCurvature;
-    return (paddedCoords + cc * (1.0 + dist) * dist);
+    return paddedCoords + bend(paddedCoords);
+}
+
+// Where in the picture the glass looks from a pixel of the well: the pixel's
+// own coordinate, moved by the bend carried back into the picture's span. On
+// flat glass the bend is exactly zero, so the read is the pixel's own to the
+// bit, whatever the frame.
+vec2 pictureCoordinates(vec2 coords) {
+    vec2 paddedCoords = coords * (vec2(1.0) + global.FrameSize * 2.0) - global.FrameSize;
+    return coords + bend(paddedCoords) / (vec2(1.0) + global.FrameSize * 2.0);
 }
 
 void main() {
@@ -92,16 +120,22 @@ void main() {
 
     vec2 txt_coords = vTexCoord;
 
-    // The curvature block only matters when `screenCurvature > 0 ||
-    // frameSize > 0`; the same test at runtime, and with both at zero
-    // `distortCoordinates` is the identity, so the branch is only a saving.
+    // With no curvature and no frame the glass is the whole well and every
+    // read is the pixel's own, so the branch is only a saving.
     if (global.ScreenCurvature > 0.0 || global.FrameSize > 0.0) {
         vec2 curvatureCoords = distortCoordinates(vTexCoord);
         shownDraw = max2(step(vec2(0.0), curvatureCoords) - step(vec2(1.0), curvatureCoords));
         isScreen = min2(step(vec2(0.0), curvatureCoords) - step(vec2(1.0), curvatureCoords));
         isReflection = shownDraw - isScreen;
-        txt_coords = curvatureCoords * (-1.0 + 2.0 * step(vec2(0.0), curvatureCoords)
-                                             - 2.0 * step(vec2(1.0), curvatureCoords));
+        // The frame reflects the picture: past the glass's edge `reflected`
+        // is `curvatureCoords` folded back. Inside the glass it is
+        // `curvatureCoords` itself and the term added to the picture's
+        // coordinate is exactly zero; on the frame that term carries the fold
+        // into the picture's span.
+        vec2 reflected = curvatureCoords * (-1.0 + 2.0 * step(vec2(0.0), curvatureCoords)
+                                                 - 2.0 * step(vec2(1.0), curvatureCoords));
+        txt_coords = pictureCoordinates(vTexCoord)
+                   + (reflected - curvatureCoords) / (vec2(1.0) + global.FrameSize * 2.0);
     }
 
     vec3 txt_color = texture(Original, txt_coords).rgb;

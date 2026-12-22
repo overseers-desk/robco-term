@@ -105,19 +105,42 @@ fn step(edge: f32, x: f32) -> f32 {
     }
 }
 
-/// `distortCoordinates`, shared by terminal_frame.frag and frame_metal.frag,
-/// and under the chain's own uniform names by `terminal_static.slang` and
-/// `terminal_dynamic.slang`, which place the text and its ghost by it.
-pub fn distort_coordinates(coords: [f32; 2], frame_size: f32, screen_curvature: f32) -> [f32; 2] {
-    let padded = [
-        coords[0] * (1.0 + frame_size * 2.0) - frame_size,
-        coords[1] * (1.0 + frame_size * 2.0) - frame_size,
-    ];
+/// `bend`, the curvature's displacement at a point of the glass, in the
+/// glass's own span: the same text in terminal_frame.frag, frame_metal.frag,
+/// and under the chain's own uniform names in `terminal_static.slang` and
+/// `terminal_dynamic.slang`. Zero on flat glass.
+pub fn bend(padded: [f32; 2], screen_curvature: f32) -> [f32; 2] {
     let cc = [padded[0] - 0.5, padded[1] - 0.5];
     let dist = (cc[0] * cc[0] + cc[1] * cc[1]) * screen_curvature;
+    [cc[0] * (1.0 + dist) * dist, cc[1] * (1.0 + dist) * dist]
+}
+
+/// The glass opening's span, where 0 and 1 are the opening's edges.
+fn padded(coords: [f32; 2], frame_size: f32) -> [f32; 2] {
     [
-        padded[0] + cc[0] * (1.0 + dist) * dist,
-        padded[1] + cc[1] * (1.0 + dist) * dist,
+        coords[0] * (1.0 + frame_size * 2.0) - frame_size,
+        coords[1] * (1.0 + frame_size * 2.0) - frame_size,
+    ]
+}
+
+/// `distortCoordinates`, where a pixel of the well stands on the glass: shared
+/// by terminal_frame.frag and frame_metal.frag, which draw the frame's edge by
+/// it, and by `terminal_static.slang`, which reads its masks by it.
+pub fn distort_coordinates(coords: [f32; 2], frame_size: f32, screen_curvature: f32) -> [f32; 2] {
+    let padded = padded(coords, frame_size);
+    let bent = bend(padded, screen_curvature);
+    [padded[0] + bent[0], padded[1] + bent[1]]
+}
+
+/// `pictureCoordinates`, where in the picture the glass looks from a pixel of
+/// the well: the two terminal passes read the grid, its bloom and its ghost
+/// there. The pixel's own coordinate, moved by the bend carried back into the
+/// picture's span, so on flat glass it is the pixel's own exactly.
+pub fn picture_coordinates(coords: [f32; 2], frame_size: f32, screen_curvature: f32) -> [f32; 2] {
+    let bent = bend(padded(coords, frame_size), screen_curvature);
+    [
+        coords[0] + bent[0] / (1.0 + frame_size * 2.0),
+        coords[1] + bent[1] / (1.0 + frame_size * 2.0),
     ]
 }
 

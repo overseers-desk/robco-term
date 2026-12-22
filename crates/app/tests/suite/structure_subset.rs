@@ -139,49 +139,58 @@ fn both_crates_bend_by_the_same_frame_and_curvature() {
 /// through agree point for point, not only in the two factors the test above
 /// holds equal.
 ///
-/// The glass's side is `terminal_dynamic.slang`'s `distortCoordinates`, which
-/// places the burn-in ghost and the raster mask over the text the static pass
-/// warped by the identical body. That body is `terminal_frame.slang`'s under
-/// the chain's uniform names, which `oracle::distort_coordinates` transcribes
-/// and `crt-render`'s `terminal_frame.rs` measures on the GPU, so the oracle
-/// fed the uniforms `crt::params` pushes is the shader. The pointer's side is
-/// `term::distortion::correct_distortion` under the app's own parameters.
-/// The grid fills the well, so the two land on the same pixel with no
-/// placement between them.
+/// The glass's side is `pictureCoordinates`, where the static pass reads the
+/// text and the dynamic pass its ghost and raster mask, the same text in both;
+/// it is built on `bend`, which the frame bodies' `distortCoordinates` share
+/// under their own uniform names, and `crt-render`'s `terminal_frame.rs`
+/// measures that body on the GPU against the oracle. So
+/// `oracle::picture_coordinates` fed the uniforms `crt::params` pushes is the
+/// shader. The pointer's side is `term::distortion::correct_distortion` under
+/// the app's own parameters, on the grid the app counts from the glass, so the
+/// grid's origin in the well is in play.
 #[test]
 fn a_click_lands_where_the_glass_drew_the_text() {
     use config::Config;
     use crt::{DegaussState, Geometry, Params};
     use std::time::{Duration, Instant};
-    use term::{CellSize, TermSize, Well};
+    use term::{CellSize, Well};
 
-    let kernel = |file: &str| -> String {
-        let source = crt::preset::PASSES
+    let pass = |file: &str| -> &'static str {
+        crt::preset::PASSES
             .iter()
             .find(|pass| pass.file == file)
             .unwrap_or_else(|| panic!("no pass {file}"))
-            .source;
-        let start = source
-            .find("vec2 distortCoordinates(vec2 coords) {")
-            .unwrap_or_else(|| panic!("{file} has no distortCoordinates"));
-        let end = start + source[start..].find("\n}").expect("the body's end") + 2;
-        source[start..end].to_string()
+            .source
     };
-    let dynamic = kernel("terminal_dynamic.slang");
-    assert_eq!(dynamic, kernel("terminal_static.slang"));
-    assert_eq!(
-        dynamic,
-        kernel("terminal_frame.slang")
+    // One function's text out of a body, under the chain's uniform names.
+    let function = |source: &str, head: &str| -> String {
+        let start = source.find(head).unwrap_or_else(|| panic!("no {head}"));
+        let end = start + source[start..].find("\n}").expect("the body's end") + 2;
+        source[start..end]
             .replace("params.frameSize", "global.FrameSize")
             .replace("params.screenCurvature", "global.ScreenCurvature")
-    );
+    };
+    let bodies = [
+        pass("terminal_static.slang"),
+        pass("terminal_dynamic.slang"),
+        pass("terminal_frame.slang"),
+        chassis::shaders::FRAME_METAL_SLANG,
+    ];
+    let bend = "vec2 bend(vec2 paddedCoords) {";
+    let distort = "vec2 distortCoordinates(vec2 coords) {";
+    let picture = "vec2 pictureCoordinates(vec2 coords) {";
+    for body in &bodies[1..] {
+        assert_eq!(function(body, bend), function(bodies[0], bend));
+    }
+    for body in [bodies[2], bodies[3]] {
+        assert_eq!(function(body, distort), function(bodies[0], distort));
+    }
+    assert_eq!(function(bodies[1], picture), function(bodies[0], picture));
 
-    // 164 x 60 cells of 15 x 30 at 5/3: a grid that is the whole well.
+    // 15 x 30 physical cells at 5/3, in a well the frame and the margin are
+    // taken off before the cells are counted.
     let scale = 5.0 / 3.0;
     let (w, h) = (2460.0, 1800.0);
-    let well = Well::new(w as u32, h as u32, scale, CellSize::new(9.0, 18.0));
-    let grid = TermSize::new(164, 60, 15, 30);
-    assert_eq!(grid.pixel_size(), (w as u16, h as u16));
     let geom = Geometry {
         output_width: (w / scale) as f32,
         output_height: (h / scale) as f32,
@@ -199,23 +208,34 @@ fn a_click_lands_where_the_glass_drew_the_text() {
         cfg.chassis.name = chassis;
         cfg.screen.screen_curvature = curvature;
 
+        let mut well = Well::new(w as u32, h as u32, scale, CellSize::new(9.0, 18.0));
+        well.margin = app::settings::distortion_margin(&cfg);
+        well.frame_size = app::settings::frame_size(&cfg, &well);
+        let grid = well.term_size();
+        let (grid_w, grid_h) = grid.pixel_size();
+        let origin = (
+            ((w - f64::from(grid_w)) / 2.0).floor(),
+            ((h - f64::from(grid_h)) / 2.0).floor(),
+        );
+
         let mut pacing = crt::Pacing::new(Instant::now());
         let time = pacing.tick_by(Duration::from_millis(16));
         let uniforms = Params::build(&cfg, &geom, time, DegaussState::IDLE);
         let frame_size = uniforms.get("FrameSize").expect("the FrameSize uniform");
-        let bend = uniforms.get("ScreenCurvature").expect("the ScreenCurvature uniform");
+        let bent = uniforms.get("ScreenCurvature").expect("the ScreenCurvature uniform");
+        assert!(frame_size > 0.0, "with chassis {chassis:?} a frame stands over the well");
         let pointer = app::settings::distortion_params(&cfg, &well, grid);
 
         for i in 0..=8 {
             for j in 0..=8 {
                 let (x, y) = (w * f64::from(i) / 8.0, h * f64::from(j) / 8.0);
-                let glass = oracle::distort_coordinates(
-                    [(x / w) as f32, (y / h) as f32],
-                    frame_size,
-                    bend,
-                );
+                let uv = [(x / w) as f32, (y / h) as f32];
+                let looked = oracle::picture_coordinates(uv, frame_size, bent);
                 let click = term::distortion::correct_distortion(x, y, &pointer);
-                let (gx, gy) = (f64::from(glass[0]) * w, f64::from(glass[1]) * h);
+                let (gx, gy) = (
+                    f64::from(looked[0]) * w - origin.0,
+                    f64::from(looked[1]) * h - origin.1,
+                );
                 assert!(
                     (click.x - gx).abs() < 0.01 && (click.y - gy).abs() < 0.01,
                     "with chassis {chassis:?}, curvature {curvature}, the glass draws \
@@ -224,6 +244,17 @@ fn a_click_lands_where_the_glass_drew_the_text() {
                     click.x,
                     click.y
                 );
+                // Flat glass, under a frame all the same: the glass reads the
+                // pixel's own texel and the pointer gives the pixel back, both
+                // exactly.
+                if curvature == 0.0 {
+                    assert_eq!(looked, uv, "the flat glass at ({x}, {y})");
+                    assert_eq!(
+                        (click.x, click.y),
+                        (x - origin.0, y - origin.1),
+                        "a click on flat glass at ({x}, {y})"
+                    );
+                }
             }
         }
     }

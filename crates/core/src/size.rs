@@ -143,10 +143,18 @@ pub struct Well {
     scale_factor: f64,
     /// Cell box in logical pixels.
     pub cell: CellSize,
-    /// The grid's inset from each edge of the well, in logical pixels as
+    /// The grid's inset from each edge of the glass, in logical pixels as
     /// `app::settings::distortion_margin` gives it, like `cell`; the scale
-    /// factor is applied where the grid is divided. Zero, where a bare [`Well::new`] leaves it, insets nothing.
+    /// factor is applied where the grid is divided. Zero, where a bare
+    /// [`Well::new`] leaves it, insets nothing.
     pub margin: f64,
+    /// How far the frame stands over the well's edge, as the fraction the
+    /// shader's `FrameSize` and the pointer's `DistortionParams::frame_size`
+    /// carry (`app::settings::frame_size` gives it): the frame covers
+    /// `frame_size / (1 + 2 * frame_size)` of the well on each side, and the
+    /// glass it leaves is what the grid is counted from. Zero, where a bare
+    /// [`Well::new`] leaves it, covers nothing.
+    pub frame_size: f64,
 }
 
 impl Well {
@@ -157,6 +165,7 @@ impl Well {
             scale_factor,
             cell,
             margin: 0.0,
+            frame_size: 0.0,
         }
     }
 
@@ -196,19 +205,18 @@ impl Well {
         (w.max(1.0) as u16, h.max(1.0) as u16)
     }
 
-    /// The grid this well holds: its pixels, inset by [`Well::margin`] on
-    /// every edge, divided by the physical cell.
+    /// The grid this well holds: its pixels, less what the frame covers
+    /// ([`Well::frame_size`]) and the margin ([`Well::margin`]) on every
+    /// edge, divided by the physical cell.
     ///
-    /// The inset (`2 * margin`) is subtracted from both edges before
-    /// deriving the grid's own size from what is left; the division that
-    /// follows is what already turned a window a few pixels wider than the
-    /// grid into "the remainder is padding, not cells", and the margin is
-    /// now folded into that same remainder rather than sized separately.
+    /// The frame takes columns and rows and leaves the picture its size: the
+    /// picture is drawn texel for pixel, so a cell is the same size inside a
+    /// frame as outside one. What the division leaves over is padding the
+    /// renderer distributes, not cells.
     pub fn term_size(&self) -> TermSize {
         let (cw, ch) = self.physical_cell();
-        let inset = self.inset();
-        let available_width = self.width.saturating_sub(inset);
-        let available_height = self.height.saturating_sub(inset);
+        let available_width = self.width.saturating_sub(self.inset(self.width));
+        let available_height = self.height.saturating_sub(self.inset(self.height));
         TermSize::new(
             available_width as usize / cw as usize,
             available_height as usize / ch as usize,
@@ -217,9 +225,18 @@ impl Well {
         )
     }
 
-    /// The well that holds exactly [`FLOOR_COLS`] x [`FLOOR_ROWS`] cells, in
-    /// physical pixels: [`Well::term_size`] read backwards, so a well of
-    /// this size divides into that grid and one pixel less does not.
+    /// The least well that holds [`FLOOR_COLS`] x [`FLOOR_ROWS`] cells, in
+    /// physical pixels, each well it weighs carrying the frame `frame` gives
+    /// a well of that size: a well of this size divides into that grid, and
+    /// one pixel less on either axis does not.
+    ///
+    /// Found by search over the arithmetic [`Well::term_size`] divides by,
+    /// because the frame over a well follows the well's own size, so the floor
+    /// has no closed form. From the grid's bare cells it climbs each axis by the
+    /// pixels it falls short, until both hold; then it steps down a pixel at
+    /// a time on each axis while a pixel less still holds, until neither
+    /// moves. Sizes only grow in the climb and the frame's width is bounded,
+    /// so it ends.
     ///
     /// Physical rather than logical because that is the unit the division is
     /// exact in. The cell is rounded to whole physical pixels before anything
@@ -227,18 +244,64 @@ impl Well {
     /// eighty logical cells scaled: at DPR 1.1 a 9-pixel cell is drawn 10
     /// physical pixels wide, so the eighty need 800 and the logical floor
     /// scaled would have promised 792 and delivered seventy-nine columns.
-    pub fn minimum(&self) -> (u32, u32) {
+    pub fn minimum(&self, frame: impl Fn(&Well) -> f64) -> (u32, u32) {
         let (cw, ch) = self.physical_cell();
-        let inset = self.inset();
-        (
-            FLOOR_COLS as u32 * u32::from(cw) + inset,
-            FLOOR_ROWS as u32 * u32::from(ch) + inset,
-        )
+        let cols = FLOOR_COLS as u32 * u32::from(cw);
+        let rows = FLOOR_ROWS as u32 * u32::from(ch);
+        let framed = |width: u32, height: u32| {
+            let mut well = Well {
+                width,
+                height,
+                ..*self
+            };
+            well.frame_size = frame(&well);
+            well
+        };
+        // The pixels each axis's glass, less the margin, falls short of the
+        // floor's grid.
+        let short = |well: &Well| {
+            (
+                cols.saturating_sub(well.width.saturating_sub(well.inset(well.width))),
+                rows.saturating_sub(well.height.saturating_sub(well.inset(well.height))),
+            )
+        };
+
+        let mut well = framed(cols, rows);
+        loop {
+            match short(&well) {
+                (0, 0) => break,
+                (w, h) => well = framed(well.width + w, well.height + h),
+            }
+        }
+        loop {
+            let climbed = (well.width, well.height);
+            while well.width > 1 {
+                let less = framed(well.width - 1, well.height);
+                if short(&less) != (0, 0) {
+                    break;
+                }
+                well = less;
+            }
+            while well.height > 1 {
+                let less = framed(well.width, well.height - 1);
+                if short(&less) != (0, 0) {
+                    break;
+                }
+                well = less;
+            }
+            if (well.width, well.height) == climbed {
+                return climbed;
+            }
+        }
     }
 
-    /// The margin taken off both edges of an axis, in physical pixels.
-    fn inset(&self) -> u32 {
-        (2.0 * self.margin * self.scale_factor).round().max(0.0) as u32
+    /// What comes off both edges of an axis `length` physical pixels long:
+    /// the frame's cover and the margin, in physical pixels. The two sides
+    /// are rounded together, so under one frame size the count never falls as
+    /// the well grows.
+    fn inset(&self, length: u32) -> u32 {
+        let cover = 2.0 * f64::from(length) * self.frame_size / (1.0 + 2.0 * self.frame_size);
+        (2.0 * self.margin * self.scale_factor + cover).round().max(0.0) as u32
     }
 }
 
@@ -311,45 +374,64 @@ mod tests {
     }
 
     #[test]
+    fn the_frame_comes_off_each_axis_before_the_cell_divides_it() {
+        // A frame of 0.05 covers 0.05 / 1.1 of the well on each side: 2 *
+        // 1000 / 22 = 90.9 pixels off the width and 2 * 600 / 22 = 54.5 off
+        // the height, rounded with the margin's 2 * 7.5 * 1.5 = 22.5, so
+        // 1000 - 113 = 887 and 600 - 77 = 523 are divided by the 15x30 cell.
+        let mut v = Well::new(1000, 600, 1.5, CellSize::new(10.0, 20.0));
+        v.margin = 7.5;
+        v.frame_size = 0.05;
+        let s = v.term_size();
+        assert_eq!((s.cols(), s.rows()), (59, 17));
+        assert_eq!(s.cell_width, 15, "the cell is the cell, inside a frame or out");
+        let bare = Well { frame_size: 0.0, ..v };
+        assert_eq!((bare.term_size().cols(), bare.term_size().rows()), (65, 19));
+    }
+
+    #[test]
     fn the_well_minimum_is_the_least_well_holding_eighty_by_twenty_four() {
-        // Every combination of a cell that rounds and a margin that is not a
-        // whole number of pixels: the floor holds the grid, and a pixel off
-        // either axis loses a column or a row. That pair is what makes it a
-        // floor rather than an estimate of one.
-        for scale in [1.0, 1.25, 1.5, 2.0] {
-            for cell in [(9.0, 20.0), (12.0, 28.0), (6.0, 13.0)] {
-                for margin in [0.0, 7.3, 8.966695551725909] {
-                    let mut v = Well::new(0, 0, scale, CellSize::new(cell.0, cell.1));
-                    v.margin = margin;
-                    let (w, h) = v.minimum();
-                    let at_floor = Well {
-                        width: w,
-                        height: h,
-                        ..v
-                    };
-                    let grid = at_floor.term_size();
-                    assert_eq!(
-                        (grid.cols(), grid.rows()),
-                        (FLOOR_COLS, FLOOR_ROWS),
-                        "at floor {w}x{h}, scale {scale}, cell {cell:?}, margin {margin}"
-                    );
-                    for narrower in [
-                        Well {
-                            width: w - 1,
-                            ..at_floor
-                        },
-                        Well {
-                            height: h - 1,
-                            ..at_floor
-                        },
-                    ] {
-                        let grid = narrower.term_size();
-                        assert!(
-                            grid.cols() < FLOOR_COLS || grid.rows() < FLOOR_ROWS,
-                            "{}x{} still holds the floor grid",
-                            narrower.width,
-                            narrower.height
+        // Every combination of a cell that rounds, a margin that is not a
+        // whole number of pixels, and a frame that is none, a constant one or
+        // one that follows the well's size as the chassis's law does: the
+        // floor holds the grid, and a pixel off either axis, under the frame a
+        // well of that size is given, loses a column or a row. That pair is
+        // what makes it a floor rather than an estimate of one.
+        let none = |_: &Well| 0.0;
+        let constant = |_: &Well| 0.0371;
+        let follows = |w: &Well| {
+            let logical = 0.5 * (f64::from(w.width) + f64::from(w.height)) / w.scale_factor();
+            (0.015 * 1024.0 / logical.max(1.0)).max(24.0 / logical.max(1.0))
+        };
+        let laws: [(&str, &dyn Fn(&Well) -> f64); 3] =
+            [("none", &none), ("constant", &constant), ("follows", &follows)];
+        for (name, law) in laws {
+            for scale in [1.0, 1.25, 1.5, 2.0] {
+                for cell in [(9.0, 20.0), (12.0, 28.0), (6.0, 13.0)] {
+                    for margin in [0.0, 7.3, 8.966695551725909] {
+                        let mut v = Well::new(0, 0, scale, CellSize::new(cell.0, cell.1));
+                        v.margin = margin;
+                        let (w, h) = v.minimum(law);
+                        let framed = |width, height| {
+                            let mut well = Well { width, height, ..v };
+                            well.frame_size = law(&well);
+                            well
+                        };
+                        let grid = framed(w, h).term_size();
+                        assert_eq!(
+                            (grid.cols(), grid.rows()),
+                            (FLOOR_COLS, FLOOR_ROWS),
+                            "at floor {w}x{h}, frame {name}, scale {scale}, cell {cell:?}, margin {margin}"
                         );
+                        for narrower in [framed(w - 1, h), framed(w, h - 1)] {
+                            let grid = narrower.term_size();
+                            assert!(
+                                grid.cols() < FLOOR_COLS || grid.rows() < FLOOR_ROWS,
+                                "{}x{} still holds the floor grid under frame {name}",
+                                narrower.width,
+                                narrower.height
+                            );
+                        }
                     }
                 }
             }

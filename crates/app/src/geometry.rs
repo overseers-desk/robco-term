@@ -25,7 +25,7 @@
 //! display's narrowest strip, not the width it happens to be drawn at --
 //! plus the screen well's floor. Both terms are the window's own and move
 //! at runtime, the bank with a seam drag, a fold or the settings and the
-//! floor with the font or the screen well's margin, so the window host asks the
+//! floor with the font, the screen's margin or the frame, so the window host asks the
 //! window's surface for them and re-applies the hint whenever it moves.
 
 /// The window's initial size, in logical pixels: a window opened on a

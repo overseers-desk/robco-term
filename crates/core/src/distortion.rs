@@ -1,21 +1,24 @@
 //! Screen curvature on the pointer's side: a click on the bent glass mapped
 //! to the grid cell drawn under it, and a grid cell mapped to where it shows.
 //!
-//! The shader draws, at each point of the glass, the grid texel its warp
-//! sends that point to. A click is therefore mapped by the same warp in the
-//! same direction, and lands exactly on what was drawn under it. The other
-//! direction needs the warp's inverse, which has no closed form;
-//! [`forward_distort`] approximates it.
+//! The picture is the well's own, texel for pixel; the frame stands over its
+//! edge, and the glass is the opening the frame leaves. At each point of the
+//! glass the shader draws the picture texel the curvature's bend sends that
+//! point to. A click is mapped by the same bend in the same direction, and
+//! lands exactly on what was drawn under it. The other direction needs the
+//! bend's inverse, which [`forward_distort`] approximates.
 //!
 //! Applied on every pointer path (press, release, move): `app`'s
 //! window/mouse code calls [`correct_distortion`] before turning a
-//! widget-space point into a terminal-grid coordinate.
+//! widget-space point into a terminal-grid coordinate. [`glass_point`] reads
+//! the same map on the glass's side, where the bezel's clearance is measured
+//! (`chassis::frame::frame_size`).
 
 /// The screen/chassis geometry and runtime settings the distortion
 /// transform needs: `width`/`height` are the well, the rectangle the
 /// renderer's offscreen target covers and a pointer position arrives in;
-/// `frame_size` is the chassis inset, `screen_curvature(_size)` and
-/// `normalized_screen_scale` are the curvature settings; and
+/// `frame_size` is how far the frame stands over it, `screen_curvature(_size)`
+/// and `normalized_screen_scale` are the curvature settings; and
 /// `total_width`/`total_height` are the grid's own rectangle inside that
 /// well, which is what the corrected point is expressed against.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -25,7 +28,8 @@ pub struct DistortionParams {
     pub width: f64,
     /// The well's height in pixels.
     pub height: f64,
-    /// Chassis frame inset, as a fraction of width/height.
+    /// How far the frame stands over the well's edge: the glass opening is
+    /// the well less `frame_size / (1 + 2 * frame_size)` of it on each side.
     pub frame_size: f64,
     /// Screen curvature strength.
     pub screen_curvature: f64,
@@ -34,8 +38,8 @@ pub struct DistortionParams {
     /// Scale factor normalizing curvature to the on-screen curved-glass
     /// region, measured in logical pixels ([`normalized_screen_scale`]).
     pub normalized_screen_scale: f64,
-    /// The grid's own width in pixels, which the margin has already been
-    /// taken out of (`Well::term_size`).
+    /// The grid's own width in pixels, which the frame and the margin have
+    /// already been taken out of (`Well::term_size`).
     pub total_width: f64,
     /// The grid's own height in pixels.
     pub total_height: f64,
@@ -52,38 +56,52 @@ pub struct Point {
 /// Click to grid: a pointer coordinate in well-pixel space (`x`, `y`) maps
 /// to the point in the grid's own space that the glass draws there.
 ///
-/// The renderer's own steps, in its order. It normalizes over the well,
-/// because that is the span the shader's own kernel is written in; it
-/// expands by the chassis frame padding and applies the warp centered on
-/// the frame's midpoint; then it scales back to well
-/// pixels and subtracts where the grid starts inside the well.
+/// The shader reads the picture at the pixel's own coordinate moved by the
+/// curvature's bend (`pictureCoordinates`), so this is the pixel itself plus
+/// the bend's displacement in pixels, less where the grid starts inside the
+/// well. Written that way flat glass gives the pixel back to the bit under
+/// any frame, and no cell boundary can flip.
 ///
-/// The margin is not a term here. It reaches the picture by shrinking the
-/// grid (`Well::term_size` takes it off before dividing by the cell),
-/// and the renderer then centers that smaller grid in the well, so
-/// `total_width`/`total_height` carry the margin's whole effect on both
-/// sides of the glass.
+/// The frame enters only as the span the bend is measured in. Like the
+/// margin, it reaches the grid by making it smaller (`Well::term_size` takes
+/// both off before dividing by the cell), and the renderer centres that
+/// smaller grid in the well, so `total_width`/`total_height` carry their
+/// whole effect on both sides of the glass.
 pub fn correct_distortion(x: f64, y: f64, p: &DistortionParams) -> Point {
-    let mut x = x / p.width;
-    let mut y = y / p.height;
+    let (_, bent) = on_glass(x, y, p);
+    let span = 1.0 + p.frame_size * 2.0;
+    Point {
+        x: x + bent[0] * p.width / span - grid_origin(p.width, p.total_width),
+        y: y + bent[1] * p.height / span - grid_origin(p.height, p.total_height),
+    }
+}
 
-    x = x * (1.0 + p.frame_size * 2.0) - p.frame_size;
-    y = y * (1.0 + p.frame_size * 2.0) - p.frame_size;
+/// Where a well pixel stands on the glass, in pixels of the opening: 0 at
+/// the opening's left and top edges, the well's own width and height at its
+/// right and bottom. The shader's `distortCoordinates` scaled to the well,
+/// which is what its glass edge and its masks are drawn by.
+pub fn glass_point(x: f64, y: f64, p: &DistortionParams) -> Point {
+    let (padded, bent) = on_glass(x, y, p);
+    Point {
+        x: (padded[0] + bent[0]) * p.width,
+        y: (padded[1] + bent[1]) * p.height,
+    }
+}
 
-    // cc_w tracks the x-axis distance from center, cc_h tracks y.
-    let cc_w = 0.5 - x;
-    let cc_h = 0.5 - y;
-    let distortion = (cc_h * cc_h + cc_w * cc_w)
+/// A well pixel in the span of the glass opening, where 0 and 1 are the
+/// opening's edges, and the curvature's bend there in that same span: the
+/// shader's `paddedCoords` and `bend`, in its order.
+fn on_glass(x: f64, y: f64, p: &DistortionParams) -> ([f64; 2], [f64; 2]) {
+    let padded = [
+        x / p.width * (1.0 + p.frame_size * 2.0) - p.frame_size,
+        y / p.height * (1.0 + p.frame_size * 2.0) - p.frame_size,
+    ];
+    let cc = [padded[0] - 0.5, padded[1] - 0.5];
+    let dist = (cc[0] * cc[0] + cc[1] * cc[1])
         * p.screen_curvature
         * p.screen_curvature_size
         * p.normalized_screen_scale;
-
-    Point {
-        x: (x - cc_w * (1.0 + distortion) * distortion) * p.width
-            - grid_origin(p.width, p.total_width),
-        y: (y - cc_h * (1.0 + distortion) * distortion) * p.height
-            - grid_origin(p.height, p.total_height),
-    }
+    (padded, [cc[0] * (1.0 + dist) * dist, cc[1] * (1.0 + dist) * dist])
 }
 
 /// Where the grid's rectangle starts inside the well, on one axis. The
@@ -116,39 +134,24 @@ pub fn normalized_screen_scale(width: f64, height: f64) -> f64 {
 /// (grid pixels) shows on the glass, in its input space (well pixels). The
 /// input method's candidate window is placed by it.
 ///
-/// Approximate. The exact answer is the inverse of the shader's warp, which
-/// has no closed form; this applies the warp once more instead. The frame
-/// padding, well normalization and grid origin are undone exactly, so at
-/// zero curvature the round trip through [`correct_distortion`] is the
-/// identity, and the error grows with curvature. At production-scale
-/// geometry (`normalized_screen_scale` `1.2`) the worst point on the glass is
-/// off by about 4.5% of the screen's width at curvature `0.1`, 38% at `0.5`
-/// ("Commodore 64", "Apple ][") and 73% at `0.7` ("Commodore PET"), the
-/// highest any preset uses. The `round_trip_*` tests hold those figures.
+/// Approximate. The exact answer is the inverse of the bend; this applies
+/// the bend once more instead, from the grid's side. The grid origin is
+/// undone exactly, so on flat glass the round trip through
+/// [`correct_distortion`] is the identity, and the error grows with
+/// curvature. At production-scale geometry (`normalized_screen_scale`
+/// `1.2`) the worst point on the glass is off by about 4.5% of the screen's
+/// width at curvature `0.1`, 38% at `0.5` ("Commodore 64", "Apple ][") and
+/// 73% at `0.7` ("Commodore PET"), the highest any preset uses. The
+/// `round_trip_*` tests hold those figures.
 pub fn forward_distort(x: f64, y: f64, p: &DistortionParams) -> Point {
-    // Undo `correct_distortion`'s grid origin and its final well-pixel
-    // scale, landing back in the normalized domain its own kernel step
-    // operated in (i.e. the padded-but-not-yet-unpadded value -- *not* the
-    // pre-padding one, so this does not pad a second time).
-    let padded_u = (x + grid_origin(p.width, p.total_width)) / p.width;
-    let padded_v = (y + grid_origin(p.height, p.total_height)) / p.height;
-
-    let cc_u = padded_u - 0.5;
-    let cc_v = padded_v - 0.5;
-    let curvature = p.screen_curvature * p.screen_curvature_size * p.normalized_screen_scale;
-    let dist = (cc_u * cc_u + cc_v * cc_v) * curvature;
-    let warped_u = padded_u + cc_u * (1.0 + dist) * dist;
-    let warped_v = padded_v + cc_v * (1.0 + dist) * dist;
-
-    // Undo the frame padding and the well normalization
-    // `correct_distortion` applied on the way in: exact linear algebra
-    // (not part of the warp), so it contributes no error of its own.
-    let unpadded_u = (warped_u + p.frame_size) / (1.0 + p.frame_size * 2.0);
-    let unpadded_v = (warped_v + p.frame_size) / (1.0 + p.frame_size * 2.0);
-
+    // Back in well pixels, where the bend is measured from.
+    let x = x + grid_origin(p.width, p.total_width);
+    let y = y + grid_origin(p.height, p.total_height);
+    let (_, bent) = on_glass(x, y, p);
+    let span = 1.0 + p.frame_size * 2.0;
     Point {
-        x: unpadded_u * p.width,
-        y: unpadded_v * p.height,
+        x: x + bent[0] * p.width / span,
+        y: y + bent[1] * p.height / span,
     }
 }
 
@@ -184,39 +187,54 @@ mod tests {
         }
     }
 
-    /// Zero curvature still holds with a nonzero frame inset and a grid
-    /// smaller than the well. This test isolates that the curvature term
-    /// alone is what zeroes out, by re-deriving the expected linear map by
-    /// hand instead of reusing production code.
+    /// On flat glass a frame moves nothing: a well pixel is that pixel less
+    /// where the grid starts, by exact equality and not to a tolerance,
+    /// whatever the frame, so a point on a cell's edge stays on that cell.
+    /// The frame only makes the grid smaller, which moves its origin.
     #[test]
-    fn zero_curvature_reduces_to_the_frame_origin_linear_map() {
+    fn on_flat_glass_a_frame_moves_nothing() {
+        for frame_size in [0.0, 0.015, 0.0371, 0.05, 0.25] {
+            let p = DistortionParams {
+                width: 1295.0,
+                height: 786.0,
+                frame_size,
+                screen_curvature: 0.0,
+                screen_curvature_size: SCREEN_CURVATURE_SIZE,
+                normalized_screen_scale: 1.0 / 0.95,
+                total_width: 1200.0,
+                total_height: 704.0,
+            };
+            for &(x, y) in &[(0.0, 0.0), (47.0, 41.0), (123.25, 87.5), (647.5, 393.0), (1294.0, 785.0)] {
+                let out = correct_distortion(x, y, &p);
+                assert_eq!(
+                    (out.x, out.y),
+                    (x - 47.0, y - 41.0),
+                    "({x}, {y}) under frame {frame_size}"
+                );
+            }
+        }
+    }
+
+    /// The glass opening's edges: on flat glass the well pixel the frame's
+    /// inner edge stands over, `frame_size / (1 + 2 * frame_size)` of the
+    /// well in from each side, is the opening's origin and its far corner.
+    #[test]
+    fn the_glass_opening_starts_where_the_frame_stops() {
         let p = DistortionParams {
-            width: 220.0,
-            height: 170.0,
+            width: 800.0,
+            height: 600.0,
             frame_size: 0.05,
             screen_curvature: 0.0,
-            screen_curvature_size: 2.0,
-            normalized_screen_scale: 1.3,
-            total_width: 200.0,
-            total_height: 150.0,
+            screen_curvature_size: SCREEN_CURVATURE_SIZE,
+            normalized_screen_scale: 1.2,
+            total_width: 720.0,
+            total_height: 540.0,
         };
-        let (mx, my) = (123.0, 87.0);
-
-        // Hand-computed expected value: with distortion == 0 the return
-        // collapses to the frame-corrected normalized coordinate scaled
-        // back to well pixels, less where the grid starts in the well.
-        let nx = mx / p.width;
-        let ny = my / p.height;
-        let ex = nx * (1.0 + p.frame_size * 2.0) - p.frame_size;
-        let ey = ny * (1.0 + p.frame_size * 2.0) - p.frame_size;
-        let expected = Point {
-            x: ex * p.width - (p.width - p.total_width) / 2.0,
-            y: ey * p.height - (p.height - p.total_height) / 2.0,
-        };
-
-        let out = correct_distortion(mx, my, &p);
-        assert!(approx_eq(out.x, expected.x, 1e-9));
-        assert!(approx_eq(out.y, expected.y, 1e-9));
+        let inset = 0.05 / 1.1;
+        let near = glass_point(inset * 800.0, inset * 600.0, &p);
+        let far = glass_point((1.0 - inset) * 800.0, (1.0 - inset) * 600.0, &p);
+        assert!(approx_eq(near.x, 0.0, 1e-9) && approx_eq(near.y, 0.0, 1e-9), "{near:?}");
+        assert!(approx_eq(far.x, 800.0, 1e-9) && approx_eq(far.y, 600.0, 1e-9), "{far:?}");
     }
 
     /// Sampled points cross-checked against an independent re-implementation
@@ -227,19 +245,17 @@ mod tests {
     /// Python:
     /// ```python
     /// def correct_distortion(x, y, width, height, frame_size,
-    ///                         curvature, curvature_size, scale,
-    ///                         total_width, total_height):
-    ///     x = x / width
-    ///     y = y / height
-    ///     x = x * (1 + frame_size * 2) - frame_size
-    ///     y = y * (1 + frame_size * 2) - frame_size
-    ///     cc_w = 0.5 - x
-    ///     cc_h = 0.5 - y
-    ///     distortion = (cc_h**2 + cc_w**2) * curvature * curvature_size * scale
+    ///                        curvature, curvature_size, scale,
+    ///                        total_width, total_height):
+    ///     span = 1 + 2 * frame_size
+    ///     u = x / width * span - frame_size
+    ///     v = y / height * span - frame_size
+    ///     r2 = (u - 0.5) ** 2 + (v - 0.5) ** 2
+    ///     d = r2 * curvature * curvature_size * scale
     ///     return (
-    ///         (x - cc_w * (1 + distortion) * distortion) * width
+    ///         x + (u - 0.5) * (1 + d) * d * width / span
     ///             - (width - total_width) // 2,
-    ///         (y - cc_h * (1 + distortion) * distortion) * height
+    ///         y + (v - 0.5) * (1 + d) * d * height / span
     ///             - (height - total_height) // 2,
     ///     )
     /// ```
@@ -258,13 +274,13 @@ mod tests {
 
         // Well-center, corner-ish, and off-axis points; values from
         // actually running the Python transcription above at these exact
-        // inputs. The center is the warp's fixed point, so it comes back as
+        // inputs. The center is the bend's fixed point, so it comes back as
         // the center of the grid, ten pixels in on each axis.
         let cases: &[((f64, f64), (f64, f64))] = &[
             ((150.0, 100.0), (140.0, 90.0)),
-            ((10.0, 10.0), (-18.488228061776937, -11.88528946828517)),
-            ((290.0, 190.0), (298.48822806177697, 191.88528946828518)),
-            ((80.0, 150.0), (65.504775760012, 143.21087445713428)),
+            ((10.0, 10.0), (-12.392526982477822, -7.966624488735741)),
+            ((290.0, 190.0), (292.3925269824778, 187.96662448873573)),
+            ((80.0, 150.0), (68.36997669231923, 141.16430236262912)),
         ];
         for &((x, y), (ex, ey)) in cases {
             let out = correct_distortion(x, y, &p);
@@ -293,13 +309,10 @@ mod tests {
     }
 
     /// The required property: `forward_distort(correct_distortion(x, y, p), p)`
-    /// is the exact identity at `screen_curvature == 0.0`, for a nonzero
-    /// frame size and a grid smaller than the well too (unlike the
-    /// `zero_curvature_*` tests above, which only claim identity or a
-    /// hand-derived linear map). The nonlinear kernel term vanishes
-    /// identically, and the origin/frame bookkeeping `forward_distort`
-    /// undoes is `correct_distortion`'s own, applied in reverse -- exact
-    /// algebra either way.
+    /// is the identity at `screen_curvature == 0.0`, for a nonzero frame
+    /// size and a grid smaller than the well too. The bend vanishes
+    /// identically, and the grid origin `forward_distort` adds back is the
+    /// one `correct_distortion` took off.
     #[test]
     fn round_trip_is_exact_identity_at_zero_curvature() {
         let p = DistortionParams {

@@ -37,7 +37,7 @@ The features behind the coverage above, each with its code home and the pains it
 - Bitmap faces from embedded strikes at integer scale, 24 bundled, system monospace families by name: `crates/core/src/fonts`. Serves P4 (ASCII only).
 - One watched TOML, diff against presets, live reload, last-good on error, named looks, SIGUSR1: `crates/config`, `crates/app/src/settings.rs`. Serves P8.
 - Output governor and 20 Hz effect pacing; `--frame-stats`: `crates/app/src/window.rs`, `crates/crt-render/src/pacing.rs`, `crates/app/src/frame_stats.rs`. Serves P1 (unmeasured).
-- 80×24 window floor computed from font, margin and bank: `crates/core/src/size.rs`, `crates/chassis/src/layout.rs`. A quality property.
+- 80×24 window floor computed from font, margin, frame and bank: `crates/core/src/size.rs`, `crates/chassis/src/layout.rs`. A quality property.
 - Install, reproducible tarball, `.deb`; `xtask verify`, `snap`, `compare`, `mask`; shader oracle; headless burn-in rig: `crates/xtask`, `crates/shader-oracle`, `crates/crt-burnin/src/headless.rs`. Quality properties, not shipped.
 - Sub-line scroll glide, rectangular selection, copy-on-select, forced bracketed paste, IME in the grid, DECSET 2026, size and dropped-input badges, single instance, crash log with line tables: `crates/core`, `crates/app`. Serves P10.
 

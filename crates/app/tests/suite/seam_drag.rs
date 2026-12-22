@@ -31,15 +31,20 @@ const CELL_W: f64 = 9.0;
 const CELL_H: f64 = 18.0;
 /// The window, in physical pixels at scale factor 1. Wide enough that the
 /// drags below are legal ones: the seam stops where the well would fall
-/// under the eighty columns of this rig's 9 px cell, which is 738 px of the
-/// window before the bank has taken anything at all.
+/// under the eighty columns of this rig's 9 px cell, which is 774 px of the
+/// window ([`WELL_MINIMUM`]) before the bank has taken anything at all.
 const WINDOW_W: u32 = 1440;
 const WINDOW_H: u32 = 768;
 
 /// This rig's well floor: `term::FLOOR_COLS` x `term::FLOOR_ROWS` cells of
-/// 9 x 18, plus the 9 px the default profile's distortion margin takes off
-/// each edge before any of them are counted.
-const WELL_MINIMUM: (i32, i32) = (720 + 18, 432 + 18);
+/// 9 x 18, plus what comes off each axis before any of them are counted. That
+/// is the default profile's distortion margin, 8.97 px a side, and the frame
+/// the annunciator stands over a well of this size: the setting's 0.015 times
+/// the screen scale (`normalized_screen_scale`, 1024 over the mean of the
+/// well's sides, 623 here) is a frame size of 0.0247, which covers 2 * 774 *
+/// 0.0247 / 1.049 = 36.4 px of its width and 22.2 of its height. With the
+/// margin's 17.9 they round to 54 and 40.
+const WELL_MINIMUM: (i32, i32) = (720 + 54, 432 + 40);
 
 /// The shipped profile's bank: the annunciator's furniture around twelve
 /// characters of the measured Cozette cell, the face that chassis letters
@@ -256,25 +261,32 @@ fn the_size_badge_counts_the_grid_the_session_is_given() {
     let window = winit::dpi::PhysicalSize::new(WINDOW_W, WINDOW_H);
     let mut surface = surface();
     surface.set_chassis(chassis(&Config::default()));
-    // 1440 less the 205 px bank and 9 px of margin a side is 1217, which is
-    // 135 columns of this rig's 9 px cell; 768 less the margin is 750, which
-    // is 41 rows of its 18.
+    // 1440 less the 205 px bank is a well of 1235. The frame over it is the
+    // setting's 0.015 times the screen scale 1024 / 1001.5, a frame size of
+    // 0.0153, covering 36.8 px of its width and 22.9 of its height. With 8.97
+    // px of margin a side they round to 55 and 41. 1235 less 55 is 1180, which
+    // is 131 columns of this rig's 9 px cell; 768 less 41 is 727, which is 40
+    // rows of its 18.
     // The whole window divided by the cell would say 160x42.
     assert_eq!(
         surface.grid_size(window),
         GridSize {
-            columns: 135,
-            rows: 41
+            columns: 131,
+            rows: 40
         }
     );
 
-    // Folded, the well is the whole window less the margin: 158 columns.
+    // Folded, the well is the whole window. The setting gives a frame size of
+    // 0.015 * 1024 / 1104 = 0.0139, which lays the glass over the moulding, so
+    // the frame opens to the 0.0148 that clears it:
+    // 41.5 px of the width and 22.1 of the height, 59 and 40 with the margin.
+    // 1440 less 59 is 1381, 153 columns; 768 less 40 is 728, 40 rows.
     assert!(surface.toggle_bank_fold());
     assert_eq!(
         surface.grid_size(window),
         GridSize {
-            columns: 158,
-            rows: 41
+            columns: 153,
+            rows: 40
         }
     );
 }
@@ -345,3 +357,4 @@ fn a_drag_with_no_settings_moves_the_bank_and_writes_nothing() {
     drag(&mut surface, f64::from(STOCK_BANK), 400.0);
     assert_eq!(surface.chassis().unwrap().bank_width(), 403);
 }
+

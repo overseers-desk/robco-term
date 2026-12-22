@@ -9,6 +9,14 @@
 // static pass's output as `Source`, so the geometry (curvature, RGB shift,
 // bloom) is already baked in by the time this runs.
 //
+// Every effect of this pass leaves a pixel anchored where the grid drew it.
+// The jitter and the horizontal-sync tear shake the read about that place and
+// return to it, and the degauss squeezes the whole picture for its transient
+// and lets it go; the noise, the glowing line, the flicker, the burn-in
+// ghost, the rasterization mask and the colour conversion change the pixel
+// where it stands. The ghost and the mask are read at the point of the picture
+// the static pass read, so they lie under the text they belong to.
+//
 // Four notes on how this pass is built:
 //
 //   1. The noise texture could be sampled once per vertex to derive the
@@ -148,11 +156,20 @@ vec2 virtualResolution() {
     return vec2(global.VirtualResolutionX, global.VirtualResolutionY);
 }
 
-vec2 distortCoordinates(vec2 coords) {
-    vec2 paddedCoords = coords * (vec2(1.0) + global.FrameSize * 2.0) - global.FrameSize;
-    vec2 cc = (paddedCoords - vec2(0.5));
+// The curvature's displacement at a point of the glass, in the glass's own
+// span; zero on flat glass. The static pass carries the same text.
+vec2 bend(vec2 paddedCoords) {
+    vec2 cc = paddedCoords - vec2(0.5);
     float dist = dot(cc, cc) * global.ScreenCurvature;
-    return (paddedCoords + cc * (1.0 + dist) * dist);
+    return cc * (1.0 + dist) * dist;
+}
+
+// Where in the picture the glass looks from a pixel of the well, as the
+// static pass reads it: the pixel's own coordinate moved by the bend, and on
+// flat glass the pixel's own to the bit.
+vec2 pictureCoordinates(vec2 coords) {
+    vec2 paddedCoords = coords * (vec2(1.0) + global.FrameSize * 2.0) - global.FrameSize;
+    return coords + bend(paddedCoords) / (vec2(1.0) + global.FrameSize * 2.0);
 }
 
 vec3 applyRasterization(vec2 screenCoords, vec3 texel, vec2 virtualRes, float intensity) {
@@ -240,7 +257,7 @@ void main() {
     vec2 cc = vec2(0.5) - uv;
     float distance = length(cc);
 
-    vec2 staticCoords = distortCoordinates(uv);
+    vec2 staticCoords = pictureCoordinates(uv);
     vec2 coords = uv;
 
     float dst = sin((coords.y + global.Time) * vDistortionFreq);

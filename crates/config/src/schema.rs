@@ -160,7 +160,8 @@ pub struct ScreenSettings {
     /// `[screen]`). Wiring it is a deliberately open design fork.
     pub blinking_cursor: bool,
     /// The screen's own moulding, stored under the key `frame_size`, used as
-    /// the frame only when no chassis is drawn.
+    /// the frame only when no chassis is drawn. The frame's width comes off
+    /// the grid's columns and rows.
     pub frame_size: f64,
     pub screen_radius: f64,
     pub frame_color: String,
@@ -253,6 +254,8 @@ pub struct ChassisSettings {
     pub name: ChassisName,
     pub channel_indicator: ChannelIndicator,
     pub channel_display: ChannelDisplay,
+    /// The chassis's bezel, the frame while a chassis is drawn. Its width
+    /// comes off the grid's columns and rows.
     pub frame_size: f64,
     pub screen_radius: f64,
     pub frame_color: String,

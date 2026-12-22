@@ -9,12 +9,13 @@
 //! reads the live handle, not merely that the handle itself reloads
 //! (`settings_live_reload.rs` already proved that).
 //!
-//! `screen.margin` is the proof key: with curvature and frame size held at
-//! (approximately) zero, `term::distortion::correct_distortion` reduces to
+//! `screen.margin` is the proof key: with curvature held at
+//! (approximately) zero, whatever the frame,
+//! `term::distortion::correct_distortion` reduces to
 //! `x_grid = x_well - grid_origin` exactly (see
-//! `crates/core/src/distortion.rs`'s `zero_curvature_reduces_to_the_frame_origin_linear_map`
-//! test), and the margin sets that origin by shrinking the grid the
-//! renderer centres in the well. So a margin change shifts which grid
+//! `crates/core/src/distortion.rs`'s `on_flat_glass_a_frame_moves_nothing`
+//! test), and the margin sets that origin by making the grid the renderer
+//! centres in the well smaller. So a margin change shifts which grid
 //! column a fixed well pixel lands on by a predictable number of cells,
 //! turning a settings edit into a different selection.
 
