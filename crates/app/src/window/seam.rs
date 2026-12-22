@@ -22,6 +22,7 @@ use config::toml::Scalar;
 use winit::dpi::PhysicalPosition;
 use winit::event::MouseButton;
 
+use super::standing::SeamPointer;
 use super::TerminalSurface;
 
 impl TerminalSurface {
@@ -31,14 +32,26 @@ impl TerminalSurface {
         position.x / self.well.scale_factor().max(f64::EPSILON)
     }
 
+    /// The pointer as the chassis's seam is asked about it: its place in the
+    /// window, and its column among those the chassis took on the glass.
+    fn seam_pointer(&self, position: PhysicalPosition<f64>) -> SeamPointer {
+        let glass = self.well.term_size();
+        SeamPointer {
+            x: self.logical_x(position),
+            glass_column: self.aside_point_at(position).map(|(col, _)| col),
+            glass_room: (glass.cols() + self.well.aside_cols)
+                .saturating_sub(term::size::FLOOR_COLS),
+        }
+    }
+
     /// A left press on the grab strip is the seam's and nobody else's.
     /// Returns whether it took it.
     pub(super) fn seam_pressed(&mut self, button: MouseButton, position: PhysicalPosition<f64>) -> bool {
         if button != MouseButton::Left {
             return false;
         }
-        let x = self.logical_x(position);
-        self.seam_press = self.chassis.seam_pressed(x);
+        let at = self.seam_pointer(position);
+        self.seam_press = self.chassis.seam_pressed(&at);
         self.seam_press
     }
 
@@ -185,12 +198,14 @@ impl TerminalSurface {
     /// A motion the seam claims: it is either dragging the boundary or hovering
     /// the strip, and either way the grid does not also see it.
     pub(super) fn seam_moved(&mut self, position: PhysicalPosition<f64>) -> bool {
-        let x = self.logical_x(position);
-        let (update, claimed) = self.chassis.seam_moved(x);
-        self.set_seam_cursor(claimed);
+        let at = self.seam_pointer(position);
+        let (update, claimed) = self.chassis.seam_moved(&at);
         if let Some(update) = update {
             self.seam_landed(update);
         }
+        // After the landing, whose relayout lets go of a seam cursor no bank
+        // beside the glass holds.
+        self.set_seam_cursor(claimed);
         claimed
     }
 

@@ -85,6 +85,7 @@ pub mod picker;
 pub mod prompt;
 pub mod settings;
 pub mod settings_embed;
+pub mod sidebar;
 pub mod window_host;
 pub mod ssh;
 pub mod ssh_config;

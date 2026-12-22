@@ -414,6 +414,7 @@ key = "/home/overseer/.ssh/id_gw"
                 ChassisName::Multisync,
                 ChassisName::Trinitron,
                 ChassisName::Ceefax,
+                ChassisName::Sidebar,
             ]
         );
     }

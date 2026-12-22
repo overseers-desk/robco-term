@@ -25,7 +25,7 @@ so the same bindings are typed there by pressing `Esc` and then the key.
 | `Ctrl`+`PageUp` / `PageDown` | Previous / next channel |
 | `Ctrl`+`Shift`+`Left` / `Right` | Move the channel on screen one slot |
 | `Alt`+`PageUp` / `PageDown` | Page the bank |
-| `Ctrl`+`Shift`+`B` | Fold the bank away, or bring it back. Under an OSD chassis, show the channels over the glass, or take them away |
+| `Ctrl`+`Shift`+`B` | Fold the bank away, or bring it back. Under an OSD chassis, show the channels over the glass, or take them away. Under the `sidebar` chassis, fold its list away, or bring it back |
 | `Ctrl`+`Shift`+`O` | On a tmux window, step to its next pane |
 | `Alt`+`Shift`+`D` | Let the bank on view go: detach a tmux attachment, close an SSH connection |
 
@@ -37,8 +37,9 @@ you have typed. Let go of the chord modifier to fire it early. So on a bank
 of nine, `Alt` then `3` switches immediately, while on a bank of thirty it
 waits to see whether a second digit is coming. The digit chords name the
 numerals engraved on the bank while one is drawn, and the channel itself
-where none is. Only the pager keys need a bank on show, the drawn bank or
-an OSD chassis's page, having nothing to step without one.
+where none is. Only the pager keys need a bank on show, the drawn bank, an
+OSD chassis's page or the `sidebar`'s list, having nothing to step without
+one.
 
 Paging over another screenful of the same bank leaves the channel on screen
 alone, so a bank of more slots than the window fits can be read through
@@ -272,6 +273,36 @@ copy of the screen holds only what the session sent. Under a drawn chassis
 `Ctrl`+`Shift`+`B` folds the bank, and nothing shows the channels over the
 glass, folded or not.
 
+## The sidebar chassis
+
+The `sidebar` chassis (`chassis.name` in [config.md](config.md), or the
+Chassis row in the settings window) draws nothing around the tube either,
+but it is not an OSD chassis: the channel bank is a list on the glass
+itself, in the left columns of the screen, in the screen's own font, and it
+is always there unless folded.
+
+Each row is a slot: its number, then its channel's title, cut to
+`general.led_characters` cells. The channel on screen is shown in inverse
+video. An empty slot shows its number alone, dim. When the bank has more
+than one page, the last row reads the page on view and the page count,
+`1/5`.
+
+`Ctrl`+`Shift`+`B` folds the list away and the session takes the whole
+glass, and brings it back; the session is resized each time. `Alt`+digit
+names a channel by its slot number, as under an OSD chassis, and the page
+keys, `Alt`+`PageUp` / `PageDown`, turn the list a page without changing
+the channel on screen, as under a drawn chassis.
+
+A click on a row brings that channel to the screen, or starts one on an
+empty slot. The wheel over the list does nothing and is not reported to the
+program. The program sees only the columns to the right of the list, and a
+selection or a copy of the screen never takes the list.
+
+The rule between the list and the session drags. Held, it follows the
+pointer a column at a time and the session's edge moves with it; let go,
+the width it stands at is written to `general.led_characters`, as a drawn
+bank's seam writes it.
+
 ## Windows
 
 | Key | What it does |
@@ -487,9 +518,11 @@ window, the chassis standing around it; the same chord brings the bank back
 at its configured width. It is this window's state and not a setting: a
 reload leaves a folded bank folded, and a new window opens with its bank.
 The digit chords keep naming channels while the bank is folded, as they do
-under an OSD chassis. Under an OSD chassis there is no bank to fold, and
-the chord shows the channels as [that chassis](#the-osd-chassis) does
-instead.
+under an OSD chassis and the `sidebar`. Under an OSD chassis there is no
+bank to fold, and the chord shows the channels as
+[that chassis](#the-osd-chassis) does instead. Under the
+[`sidebar`](#the-sidebar-chassis) the list is what folds, and the session
+takes the whole glass.
 
 ## Not bound
 

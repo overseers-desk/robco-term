@@ -65,6 +65,9 @@ pub(super) struct PointerGesture {
     pub(super) secondary_press: bool,
     /// Keep the release local even if Shift comes up before the button.
     settings_press: bool,
+    /// The button a press over the columns a chassis set aside brought down,
+    /// so its release is the chassis's too, wherever it comes up.
+    aside_press: Option<MouseButton>,
     /// When and where the last left press landed, with the grid's
     /// `lines_evicted()` its cell is numbered under ([`rebased`]), and how
     /// many presses deep the run is: 1 a click, 2 a double, 3 a triple. A
@@ -133,7 +136,69 @@ impl TerminalSurface {
     /// not on the glass at all.
     fn grid_point(&self, position: PhysicalPosition<f64>, grid: TermSize) -> distortion::Point {
         let x = position.x - f64::from(self.bank_physical());
-        correct_distortion(x, position.y, &self.distortion_params(grid))
+        let mut point = correct_distortion(x, position.y, &self.distortion_params(grid));
+        point.x -= self.aside_shift();
+        point
+    }
+
+    /// How far right of the well's centre the grid stands, in physical
+    /// pixels, for the columns set aside at its left: half their width, as
+    /// the frame draws it.
+    pub(super) fn aside_shift(&self) -> f64 {
+        f64::from(self.well.aside_width() / 2)
+    }
+
+    /// A window pixel among the columns set aside: its column, in cells from
+    /// their left, fractional and past them on either side, and its row.
+    /// `None` where none are set aside or the pixel is off the glass's rows.
+    /// The same map the grid is read through, so a point on the bent glass
+    /// is the cell drawn under it.
+    pub(super) fn aside_point_at(&self, position: PhysicalPosition<f64>) -> Option<(f64, usize)> {
+        let aside = f64::from(self.well.aside_width());
+        if aside == 0.0 {
+            return None;
+        }
+        let glass = self.well.term_size();
+        let size = self.on_air_size().unwrap_or(glass);
+        let point = self.grid_point(position, size);
+        let (cell_w, cell_h) = (f64::from(size.cell_width), f64::from(size.cell_height));
+        // The columns are centred on the glass by their own height, which a
+        // grid shorter or taller than the glass does not share.
+        let y = point.y + (glass.rows() as f64 - size.rows() as f64) * cell_h / 2.0;
+        let row = (y / cell_h).floor();
+        (0.0..glass.rows() as f64).contains(&row).then(|| ((point.x + aside) / cell_w, row as usize))
+    }
+
+    /// The cell of the columns set aside under a window pixel, as its column
+    /// and row among them.
+    fn aside_cell_at(&self, position: PhysicalPosition<f64>) -> Option<(usize, usize)> {
+        let (col, row) = self.aside_point_at(position)?;
+        (0.0..self.well.aside_cols as f64).contains(&col).then_some((col as usize, row))
+    }
+
+    /// A press on the columns a chassis set aside is the chassis's: a left
+    /// press on a slot's row is that slot pressed, a right press opens the
+    /// settings as it does anywhere on the glass, and nothing of either
+    /// reaches the program. Answers whether the press was there.
+    fn aside_pressed(&mut self, button: MouseButton, position: PhysicalPosition<f64>) -> bool {
+        let Some((col, row)) = self.aside_cell_at(position) else {
+            return false;
+        };
+        self.gesture.aside_press = Some(button);
+        match button {
+            MouseButton::Left => {
+                let page = self.pager.page(&self.channels);
+                if let Some(slot) = self.chassis.glass_slot_at(&page, col, row) {
+                    self.press_slot(slot);
+                }
+            }
+            MouseButton::Right => {
+                self.gesture.settings_press = true;
+                self.ask_window_host(WindowHostEvent::OpenSettings);
+            }
+            _ => {}
+        }
+        true
     }
 
     /// Whether a window pixel lands outside the grid's rectangle: on the
@@ -269,6 +334,7 @@ impl TerminalSurface {
     /// pressed over another window raises no underline here.
     pub(super) fn on_cursor_left(&mut self) {
         self.pointer_present = false;
+        self.pointer_at = None;
         self.strip_hovered(None);
         self.set_hover(None);
     }
@@ -332,6 +398,9 @@ impl TerminalSurface {
         modifiers: ModifiersState,
     ) {
         self.attended();
+        // A press the chassis took whose release never came is forgotten
+        // here, so it claims no later release.
+        self.gesture.aside_press = None;
         // macOS's secondary click, before anything downstream reads the
         // button: Control with the left button is a right press for the whole
         // window, the seam and the bank's strips included, exactly as the
@@ -356,6 +425,7 @@ impl TerminalSurface {
         if self.seam_pressed(button, position)
             || self.strip_pressed(button, position)
             || self.pager_pressed(button, position)
+            || self.aside_pressed(button, position)
         {
             log::debug!("{button:?} press at {position:?} taken by the chassis");
             return;
@@ -465,6 +535,12 @@ impl TerminalSurface {
             button
         };
 
+        // A press the chassis took over its columns on the glass comes up
+        // as the chassis's, wherever the pointer has gone since.
+        if self.gesture.aside_press.take_if(|pressed| *pressed == button).is_some() {
+            self.gesture.settings_press = false;
+            return;
+        }
         if button == MouseButton::Right && std::mem::take(&mut self.gesture.settings_press) {
             return;
         }
@@ -529,6 +605,7 @@ impl TerminalSurface {
     ) {
         let mods = modifiers_from(modifiers);
         self.modifiers = mods;
+        self.pointer_at = Some(position);
         // A window of the bank held down takes every motion until it comes up.
         if self.strip_dragged(position) {
             return;
@@ -590,6 +667,12 @@ impl TerminalSurface {
 
     pub(super) fn on_mouse_wheel(&mut self, delta: MouseScrollDelta, modifiers: ModifiersState) {
         self.attended();
+        // Over the columns a chassis set aside the program hears of no wheel,
+        // and the view stays. Asked of the layout as it stands, which a fold
+        // may have moved under a pointer at rest.
+        if self.pointer_at.is_some_and(|at| self.aside_cell_at(at).is_some()) {
+            return;
+        }
         let mods = modifiers_from(modifiers);
         self.modifiers = mods;
         let cell_height = f64::from(self.well.term_size().cell_height).max(1.0);

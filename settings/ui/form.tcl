@@ -195,6 +195,9 @@ namespace eval ::rcsettings::ui::form {
     variable BankRows {
         chassis.channel_indicator chassis.channel_display
     }
+    # The rows that name a face for the bank, which has none to name under
+    # a chassis that letters it in the screen's own font.
+    variable BankFontRows {chassis.bank_font_name}
 
     # The screen picker's frame, and the name its radio buttons share.
     variable Picker ""
@@ -1257,6 +1260,11 @@ proc ::rcsettings::ui::form::refresh_row {id} {
     if {$id in $BankRows} {
         $w state [expr {[::rcsettings::model::is_drawn [::rcsettings::model::chassis]]
             ? "!disabled" : "disabled"}]
+    }
+    variable BankFontRows
+    if {$id in $BankFontRows} {
+        $w state [expr {[::rcsettings::model::is_screen_font [::rcsettings::model::chassis]]
+            ? "disabled" : "!disabled"}]
     }
 }
 

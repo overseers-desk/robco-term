@@ -407,6 +407,7 @@ pub fn well_minimum_for(cfg: &Config, scale_factor: f64) -> (u32, u32) {
     );
     let mut well = Well::new(0, 0, scale_factor, cell);
     well.margin = settings::distortion_margin(cfg);
+    well.aside_cols = standing::glass_columns_for(cfg);
     well.minimum(|at| settings::frame_size(cfg, at))
 }
 
@@ -526,6 +527,56 @@ struct Glass {
     /// The OSD bank's own type, built the first time the OSD bank is drawn
     /// here.
     osd_type: Option<osd::OsdType>,
+    /// The grid a chassis letters on the glass beside the session's
+    /// ([`standing::Chassis::glass_cells`]), built the first time one does.
+    side: Option<SideGrid>,
+}
+
+/// The cells a chassis letters on the glass, as a grid in the screen's own
+/// face and cell: drawn into the chain's input after the session's grid and
+/// beside it, so it bends and glows with the tube, and no part of the
+/// session.
+///
+/// The grid and they are centred in the target together ([`grid_left`]).
+struct SideGrid {
+    font: FontContext,
+    renderer: GridRenderer,
+    /// The cells as last given to the renderer, so a frame that changes
+    /// none uploads none.
+    shown: Vec<term::Cell>,
+}
+
+/// Where the grid's left edge stands in a target `target_width` wide,
+/// centred with `side_width` of side grid at its left: half that width
+/// right of where it stands alone, the side grid its whole width left of it.
+fn grid_left(target_width: u32, grid_width: i32, side_width: i32) -> i32 {
+    (target_width as i32 - grid_width).max(0) / 2 + side_width / 2
+}
+
+impl SideGrid {
+    /// A grid in the face and at the size `cfg` gives the screen.
+    fn new(gpu: &Gpu, cfg: &Config, scale_factor: f64, cells: &term::CellGrid, scheme: Scheme) -> Self {
+        let request = sizing_request(cfg, scale_factor);
+        let (resolved, font, atlas) =
+            term::build_font(&gpu.device, &gpu.queue, font_entry(cfg), &request);
+        let mut renderer =
+            GridRenderer::new(&gpu.device, &gpu.queue, atlas, cells.cols, cells.rows, scheme);
+        renderer.set_scale(resolved.integer_scale);
+        SideGrid { font, renderer, shown: Vec::new() }
+    }
+
+    /// Show `cells`, and answer the grid's width in physical pixels.
+    fn show(&mut self, gpu: &Gpu, cells: &term::CellGrid) -> u32 {
+        self.renderer.resize(&gpu.device, &gpu.queue, cells.cols, cells.rows);
+        if self.shown != cells.cells {
+            for row in 0..cells.rows {
+                self.renderer.admit_row(&gpu.device, &gpu.queue, &mut self.font, cells.row(row));
+            }
+            self.renderer.set_grid(&gpu.queue, cells, None);
+            self.shown.clone_from(&cells.cells);
+        }
+        self.renderer.pixel_size().0
+    }
 }
 
 /// What a bank runs on, outside the rows the channel model holds: the
@@ -701,6 +752,11 @@ pub struct TerminalSurface {
     /// Whether the pointer is inside the window at all, so a modifier
     /// pressed with it over another window raises no underline here.
     pointer_present: bool,
+    /// Where the pointer last was in the window, on the grid or off it, and
+    /// `None` once it has left: what a turn of the wheel is read against,
+    /// which over the columns a chassis set aside on the glass reaches
+    /// neither the program nor the view.
+    pointer_at: Option<PhysicalPosition<f64>>,
     /// The modifiers as the window host last reported them, so output or a scroll
     /// that moves a link under a resting pointer can ask whether the chord
     /// that opens one is held.
@@ -851,6 +907,7 @@ impl Glass {
             fade: PhosphorFade::default(),
             logged_geometry: None,
             osd_type: None,
+            side: None,
         })
     }
 
@@ -986,8 +1043,8 @@ impl TerminalSurface {
 
         // A window stands in a chassis, and the chassis is what says how much
         // of it is glass. The well is settled in `relayout`'s order: the
-        // margin, the floor, the bank the floor allows, the width the bank
-        // leaves, and the frame for that width.
+        // columns set aside and the margin, the floor, the bank the floor
+        // allows, the width the bank leaves, and the frame for that width.
         let window_size = (physical.width.max(1), physical.height.max(1));
         let mut chassis = standing::for_config(
             &cfg,
@@ -996,6 +1053,7 @@ impl TerminalSurface {
         );
         let mut well = Well::new(window_size.0, window_size.1, scale_factor, cell);
         well.margin = settings::distortion_margin(&cfg);
+        well.aside_cols = chassis.glass_columns();
         let well_floor = well.minimum(|at| settings::frame_size(&cfg, at));
         let (floor_w, floor_h) = logical_well_minimum(well_floor, scale_factor);
         chassis.set_well_minimum(floor_w, floor_h);
@@ -1145,6 +1203,7 @@ impl TerminalSurface {
             marked_text: None,
             pointer: PhysicalPosition::new(0.0, 0.0),
             pointer_present: false,
+            pointer_at: None,
             modifiers: term::pointer::Modifiers::NONE,
             links: UrlFilterChain::with_url_filter(),
             hover: None,
@@ -1450,7 +1509,7 @@ impl TerminalSurface {
         // is drawn shifted up by the position's fraction of a row, and so
         // is the caret.
         let params = self.distortion_params(size);
-        let x = col as f64 * cell_w;
+        let x = col as f64 * cell_w + self.aside_shift();
         let y = row as f64 * cell_h - f64::from(self.shift_physical());
         let top_left = distortion::forward_distort(x, y, &params);
         let bottom_right = distortion::forward_distort(x + cell_w, y + cell_h, &params);
@@ -1664,8 +1723,9 @@ impl TerminalSurface {
     }
 
     /// Stand this surface in a chassis: `chassis` as
-    /// [`chassis::Chassis::from_config`] gives it, and for `None` the OSD of the
-    /// profile the surface holds.
+    /// [`chassis::Chassis::from_config`] gives it, and for `None` the chassis the
+    /// profile the surface holds names where none is drawn
+    /// ([`standing::undrawn_for`]).
     ///
     /// [`TerminalSurface::new`] builds one from the profile; this is for a
     /// headless surface, which otherwise stands in none at all and has no
@@ -1675,7 +1735,7 @@ impl TerminalSurface {
     pub fn set_chassis(&mut self, chassis: Option<chassis::Chassis>) {
         self.chassis = match chassis {
             Some(drawn) => Box::new(drawn),
-            None => Box::new(standing::osd_for(&self.live_config())),
+            None => standing::undrawn_for(&self.live_config()),
         };
         self.relayout();
         self.announce_bank_width();
@@ -1702,6 +1762,7 @@ impl TerminalSurface {
         let scale = self.well.scale_factor().max(f64::EPSILON);
         let (window_w, window_h) = self.window_size;
         self.chassis.resized(f64::from(window_w) / scale, f64::from(window_h) / scale);
+        self.well.aside_cols = self.chassis.glass_columns();
         self.well.height = window_h.max(1);
         // Whichever event re-divides the window, it is divided with the
         // margin and the frame the live settings give now.
@@ -1709,8 +1770,8 @@ impl TerminalSurface {
         self.well.margin = settings::distortion_margin(&cfg);
         // Floor before boundary: the bank's width is a function of the floor
         // (`apply_live_settings` says why). Ordered so this reads only the
-        // cell and the margin, settled above, and nothing it is about to
-        // write.
+        // cell, the columns set aside and the margin, settled above, and
+        // nothing it is about to write.
         self.settle_well_minimum(&cfg);
         let bank = self.bank_physical();
         self.well.width = window_w.saturating_sub(bank).max(1);
@@ -1744,7 +1805,8 @@ impl TerminalSurface {
             .round() as i32;
         let osd = self.osd_cell().map(|cell| (self.osd_glass(), cell));
         let osd = osd.as_ref().map(|(glass, cell)| (glass, *cell));
-        let (rows, numbering) = self.chassis.rows(height, osd);
+        let glass_rows = self.well.term_size().rows();
+        let (rows, numbering) = self.chassis.rows(height, glass_rows, osd);
         if !self.chassis.bank_stands() {
             // What belonged to a bank beside the glass goes with it: the
             // cursor the seam claimed, and the strip hovered or held.
@@ -1941,6 +2003,9 @@ impl TerminalSurface {
             let (_, font, atlas) = term::build_font(&gpu.device, &gpu.queue, entry, &request);
             glass.renderer.set_scale(resolved.integer_scale);
             glass.renderer.set_atlas(&gpu.device, &gpu.queue, atlas);
+            // The side grid is lettered in the same type, and is built again
+            // in it.
+            glass.side = None;
             glass.font = font;
             glass.font_name = entry.name.to_string();
             glass.resolved = resolved;
@@ -1965,6 +2030,13 @@ impl TerminalSurface {
         let strips = self.bank_strips();
         let (column_params, column_pieces) = self.chassis.casting(&strips).unzip();
         let column_pieces = column_pieces.unwrap_or_default();
+        // What the chassis letters on the glass beside the session, off the
+        // same page and in the screen's own scheme.
+        let side_cells = self.glass.as_ref().and_then(|glass| {
+            let page = self.pager.page(&self.channels);
+            let rows = self.well.term_size().rows();
+            self.chassis.glass_cells(&page, rows, glass.renderer.scheme())
+        });
         // What the pointer has marked, taken before the glass is borrowed
         // for the same reason the division above is. A selection that has
         // been cleared, or was never made, leaves this `None` and the glass
@@ -2009,6 +2081,54 @@ impl TerminalSurface {
                     });
                     for c in entries.iter().flat_map(|e| e.text.chars()) {
                         glass.renderer.admit_glyph(&gpu.device, &gpu.queue, &mut glass.font, c, false);
+                    }
+                    // The list a chassis letters on the glass goes through
+                    // the chain with no session beside it, standing where it
+                    // stands beside a full grid.
+                    if let Some(cells) = side_cells.as_ref() {
+                        let scale_factor = self.well.scale_factor();
+                        let scheme = glass.renderer.scheme().clone();
+                        let side = glass.side.get_or_insert_with(|| {
+                            SideGrid::new(gpu, &glass.applied, scale_factor, cells, scheme)
+                        });
+                        side.renderer.set_scale(glass.resolved.integer_scale);
+                        let side_width = side.show(gpu, cells) as i32;
+                        let side_height = side.renderer.pixel_size().1 as i32;
+                        let grid_width = i32::from(self.well.term_size().pixel_size().0);
+                        let grid_x = grid_left(width, grid_width, side_width);
+                        side.renderer.set_origin(
+                            grid_x - side_width,
+                            (height as i32 - side_height).max(0) / 2,
+                            0,
+                        );
+                        side.renderer.draw(
+                            &gpu.queue,
+                            &mut frame.encoder,
+                            &glass.target.view,
+                            width,
+                            height,
+                            wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        );
+                        let now = Instant::now();
+                        let time = glass.pacing.tick(now);
+                        let params = Params::build(
+                            &glass.applied,
+                            &glass.geometry(scale_factor),
+                            time,
+                            self.degauss.sample(now),
+                        );
+                        glass.chain.set_params(&params);
+                        if let Err(e) = glass.chain.frame_at(
+                            &glass.target.texture,
+                            &frame.view,
+                            (bank, 0),
+                            (width, height),
+                            gpu.format(),
+                            &mut frame.encoder,
+                            time,
+                        ) {
+                            log::error!("could not record a chain frame: {e}");
+                        }
                     }
                     let osd_draw = osd.as_ref().and_then(|picture| {
                         let (osd_face, osd_cell) = osd_type?;
@@ -2109,14 +2229,38 @@ impl TerminalSurface {
                 glass.renderer.rows(),
             );
         }
+        // The cells a chassis letters beside the session stand at the
+        // grid's left, and the two are centred together: the grid half
+        // their width right of the centre, and they their whole width left
+        // of it, where the scrollback's shift does not reach them.
+        let side_width = match side_cells.as_ref() {
+            Some(cells) => {
+                let scheme = glass.renderer.scheme().clone();
+                let side = glass
+                    .side
+                    .get_or_insert_with(|| SideGrid::new(gpu, &glass.applied, scale_factor, cells, scheme));
+                side.renderer.set_scale(glass.resolved.integer_scale);
+                side.show(gpu, cells) as i32
+            }
+            None => 0,
+        };
+        let grid_x = grid_left(target_width, grid_width as i32, side_width);
         // A position between two lines draws the picture that fraction of a
         // row up from there (`term::viewport`), in whole raster pixels.
         let shift = (on_air.scroll.shift() * glass.renderer.atlas().cell.height as f32).round();
         glass.renderer.set_origin(
-            self.well.grid_left(grid_width) as i32,
+            grid_x,
             self.well.grid_top(grid_height) as i32,
             shift as i32,
         );
+        if let Some(side) = glass.side.as_mut().filter(|_| side_width > 0) {
+            let side_height = side.renderer.pixel_size().1 as i32;
+            side.renderer.set_origin(
+                grid_x - side_width,
+                (target_height as i32 - side_height).max(0) / 2,
+                0,
+            );
+        }
 
         let mut params =
             Params::build(&glass.applied, &glass.geometry(scale_factor), time, degauss);
@@ -2192,6 +2336,16 @@ impl TerminalSurface {
                 a: 1.0,
             }),
         );
+        if let Some(side) = glass.side.as_ref().filter(|_| side_width > 0) {
+            side.renderer.draw(
+                &gpu.queue,
+                &mut frame.encoder,
+                &glass.target.view,
+                target_width,
+                target_height,
+                wgpu::LoadOp::Load,
+            );
+        }
         frame.mark(Mark::GridEnd);
         frame.mark(Mark::ChainStart);
         if let Err(e) = glass.chain.frame_at(

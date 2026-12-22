@@ -2,13 +2,15 @@
 //!
 //! `[chassis] name` picks the chassis, and whichever it is shows the bank
 //! its own way: drawn around the tube with a bank beside the glass
-//! ([`chassis::Chassis`]), or leaving the tube bare and raising a list over
-//! the glass ([`Osd`]). [`Chassis`] is what the window asks of either: the
-//! bank's pages, the room the chassis takes beside the glass and what it
-//! draws and answers there, and what it puts over the glass and does with
-//! the keys. Each question has a default answer, which a surface that stands
-//! in no chassis ([`NoChassis`]) gives throughout; a chassis overrides the
-//! ones it has something to say to.
+//! ([`chassis::Chassis`]), leaving the tube bare and raising a list over
+//! the glass ([`Osd`]), or leaving it bare and lettering the list on the
+//! glass, beside the session ([`Sidebar`]). [`Chassis`] is what the window
+//! asks of any of them: the bank's pages, the room the chassis takes beside
+//! the glass and what it draws and answers there, what it puts over the
+//! glass and does with the keys, and the columns it takes on the glass. Each
+//! question has a default answer, which a surface that stands in no chassis
+//! ([`NoChassis`]) gives throughout; a chassis overrides the ones it has
+//! something to say to.
 //!
 //! A window holds one, built from its profile by [`for_config`].
 
@@ -18,13 +20,28 @@ use std::time::Instant;
 use chassis::params::ChassisMetalParams;
 use chassis::{BankStrips, Piece, SeamCursor, SeamUpdate, StripHit};
 use config::Config;
-use term::{CellMetrics, FontEntry};
+use term::{CellGrid, CellMetrics, FontEntry, Scheme};
 
-use crate::bank::{BankPager, Numbering};
+use crate::bank::{BankPager, Numbering, Page};
 use crate::channels::{BankId, Channels, CHANNEL_CAP};
 use crate::osd::{Choice, FrameCtx, Glass, OnAir, Osd, OsdState, Picture};
+use crate::sidebar::Sidebar;
 
 use super::AppSession;
+
+/// The pointer as a seam is asked about it.
+pub(super) struct SeamPointer {
+    /// Its x in the window, in logical pixels.
+    pub x: f64,
+    /// Its column on the glass, in cells from the left of the columns the
+    /// chassis took there, fractional and past them on either side as the
+    /// pointer goes: `None` where the chassis took none, or the pointer is
+    /// off the glass's rows.
+    pub glass_column: Option<f64>,
+    /// The most columns the chassis may take on the glass and leave the
+    /// session its floor.
+    pub glass_room: usize,
+}
 
 /// What the fold chord changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,12 +91,18 @@ pub(super) trait Chassis {
         Some(channels.on_air())
     }
 
-    /// The rows a page holds in a window `height` logical pixels tall,
-    /// `None` before there is anything to measure, and how they are
-    /// numbered. `osd` is the glass and the cell of [`Chassis::osd_face`],
-    /// for a chassis that has one. With nothing on show every slot is on
-    /// one page under its own number, so a chord names the channel it says.
-    fn rows(&self, _height: i32, _osd: Option<(&Glass, CellMetrics)>) -> (Option<i32>, Numbering) {
+    /// The rows a page holds, `None` before there is anything to measure,
+    /// and how they are numbered: in a window `height` logical pixels tall,
+    /// whose glass holds `glass_rows` rows of the screen's cells. `osd` is
+    /// the glass and the cell of [`Chassis::osd_face`], for a chassis that
+    /// has one. With nothing on show every slot is on one page under its
+    /// own number, so a chord names the channel it says.
+    fn rows(
+        &self,
+        _height: i32,
+        _glass_rows: usize,
+        _osd: Option<(&Glass, CellMetrics)>,
+    ) -> (Option<i32>, Numbering) {
         (Some(CHANNEL_CAP as i32), Numbering::Slot)
     }
 
@@ -130,14 +153,14 @@ pub(super) trait Chassis {
         None
     }
 
-    /// A press at logical `x`. Answers whether the seam took it.
-    fn seam_pressed(&mut self, _x: f64) -> bool {
+    /// A press at `at`. Answers whether the seam took it.
+    fn seam_pressed(&mut self, _at: &SeamPointer) -> bool {
         false
     }
 
-    /// The pointer at logical `x`: the count a drag of the seam landed, and
+    /// The pointer at `at`: the count a drag of the seam landed, and
     /// whether the seam claims the pointer.
-    fn seam_moved(&mut self, _x: f64) -> (Option<SeamUpdate>, bool) {
+    fn seam_moved(&mut self, _at: &SeamPointer) -> (Option<SeamUpdate>, bool) {
         (None, false)
     }
 
@@ -203,6 +226,24 @@ pub(super) trait Chassis {
         None
     }
 
+    // ---- on the glass --------------------------------------------------
+
+    /// The columns of the glass it takes at the session's left, which the
+    /// session does not get.
+    fn glass_columns(&self) -> usize {
+        0
+    }
+
+    /// What it letters in those columns, `rows` rows of them, from `page`.
+    fn glass_cells(&self, _page: &Page, _rows: usize, _scheme: &Scheme) -> Option<CellGrid> {
+        None
+    }
+
+    /// The slot of `page` whose row stands at a cell of those columns.
+    fn glass_slot_at(&self, _page: &Page, _col: usize, _row: usize) -> Option<u32> {
+        None
+    }
+
     // ---- for a test ----------------------------------------------------
 
     /// The chassis drawn around the tube, for a test measuring what a drag
@@ -245,7 +286,12 @@ impl Chassis for chassis::Chassis {
         (!self.is_shown()).then(|| channels.on_air())
     }
 
-    fn rows(&self, height: i32, _: Option<(&Glass, CellMetrics)>) -> (Option<i32>, Numbering) {
+    fn rows(
+        &self,
+        height: i32,
+        _: usize,
+        _: Option<(&Glass, CellMetrics)>,
+    ) -> (Option<i32>, Numbering) {
         if self.is_shown() {
             (self.standing_rows(height), Numbering::PerPage)
         } else {
@@ -295,12 +341,12 @@ impl Chassis for chassis::Chassis {
         self.is_shown().then(|| (self.chassis_params(), self.furniture(strips)))
     }
 
-    fn seam_pressed(&mut self, x: f64) -> bool {
-        self.pointer_pressed(x)
+    fn seam_pressed(&mut self, at: &SeamPointer) -> bool {
+        self.pointer_pressed(at.x)
     }
 
-    fn seam_moved(&mut self, x: f64) -> (Option<SeamUpdate>, bool) {
-        let update = self.cursor_moved(x);
+    fn seam_moved(&mut self, at: &SeamPointer) -> (Option<SeamUpdate>, bool) {
+        let update = self.cursor_moved(at.x);
         (update, self.cursor() == SeamCursor::ResizeHorizontal)
     }
 
@@ -335,7 +381,12 @@ impl Chassis for Osd {
         Some(Osd::anchor(self, pager, channels))
     }
 
-    fn rows(&self, _: i32, osd: Option<(&Glass, CellMetrics)>) -> (Option<i32>, Numbering) {
+    fn rows(
+        &self,
+        _: i32,
+        _: usize,
+        osd: Option<(&Glass, CellMetrics)>,
+    ) -> (Option<i32>, Numbering) {
         (osd.map(|(glass, cell)| self.page_rows(glass, cell)), Numbering::Slot)
     }
 
@@ -407,18 +458,116 @@ impl Chassis for Osd {
     }
 }
 
+/// The sidebar chassis: the tube bare, and its bank a list on the glass.
+/// Folded, the list is not on show, and it answers the bank's pages as a
+/// chassis with nothing on show does.
+impl Chassis for Sidebar {
+    fn page_on_show(&self) -> bool {
+        !self.is_folded()
+    }
+
+    fn steps_pages(&self) -> bool {
+        !self.is_folded()
+    }
+
+    fn anchor(
+        &mut self,
+        _: &BankPager,
+        channels: &Channels<AppSession>,
+    ) -> Option<(BankId, u32)> {
+        self.is_folded().then(|| channels.on_air())
+    }
+
+    fn rows(
+        &self,
+        _: i32,
+        glass_rows: usize,
+        _: Option<(&Glass, CellMetrics)>,
+    ) -> (Option<i32>, Numbering) {
+        if self.is_folded() {
+            (Some(CHANNEL_CAP as i32), Numbering::Slot)
+        } else {
+            (Some(self.page_rows(glass_rows)), Numbering::Slot)
+        }
+    }
+
+    fn fold_bank(&mut self, _: Instant, _: OnAir) -> Changed {
+        self.set_folded(!self.is_folded());
+        Changed::Layout
+    }
+
+    fn apply_config(&mut self, cfg: &Config) -> Applied {
+        if cfg.chassis.name == config::ChassisName::Sidebar {
+            self.configure(cfg);
+            Applied::Taken
+        } else {
+            Applied::Another
+        }
+    }
+
+    /// Its seam is the rule between the list and the session.
+    fn seam_pressed(&mut self, at: &SeamPointer) -> bool {
+        at.glass_column.is_some_and(|col| self.rule_pressed(col))
+    }
+
+    fn seam_moved(&mut self, at: &SeamPointer) -> (Option<SeamUpdate>, bool) {
+        let Some(col) = at.glass_column else {
+            return (None, self.is_dragging());
+        };
+        let (landed, claimed) = self.rule_moved(col, at.glass_room);
+        let update = landed.map(|cells| SeamUpdate { led_characters: cells as i32, bank_width: 0 });
+        (update, claimed)
+    }
+
+    fn seam_released(&mut self) {
+        self.rule_released();
+    }
+
+    fn glass_columns(&self) -> usize {
+        self.columns()
+    }
+
+    fn glass_cells(&self, page: &Page, rows: usize, scheme: &Scheme) -> Option<CellGrid> {
+        (!self.is_folded()).then(|| self.cells(page, rows, scheme))
+    }
+
+    fn glass_slot_at(&self, page: &Page, col: usize, row: usize) -> Option<u32> {
+        self.slot_at(page, col, row)
+    }
+}
+
 /// The OSD of the chassis `cfg` names, down, and the multisync's where it
 /// names none.
 pub(super) fn osd_for(cfg: &Config) -> Osd {
     Osd::for_chassis(cfg.chassis.name.osd().unwrap_or(config::OsdChassis::Multisync))
 }
 
+/// The columns of the glass the chassis `cfg` names takes, before there is
+/// one to ask.
+pub(super) fn glass_columns_for(cfg: &Config) -> usize {
+    if cfg.chassis.name == config::ChassisName::Sidebar {
+        Sidebar::new(cfg).columns()
+    } else {
+        0
+    }
+}
+
+/// The chassis `cfg` names where none is drawn around the tube: the
+/// sidebar, and otherwise its OSD.
+pub(super) fn undrawn_for(cfg: &Config) -> Box<dyn Chassis> {
+    if cfg.chassis.name == config::ChassisName::Sidebar {
+        Box::new(Sidebar::new(cfg))
+    } else {
+        Box::new(osd_for(cfg))
+    }
+}
+
 /// The chassis `cfg` names, for a window `width` by `height` logical
 /// pixels: the one drawn around the tube where it names one, and otherwise
-/// its OSD.
+/// [`undrawn_for`]'s.
 pub(super) fn for_config(cfg: &Config, width: f64, height: f64) -> Box<dyn Chassis> {
     match chassis::Chassis::from_config(cfg, width, height) {
         Some(drawn) => Box::new(drawn),
-        None => Box::new(osd_for(cfg)),
+        None => undrawn_for(cfg),
     }
 }
