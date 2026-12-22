@@ -139,12 +139,14 @@ pub fn normalized_screen_scale(width: f64, height: f64) -> f64 {
 /// is radial about the glass's centre, so the pixel before it lies on the
 /// same ray, at a distance `r` from the centre that satisfies
 /// `r * (1 + K r^2 + K^2 r^4) = R`, where `R` is the distance after it and
-/// `K` the curvature's three settings multiplied together. For `K > 0` the
-/// left side rises ever more steeply with `r`, so Newton's method started at
-/// `R` approaches the root from above and never overshoots it; it stops once
-/// a step moves `r` by less than a part in 10^15 of `R`. The result is the
-/// pixel plus a displacement, as in [`correct_distortion`], so flat glass
-/// (`K` of zero or less, which bends nothing) gives the pixel back to the bit.
+/// `K` the curvature's three settings multiplied together. The left side
+/// rises with `r` whatever the sign of `K`, its slope `1 + 3 K r^2 + 5 K^2
+/// r^4` having no real root, so there is one root and Newton's method started
+/// at `R` finds it: from above for `K > 0`, where it never overshoots, and
+/// from below for `K < 0`, glass bent the other way. It stops once a step
+/// moves `r` by less than a part in 10^15 of `R`. The result is the pixel
+/// plus a displacement, as in [`correct_distortion`], so flat glass (`K` of
+/// zero, which bends nothing) gives the pixel back to the bit.
 pub fn forward_distort(x: f64, y: f64, p: &DistortionParams) -> Point {
     // Back in well pixels, where the bend is measured from.
     let x = x + grid_origin(p.width, p.total_width);
@@ -157,7 +159,7 @@ pub fn forward_distort(x: f64, y: f64, p: &DistortionParams) -> Point {
     ];
     let k = p.screen_curvature * p.screen_curvature_size * p.normalized_screen_scale;
     let big_r = (q[0] * q[0] + q[1] * q[1]).sqrt();
-    if big_r == 0.0 || k <= 0.0 {
+    if big_r == 0.0 || k == 0.0 {
         return Point { x, y };
     }
     let mut r = big_r;
@@ -165,7 +167,7 @@ pub fn forward_distort(x: f64, y: f64, p: &DistortionParams) -> Point {
         let d = k * r * r;
         let step = (r * (1.0 + d + d * d) - big_r) / (1.0 + 3.0 * d + 5.0 * d * d);
         r -= step;
-        if step <= big_r * 1e-15 {
+        if step.abs() <= big_r * 1e-15 {
             break;
         }
     }
@@ -366,7 +368,9 @@ mod tests {
     }
 
     /// Nonzero curvature: the round trip comes back to the starting pixel at
-    /// every `screen_curvature` any bundled preset uses (production-scale
+    /// every `screen_curvature` any bundled preset uses, and at the same
+    /// strengths bent the other way, which a config file can ask for and the
+    /// shader and the pointer both bend by (production-scale
     /// window geometry, a 5x5 grid of well pixels spanning the well, a frame
     /// and a grid smaller than the well). The tolerance is 1e-6 px: the
     /// bend's evaluation and the solve each round at about 1e-13 px on an
@@ -385,7 +389,7 @@ mod tests {
             total_height: 560.0,
         };
 
-        for curvature in [0.1, 0.2, 0.3, 0.4, 0.5, 0.7] {
+        for curvature in [-0.7, -0.4, -0.1, 0.1, 0.2, 0.3, 0.4, 0.5, 0.7] {
             let p = DistortionParams {
                 screen_curvature: curvature,
                 ..base
