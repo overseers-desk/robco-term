@@ -2562,8 +2562,8 @@ impl Surface for TerminalSurface {
 
     fn grid_size(&self, _window: winit::dpi::PhysicalSize<u32>) -> GridSize {
         // The well's grid, which `resized` has just divided off the window:
-        // the bank's column and the margin are not the glass's, and this is
-        // the size every session is given (`sync_geometry`).
+        // the bank's column, the frame and the margin are not the grid's,
+        // and this is the size every session is given (`sync_geometry`).
         let size = self.well.term_size();
         GridSize {
             columns: u32::try_from(size.cols()).unwrap_or(u32::MAX),
