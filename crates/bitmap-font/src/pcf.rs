@@ -117,7 +117,8 @@ fn properties(bytes: &[u8]) -> Result<Properties, Error> {
     Ok(props)
 }
 
-/// The line, from the accelerators where the properties do not state it.
+/// The pixel size, and the rows above and below the baseline, from the
+/// accelerators where the properties do not state them.
 fn line(bytes: &[u8], props: &Properties) -> Result<(u32, i32, i32), Error> {
     let (ascent, descent) = match (props.ascent, props.descent) {
         (Some(a), Some(d)) => (a, d),

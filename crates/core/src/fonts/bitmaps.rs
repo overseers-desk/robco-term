@@ -28,7 +28,8 @@ pub struct BitmapFamily {
     pub label: String,
     /// The file that draws each size, smallest first.
     pub sizes: Vec<(u32, PathBuf)>,
-    /// The smallest size's line and cell width, for the cell's aspect.
+    /// The smallest size's rows above and below the baseline and its cell
+    /// width, for the cell's aspect.
     pub ascent: i32,
     pub descent: i32,
     pub advance: u32,
@@ -102,7 +103,7 @@ fn kind(path: &Path) -> Option<Kind> {
 }
 
 /// Walk `dirs` for bitmap fonts: each `.otb` into `db`, and the BDF and PCF
-/// families, minus those whose label is a family `taken` already names.
+/// families, minus those whose label a face in `db` already carries.
 pub fn scan(dirs: &[PathBuf], db: &mut fontdb::Database) -> Vec<BitmapFamily> {
     let mut files = Vec::new();
     let mut seen = Vec::new();

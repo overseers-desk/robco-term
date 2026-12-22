@@ -190,7 +190,8 @@ impl Properties {
         }
     }
 
-    /// The description, given the line and the widest glyph's advance.
+    /// The description, given the pixel size, the rows above and below the
+    /// baseline, and the widest glyph's advance.
     fn describe(&self, (pixel_size, ascent, descent): (u32, i32, i32), widest: i64) -> Result<Description, Error> {
         let style = self.style()?;
         self.unicode_limit()?;

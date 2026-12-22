@@ -81,7 +81,7 @@ fn is_font_file(path: &Path) -> bool {
 }
 
 /// A face's `file` or `bold`: one font file, or a bitmap face's files, one
-/// per size. Answers the first file, which names the face's source, and the
+/// per size. Returns the first file, which names the face's source, and the
 /// path the binary includes.
 fn font_files(
     at: &dyn std::fmt::Display,

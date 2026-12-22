@@ -16,6 +16,7 @@ struct Header {
 }
 
 impl Header {
+    /// The pixel size, and the rows above and below the baseline.
     fn line(&self) -> Result<(u32, i32, i32), Error> {
         let p = &self.properties;
         let (ascent, descent) = match (p.ascent, p.descent, self.bounds) {

@@ -9,6 +9,8 @@
 
 use crate::{error, BitmapFont, Error, Glyph};
 
+/// 64, so the smallest strike's metrics come out in whole pixels under the
+/// 26.6 arithmetic `term::fonts::metrics` scales by.
 const UNITS_PER_PIXEL: i32 = 64;
 
 /// One OTB holding `strikes`, one strike per pixel size. The faces must be
@@ -27,7 +29,8 @@ pub fn to_otb(strikes: &[BitmapFont]) -> Result<Vec<u8>, Error> {
     }
 
     // Glyph 0 is .notdef; every code point any strike draws follows, in
-    // code point order, so a run of code points is a run of glyphs.
+    // code point order, so a run of code points is a run of glyphs. U+FFFF
+    // is no character, and the cmap's closing segment claims it.
     let mut codepoints: Vec<u32> = strikes
         .iter()
         .flat_map(|s| s.glyphs.iter().map(|g| g.codepoint))

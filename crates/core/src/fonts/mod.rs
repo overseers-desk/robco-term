@@ -17,8 +17,8 @@
 //!
 //! System fonts are [`system`]'s, enumerated through `fontdb` and appended
 //! to the catalogue after the bundled faces, with the machine's BDF and PCF
-//! families beside them ([`bitmaps`]), which are pixel faces. The `is_system` flag is what
-//! the filtering rules read to tell the two halves apart.
+//! families ([`bitmaps`]), which are pixel faces. The `is_system` flag is
+//! what the filtering rules read to tell the two halves apart.
 //!
 //! There are two catalogues, not one, and which one a caller gets is an
 //! argument rather than a default: [`bundled_fonts`] is every face this
