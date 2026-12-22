@@ -10,9 +10,9 @@ pub fn is_bdf(bytes: &[u8]) -> bool {
 /// The header: everything up to the first glyph.
 struct Header {
     properties: Properties,
-    /// `FONTBOUNDINGBOX`'s height and bottom, for a face without
-    /// `FONT_ASCENT`/`FONT_DESCENT`.
-    bounds: Option<(i64, i64)>,
+    /// `FONTBOUNDINGBOX`'s width, height and bottom: the widest glyph, and
+    /// the line of a face without `FONT_ASCENT`/`FONT_DESCENT`.
+    bounds: Option<(i64, i64, i64)>,
 }
 
 impl Header {
@@ -20,7 +20,7 @@ impl Header {
         let p = &self.properties;
         let (ascent, descent) = match (p.ascent, p.descent, self.bounds) {
             (Some(a), Some(d), _) => (a, d),
-            (_, _, Some((height, bottom))) => (height + bottom, -bottom),
+            (_, _, Some((_, height, bottom))) => (height + bottom, -bottom),
             _ => return error("no FONT_ASCENT, FONT_DESCENT or FONTBOUNDINGBOX"),
         };
         let size = p.pixel_size.unwrap_or(ascent + descent);
@@ -71,8 +71,8 @@ fn header<'a>(lines: &mut impl Iterator<Item = &'a str>) -> Result<Header, Error
         match key {
             "STARTPROPERTIES" => in_properties = true,
             "FONTBOUNDINGBOX" => {
-                if let [_, h, _, y] = numbers(rest)[..] {
-                    header.bounds = Some((h, y));
+                if let [w, h, _, y] = numbers(rest)[..] {
+                    header.bounds = Some((w, h, y));
                 }
             }
             "CHARS" => return Ok(header),
@@ -85,12 +85,8 @@ fn header<'a>(lines: &mut impl Iterator<Item = &'a str>) -> Result<Header, Error
 pub fn describe(bytes: &[u8]) -> Result<Description, Error> {
     let text = String::from_utf8_lossy(bytes);
     let header = header(&mut text.lines())?;
-    header.properties.unicode_limit()?;
-    let (pixel_size, _, _) = header.line()?;
-    Ok(Description {
-        style: header.properties.style()?,
-        pixel_size,
-    })
+    let widest = header.bounds.map_or(0, |(w, _, _)| w);
+    header.properties.describe(header.line()?, widest)
 }
 
 pub fn read(bytes: &[u8]) -> Result<BitmapFont, Error> {

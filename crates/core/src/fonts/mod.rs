@@ -16,7 +16,8 @@
 //!     both rasterising callers in this crate share.
 //!
 //! System fonts are [`system`]'s, enumerated through `fontdb` and appended
-//! to the catalogue after the bundled faces. The `is_system` flag is what
+//! to the catalogue after the bundled faces, with the machine's BDF and PCF
+//! families beside them ([`bitmaps`]), which are pixel faces. The `is_system` flag is what
 //! the filtering rules read to tell the two halves apart.
 //!
 //! There are two catalogues, not one, and which one a caller gets is an
@@ -36,6 +37,7 @@
 //! 3. Run `ROBCO_BLESS_FONTS=1 cargo test -p robco-core --test suite
 //!    font_parity` to record its fixtures, and read the diff.
 
+pub mod bitmaps;
 pub mod led;
 pub mod metrics;
 pub mod raster;
@@ -135,6 +137,9 @@ enum FontData {
     /// holds several and the reader will need it once anything in the tree
     /// shapes from a collection.
     System(PathBuf, u32),
+    /// A machine's bitmap family: the file that draws each size, converted
+    /// to one OpenType bitmap font the first time its bytes are asked for.
+    Bitmap(Vec<(u32, PathBuf)>),
 }
 
 impl FontEntry {
@@ -147,6 +152,7 @@ impl FontEntry {
         match &self.data {
             FontData::Bundled(data) => metrics::strikes(data).iter().map(|s| s.ppem).collect(),
             FontData::System(path, index) => system::strike_sizes(path, *index),
+            FontData::Bitmap(sizes) => sizes.iter().map(|(size, _)| *size).collect(),
         }
     }
 
@@ -160,6 +166,7 @@ impl FontEntry {
         match &self.data {
             FontData::Bundled(data) => data,
             FontData::System(path, _) => system::face_data(path),
+            FontData::Bitmap(sizes) => bitmaps::bitmap_data(self.name, sizes),
         }
     }
 }
@@ -202,38 +209,57 @@ fn resolve_all() -> Vec<FontEntry> {
         .map(|f| f.family.clone())
         .filter(|f| !f.is_empty())
         .collect();
-    all.extend(
-        system::monospace_families(&bundled_families)
-            .into_iter()
-            .map(|face| {
-                // Field for field: the family name is the name, the label
-                // and the family; the width is the literal 1.0 (there is no
-                // metric-derived width on this path); the size is
-                // `SYSTEM_FONT_PIXEL_SIZE`; and a system face is never
-                // low-resolution, so it takes the antialiasing-on
-                // rasterisation like the bundled scalable faces do.
-                //
-                // The name is leaked because every other entry's is `'static` and
-                // `resolve_font_name` hands one back: the catalogue is leaked
-                // too, so its strings live as long as it does whether or not
-                // the allocator is told.
-                let name: &'static str = Box::leak(face.family.clone().into_boxed_str());
-                FontEntry {
-                    name,
-                    text: name,
-                    source: "",
-                    base_width: 1.0,
-                    pixel_size: SYSTEM_FONT_PIXEL_SIZE,
-                    low_resolution: false,
-                    is_system: true,
-                    family: face.family,
-                    fallback_name: "",
-                    pixel_sizes: Vec::new(),
-                    bold: None,
-                    data: FontData::System(face.path, face.index),
-                }
-            }),
-    );
+    // The name is leaked because every other entry's is `'static` and
+    // `resolve_font_name` hands one back: the catalogue is leaked too, so its
+    // strings live as long as it does whether or not the allocator is told.
+    let leak = |name: &str| -> &'static str { Box::leak(name.to_string().into_boxed_str()) };
+    let mut system: Vec<FontEntry> = system::monospace_families(&bundled_families)
+        .into_iter()
+        .map(|face| {
+            // Field for field: the family name is the name, the label and the
+            // family; the width is the literal 1.0 (there is no metric-derived
+            // width on this path); the size is `SYSTEM_FONT_PIXEL_SIZE`; and
+            // the face is scalable, so it takes the antialiasing-on
+            // rasterisation like the bundled scalable faces do.
+            let name = leak(&face.family);
+            FontEntry {
+                name,
+                text: name,
+                source: "",
+                base_width: 1.0,
+                pixel_size: SYSTEM_FONT_PIXEL_SIZE,
+                low_resolution: false,
+                is_system: true,
+                family: face.family,
+                fallback_name: "",
+                pixel_sizes: Vec::new(),
+                bold: None,
+                data: FontData::System(face.path, face.index),
+            }
+        })
+        .collect();
+    // A bitmap family is a pixel face, as a bundled one is: drawn at the
+    // sizes its files draw, its cell's aspect from the smallest of them.
+    system.extend(system::bitmap_families(&bundled_families).into_iter().map(|family| {
+        let name = leak(&family.label);
+        let height = (family.ascent + family.descent) as f64;
+        FontEntry {
+            name,
+            text: name,
+            source: "",
+            base_width: metrics::base_width(family.advance as f64, height, 1.0),
+            pixel_size: family.sizes[0].0,
+            low_resolution: true,
+            is_system: true,
+            family: family.label,
+            fallback_name: "",
+            pixel_sizes: family.sizes.iter().map(|(size, _)| *size).collect(),
+            bold: None,
+            data: FontData::Bitmap(family.sizes),
+        }
+    }));
+    system.sort_by(|a, b| a.name.cmp(b.name));
+    all.extend(system);
     all
 }
 
@@ -512,10 +538,16 @@ mod tests {
             assert_eq!(f.name, f.text, "{}: name and label are the family", f.name);
             assert_eq!(f.family, f.name, "{}: family is the name", f.name);
             assert_eq!(f.source, "", "{}: a system face has no resource", f.name);
-            assert_eq!(f.base_width, 1.0, "{}: the literal baseWidth", f.name);
-            assert_eq!(f.pixel_size, SYSTEM_FONT_PIXEL_SIZE, "{}", f.name);
-            assert!(!f.low_resolution, "{}: never low-resolution", f.name);
             assert_eq!(f.fallback_name, "", "{}: no fallback entry", f.name);
+            if let FontData::Bitmap(sizes) = &f.data {
+                // A bitmap family is a pixel face at its smallest size.
+                assert!(f.low_resolution, "{}: a pixel face", f.name);
+                assert_eq!(f.pixel_size, sizes[0].0, "{}", f.name);
+            } else {
+                assert_eq!(f.base_width, 1.0, "{}: the literal baseWidth", f.name);
+                assert_eq!(f.pixel_size, SYSTEM_FONT_PIXEL_SIZE, "{}", f.name);
+                assert!(!f.low_resolution, "{}: scalable", f.name);
+            }
         }
         let mut names: Vec<_> = system.iter().map(|f| f.name).collect();
         let count = names.len();

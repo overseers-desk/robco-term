@@ -52,7 +52,25 @@ pub struct SystemFace {
 /// otherwise offer them twice, once from the bundle and once from the system,
 /// under the same label and with different metadata.
 pub fn monospace_families(exclude: &[String]) -> Vec<SystemFace> {
-    families_from(installed(), exclude)
+    families_from(&installed().db, exclude)
+}
+
+/// The machine's BDF and PCF families ([`super::bitmaps`]), minus the ones
+/// a bundled face already occupies.
+pub fn bitmap_families(exclude: &[String]) -> Vec<super::bitmaps::BitmapFamily> {
+    installed()
+        .bitmaps
+        .iter()
+        .filter(|f| !exclude.contains(&f.label))
+        .cloned()
+        .collect()
+}
+
+/// One walk of the font directories: the faces `fontdb` reads, `.otb`
+/// included, and the bitmap families it does not.
+struct Installed {
+    db: fontdb::Database,
+    bitmaps: Vec<super::bitmaps::BitmapFamily>,
 }
 
 /// The machine's fonts, walked on first use and again on each [`rescan`].
@@ -61,7 +79,7 @@ pub fn monospace_families(exclude: &[String]) -> Vec<SystemFace> {
 /// off the platform's font directories -- the monospace family list, the
 /// `sans-serif` generic, the `serif` generic -- are three readings of the
 /// same walk, and `load_system_fonts` is the expensive half of all three.
-fn installed() -> &'static fontdb::Database {
+fn installed() -> &'static Installed {
     *INSTALLED
         .lock()
         .expect("the font database lock is never poisoned")
@@ -79,12 +97,13 @@ pub fn rescan() {
         .expect("the font database lock is never poisoned") = Some(fresh);
 }
 
-static INSTALLED: Mutex<Option<&'static fontdb::Database>> = Mutex::new(None);
+static INSTALLED: Mutex<Option<&'static Installed>> = Mutex::new(None);
 
-fn walk() -> &'static fontdb::Database {
+fn walk() -> &'static Installed {
     let mut db = fontdb::Database::new();
     db.load_system_fonts();
-    Box::leak(Box::new(db))
+    let bitmaps = super::bitmaps::scan(&super::bitmaps::font_dirs(), &mut db);
+    Box::leak(Box::new(Installed { db, bitmaps }))
 }
 
 /// Whether the chassis lettering may be set in a face off the machine.
@@ -213,7 +232,7 @@ pub fn default_sans() -> Option<&'static [u8]> {
         if !system_lettering_allowed() {
             return bundled_lettering();
         }
-        let path = sans_face(installed())?;
+        let path = sans_face(&installed().db)?;
         let data = face_data(&path);
         (!data.is_empty()).then_some(data)
     })
@@ -239,7 +258,7 @@ pub fn default_serif() -> Option<&'static [u8]> {
         if !system_lettering_allowed() {
             return bundled_lettering();
         }
-        let path = named_face(installed(), SERIF_CANDIDATES)?;
+        let path = named_face(&installed().db, SERIF_CANDIDATES)?;
         let data = face_data(&path);
         (!data.is_empty()).then_some(data)
     })

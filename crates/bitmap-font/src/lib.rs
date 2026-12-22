@@ -49,7 +49,17 @@ pub struct Style {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Description {
     pub style: Style,
+    /// The X logical font name's set width and added style (`SemiCondensed`,
+    /// `ja`), which tell apart drawings of one family at one size; empty
+    /// where the face states none.
+    pub set_width: String,
+    pub add_style: String,
     pub pixel_size: u32,
+    pub ascent: i32,
+    pub descent: i32,
+    /// The cell's width: `AVERAGE_WIDTH`, which a character-cell face states
+    /// in tenths of a pixel, or else the widest glyph's.
+    pub advance: u32,
 }
 
 /// One glyph: its ink box and the ink, as the source drew it.
@@ -141,6 +151,9 @@ struct Properties {
     spacing: Option<String>,
     registry: Option<String>,
     encoding: Option<String>,
+    set_width: Option<String>,
+    add_style: Option<String>,
+    average_width: Option<i64>,
     pixel_size: Option<i64>,
     ascent: Option<i64>,
     descent: Option<i64>,
@@ -155,6 +168,9 @@ impl Properties {
             "SPACING" => self.spacing = text,
             "CHARSET_REGISTRY" => self.registry = text,
             "CHARSET_ENCODING" => self.encoding = text,
+            "SETWIDTH_NAME" => self.set_width = text,
+            "ADD_STYLE_NAME" => self.add_style = text,
+            "AVERAGE_WIDTH" => self.average_width = number,
             "PIXEL_SIZE" => self.pixel_size = number,
             "FONT_ASCENT" => self.ascent = number,
             "FONT_DESCENT" => self.descent = number,
@@ -172,6 +188,26 @@ impl Properties {
             ("ISO8859", "1") => Ok(0xFF),
             _ => error(format!("encoding {registry}-{encoding} is not Unicode")),
         }
+    }
+
+    /// The description, given the line and the widest glyph's advance.
+    fn describe(&self, (pixel_size, ascent, descent): (u32, i32, i32), widest: i64) -> Result<Description, Error> {
+        let style = self.style()?;
+        self.unicode_limit()?;
+        let advance = match self.average_width {
+            Some(tenths) if tenths > 0 => (tenths + 5) / 10,
+            _ => widest,
+        };
+        let text = |v: &Option<String>| v.as_deref().unwrap_or("").trim().to_string();
+        Ok(Description {
+            style,
+            set_width: text(&self.set_width),
+            add_style: text(&self.add_style),
+            pixel_size,
+            ascent,
+            descent,
+            advance: advance.clamp(0, 255) as u32,
+        })
     }
 
     fn style(&self) -> Result<Style, Error> {
@@ -254,7 +290,10 @@ ENDFONT
         let font = read(FONT.as_bytes()).unwrap();
         let described = describe(FONT.as_bytes()).unwrap();
         assert_eq!(described.style, font.style);
-        assert_eq!(described.pixel_size, font.pixel_size);
+        assert_eq!(
+            (described.pixel_size, described.ascent, described.descent, described.advance),
+            (font.pixel_size, font.ascent, font.descent, 3)
+        );
     }
 
     #[test]

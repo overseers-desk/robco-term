@@ -138,12 +138,15 @@ fn line(bytes: &[u8], props: &Properties) -> Result<(u32, i32, i32), Error> {
 
 pub fn describe(bytes: &[u8]) -> Result<Description, Error> {
     let props = properties(bytes)?;
-    props.unicode_limit()?;
-    let (pixel_size, _, _) = line(bytes, &props)?;
-    Ok(Description {
-        style: props.style()?,
-        pixel_size,
-    })
+    let line = line(bytes, &props)?;
+    // The accelerators' maximum bounds, whose third number is the widest
+    // advance.
+    let accelerators = match table(bytes, BDF_ACCELERATORS)? {
+        Some(t) => Some(t),
+        None => table(bytes, ACCELERATORS)?,
+    };
+    let widest = accelerators.map_or(Ok(0), |t| t.i16(40).map(i64::from))?;
+    props.describe(line, widest)
 }
 
 /// Per glyph: left and right bearing, advance, ascent and descent.

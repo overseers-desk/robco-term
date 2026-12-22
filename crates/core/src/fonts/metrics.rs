@@ -259,6 +259,12 @@ pub fn compute_base_width(data: &[u8], pixel_size: u32, fallback: f64) -> f64 {
     };
     let glyph_width = char_advance_26_6(&face, 'M', pixel_size) as f64 / 64.0;
     let glyph_height = scaled_metrics_for(&face, pixel_size).height();
+    base_width(glyph_width, glyph_height, fallback)
+}
+
+/// [`compute_base_width`]'s rule, for a cell whose size is known without a
+/// face to measure.
+pub fn base_width(glyph_width: f64, glyph_height: f64, fallback: f64) -> f64 {
     if glyph_width <= 0.0 || glyph_height <= 0.0 {
         return fallback;
     }

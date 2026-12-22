@@ -163,7 +163,7 @@ pub fn host_layout() -> Layout {
 }
 
 /// The files fontconfig would read, in the order it reads them.
-fn default_config_files() -> Vec<PathBuf> {
+pub(super) fn default_config_files() -> Vec<PathBuf> {
     // fontconfig's own override, and the only one it honours when set.
     if let Ok(file) = std::env::var("FONTCONFIG_FILE") {
         return vec![PathBuf::from(file)];
