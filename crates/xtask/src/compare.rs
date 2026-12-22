@@ -37,13 +37,13 @@
 //! measurements actually use, so a caller can name the region instead of
 //! recomputing pixel offsets:
 //!
-//! - **bank**: `x` in `0..247`, full height. 247 is not an arbitrary crop --
+//! - **bank**: `x` in `0..205`, full height. 205 is not an arbitrary crop --
 //!   it is the shipped default profile's own bank width
 //!   (`Chassis::bank_width`, pinned by
-//!   `chassis::a_chassis_built_from_the_shipped_profile_alone_stands_247_px_wide`):
-//!   3 (bank padding) + 46 (numeral lane) + 16 (column gap) + 168 (twelve
-//!   characters of UNSCII_8_SCALED, the shipped LED font's measured cell) +
-//!   14 (right padding). A binary snapped at a different profile or a
+//!   `chassis::a_chassis_built_from_the_shipped_profile_alone_stands_205_px_wide`):
+//!   3 (bank padding) + 46 (numeral lane) + 16 (column gap) + 126 (twelve
+//!   characters of COZETTE_SCALED, the shipped LED font, at its measured 9 px
+//!   a character) + 14 (right padding). A binary snapped at a different profile or a
 //!   different channel-bank width needs `--crop`, not this region.
 //! - **glass**: the remainder of the frame after the bank column, inset 10px
 //!   on every side, at DPR 1 -- the convention this repo's recorded
@@ -73,7 +73,7 @@ use clap::ValueEnum;
 
 /// The shipped default profile's bank width, pixels, at DPR 1. See the
 /// module doc for the derivation and the test that pins it.
-const BANK_WIDTH: u32 = 247;
+const BANK_WIDTH: u32 = 205;
 
 /// The glass crop's inset from the frame edge and the bank/glass seam,
 /// pixels, at DPR 1.
@@ -378,14 +378,14 @@ mod tests {
     }
 
     #[test]
-    fn region_bank_is_the_shipped_247px_column_at_full_height() {
+    fn region_bank_is_the_shipped_205px_column_at_full_height() {
         let crop = resolve_crop(None, Some(Region::Bank), 1448, 1086).unwrap();
         assert_eq!(
             crop,
             Crop {
                 x: 0,
                 y: 0,
-                w: 247,
+                w: 205,
                 h: 1086
             }
         );
@@ -397,9 +397,9 @@ mod tests {
         assert_eq!(
             crop,
             Crop {
-                x: 257,
+                x: 215,
                 y: 10,
-                w: 1448 - 257 - 10,
+                w: 1448 - 215 - 10,
                 h: 1086 - 20
             }
         );

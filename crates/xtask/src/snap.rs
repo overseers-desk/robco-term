@@ -288,16 +288,21 @@ fn find_window(class: &str, app_pid: u32) -> Result<Option<String>> {
 /// The shipped default profile's channel bank, in logical pixels: where the
 /// seam stands before anything is dragged, which is where the grab has to
 /// start. The number is the annunciator's own measures -- 3 (bank padding) +
-/// 46 (numeral lane) + 16 (column gap) + 168 (twelve characters of the
-/// shipped LED font's measured cell) + 14 (right padding) -- pinned by
-/// `chassis::a_chassis_built_from_the_shipped_profile_alone_stands_247_px_wide`,
+/// 46 (numeral lane) + 16 (column gap) + 126 (twelve characters of the
+/// shipped LED font, Cozette, at its measured 9 px a character) + 14 (right
+/// padding) -- pinned by
+/// `chassis::a_chassis_built_from_the_shipped_profile_alone_stands_205_px_wide`,
 /// the same figure `compare`'s `--region bank` crops at. A binary snapped at
 /// a profile with a different bank needs its own number here.
-const SHIPPED_BANK_WIDTH: i64 = 247;
+const SHIPPED_BANK_WIDTH: i64 = 205;
+
+/// The seam's travel for one more character on a strip: the shipped LED
+/// font's measured advance, `led.unit_width()` in the chassis crate.
+const SEAM_PX_PER_UNIT: i64 = 9;
 
 fn fit_units(wid: &str, height: u32, units: i64) -> Result<()> {
     let start = SHIPPED_BANK_WIDTH + 2;
-    let target = start + 12 * (units - 12);
+    let target = start + SEAM_PX_PER_UNIT * (units - 12);
 
     let geom = capture("xdotool", &["getwindowgeometry", "--shell", wid])?;
     let (x, y) =
