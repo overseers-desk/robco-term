@@ -858,7 +858,7 @@ test chassis-9.2 {under the Chassis row, the chosen chassis's description in a f
     set about [dict get $::rcsettings::ui::form::Rows chassis.name about]
     set seen {}
     set heights {}
-    foreach name {annunciator multisync switchboard trinitron ceefax} {
+    foreach name {annunciator multisync switchboard trinitron ceefax sidebar} {
         if {$name ne "annunciator"} {
             ::rcsettings::ui::form::set_value chassis.name $name
             update
@@ -873,7 +873,7 @@ test chassis-9.2 {under the Chassis row, the chosen chassis's description in a f
         [string match *Ctrl+Shift+B* [::rcsettings::model::chassis_description multisync]] \
         [llength [lsort -unique $heights]] \
         [expr {[winfo height $about.text] >= [winfo reqheight $about.text]}]
-} -cleanup {destroy .t92a} -result {{annunciator slide-rule switchboard multisync trinitron ceefax} {{annunciator 1} {multisync 1} {switchboard 1} {trinitron 1} {ceefax 1}} TLabelframe 1 1 1}
+} -cleanup {destroy .t92a} -result {{annunciator slide-rule switchboard multisync trinitron ceefax sidebar} {{annunciator 1} {multisync 1} {switchboard 1} {trinitron 1} {ceefax 1} {sidebar 1}} TLabelframe 1 1 1}
 
 test chassis-9.4 {under the multisync the drawn bank's rows are greyed and LED characters and Bank font, which the OSD bank cuts to and letters in, are not} -constraints {tk realBinary} -body {
     sf_init ""
@@ -905,7 +905,19 @@ test chassis-9.4b {under every OSD chassis the drawn bank's rows grey, LED chara
             [::tomledit::get $file chassis.frame_size]]
     }
     set seen
-} -cleanup {destroy .t94b} -result {{multisync {1 1 0} 1 {}} {trinitron {1 1 0} 1 {}} {ceefax {1 1 0} 1 {}}}
+} -cleanup {destroy .t94b} -result {{multisync {1 1 0} 1 {}} {trinitron {1 1 0} 1 {}} {ceefax {1 1 0} 1 {}} {sidebar {1 1 0} 1 {}}}
+
+test chassis-9.4c {the Bank font row is greyed under the sidebar, which letters in the screen's font, and live under every other chassis; LED characters is live under all} -constraints {tk realBinary} -body {
+    sf_init ""
+    sf_reset_state
+    sf_build_pages .t94c
+    lmap name [::rcsettings::model::enum name] {
+        ::rcsettings::ui::form::set_value chassis.name $name
+        list $name [lmap id {chassis.bank_font_name general.led_characters} {
+            [dict get $::rcsettings::ui::form::Rows $id control] instate disabled
+        }]
+    }
+} -cleanup {destroy .t94c} -result {{annunciator {0 0}} {slide-rule {0 0}} {switchboard {0 0}} {multisync {0 0}} {trinitron {0 0}} {ceefax {0 0}} {sidebar {1 0}}}
 
 test screen-9.3 {choosing a screen leaves the chassis as it stands} -constraints {tk realBinary} -body {
     sf_init "\[chassis\]\nname = \"slide-rule\"\nframe_color = \"#123456\"\n"

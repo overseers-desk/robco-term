@@ -189,7 +189,9 @@ pub enum ChannelDisplay {
 /// Which chassis the screen stands in: one of `"annunciator"` /
 /// `"slide-rule"` / `"switchboard"`, which are drawn around the tube, or
 /// `"multisync"` / `"trinitron"` / `"ceefax"`, OSD chassis, which draw none
-/// and show the channels over the glass. Kebab-case matches the stored string literals exactly
+/// and show the channels over the glass, or `"sidebar"`, which draws none
+/// either and keeps the channels as a list on the glass, in the screen's own
+/// font. Kebab-case matches the stored string literals exactly
 /// (`"slide-rule"`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -200,6 +202,7 @@ pub enum ChassisName {
     Multisync,
     Trinitron,
     Ceefax,
+    Sidebar,
 }
 
 /// A chassis that is drawn around the tube: the kinds the chassis crate
@@ -223,23 +226,31 @@ pub enum OsdChassis {
 
 impl ChassisName {
     /// The drawn chassis this name stands for, or `None` for a name that
-    /// draws none.
+    /// draws none: an OSD chassis or the sidebar.
     pub fn drawn(self) -> Option<DrawnChassis> {
         match self {
             ChassisName::Annunciator => Some(DrawnChassis::Annunciator),
             ChassisName::SlideRule => Some(DrawnChassis::SlideRule),
             ChassisName::Switchboard => Some(DrawnChassis::Switchboard),
-            ChassisName::Multisync | ChassisName::Trinitron | ChassisName::Ceefax => None,
+            ChassisName::Multisync
+            | ChassisName::Trinitron
+            | ChassisName::Ceefax
+            | ChassisName::Sidebar => None,
         }
     }
 
-    /// The OSD chassis this name stands for, or `None` for a drawn one.
+    /// The OSD chassis this name stands for, or `None` for a drawn one and
+    /// for the sidebar, whose list is lettered into the screen's own cells
+    /// and is no on-screen display.
     pub fn osd(self) -> Option<OsdChassis> {
         match self {
             ChassisName::Multisync => Some(OsdChassis::Multisync),
             ChassisName::Trinitron => Some(OsdChassis::Trinitron),
             ChassisName::Ceefax => Some(OsdChassis::Ceefax),
-            ChassisName::Annunciator | ChassisName::SlideRule | ChassisName::Switchboard => None,
+            ChassisName::Annunciator
+            | ChassisName::SlideRule
+            | ChassisName::Switchboard
+            | ChassisName::Sidebar => None,
         }
     }
 }

@@ -26,6 +26,7 @@ mod seam_drag;
 mod selection_drift;
 mod selection_overwrite;
 mod settings_live_reload;
+mod sidebar;
 mod shed_notice;
 mod size_badge;
 // The far side's agent serves on a Unix socket; until a named-pipe test

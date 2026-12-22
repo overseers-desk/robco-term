@@ -20,19 +20,22 @@ the right. One row there is the user's own and moves with no choice: the
 font size, the Size row under Font.
 
 The **Chassis** tab is what the screen stands in. Its first group, Chassis
-Style and bank, is headed by the **Chassis** row, which offers six chassis:
-`annunciator`, `slide-rule` and `switchboard`, drawn around the tube, and
+Style and bank, is headed by the **Chassis** row, which offers every chassis:
+`annunciator`, `slide-rule` and `switchboard`, drawn around the tube,
 `multisync`, `trinitron` and `ceefax`, which draw none and show the
-channels over the glass on `Ctrl`+`Shift`+`B`. Choosing a chassis shows its
-kit whole: the channel indicator, channel display, bezel and bank font
-become the ones that chassis comes with, and anything tuned on the last
-chassis goes. Under the three that draw none, the channel indicator and
-channel display rows grey out; the bank font stays live, since each of them
-letters what it shows in it. The bank's width, LED characters, is the
-user's own and moves with no choice; it stays live under every chassis,
-since each cuts its channels' titles to it. The **Moulding** group edits the frame that
-is showing, the chassis's bezel while one is drawn and the tube's own
-moulding while none is.
+channels over the glass on `Ctrl`+`Shift`+`B`, and `sidebar`, which draws
+none and keeps the channels as a list on the glass, in the screen's own
+font. Choosing a chassis shows its kit whole: the channel indicator,
+channel display, bezel and bank font become the ones that chassis comes
+with, and anything tuned on the last chassis goes. Under every chassis that
+draws none, the channel indicator and channel display rows grey out; the
+bank font stays live under the OSD chassis, since each letters what it shows
+in it, and greys out under the `sidebar`, which letters in the screen's
+font. The bank's width, LED characters, is the user's own and moves with no
+choice; it stays live under every chassis, since each cuts its channels'
+titles to it, the `sidebar`'s width following it. The **Moulding** group
+edits the frame that is showing, the chassis's bezel while one is drawn and
+the tube's own moulding while none is.
 
 The **Window** tab holds the window's scaling, what the effects cost the
 GPU, and two behaviours headed by the moment they act at, when you drag to

@@ -155,6 +155,12 @@ pub struct Well {
     /// glass it leaves is what the grid is counted from. Zero, where a bare
     /// [`Well::new`] leaves it, covers nothing.
     pub frame_size: f64,
+    /// Whole columns of the glass set aside at the grid's left, which the
+    /// session does not get: [`Well::term_size`] is that many narrower and
+    /// [`Well::minimum`] holds them beside the floor's grid, and the grid
+    /// stands that far right of them ([`Well::aside_width`]). Zero sets none
+    /// aside.
+    pub aside_cols: usize,
 }
 
 impl Well {
@@ -166,6 +172,7 @@ impl Well {
             cell,
             margin: 0.0,
             frame_size: 0.0,
+            aside_cols: 0,
         }
     }
 
@@ -207,7 +214,8 @@ impl Well {
 
     /// The grid this well holds: its pixels, less what the frame covers
     /// ([`Well::frame_size`]) and the margin ([`Well::margin`]) on every
-    /// edge, divided by the physical cell.
+    /// edge, divided by the physical cell, less the columns set aside
+    /// ([`Well::aside_cols`]).
     ///
     /// The picture is drawn texel for pixel, so a cell is the same size
     /// inside a frame as outside one, and the frame's cover is counted in
@@ -218,11 +226,18 @@ impl Well {
         let available_width = self.width.saturating_sub(self.inset(self.width));
         let available_height = self.height.saturating_sub(self.inset(self.height));
         TermSize::new(
-            available_width as usize / cw as usize,
+            (available_width as usize / cw as usize).saturating_sub(self.aside_cols),
             available_height as usize / ch as usize,
             cw,
             ch,
         )
+    }
+
+    /// The width of the columns set aside, in physical pixels. The grid and
+    /// they are centred in the well together, so the grid stands half this
+    /// far right of the well's centre and they begin this far left of it.
+    pub fn aside_width(&self) -> u32 {
+        self.aside_cols as u32 * u32::from(self.physical_cell().0)
     }
 
     /// Where a grid `grid_width` physical pixels wide stands, from the
@@ -244,10 +259,11 @@ impl Well {
         self.height.saturating_sub(grid_height) / 2
     }
 
-    /// The least well that holds [`FLOOR_COLS`] x [`FLOOR_ROWS`] cells, in
-    /// physical pixels, each well it weighs carrying the frame `frame` gives
-    /// a well of that size: a well of this size divides into that grid, and
-    /// one pixel less on either axis does not.
+    /// The least well that holds [`FLOOR_COLS`] x [`FLOOR_ROWS`] cells
+    /// beside the columns set aside, in physical pixels, each well it weighs
+    /// carrying the frame `frame` gives a well of that size: a well of this
+    /// size divides into that grid, and one pixel less on either axis does
+    /// not.
     ///
     /// Found by search over the arithmetic [`Well::term_size`] divides by,
     /// because the frame over a well follows the well's own size, so the floor
@@ -265,7 +281,7 @@ impl Well {
     /// scaled would have promised 792 and delivered seventy-nine columns.
     pub fn minimum(&self, frame: impl Fn(&Well) -> f64) -> (u32, u32) {
         let (cw, ch) = self.physical_cell();
-        let cols = FLOOR_COLS as u32 * u32::from(cw);
+        let cols = (FLOOR_COLS + self.aside_cols) as u32 * u32::from(cw);
         let rows = FLOOR_ROWS as u32 * u32::from(ch);
         let framed = |width: u32, height: u32| {
             let mut well = Well {
@@ -471,5 +487,31 @@ mod tests {
         assert_eq!((well.grid_left(1200), well.grid_top(704)), (47, 41));
         assert_eq!((well.grid_left(1295), well.grid_top(786)), (0, 0));
         assert_eq!((well.grid_left(1400), well.grid_top(800)), (0, 0));
+    }
+
+    #[test]
+    fn columns_set_aside_come_off_the_grid_and_leave_its_rows() {
+        let plain = Well::new(1000, 480, 1.0, CellSize::new(10.0, 20.0));
+        let aside = Well { aside_cols: 16, ..plain };
+        assert_eq!(aside.term_size().cols() + 16, plain.term_size().cols());
+        assert_eq!(aside.term_size().rows(), plain.term_size().rows());
+        assert_eq!(aside.aside_width(), 160);
+    }
+
+    #[test]
+    fn the_minimum_grows_by_the_columns_set_aside_and_still_holds_eighty() {
+        for scale in [1.0, 1.5] {
+            let mut plain = Well::new(0, 0, scale, CellSize::new(9.0, 20.0));
+            plain.margin = 7.3;
+            let aside = Well { aside_cols: 16, ..plain };
+            let (plain_w, plain_h) = plain.minimum(|_| 0.0);
+            let (w, h) = aside.minimum(|_| 0.0);
+            assert_eq!(h, plain_h);
+            assert_eq!(w, plain_w + 16 * u32::from(plain.physical_cell().0), "at {scale}");
+            let at_floor = Well { width: w, height: h, ..aside };
+            assert_eq!(at_floor.term_size().cols(), FLOOR_COLS, "at {scale}");
+            let narrower = Well { width: w - 1, ..at_floor };
+            assert!(narrower.term_size().cols() < FLOOR_COLS, "at {scale}");
+        }
     }
 }

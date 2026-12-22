@@ -32,7 +32,7 @@ namespace eval ::rcsettings::model {
         ssh_default ssh_hosts row_spec set_ssh_default add_ssh_host \
         remove_ssh_host set_ssh_host \
         load_schema shipped has_default table_keys screen_names has_screen \
-        screen_groups chassis_description is_drawn \
+        screen_groups chassis_description is_drawn is_screen_font \
         kit enum enum_names fonts face_size face_kind system_fonts \
         system_fonts_text installed
 
@@ -71,6 +71,9 @@ namespace eval ::rcsettings::model {
     # The chassis drawn around the tube, each bringing its own frame and
     # bank: the dump's `drawn_chassis`.
     variable DrawnChassis {}
+    # The chassis that letter their bank in the screen's own font, with no
+    # face of their own to choose: the dump's `screen_font_chassis`.
+    variable ScreenFontChassis {}
     # Chassis name -> description.
     variable ChassisDescriptions [dict create]
     variable Values [dict create]
@@ -99,6 +102,7 @@ namespace eval ::rcsettings::model {
         variable Files
         variable Kits
         variable DrawnChassis
+        variable ScreenFontChassis
         variable ChassisDescriptions
         variable Values
         variable Fonts
@@ -136,6 +140,12 @@ namespace eval ::rcsettings::model {
         set DrawnChassis [dict keys $Kits]
         if {[dict exists $parsed tables {} drawn_chassis]} {
             set DrawnChassis [string_array [dict get $parsed tables {} drawn_chassis]]
+        }
+        # A dump that does not say reads no chassis as lettering in the
+        # screen's font.
+        set ScreenFontChassis {}
+        if {[dict exists $parsed tables {} screen_font_chassis]} {
+            set ScreenFontChassis [string_array [dict get $parsed tables {} screen_font_chassis]]
         }
         set ChassisDescriptions [dict create]
         if {[dict exists $parsed tables chassis_descriptions]} {
@@ -237,6 +247,13 @@ namespace eval ::rcsettings::model {
             return [dict get $ChassisDescriptions $name]
         }
         return ""
+    }
+
+    # Whether the chassis `name` letters its bank in the screen's own font,
+    # so that the face a kit names is read by nothing.
+    proc is_screen_font {name} {
+        variable ScreenFontChassis
+        return [expr {$name in $ScreenFontChassis}]
     }
 
     # Whether the chassis `name` is drawn around the tube, with a frame and
