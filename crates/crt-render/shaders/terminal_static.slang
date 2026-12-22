@@ -10,11 +10,11 @@
 //
 // The picture is the well's own, texel for pixel, and the frame stands over
 // its edge: the glass is the opening the frame leaves, and the grid is counted
-// from the glass, so nothing here scales the picture to fit it. Of the effects
-// in this pass the curvature alone moves a pixel from where the grid drew it,
-// bending the read away from the pixel's own place. The RGB shift leaves the
-// pixel where it stands and fringes it with colour either side; the bloom, the
-// frame's reflection and the brightness change it in place.
+// from the glass. Of the effects in this pass the curvature alone moves a
+// pixel from where the grid drew it, bending the read away from the pixel's
+// own place. The RGB shift leaves the pixel where it stands and fringes it
+// with colour either side; the bloom, the frame's reflection and the
+// brightness change it in place.
 //
 // Two notes, neither visual:
 //

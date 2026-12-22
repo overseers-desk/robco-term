@@ -285,10 +285,10 @@ One marked `low_resolution = true` there is a pixel face, sized by
 `general.font_size`. A pixel face is drawn from its embedded strikes at
 integer scale, so an 8-pixel face renders as 8-pixel pixels and not as a
 blurred outline pretending to be one. On flat glass each of its pixels stands
-where the grid put it, in any chassis: a frame takes columns and rows from the
-grid and leaves the picture its size. Curvature is the one setting that moves
-them, bending the picture to the tube. Jitter and horizontal sync shake a pixel
-about its place and RGB shift fringes it with colour, without moving it, and a
+where the grid put it, in any chassis, since a frame takes its width from the
+grid's columns and rows. Curvature is the one setting that moves them, bending
+the picture to the tube. Jitter and horizontal sync shake a pixel about its
+place and RGB shift fringes it with colour, without moving it, and a
 `general.window_scaling` other than 1 composes the picture at another
 resolution, which softens a pixel where it stands.
 
@@ -297,10 +297,9 @@ resolution, which softens a pixel where it stands.
 The chassis the tube is mounted in, and the way its bank marks which channel
 is on air. The chassis is drawn outside the CRT chain, so it stays straight
 while the picture behind the glass bulges. Its glass always sits inside a
-frame, which takes a few columns and rows from the grid; the picture inside it
-is the size it is under any other chassis. An OSD chassis (`multisync`,
-`trinitron`, `ceefax`) draws none of this: the tube stands in its own
-moulding, and the channels are shown over the glass in the chassis's
+frame, which takes a few columns and rows from the grid. An OSD chassis
+(`multisync`, `trinitron`, `ceefax`) draws none of this: the tube stands in
+its own moulding, and the channels are shown over the glass in the chassis's
 `bank_font_name`.
 
 | Key | Default | What it does |

@@ -209,9 +209,9 @@ impl Well {
     /// ([`Well::frame_size`]) and the margin ([`Well::margin`]) on every
     /// edge, divided by the physical cell.
     ///
-    /// The frame takes columns and rows and leaves the picture its size: the
-    /// picture is drawn texel for pixel, so a cell is the same size inside a
-    /// frame as outside one. What the division leaves over is padding the
+    /// The picture is drawn texel for pixel, so a cell is the same size
+    /// inside a frame as outside one, and the frame's cover is counted in
+    /// columns and rows. What the division leaves over is padding the
     /// renderer distributes, not cells.
     pub fn term_size(&self) -> TermSize {
         let (cw, ch) = self.physical_cell();
