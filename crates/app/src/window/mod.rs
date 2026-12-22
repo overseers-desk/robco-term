@@ -638,6 +638,10 @@ pub struct TerminalSurface {
     /// whether the lamp font or the chassis moved. Re-measuring reads a font
     /// face, which is not a per-frame cost worth paying for nothing.
     chassis_cfg: Config,
+    /// The settings the well's inset was last weighed against
+    /// ([`Self::inset_moved`]), so the frame's law, a search, is asked once
+    /// for each change of them and not on every turn of the pump.
+    inset_cfg: Option<Config>,
     /// The seam took the press that is still down, so the release and the
     /// motions between belong to it and not to the grid.
     seam_press: bool,
@@ -1119,6 +1123,7 @@ impl TerminalSurface {
             window_size,
             synced_geometry: None,
             chassis_cfg: Config::default(),
+            inset_cfg: None,
             seam_press: false,
             strip_held: false,
             strip_target: None,
@@ -1891,9 +1896,18 @@ impl TerminalSurface {
     /// again ([`Self::relayout`], which writes both). The grid and the
     /// pointer pick the two up from [`Well::margin`] and
     /// [`Well::frame_size`], by way of [`Well::term_size`].
-    fn inset_moved(&self, cfg: &Config) -> bool {
-        (settings::distortion_margin(cfg) - self.well.margin).abs() > f64::EPSILON
-            || (settings::frame_size(cfg, &self.well) - self.well.frame_size).abs() > f64::EPSILON
+    ///
+    /// Settings it has weighed once are not weighed again: under them the
+    /// inset moves only with the well's size, and every change of that is a
+    /// `relayout` of its own.
+    fn inset_moved(&mut self, cfg: &Config) -> bool {
+        if self.inset_cfg.as_ref() == Some(cfg) {
+            return false;
+        }
+        let moved = (settings::distortion_margin(cfg) - self.well.margin).abs() > f64::EPSILON
+            || (settings::frame_size(cfg, &self.well) - self.well.frame_size).abs() > f64::EPSILON;
+        self.inset_cfg = Some(cfg.clone());
+        moved
     }
 
     /// Rebuild the atlas if the font the settings ask for is not the font the
