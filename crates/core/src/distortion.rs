@@ -6,7 +6,7 @@
 //! glass the shader draws the picture texel the curvature's bend sends that
 //! point to. A click is mapped by the same bend in the same direction, and
 //! lands exactly on what was drawn under it. The other direction needs the
-//! bend's inverse, which [`forward_distort`] approximates.
+//! bend's inverse, which [`forward_distort`] solves for.
 //!
 //! Applied on every pointer path (press, release, move): `app`'s
 //! window/mouse code calls [`correct_distortion`] before turning a
@@ -134,24 +134,46 @@ pub fn normalized_screen_scale(width: f64, height: f64) -> f64 {
 /// (grid pixels) shows on the glass, in its input space (well pixels). The
 /// input method's candidate window is placed by it.
 ///
-/// Approximate. The exact answer is the inverse of the bend; this applies
-/// the bend once more instead, from the grid's side. The grid origin is
-/// undone exactly, so on flat glass the round trip through
-/// [`correct_distortion`] is the identity, and the error grows with
-/// curvature. At production-scale geometry (`normalized_screen_scale`
-/// `1.2`) the worst point on the glass is off by about 4.5% of the screen's
-/// width at curvature `0.1`, 38% at `0.5` ("Commodore 64", "Apple ][") and
-/// 73% at `0.7` ("Commodore PET"), the highest any preset uses. The
-/// `round_trip_*` tests hold those figures.
+/// The exact inverse of [`correct_distortion`]. The grid origin is put back
+/// first, which gives the pixel's place in the well after the bend. The bend
+/// is radial about the glass's centre, so the pixel before it lies on the
+/// same ray, at a distance `r` from the centre that satisfies
+/// `r * (1 + K r^2 + K^2 r^4) = R`, where `R` is the distance after it and
+/// `K` the curvature's three settings multiplied together. For `K > 0` the
+/// left side rises ever more steeply with `r`, so Newton's method started at
+/// `R` approaches the root from above and never overshoots it; it stops once
+/// a step moves `r` by less than a part in 10^15 of `R`. The result is the
+/// pixel plus a displacement, as in [`correct_distortion`], so flat glass
+/// (`K` of zero or less, which bends nothing) gives the pixel back to the bit.
 pub fn forward_distort(x: f64, y: f64, p: &DistortionParams) -> Point {
     // Back in well pixels, where the bend is measured from.
     let x = x + grid_origin(p.width, p.total_width);
     let y = y + grid_origin(p.height, p.total_height);
-    let (_, bent) = on_glass(x, y, p);
     let span = 1.0 + p.frame_size * 2.0;
+    // The bent point in the opening's span, measured from its centre.
+    let q = [
+        x / p.width * span - p.frame_size - 0.5,
+        y / p.height * span - p.frame_size - 0.5,
+    ];
+    let k = p.screen_curvature * p.screen_curvature_size * p.normalized_screen_scale;
+    let big_r = (q[0] * q[0] + q[1] * q[1]).sqrt();
+    if big_r == 0.0 || k <= 0.0 {
+        return Point { x, y };
+    }
+    let mut r = big_r;
+    for _ in 0..64 {
+        let d = k * r * r;
+        let step = (r * (1.0 + d + d * d) - big_r) / (1.0 + 3.0 * d + 5.0 * d * d);
+        r -= step;
+        if step <= big_r * 1e-15 {
+            break;
+        }
+    }
+    // The centre-relative point before the bend is `q` scaled by `r / R`.
+    let scale = r / big_r;
     Point {
-        x: x + bent[0] * p.width / span,
-        y: y + bent[1] * p.height / span,
+        x: x + (q[0] * scale - q[0]) * p.width / span,
+        y: y + (q[1] * scale - q[1]) * p.height / span,
     }
 }
 
@@ -309,7 +331,7 @@ mod tests {
     }
 
     /// The required property: `forward_distort(correct_distortion(x, y, p), p)`
-    /// is the identity at `screen_curvature == 0.0`, for a nonzero frame
+    /// is the identity, bit for bit, at `screen_curvature == 0.0`, for a nonzero frame
     /// size and a grid smaller than the well too. The bend vanishes
     /// identically, and the grid origin `forward_distort` adds back is the
     /// one `correct_distortion` took off.
@@ -332,7 +354,7 @@ mod tests {
                 let texture = correct_distortion(x, y, &p);
                 let back = forward_distort(texture.x, texture.y, &p);
                 assert!(
-                    approx_eq(back.x, x, 1e-9) && approx_eq(back.y, y, 1e-9),
+                    back.x == x && back.y == y,
                     "({x}, {y}) -> ({}, {}) -> ({}, {}); want ({x}, {y}) exactly",
                     texture.x,
                     texture.y,
@@ -343,15 +365,15 @@ mod tests {
         }
     }
 
-    /// Nonzero curvature: the round trip is only approximate, and the error
-    /// grows with curvature. These are the measured worst-case errors
-    /// (production-scale window geometry, a 5x5 grid spanning the visible
-    /// screen, every `screen_curvature` value any bundled preset uses)
-    /// that back the numbers in `forward_distort`'s doc comment; the
-    /// bounds below are those measurements with ~15-20% headroom, not a
-    /// tight theoretical bound.
+    /// Nonzero curvature: the round trip comes back to the starting pixel at
+    /// every `screen_curvature` any bundled preset uses (production-scale
+    /// window geometry, a 5x5 grid of well pixels spanning the well, a frame
+    /// and a grid smaller than the well). The tolerance is 1e-6 px: the
+    /// bend's evaluation and the solve each round at about 1e-13 px on an
+    /// 800 px well, so it leaves several orders of margin and still sits a
+    /// million times below the pixel.
     #[test]
-    fn round_trip_stays_within_the_measured_tolerance_across_curvature() {
+    fn round_trip_returns_to_the_starting_pixel_across_curvature() {
         let base = DistortionParams {
             width: 800.0,
             height: 600.0,
@@ -363,20 +385,7 @@ mod tests {
             total_height: 560.0,
         };
 
-        // (screen_curvature, max absolute pixel error tolerance), the
-        // latter a rounded-up bound on the measured worst point in the
-        // grid below (see this module's history for the Python
-        // measurement this table is derived from).
-        let cases: &[(f64, f64)] = &[
-            (0.1, 45.0),
-            (0.2, 95.0),
-            (0.3, 160.0),
-            (0.4, 240.0),
-            (0.5, 340.0),
-            (0.7, 650.0),
-        ];
-
-        for &(curvature, tolerance) in cases {
+        for curvature in [0.1, 0.2, 0.3, 0.4, 0.5, 0.7] {
             let p = DistortionParams {
                 screen_curvature: curvature,
                 ..base
@@ -392,8 +401,8 @@ mod tests {
                 }
             }
             assert!(
-                worst <= tolerance,
-                "screen_curvature {curvature}: worst round-trip error {worst}px exceeds the stated tolerance {tolerance}px"
+                worst <= 1e-6,
+                "screen_curvature {curvature}: worst round-trip error {worst}px exceeds 1e-6px"
             );
         }
     }
