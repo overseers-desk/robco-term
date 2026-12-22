@@ -1,0 +1,17 @@
+[package]
+name = "robco-bitmap-font"
+version.workspace = true
+edition = "2021"
+rust-version = "1.93.1"
+description = "RobCo Terminal's bitmap-font reader: BDF and PCF faces read into OpenType bitmap fonts (OTB), so the rest of the terminal sees one kind of font."
+license = "MIT"
+publish = false
+
+[lib]
+name = "bitmap_font"
+path = "src/lib.rs"
+
+[dependencies]
+# Installed PCF files are usually gzipped (`*.pcf.gz`). The version already in
+# the workspace's lock, through ssh-link.
+flate2 = "1.1"

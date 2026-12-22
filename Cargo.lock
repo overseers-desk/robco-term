@@ -3600,6 +3600,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "robco-bitmap-font"
+version = "0.4.3"
+dependencies = [
+ "flate2",
+]
+
+[[package]]
 name = "robco-chassis"
 version = "0.4.3"
 dependencies = [
@@ -3633,6 +3640,7 @@ dependencies = [
  "png",
  "regex",
  "rio-vt",
+ "robco-bitmap-font",
  "robco-gpu",
  "serde_json",
  "swash",

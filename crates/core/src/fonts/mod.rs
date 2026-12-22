@@ -164,28 +164,27 @@ impl FontEntry {
     }
 }
 
-/// A catalogue row. The optional last argument is the file of the face's bold
-/// drawing, in the same directory.
+/// A catalogue row: the face's source and the path of the file the binary
+/// carries for it, which `build.rs` states whole. The optional last argument
+/// is the path of the face's bold drawing.
 macro_rules! bundled {
-    ($name:literal, $text:literal, $dir:literal, $file:literal,
+    ($name:literal, $text:literal, $source:literal, $path:literal,
      $base_width:literal, $pixel_size:literal, $low:literal, $fallback:literal
      $(, bold = $bold:literal)?) => {
         BundledFont {
             name: $name,
             text: $text,
-            source: concat!(":/fonts/", $dir, "/", $file),
+            source: $source,
             fallback_base_width: $base_width,
             pixel_size: $pixel_size,
             low_resolution: $low,
             fallback_name: $fallback,
-            data: include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/fonts/", $dir, "/", $file)),
-            bold: bundled!(@bold $dir $(, $bold)?),
+            data: include_bytes!($path),
+            bold: bundled!(@bold $($bold)?),
         }
     };
-    (@bold $dir:literal) => { None };
-    (@bold $dir:literal, $bold:literal) => {
-        Some(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/fonts/", $dir, "/", $bold)) as &'static [u8])
-    };
+    (@bold) => { None };
+    (@bold $bold:literal) => { Some(include_bytes!($bold) as &'static [u8]) };
 }
 
 /// The bundled faces, one per file under `crates/core/faces/`, in
@@ -569,5 +568,22 @@ mod tests {
             .collect();
         assert_eq!(widths[1], (14, 8, 12, 2), "14 px is 8 wide, not hmtx's 7");
         assert_eq!(widths[3], (18, 10, 15, 3), "18 px is 10 wide, not hmtx's 9");
+    }
+
+    /// Gohu is published as BDF, one file a size and weight; the build makes
+    /// one face of the sizes and one of their bold, each a strike a size.
+    #[test]
+    fn a_bitmap_face_built_from_bdf_offers_each_published_size() {
+        let gohu = font_by_name("GOHU_SCALED", FontSource::Bundled).unwrap();
+        assert_eq!(gohu.pixel_sizes, [11, 14]);
+        assert_eq!(gohu.family, "GohuFont");
+        let line = |data| -> Vec<_> {
+            metrics::strikes(data)
+                .iter()
+                .map(|s| (s.ppem, s.advance, s.ascent, s.descent))
+                .collect()
+        };
+        assert_eq!(line(gohu.data()), [(11, 6, 9, 2), (14, 8, 11, 3)]);
+        assert_eq!(line(gohu.bold.expect("Gohu ships its bold")), line(gohu.data()));
     }
 }

@@ -1,6 +1,6 @@
 //! Eyeball a font's LED raster next to the golden fixture's, for when the
 //! parity test reports differing pixels:
-//! `cargo run -p term --example led_diff -- GOHU_11_SCALED`.
+//! `cargo run -p term --example led_diff -- GOHU_SCALED`.
 use std::path::PathBuf;
 use term::fonts::{self, led};
 
@@ -9,7 +9,7 @@ const LED_TEXT: &str = "CH 01 AMBER 1234567890";
 fn main() {
     let name = std::env::args()
         .nth(1)
-        .unwrap_or_else(|| "GOHU_11_SCALED".into());
+        .unwrap_or_else(|| "GOHU_SCALED".into());
     let cols: usize = std::env::args()
         .nth(2)
         .and_then(|s| s.parse().ok())

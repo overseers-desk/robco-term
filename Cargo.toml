@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/app",
+    "crates/bitmap-font",
     "crates/chassis",
     "crates/config",
     "crates/core",

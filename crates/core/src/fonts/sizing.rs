@@ -206,7 +206,7 @@ mod tests {
         assert_eq!(pixel("IBM_VGA_8x16", 16, 1, 1.5).integer_scale, 2);
         assert_eq!(pixel("IBM_VGA_8x16", 16, 2, 1.5).integer_scale, 3);
         assert_eq!(pixel("TERMINESS_SCALED", 12, 2, 2.0).integer_scale, 4);
-        assert_eq!(pixel("GOHU_11_SCALED", 11, 0, 1.0).integer_scale, 1);
+        assert_eq!(pixel("GOHU_SCALED", 11, 0, 1.0).integer_scale, 1);
     }
 
     #[test]

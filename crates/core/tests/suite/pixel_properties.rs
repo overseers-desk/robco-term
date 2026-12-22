@@ -255,10 +255,10 @@ fn property_1_control_the_measurement_can_see_antialiasing() {
 ///
 /// Measured before [`term::fonts::raster`] existed: `TERMINESS_SCALED` came
 /// back 2395 intermediate bytes of 3653 with exactly **one** fully-inked pixel
-/// in the whole ASCII atlas, and `GOHU_11_SCALED` 1360 of 3321. Those two are
-/// the catalogue's faces whose design ppem carries an embedded strike their
-/// outline does not match; every other low-resolution face is an outline drawn
-/// on the pixel grid and was already binary.
+/// in the whole ASCII atlas. Terminess is the catalogue's face whose design
+/// ppem carries an embedded strike its outline does not match; Gohu, built
+/// from its BDF, has strikes and no outline at all; every other low-resolution
+/// face is an outline drawn on the pixel grid and was already binary.
 ///
 /// The bar is a small budget rather than zero because of two faces, both named
 /// in the run's own output: Departure Mono is an OTF with no strike at all and

@@ -1,0 +1,7 @@
+name = "GOHU_SCALED"
+text = "Gohu"
+file = ["gohu/gohufont-11.bdf", "gohu/gohufont-14.bdf"]
+bold = ["gohu/gohufont-11b.bdf", "gohu/gohufont-14b.bdf"]
+pixel_size = 11
+low_resolution = true
+fallback_name = "JETBRAINS_MONO"
