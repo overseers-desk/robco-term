@@ -264,9 +264,9 @@ pub fn frame_size(config: &Config, well: &Well) -> f64 {
 /// picture is bent by the scale factor more than a click is un-bent and a
 /// press near the glass's edge lands a row in from the character under it.
 ///
-/// `grid` is the grid on the air, whose size decides where the renderer
-/// centres it in the well (`term::distortion`). The margin is not a term
-/// here. Like the frame's cover, it reaches the pointer the same way it
+/// `grid` is the grid on the air, which the well places where the renderer
+/// draws it ([`Well::grid_left`], [`Well::grid_top`]). The margin is not a
+/// term here. Like the frame's cover, it reaches the pointer the same way it
 /// reaches the picture, by making the glass's grid smaller
 /// (`Well::term_size`); a tmux pane's grid may be smaller still.
 pub fn distortion_params(
@@ -288,6 +288,8 @@ pub fn distortion_params(
         screen_curvature: config.screen.screen_curvature,
         screen_curvature_size: distortion::SCREEN_CURVATURE_SIZE,
         normalized_screen_scale,
+        grid_left: f64::from(well.grid_left(u32::from(grid_width))),
+        grid_top: f64::from(well.grid_top(u32::from(grid_height))),
         total_width: f64::from(grid_width),
         total_height: f64::from(grid_height),
     }

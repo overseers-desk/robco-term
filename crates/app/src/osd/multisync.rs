@@ -381,6 +381,8 @@ mod tests {
                 screen_curvature: 0.0,
                 screen_curvature_size: 0.6,
                 normalized_screen_scale: 1.0,
+                grid_left: 0.0,
+                grid_top: 0.0,
                 total_width: 800.0,
                 total_height: height,
             },

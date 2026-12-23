@@ -293,6 +293,8 @@ mod tests {
                 screen_curvature: 0.0,
                 screen_curvature_size: term::distortion::SCREEN_CURVATURE_SIZE,
                 normalized_screen_scale: 1.0,
+                grid_left: 0.0,
+                grid_top: 0.0,
                 total_width: width,
                 total_height: height,
             },

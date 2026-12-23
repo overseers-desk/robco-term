@@ -1199,7 +1199,7 @@ fn badge_instances(
 
         // Centred in the well, on whole physical pixels: half a pixel of
         // offset would put every glyph between two of them, which is the
-        // same rule `draw_frame` centres the grid by.
+        // same rule `Well::grid_left` centres the grid by.
         let origin_x = well_x + (well_w as i32 - badge_w * scale as i32) / 2;
         let origin_y = well_y + (well_h as i32 - badge_h * scale as i32) / 2 + slot as i32 * step;
         let alpha = entry.opacity.clamp(0.0, 1.0);
@@ -2016,6 +2016,8 @@ mod tests {
                 screen_curvature: 0.0,
                 screen_curvature_size: 0.6,
                 normalized_screen_scale: 1.0,
+                grid_left: 0.0,
+                grid_top: 0.0,
                 total_width: 400.0,
                 total_height: 300.0,
             },

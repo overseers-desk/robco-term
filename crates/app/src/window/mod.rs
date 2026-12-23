@@ -2092,10 +2092,10 @@ impl TerminalSurface {
             self.critters.cells(),
         );
 
-        // The grid is centred in the target at a whole-pixel origin: what the
-        // frame covers, the margin and the remainder of dividing the glass by
-        // the cell stand around it, and half a pixel of that would put every
-        // glyph between two of them.
+        // The grid stands in the target where the well puts it
+        // (`Well::grid_left`, `Well::grid_top`): what the frame covers, the
+        // margin and the remainder of dividing the glass by the cell stand
+        // around it.
         let (target_width, target_height) = (glass.target.width, glass.target.height);
         let (grid_width, grid_height) = glass.renderer.pixel_size();
         let geometry = (target_width, target_height, grid_width, grid_height);
@@ -2113,8 +2113,8 @@ impl TerminalSurface {
         // row up from there (`term::viewport`), in whole raster pixels.
         let shift = (on_air.scroll.shift() * glass.renderer.atlas().cell.height as f32).round();
         glass.renderer.set_origin(
-            (target_width as i32 - grid_width as i32).max(0) / 2,
-            (target_height as i32 - grid_height as i32).max(0) / 2,
+            self.well.grid_left(grid_width) as i32,
+            self.well.grid_top(grid_height) as i32,
             shift as i32,
         );
 
@@ -3000,16 +3000,13 @@ mod tests {
              inset, divided by the 14x27 physical cell"
         );
 
-        // Positioning: `draw_frame` centres the grid in the well at a
-        // whole-pixel origin (`(target - grid).max(0) / 2`); the grid being
-        // smaller by the margin on every edge, that same centring seats it
-        // inset by (roughly) the margin rather than flush against the
-        // well's own edge.
+        // Positioning: the well centres the grid at a whole-pixel origin
+        // (`Well::grid_left`, `Well::grid_top`), which `draw_frame` draws it
+        // from; the grid being smaller by the margin on every edge, that
+        // centring seats it inset by (roughly) the margin rather than flush
+        // against the well's own edge.
         let (grid_w, grid_h) = size.pixel_size();
-        let origin = (
-            (1000i32 - i32::from(grid_w)).max(0) / 2,
-            (820i32 - i32::from(grid_h)).max(0) / 2,
-        );
+        let origin = (well.grid_left(u32::from(grid_w)), well.grid_top(u32::from(grid_h)));
         assert_eq!(origin, (66, 72));
     }
 }

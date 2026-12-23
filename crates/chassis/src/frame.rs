@@ -231,6 +231,8 @@ pub fn frame_size(cfg: &Config, well_width: f64, well_height: f64) -> f64 {
             screen_curvature: cfg.screen.screen_curvature,
             screen_curvature_size: distortion::SCREEN_CURVATURE_SIZE,
             normalized_screen_scale: normalized,
+            grid_left: 0.0,
+            grid_top: 0.0,
             total_width: w,
             total_height: h,
         };

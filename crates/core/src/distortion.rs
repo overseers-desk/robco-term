@@ -19,8 +19,9 @@
 /// renderer's offscreen target covers and a pointer position arrives in;
 /// `frame_size` is how far the frame stands over it, `screen_curvature(_size)`
 /// and `normalized_screen_scale` are the curvature settings; and
-/// `total_width`/`total_height` are the grid's own rectangle inside that
-/// well, which is what the corrected point is expressed against.
+/// `grid_left`/`grid_top` with `total_width`/`total_height` are the grid's
+/// own rectangle inside that well, which is what the corrected point is
+/// expressed against.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DistortionParams {
     /// The well's width in pixels: the pointer-input area, and the size of
@@ -38,6 +39,13 @@ pub struct DistortionParams {
     /// Scale factor normalizing curvature to the on-screen curved-glass
     /// region, measured in logical pixels ([`normalized_screen_scale`]).
     pub normalized_screen_scale: f64,
+    /// Where the grid's rectangle starts inside the well, in pixels from
+    /// its left: the whole pixel the renderer draws the grid from
+    /// (`Well::grid_left`). A pointer read against another would report a
+    /// different cell than the one drawn under it.
+    pub grid_left: f64,
+    /// Where it starts from the well's top (`Well::grid_top`).
+    pub grid_top: f64,
     /// The grid's own width in pixels, which the frame and the margin have
     /// already been taken out of (`Well::term_size`).
     pub total_width: f64,
@@ -64,15 +72,15 @@ pub struct Point {
 ///
 /// The frame enters only as the span the bend is measured in. Like the
 /// margin, it reaches the grid by making it smaller (`Well::term_size` takes
-/// both off before dividing by the cell), and the renderer centres that
-/// smaller grid in the well, so `total_width`/`total_height` carry their
-/// whole effect on both sides of the glass.
+/// both off before dividing by the cell), and the renderer stands that
+/// smaller grid in the well at `grid_left`/`grid_top`, so the grid's
+/// rectangle carries their whole effect on both sides of the glass.
 pub fn correct_distortion(x: f64, y: f64, p: &DistortionParams) -> Point {
     let (_, bent) = on_glass(x, y, p);
     let span = 1.0 + p.frame_size * 2.0;
     Point {
-        x: x + bent[0] * p.width / span - grid_origin(p.width, p.total_width),
-        y: y + bent[1] * p.height / span - grid_origin(p.height, p.total_height),
+        x: x + bent[0] * p.width / span - p.grid_left,
+        y: y + bent[1] * p.height / span - p.grid_top,
     }
 }
 
@@ -102,15 +110,6 @@ fn on_glass(x: f64, y: f64, p: &DistortionParams) -> ([f64; 2], [f64; 2]) {
         * p.screen_curvature_size
         * p.normalized_screen_scale;
     (padded, [cc[0] * (1.0 + dist) * dist, cc[1] * (1.0 + dist) * dist])
-}
-
-/// Where the grid's rectangle starts inside the well, on one axis. The
-/// renderer centers it at a whole pixel and clamps at zero
-/// (`draw_frame`'s `(target - grid).max(0) / 2`); a pointer that landed on
-/// a different seam would report a different cell than the one drawn under
-/// it.
-fn grid_origin(well: f64, grid: f64) -> f64 {
-    ((well - grid).max(0.0) / 2.0).floor()
 }
 
 /// Screen curvature size scaling constant: `0.6`. Not a config key (it has
@@ -149,8 +148,8 @@ pub fn normalized_screen_scale(width: f64, height: f64) -> f64 {
 /// zero, which bends nothing) gives the pixel back to the bit.
 pub fn forward_distort(x: f64, y: f64, p: &DistortionParams) -> Point {
     // Back in well pixels, where the bend is measured from.
-    let x = x + grid_origin(p.width, p.total_width);
-    let y = y + grid_origin(p.height, p.total_height);
+    let x = x + p.grid_left;
+    let y = y + p.grid_top;
     let span = 1.0 + p.frame_size * 2.0;
     // The bent point in the opening's span, measured from its centre.
     let q = [
@@ -201,6 +200,8 @@ mod tests {
             screen_curvature: 0.0,
             screen_curvature_size: 1.0,
             normalized_screen_scale: 1.0,
+            grid_left: 0.0,
+            grid_top: 0.0,
             total_width: 200.0,
             total_height: 150.0,
         };
@@ -225,6 +226,8 @@ mod tests {
                 screen_curvature: 0.0,
                 screen_curvature_size: SCREEN_CURVATURE_SIZE,
                 normalized_screen_scale: 1.0 / 0.95,
+                grid_left: 47.0,
+                grid_top: 41.0,
                 total_width: 1200.0,
                 total_height: 704.0,
             };
@@ -251,6 +254,8 @@ mod tests {
             screen_curvature: 0.0,
             screen_curvature_size: SCREEN_CURVATURE_SIZE,
             normalized_screen_scale: 1.2,
+            grid_left: 40.0,
+            grid_top: 30.0,
             total_width: 720.0,
             total_height: 540.0,
         };
@@ -292,6 +297,9 @@ mod tests {
             screen_curvature: 0.3,
             screen_curvature_size: 0.6,
             normalized_screen_scale: 1.0,
+            // Where the transcription's `// 2` terms stand the grid.
+            grid_left: 10.0,
+            grid_top: 10.0,
             total_width: 280.0,
             total_height: 180.0,
         };
@@ -346,6 +354,8 @@ mod tests {
             screen_curvature: 0.0,
             screen_curvature_size: SCREEN_CURVATURE_SIZE,
             normalized_screen_scale: 1.2,
+            grid_left: 20.0,
+            grid_top: 20.0,
             total_width: 760.0,
             total_height: 560.0,
         };
@@ -385,6 +395,8 @@ mod tests {
             screen_curvature: 0.0,
             screen_curvature_size: SCREEN_CURVATURE_SIZE,
             normalized_screen_scale: 1.2,
+            grid_left: 20.0,
+            grid_top: 20.0,
             total_width: 760.0,
             total_height: 560.0,
         };
@@ -429,6 +441,8 @@ mod tests {
             screen_curvature: 0.0,
             screen_curvature_size: SCREEN_CURVATURE_SIZE,
             normalized_screen_scale: 1.2,
+            grid_left: 42.0,
+            grid_top: 38.0,
             total_width: 816.0,
             total_height: 624.0,
         };

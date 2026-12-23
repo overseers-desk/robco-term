@@ -225,6 +225,25 @@ impl Well {
         )
     }
 
+    /// Where a grid `grid_width` physical pixels wide stands, from the
+    /// well's left: centred at a whole pixel, since half a pixel would put
+    /// every glyph between two of them, and at the edge where the grid is
+    /// the wider. The grid on the air may be another width than the one
+    /// the well holds, a tmux pane's following a while after.
+    ///
+    /// The renderer draws the grid from here, and the pointer is read
+    /// against the same pixel
+    /// ([`crate::distortion::DistortionParams::grid_left`]).
+    pub fn grid_left(&self, grid_width: u32) -> u32 {
+        self.width.saturating_sub(grid_width) / 2
+    }
+
+    /// Where a grid `grid_height` physical pixels tall stands, from the
+    /// well's top, on [`Well::grid_left`]'s terms.
+    pub fn grid_top(&self, grid_height: u32) -> u32 {
+        self.height.saturating_sub(grid_height) / 2
+    }
+
     /// The least well that holds [`FLOOR_COLS`] x [`FLOOR_ROWS`] cells, in
     /// physical pixels, each well it weighs carrying the frame `frame` gives
     /// a well of that size: a well of this size divides into that grid, and
@@ -443,5 +462,14 @@ mod tests {
         let v = Well::new(4, 4, 1.0, CellSize::new(10.0, 20.0));
         let s = v.term_size();
         assert!(s.cols() >= MIN_COLS && s.rows() >= MIN_ROWS);
+    }
+
+    #[test]
+    fn a_grid_stands_centred_at_a_whole_pixel_and_at_the_edge_when_it_is_the_larger() {
+        let well = Well::new(1295, 786, 1.0, CellSize::new(10.0, 20.0));
+        // An odd remainder of 95 pixels leaves the spare one at the right.
+        assert_eq!((well.grid_left(1200), well.grid_top(704)), (47, 41));
+        assert_eq!((well.grid_left(1295), well.grid_top(786)), (0, 0));
+        assert_eq!((well.grid_left(1400), well.grid_top(800)), (0, 0));
     }
 }

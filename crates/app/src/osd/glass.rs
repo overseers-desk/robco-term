@@ -99,6 +99,8 @@ mod tests {
                 screen_curvature: curvature,
                 screen_curvature_size: term::distortion::SCREEN_CURVATURE_SIZE,
                 normalized_screen_scale: 1.0,
+                grid_left: 0.0,
+                grid_top: 0.0,
                 total_width: 800.0,
                 total_height: 600.0,
             },
