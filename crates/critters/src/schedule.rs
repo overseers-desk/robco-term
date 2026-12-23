@@ -44,12 +44,29 @@ fn interval_now(every: Duration) -> (u64, Duration) {
     (secs / every, Duration::from_secs(secs % every))
 }
 
-const FLASH_DURATION: Duration = Duration::from_secs(10);
+/// Reflections spend the same scheduled slot as a walk. Only the duration
+/// belongs to the scheduler. The CRT draws the scene from its elapsed time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reflection {
+    AtomicFlash,
+    PatrolLights,
+    ContainmentBreach,
+}
+
+impl Reflection {
+    pub fn duration(self) -> Duration {
+        Duration::from_secs(match self {
+            Self::AtomicFlash => 10,
+            Self::PatrolLights => 7,
+            Self::ContainmentBreach => 9,
+        })
+    }
+}
 
 #[derive(Clone, Copy)]
 enum Visit {
     Walk(Crossing),
-    Flash,
+    Reflection(Reflection),
 }
 
 /// One window's critters.
@@ -61,8 +78,7 @@ pub struct Critters {
     /// Whether the arrival is placed at random inside its interval rather
     /// than at the start of it.
     jitter: bool,
-    /// The pieces left switched on, by index in [`ART`]. All of them off is
-    /// the same silence as `enabled` false, and reached the same way.
+    /// The walking cast, by index in [`ART`]. Reflections have their own switches.
     allowed: [bool; ART.len()],
     /// The interval this has planned for.
     planned: Option<u64>,
@@ -71,7 +87,7 @@ pub struct Critters {
     /// already crossed.
     due: Option<Duration>,
     /// On a themed screen a reflection can take the walker’s place.
-    flash: bool,
+    reflection: Option<Reflection>,
     active: Option<(Visit, Instant)>,
     /// The cells as of the last tick, row-major.
     cells: Vec<(usize, usize, char)>,
@@ -98,7 +114,7 @@ impl Critters {
             allowed,
             planned: None,
             due: None,
-            flash: false,
+            reflection: None,
             active: None,
             cells: Vec::new(),
             prev: Vec::new(),
@@ -121,25 +137,20 @@ impl Critters {
 
     /// Switching screens spends the current visit. The next one still
     /// arrives on the same clock, even across a live settings change.
-    pub fn replace_with_flash(&mut self, flash: bool) {
-        if self.flash != flash {
-            self.flash = flash;
+    pub fn set_reflection(&mut self, reflection: Option<Reflection>) {
+        if self.reflection != reflection {
+            self.reflection = reflection;
             self.active = None;
         }
     }
 
     /// The CRT samples this on its own effects clock. No cells are involved.
-    pub fn flash_progress(&self, now: Instant) -> f32 {
-        match self.active {
-            Some((Visit::Flash, start)) => {
-                let elapsed = now.saturating_duration_since(start);
-                if elapsed < FLASH_DURATION {
-                    return elapsed.div_duration_f32(FLASH_DURATION);
-                }
-                0.0
-            }
-            _ => 0.0,
-        }
+    pub fn reflection_at(&self, now: Instant) -> Option<(Reflection, Duration)> {
+        let (Visit::Reflection(scene), start) = self.active? else {
+            return None;
+        };
+        let elapsed = now.saturating_duration_since(start);
+        (elapsed < scene.duration()).then_some((scene, elapsed))
     }
 
     /// Advance to `now` on a screen this size, and say whether the cells
@@ -170,7 +181,7 @@ impl Critters {
     /// The cells go and the caller paints the frame taking them off, which is
     /// what INVARIANTS.md asks.
     pub fn withdraw(&mut self) -> bool {
-        let had = !self.cells.is_empty() || matches!(self.active, Some((Visit::Flash, _)));
+        let had = !self.cells.is_empty() || matches!(self.active, Some((Visit::Reflection(_), _)));
         self.active = None;
         self.prev.clear();
         self.prev.extend_from_slice(&self.cells);
@@ -188,7 +199,7 @@ impl Critters {
                     crossing.step = (elapsed.as_millis() / step_ms) as u32;
                     crossing.done(cols)
                 }
-                Visit::Flash => elapsed >= FLASH_DURATION,
+                Visit::Reflection(scene) => elapsed >= scene.duration(),
             };
             if done {
                 self.active = None;
@@ -201,8 +212,8 @@ impl Critters {
             self.due = (into < JOINED).then(|| self.offset());
         }
         if self.due.is_some_and(|due| into >= due) {
-            self.active = if self.flash {
-                Some((Visit::Flash, now))
+            self.active = if let Some(scene) = self.reflection {
+                Some((Visit::Reflection(scene), now))
             } else {
                 self.cast(rows).map(|c| (Visit::Walk(c), now))
             };
@@ -277,8 +288,8 @@ impl Critters {
         if !self.enabled {
             return None;
         }
-        if let Some((Visit::Flash, began)) = self.active {
-            return Some(began + FLASH_DURATION);
+        if let Some((Visit::Reflection(scene), began)) = self.active {
+            return Some(began + scene.duration());
         }
         if let Some((Visit::Walk(crossing), began)) = self.active {
             let step = u64::from(crossing.step + 1) * u64::from(crossing.art.step_ms.max(1));
@@ -299,29 +310,42 @@ mod tests {
 
     #[test]
     fn reflection_replaces_a_walk_and_leaves_no_cells() {
-        let start = Instant::now();
+        for scene in [Reflection::AtomicFlash, Reflection::PatrolLights, Reflection::ContainmentBreach] {
+            let start = Instant::now();
+            let mut c = Critters::new(1, true, Duration::from_secs(1), false, [true; ART.len()]);
+            c.set_reflection(Some(scene));
+            c.tick(start, 80, 24);
+            let half = start + scene.duration() / 2;
+            c.set_reflection(Some(scene));
+            c.tick(half, 80, 24);
+            assert!(c.cells().is_empty() && c.crossing().is_none());
+            assert_eq!(c.reflection_at(half), Some((scene, scene.duration() / 2)));
+            assert_eq!(c.wake_at(half), Some(start + scene.duration()));
+            c.tick(start + scene.duration(), 80, 24);
+            assert!(c.active.is_none());
+        }
+    }
+
+    #[test]
+    fn changing_the_room_cancels_the_visit_without_recasting() {
+        let now = Instant::now();
         let mut c = Critters::new(1, true, Duration::from_secs(1), false, [true; ART.len()]);
-        c.replace_with_flash(true);
-        c.tick(start, 80, 24);
-        let half = start + FLASH_DURATION / 2;
-        c.tick(half, 80, 24);
-        assert!(c.cells().is_empty() && c.crossing().is_none());
-        assert_eq!(c.flash_progress(half), 0.5);
-        assert_eq!(c.wake_at(half), Some(start + FLASH_DURATION));
-        c.tick(start + FLASH_DURATION, 80, 24);
-        assert!(c.active.is_none());
-        assert_eq!(c.flash_progress(start + FLASH_DURATION), 0.0);
+        c.set_reflection(Some(Reflection::PatrolLights));
+        c.tick(now, 80, 24);
+        assert!(c.reflection_at(now).is_some());
+        c.set_reflection(Some(Reflection::ContainmentBreach));
+        assert!(c.active.is_none() && c.due.is_none());
     }
 
     #[test]
     fn an_unattended_reflection_owes_one_last_redraw() {
         let now = Instant::now();
         let mut c = Critters::new(1, true, Duration::from_secs(1), false, [false; ART.len()]);
-        c.replace_with_flash(true);
+        c.set_reflection(Some(Reflection::AtomicFlash));
         c.tick(now, 80, 24);
         assert!(c.withdraw());
         assert!(!c.withdraw());
-        assert_eq!(c.flash_progress(now + Duration::from_secs(1)), 0.0);
+        assert_eq!(c.reflection_at(now + Duration::from_secs(1)), None);
     }
 
     #[test]

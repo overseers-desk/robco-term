@@ -148,9 +148,11 @@ namespace eval ::rcsettings::ui::form {
                     critters.timing  enum  "Timing"         {}
                     critters.minutes scale "Minutes"        {1.0 120.0}
                 }
-                {New Vegas} {
-                    critters.new_vegas_flash bool "Distant atomic flash" {}
-                    _ note "Replaces each visit with a brief, bright reflection." {}
+                {Reflections} {
+                    critters.new_vegas_flash bool "New Vegas — Distant Atomic Flash" {}
+                    critters.chiba_patrol bool "Chiba City — Patrol Lights Below" {}
+                    critters.robco_breach bool "RobCo Term — Containment Breach" {}
+                    _ note "Replaces visits on that screen with bright or moving light." {}
                 }
             }
             {

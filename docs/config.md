@@ -401,7 +401,9 @@ one waiting at the moment you came back, greeting every return.
 | `enabled` | `true` | Whether anything crosses the glass at all. Off is the same silence as a build with none of this in it. |
 | `timing` | `"clock"` | `clock` puts the arrival at the start of each interval, on the wall-clock mark; `random` puts it at an unpredictable point inside the same interval. |
 | `minutes` | `15.0` | The minutes in one interval. The settings window's slider runs 1 to 120; the file takes any number, and anything under a second is read as a second. |
-| `new_vegas_flash` | `false` | On New Vegas, replace each scheduled crossing with a distant atomic flash. A bright reflection of a motel room and its occupant fades through amber over ten seconds. The image is bundled artwork. Other screens keep the cast below. |
+| `new_vegas_flash` | `false` | **New Vegas** — Distant Atomic Flash. White light through a motel window fades through amber over ten seconds. The desk shakes as the pressure wave arrives. |
+| `chiba_patrol` | `false` | **Chiba City** — Patrol Lights Below. A passing patrol car casts red and blue light across a rain-streaked apartment window for seven seconds. |
+| `robco_breach` | `false` | **RobCo Term** — Containment Breach. An amber beacon sweeps three times across a steel passage over nine seconds. |
 | `dolphins` | `true` | A pair leaping and going back in, asciiquarium's. |
 | `ducks` | `true` | Three abreast, quacking down the line, asciiquarium's. |
 | `swan` | `true` | asciiquarium's, and the only one that needs no animating to look alive. |
@@ -411,12 +413,19 @@ one waiting at the moment you came back, greeting every return.
 | `pacman` | `true` | Chomping, with the ghost behind him, from jbanana's `anims`. He is being chased, so he only ever goes left. |
 | `locomotive` | `true` | The D51 from `sl`, rods turning once a column as `sl` turns them. It has run right to left since 1993 and still does. |
 
-Turning off a figure makes the others correspondingly more likely. The
-New Vegas flash takes the whole time slot, regardless of which figures are
-enabled. It follows the same clock and stops when the window loses focus.
+Turning off a figure makes the others correspondingly more likely. Under
+**Critters → Reflections**, each switch replaces the whole walking cast on
+its own screen, in any chassis. The visit follows the same clock, requires
+`enabled = true` and ends when the window loses focus. The rooms and the
+people reflected in the glass are bundled artwork. No camera is used.
 
-[Watch the New Vegas effect](../screenshots/new-vegas-flash.mp4) (one bright
-flash), or [view a still of the afterglow](../screenshots/new-vegas-flash.png).
+The recordings contain bright or moving lights.
+
+| Screen | Recording | Still |
+|---|---|---|
+| New Vegas | [Distant Atomic Flash](../screenshots/new-vegas-flash.mp4) | [Afterglow](../screenshots/new-vegas-flash.png) |
+| Chiba City | [Patrol Lights Below](../screenshots/chiba-patrol.mp4) | [Apartment](../screenshots/chiba-patrol.png) |
+| RobCo Term | [Containment Breach](../screenshots/robco-breach.mp4) | [Passage](../screenshots/robco-breach.png) |
 
 ### `[serial]`
 
