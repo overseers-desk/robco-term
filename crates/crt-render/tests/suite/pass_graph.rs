@@ -646,3 +646,29 @@ fn a_bezel_colour_change_shows_on_the_presented_frame() {
         diff.max_channel_delta
     );
 }
+
+#[test]
+fn the_motel_reflection_warms_and_leaves_no_phosphor_ghost() {
+    let h = support::Harness::new("mojave", W, H).expect("gpu");
+    h.draw_dark();
+    let mut cfg = still_config();
+    cfg.screen.burn_in = 0.5;
+    let mut chain = Chain::from_config(&h.gpu.device, &h.gpu.queue, &h.dir, &cfg).expect("chain");
+    let mut pacing = Pacing::new(Instant::now());
+    let mut draw = |progress| {
+        let time = pacing.tick_by(Duration::from_millis(50));
+        let mut params = Params::build(&cfg, &geometry(), time, DegaussState::IDLE);
+        params.set("FlashProgress", progress);
+        chain.set_params(&params);
+        h.render(&mut chain, time)
+    };
+    let dark = draw(0.0);
+    let flash = draw(0.015);
+    let glow = draw(0.32);
+    let window = (W * 9 / 10, H / 3);
+    let peak = flash.pixel(window.0, window.1);
+    let amber = glow.pixel(window.0, window.1);
+    assert!(peak[2] > 120 && peak[0] > flash.pixel(W / 2, H / 2)[0]);
+    assert!(amber[0] > 40 && amber[0] > amber[1] && amber[1] > amber[2]);
+    assert_eq!(dark.pixels, draw(0.0).pixels);
+}

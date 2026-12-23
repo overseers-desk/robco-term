@@ -44,6 +44,14 @@ fn interval_now(every: Duration) -> (u64, Duration) {
     (secs / every, Duration::from_secs(secs % every))
 }
 
+const FLASH_DURATION: Duration = Duration::from_secs(10);
+
+#[derive(Clone, Copy)]
+enum Visit {
+    Walk(Crossing),
+    Flash,
+}
+
 /// One window's critters.
 pub struct Critters {
     rng: u64,
@@ -62,8 +70,9 @@ pub struct Critters {
     /// interval brings no more: it was joined late, or its critter has
     /// already crossed.
     due: Option<Duration>,
-    /// The crossing in progress, and the instant it began.
-    active: Option<(Crossing, Instant)>,
+    /// On a themed screen a reflection can take the walker’s place.
+    flash: bool,
+    active: Option<(Visit, Instant)>,
     /// The cells as of the last tick, row-major.
     cells: Vec<(usize, usize, char)>,
     /// The cells as of the tick before, swapped with them each tick so
@@ -89,6 +98,7 @@ impl Critters {
             allowed,
             planned: None,
             due: None,
+            flash: false,
             active: None,
             cells: Vec::new(),
             prev: Vec::new(),
@@ -109,6 +119,29 @@ impl Critters {
         self.allowed = allowed;
     }
 
+    /// Switching screens spends the current visit. The next one still
+    /// arrives on the same clock, even across a live settings change.
+    pub fn replace_with_flash(&mut self, flash: bool) {
+        if self.flash != flash {
+            self.flash = flash;
+            self.active = None;
+        }
+    }
+
+    /// The CRT samples this on its own effects clock. No cells are involved.
+    pub fn flash_progress(&self, now: Instant) -> f32 {
+        match self.active {
+            Some((Visit::Flash, start)) => {
+                let elapsed = now.saturating_duration_since(start);
+                if elapsed < FLASH_DURATION {
+                    return elapsed.div_duration_f32(FLASH_DURATION);
+                }
+                0.0
+            }
+            _ => 0.0,
+        }
+    }
+
     /// Advance to `now` on a screen this size, and say whether the cells
     /// differ from the last tick.
     pub fn tick(&mut self, now: Instant, cols: usize, rows: usize) -> bool {
@@ -122,7 +155,7 @@ impl Critters {
             self.advance(now, cols, rows);
         }
 
-        if let Some((crossing, _)) = self.active {
+        if let Some((Visit::Walk(crossing), _)) = self.active {
             crossing.paint(cols, rows, &mut self.cells);
         }
         // The cells and not a count: a piece stepping one column across the
@@ -137,8 +170,8 @@ impl Critters {
     /// The cells go and the caller paints the frame taking them off, which is
     /// what INVARIANTS.md asks.
     pub fn withdraw(&mut self) -> bool {
+        let had = !self.cells.is_empty() || matches!(self.active, Some((Visit::Flash, _)));
         self.active = None;
-        let had = !self.cells.is_empty();
         self.prev.clear();
         self.prev.extend_from_slice(&self.cells);
         self.cells.clear();
@@ -147,10 +180,17 @@ impl Critters {
 
     /// Start a crossing if one is due, or carry the one in hand forward.
     fn advance(&mut self, now: Instant, cols: usize, rows: usize) {
-        if let Some((crossing, began)) = self.active.as_mut() {
-            let ms = now.saturating_duration_since(*began).as_millis();
-            crossing.step = (ms / u128::from(crossing.art.step_ms.max(1))) as u32;
-            if crossing.done(cols) {
+        if let Some((visit, began)) = self.active.as_mut() {
+            let elapsed = now.saturating_duration_since(*began);
+            let done = match visit {
+                Visit::Walk(crossing) => {
+                    let step_ms = u128::from(crossing.art.step_ms.max(1));
+                    crossing.step = (elapsed.as_millis() / step_ms) as u32;
+                    crossing.done(cols)
+                }
+                Visit::Flash => elapsed >= FLASH_DURATION,
+            };
+            if done {
                 self.active = None;
             }
             return;
@@ -161,7 +201,11 @@ impl Critters {
             self.due = (into < JOINED).then(|| self.offset());
         }
         if self.due.is_some_and(|due| into >= due) {
-            self.active = self.cast(rows).map(|c| (c, now));
+            self.active = if self.flash {
+                Some((Visit::Flash, now))
+            } else {
+                self.cast(rows).map(|c| (Visit::Walk(c), now))
+            };
             self.due = None;
         }
     }
@@ -220,7 +264,10 @@ impl Critters {
 
     /// The name of the piece crossing, for a test and for a log line.
     pub fn crossing(&self) -> Option<&'static str> {
-        self.active.map(|(c, _)| c.art.name)
+        match self.active {
+            Some((Visit::Walk(c), _)) => Some(c.art.name),
+            _ => None,
+        }
     }
 
     /// The next column of a crossing in hand, the moment this interval's
@@ -230,7 +277,10 @@ impl Critters {
         if !self.enabled {
             return None;
         }
-        if let Some((crossing, began)) = self.active {
+        if let Some((Visit::Flash, began)) = self.active {
+            return Some(began + FLASH_DURATION);
+        }
+        if let Some((Visit::Walk(crossing), began)) = self.active {
             let step = u64::from(crossing.step + 1) * u64::from(crossing.art.step_ms.max(1));
             return Some(began + Duration::from_millis(step));
         }
@@ -246,6 +296,33 @@ impl Critters {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reflection_replaces_a_walk_and_leaves_no_cells() {
+        let start = Instant::now();
+        let mut c = Critters::new(1, true, Duration::from_secs(1), false, [true; ART.len()]);
+        c.replace_with_flash(true);
+        c.tick(start, 80, 24);
+        let half = start + FLASH_DURATION / 2;
+        c.tick(half, 80, 24);
+        assert!(c.cells().is_empty() && c.crossing().is_none());
+        assert_eq!(c.flash_progress(half), 0.5);
+        assert_eq!(c.wake_at(half), Some(start + FLASH_DURATION));
+        c.tick(start + FLASH_DURATION, 80, 24);
+        assert!(c.active.is_none());
+        assert_eq!(c.flash_progress(start + FLASH_DURATION), 0.0);
+    }
+
+    #[test]
+    fn an_unattended_reflection_owes_one_last_redraw() {
+        let now = Instant::now();
+        let mut c = Critters::new(1, true, Duration::from_secs(1), false, [false; ART.len()]);
+        c.replace_with_flash(true);
+        c.tick(now, 80, 24);
+        assert!(c.withdraw());
+        assert!(!c.withdraw());
+        assert_eq!(c.flash_progress(now + Duration::from_secs(1)), 0.0);
+    }
 
     #[test]
     fn the_quarter_hours_are_where_the_clock_says() {
