@@ -472,6 +472,8 @@ pub struct CritterSettings {
     /// Minutes between one critter and the next. [`CritterTiming`] settles
     /// where in that interval it lands.
     pub minutes: f64,
+    /// Replace the crossing with a reflected flash on New Vegas.
+    pub new_vegas_flash: bool,
     pub dolphins: bool,
     pub ducks: bool,
     pub swan: bool,
@@ -488,6 +490,7 @@ impl Default for CritterSettings {
             enabled: true,
             timing: CritterTiming::Clock,
             minutes: 15.0,
+            new_vegas_flash: false,
             dolphins: true,
             ducks: true,
             swan: true,

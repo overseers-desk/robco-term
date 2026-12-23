@@ -219,6 +219,9 @@ pub enum Scale {
 pub const NOISE_TEXTURE: &str = "allNoise512.png";
 const NOISE_PNG: &[u8] = include_bytes!("../assets/allNoise512.png");
 
+const ROOM_TEXTURE: &str = "mojave.png";
+const ROOM_PNG: &[u8] = include_bytes!("../assets/mojave.png");
+
 pub struct Pass {
     pub alias: &'static str,
     pub file: &'static str,
@@ -334,11 +337,15 @@ impl Structure {
 # is a runtime uniform; a parameter write costs 83 ns, a chain load
 # ~10 ms. The pass list is `crt::preset::PASSES`.
 
-textures = \"NoiseSource\"
+textures = \"NoiseSource;MojaveRoom\"
 NoiseSource = \"{NOISE_TEXTURE}\"
 NoiseSource_linear = true
 NoiseSource_wrap_mode = repeat
 NoiseSource_mipmap = false
+MojaveRoom = \"{ROOM_TEXTURE}\"
+MojaveRoom_linear = true
+MojaveRoom_wrap_mode = clamp_to_edge
+MojaveRoom_mipmap = false
 
 shaders = {count}
 ",
@@ -367,6 +374,7 @@ pub fn materialize(dir: &Path, structure: &Structure) -> io::Result<PathBuf> {
         write_if_changed(&dir.join(file), source.as_bytes())?;
     }
     write_if_changed(&dir.join(NOISE_TEXTURE), NOISE_PNG)?;
+    write_if_changed(&dir.join(ROOM_TEXTURE), ROOM_PNG)?;
 
     let preset = dir.join("robco.slangp");
     std::fs::write(&preset, structure.preset_text())?;

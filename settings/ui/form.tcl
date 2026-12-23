@@ -148,6 +148,10 @@ namespace eval ::rcsettings::ui::form {
                     critters.timing  enum  "Timing"         {}
                     critters.minutes scale "Minutes"        {1.0 120.0}
                 }
+                {New Vegas} {
+                    critters.new_vegas_flash bool "Distant atomic flash" {}
+                    _ note "Replaces each visit with a brief, bright reflection." {}
+                }
             }
             {
                 {Who visits} {

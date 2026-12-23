@@ -1991,6 +1991,9 @@ impl TerminalSurface {
         let cfg = self.live_config();
         self.refresh_bindings(&cfg);
         self.refresh_picker(&cfg);
+        self.critters.replace_with_flash(
+            cfg.critters.new_vegas_flash && cfg.screen.name == "New Vegas",
+        );
         self.critters.configure(
             cfg.critters.enabled,
             critter_interval(cfg.critters.minutes),
@@ -2347,7 +2350,8 @@ impl TerminalSurface {
         }
         frame.mark(Mark::GridEnd);
         frame.mark(Mark::ChainStart);
-        let params = glass.chain_params(scale_factor, time, degauss);
+        let mut params = glass.chain_params(scale_factor, time, degauss);
+        params.set("FlashProgress", self.critters.flash_progress(now));
         let (bank, well) =
             glass.run_chain(gpu, &mut frame, bank, &params, time, &mut self.logged_clip);
         frame.mark(Mark::ChainEnd);
