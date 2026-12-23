@@ -55,7 +55,8 @@ impl ChannelMark {
         corner(self.number.to_string(), self.alpha(ctx.now), ctx, look)
     }
 
-    /// When the mark next looks different, asked at `now`, [`next_change`].
+    /// When the mark next looks different, asked at `now`: [`next_change`] of
+    /// when it was made.
     pub fn next_change(&self, now: Instant) -> Option<Instant> {
         next_change(self.since, now)
     }

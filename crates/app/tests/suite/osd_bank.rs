@@ -317,6 +317,7 @@ fn chosen(surface: &mut TerminalSurface, kit: Kit) {
     let number = surface.channels().current_channel().to_string();
     let left = if kit.numbers { vec![number] } else { Vec::new() };
     let mut lines = surface.osd_lines_at(later);
+    // A number is lettered twice, its shadow first.
     lines.dedup();
     assert_eq!(lines, left);
 }

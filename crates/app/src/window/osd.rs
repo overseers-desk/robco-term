@@ -173,10 +173,10 @@ impl TerminalSurface {
     }
 
     /// A choice landed: a select, a press or a store. The OSD is down after
-    /// it, so the next key is the program's. Only the user's own commands land one --
-    /// a chord, a strip pressed or dropped, the OSD's `Enter`, a move --
-    /// so a chassis that marks a choice marks nothing on a channel exiting
-    /// or a tmux event.
+    /// it, so the next key is the program's. Only the user's own commands
+    /// land one -- a chord, a strip pressed or dropped, the OSD's `Enter`, a
+    /// move -- so a chassis that marks a choice marks nothing on a channel
+    /// exiting or a tmux event.
     pub(super) fn landed(&mut self, choice: Choice) {
         self.chassis.choice_landed(Instant::now(), choice, OnAir::of(&self.channels));
         self.output_pending = true;

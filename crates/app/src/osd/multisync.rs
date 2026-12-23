@@ -2,9 +2,10 @@
 //! a column of numbered titles on a dark plate at the glass's left, the
 //! selection boxed. A choice made on it fades it out at once, the chosen
 //! row last. A choice made with the column down puts up a small plate in the
-//! top-right corner, the number and title of the channel on screen, as the
-//! monitor did for a control changed by its own key on the remote; so does a
-//! move to another slot, which changes nothing else on the screen.
+//! top-right corner, the number and title of the channel on screen; so does
+//! a move to another slot, which changes nothing else on the screen. NEC's
+//! MultiSync XP37 Plus did the like: a control changed by its own key on the
+//! remote, with no menu up, showed a display of its own for three seconds.
 
 use std::time::{Duration, Instant};
 
