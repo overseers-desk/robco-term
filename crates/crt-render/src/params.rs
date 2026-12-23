@@ -237,7 +237,8 @@ impl Params {
             ("Bloom", bloom),
             // Pass 4, dynamic.
             ("Time", time.elapsed),
-            ("FlashProgress", 0.0),
+            ("ReflectionRoom", 0.0),
+            ("ReflectionSeconds", 0.0),
             ("VirtualResolutionX", geom.virtual_width),
             ("VirtualResolutionY", geom.virtual_height),
             ("RasterizationIntensity", rasterization_intensity),

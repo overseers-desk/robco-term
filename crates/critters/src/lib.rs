@@ -32,4 +32,4 @@ mod rng;
 mod schedule;
 
 pub use art::{Art, Crossing, ART, TRANSPARENT};
-pub use schedule::Critters;
+pub use schedule::{Critters, Reflection};

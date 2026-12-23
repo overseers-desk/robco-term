@@ -648,27 +648,53 @@ fn a_bezel_colour_change_shows_on_the_presented_frame() {
 }
 
 #[test]
-fn the_motel_reflection_warms_and_leaves_no_phosphor_ghost() {
+fn themed_reflections_light_the_glass_and_leave_no_phosphor_ghost() {
     let h = support::Harness::new("mojave", W, H).expect("gpu");
     h.draw_dark();
     let mut cfg = still_config();
     cfg.screen.burn_in = 0.5;
     let mut chain = Chain::from_config(&h.gpu.device, &h.gpu.queue, &h.dir, &cfg).expect("chain");
     let mut pacing = Pacing::new(Instant::now());
-    let mut draw = |progress| {
+    let mut draw = |room, seconds| {
         let time = pacing.tick_by(Duration::from_millis(50));
         let mut params = Params::build(&cfg, &geometry(), time, DegaussState::IDLE);
-        params.set("FlashProgress", progress);
+        params.set("ReflectionRoom", room);
+        params.set("ReflectionSeconds", seconds);
         chain.set_params(&params);
         h.render(&mut chain, time)
     };
-    let dark = draw(0.0);
-    let flash = draw(0.015);
-    let glow = draw(0.32);
+    let dark = draw(0.0, 0.0);
+    let flash = draw(1.0, 0.15);
+    let glow = draw(1.0, 3.2);
     let window = (W * 9 / 10, H / 3);
     let peak = flash.pixel(window.0, window.1);
     let amber = glow.pixel(window.0, window.1);
     assert!(peak[2] > 120 && peak[0] > flash.pixel(W / 2, H / 2)[0]);
     assert!(amber[0] > 40 && amber[0] > amber[1] && amber[1] > amber[2]);
-    assert_eq!(dark.pixels, draw(0.0).pixels);
+    assert_eq!(dark.pixels, draw(0.0, 0.0).pixels);
+
+    // The patrol lamps alternate in the wet window. Integrate over the
+    // pane so the test does not depend on the position of one raindrop.
+    let pane = |im: &gpu::Image| {
+        let mut sum = [0u32; 3];
+        for y in H / 4..3 * H / 4 {
+            for x in 4 * W / 5..W {
+                for (total, value) in sum.iter_mut().zip(im.pixel(x, y)) {
+                    *total += u32::from(value);
+                }
+            }
+        }
+        sum
+    };
+    let red = pane(&draw(2.0, 3.1));
+    let blue = pane(&draw(2.0, 3.8));
+    assert!(red[0] > red[2] && blue[2] > blue[0], "{red:?} {blue:?}");
+    assert_eq!(dark.pixels, draw(0.0, 0.0).pixels);
+
+    for turn in [0.0, 3.0, 6.0] {
+        let away = pane(&draw(3.0, turn + 0.2));
+        let facing = pane(&draw(3.0, turn + 1.5));
+        assert!(facing[0] > 3 * away[0] && facing[0] > facing[1]);
+    }
+    assert_eq!(dark.pixels, draw(0.0, 0.0).pixels);
 }

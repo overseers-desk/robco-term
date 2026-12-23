@@ -60,7 +60,8 @@ layout(push_constant) uniform Push {
 layout(std140, set = 0, binding = 0) uniform UBO {
     mat4 MVP;
 
-    float FlashProgress;
+    float ReflectionRoom;
+    float ReflectionSeconds;
     float Time;
     float VirtualResolutionX;
     float VirtualResolutionY;
@@ -94,7 +95,8 @@ layout(std140, set = 0, binding = 0) uniform UBO {
     float WindowOpacity;
 } global;
 
-#pragma parameter FlashProgress "Distant flash, fraction of visit" 0.0 0.0 1.0 0.001
+#pragma parameter ReflectionRoom "Room reflected in the glass" 0.0 0.0 3.0 1.0
+#pragma parameter ReflectionSeconds "Elapsed seconds of the visit" 0.0 0.0 10.0 0.001
 #pragma parameter Time "Elapsed wall-clock seconds" 0.0 0.0 100000.0 0.001
 #pragma parameter VirtualResolutionX "Virtual resolution, columns in pixels" 640.0 1.0 16384.0 1.0
 #pragma parameter VirtualResolutionY "Virtual resolution, rows in pixels" 480.0 1.0 16384.0 1.0
@@ -150,7 +152,7 @@ layout(set = 0, binding = 3) uniform sampler2D Burn;
 layout(set = 0, binding = 4) uniform sampler2D FrameSource;
 // The tiled noise field, a librashader user texture.
 layout(set = 0, binding = 5) uniform sampler2D NoiseSource;
-layout(set = 0, binding = 6) uniform sampler2D MojaveRoom;
+layout(set = 0, binding = 6) uniform sampler2D ReflectionRooms;
 
 float min2(vec2 v) { return min(v.x, v.y); }
 float rgb2grey(vec3 v) { return dot(v, vec3(0.21, 0.72, 0.04)); }
@@ -239,51 +241,7 @@ vec3 convertWithChroma(vec3 inColor) {
     return mix(backgroundColor, fontColor, grey);
 }
 
-// Fine dust suspended in two depths of the shaft of light. The pressure
-// wave displaces the air, then the grains settle under gravity.
-float motes(vec2 p, float t, float shock, float depth) {
-    vec2 drift = vec2(0.008 * t - 0.045 * (1.0 - exp(-3.0 * shock)),
-                      0.013 * t - 0.032 * shock * exp(-shock));
-    vec2 cell = (p - drift * depth) * 21.0 / depth;
-    vec4 seed = textureLod(NoiseSource, (floor(cell) + 0.5) / 512.0, 0.0);
-    vec2 centre = 0.2 + 0.6 * seed.xy + 0.09 * sin(t + 6.28 * seed.zw);
-    vec2 d = fract(cell) - centre;
-    return exp(-dot(d, d) * 420.0) * smoothstep(0.68, 1.0, seed.z);
-}
-
-// A flash outside the motel. Only reflected light reaches the observer.
-// The source is far off to the right, behind the operator.
-vec3 mojave(vec2 uv, vec2 kick, float t, float frameAlpha) {
-    // Reflected rays turn twice as far as the glass normal. Keep the
-    // operator centred when a narrow terminal crops the sides of the room.
-    float aspect = params_push.OriginalSize.x / params_push.OriginalSize.y;
-    vec2 scale = vec2(aspect * 0.5625, 1.0);
-    scale /= max(scale.x, scale.y);
-    vec2 room = 0.5 + (uv - 0.5 + 2.0 * bend(uv) + 2.0 * kick) * scale * 0.91;
-    float light = texture(MojaveRoom, room).r;
-    // A weak second return from the rear surface of the thick faceplate.
-    light = mix(light, texture(MojaveRoom, room + (uv - 0.5) * 0.024).r, 0.14);
-    vec2 fromWindow = (room - vec2(0.79, 0.26)) * vec2(1.78, 1.0);
-    float glare = exp(-3.8 * dot(fromWindow, fromWindow));
-    vec2 p = room * vec2(1.78, 1.0);
-    float shock = max(t - 4.6, 0.0);
-    float dust = motes(p, t, shock, 1.0) + motes(p, t, shock, 1.8);
-    light += dust * (0.12 + 0.5 * glare);
-
-    // The white glint dies quickly. Indirect light lingers, cooling from
-    // straw to copper. The dim wall disappears before the window does.
-    float white = exp(-3.6 * max(t - 0.14, 0.0));
-    float tail = exp(-0.19 * t) * (1.0 - smoothstep(5.2, 10.0, t));
-    vec3 tint = mix(vec3(1.0, 0.26, 0.055), vec3(1.0, 0.73, 0.38), exp(-0.41 * t));
-    vec3 glow = tint * tail * 0.61 + vec3(0.35, 0.44, 0.64) * white;
-    float edge = 1.0 - smoothstep(0.34, 0.70, length(uv - 0.5));
-    float glass = (light * (0.58 + 0.30 * edge) + 0.14 * glare);
-    glass += white * (0.085 + 0.24 * glare);
-    // The moulding catches diffuse spill but cannot form a mirror image.
-    float spill = (0.024 + 0.13 * glare) * (0.6 + frameAlpha);
-    return glow * smoothstep(0.0, 0.14, t)
-         * mix(glass, spill, smoothstep(0.30, 0.62, frameAlpha));
-}
+#include "reflections.slang"
 
 void main() {
     // The degauss squeeze, before anything samples. Dividing by the scale
@@ -291,11 +249,10 @@ void main() {
     // like from the output side; outside the unit square there is no picture,
     // so the bands the squeeze opens read black rather than a clamped smear.
     vec2 uv = vec2(0.5) + (vTexCoord - vec2(0.5)) / vec2(1.0, global.DegaussScaleY);
-    float seconds = 10.0 * global.FlashProgress;
     vec2 kick = vec2(0.0);
-    if (seconds > 4.6) {
+    if (global.ReflectionRoom == 1.0 && global.ReflectionSeconds > 4.6) {
         // A damped impulse through the desk after the light has arrived.
-        float dt = seconds - 4.6;
+        float dt = global.ReflectionSeconds - 4.6;
         kick = vec2(0.0028, 0.0045) * sin(vec2(29.0, 41.0) * dt) * exp(-4.2 * dt);
         uv += kick;
     }
@@ -375,10 +332,10 @@ void main() {
     // and is what the card fixes the hook at.
     finalColor *= global.DegaussBrightness;
 
-    if (global.FlashProgress > 0.0) {
-        vec3 reflection = mojave(uv, kick, seconds, frameColor.a);
+    if (global.ReflectionRoom > 0.0) {
+        vec3 reflected = reflection(uv, kick, frameColor.a);
         // Preserve the bright strokes of the type under the reflected light.
-        finalColor += reflection * (1.0 - clamp(finalColor, 0.0, 1.0));
+        finalColor += reflected * (1.0 - clamp(finalColor, 0.0, 1.0));
     }
 
     // Window opacity: `windowOpacity * 0.3 + 0.7`, applied on the finished

@@ -78,7 +78,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use config::{Config, CritterSettings, CritterTiming};
-use critters::Critters;
+use critters::{Critters, Reflection};
 use crt::{Chain, Degauss, Geometry, Pacing, Params};
 use term::distortion;
 use term::fonts::sizing::SizingRequest;
@@ -2043,9 +2043,12 @@ impl TerminalSurface {
         let cfg = self.live_config();
         self.refresh_bindings(&cfg);
         self.refresh_picker(&cfg);
-        self.critters.replace_with_flash(
-            cfg.critters.new_vegas_flash && cfg.screen.name == "New Vegas",
-        );
+        self.critters.set_reflection(match cfg.screen.name.as_str() {
+            "New Vegas" if cfg.critters.new_vegas_flash => Some(Reflection::AtomicFlash),
+            "Chiba City" if cfg.critters.chiba_patrol => Some(Reflection::PatrolLights),
+            "RobCo Term" if cfg.critters.robco_breach => Some(Reflection::ContainmentBreach),
+            _ => None,
+        });
         self.critters.configure(
             cfg.critters.enabled,
             critter_interval(cfg.critters.minutes),
@@ -2403,7 +2406,16 @@ impl TerminalSurface {
         frame.mark(Mark::GridEnd);
         frame.mark(Mark::ChainStart);
         let mut params = glass.chain_params(scale_factor, time, degauss);
-        params.set("FlashProgress", self.critters.flash_progress(now));
+        if let Some((scene, elapsed)) = self.critters.reflection_at(now) {
+            // The three channels of rooms.png, in reflections.slang order.
+            let room = match scene {
+                Reflection::AtomicFlash => 1.0,
+                Reflection::PatrolLights => 2.0,
+                Reflection::ContainmentBreach => 3.0,
+            };
+            params.set("ReflectionRoom", room);
+            params.set("ReflectionSeconds", elapsed.as_secs_f32());
+        }
         let (bank, well) =
             glass.run_chain(gpu, &mut frame, bank, &params, time, &mut self.logged_clip);
         frame.mark(Mark::ChainEnd);
