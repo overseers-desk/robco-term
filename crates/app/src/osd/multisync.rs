@@ -1,25 +1,35 @@
 //! The multisync, a 90s NEC MultiSync monitor's on-screen menu: the page as
 //! a column of numbered titles on a dark plate at the glass's left, the
-//! selection boxed. After a choice comes its stay: the rest of the column
-//! fades at once and the chosen row holds as long as a notice, then fades.
+//! selection boxed. A choice made on it fades it out at once, the chosen
+//! row last. A choice made with the column down puts up a small plate in the
+//! top-right corner, the number and title of the channel on screen, as the
+//! monitor did for a control changed by its own key on the remote; so does a
+//! move to another slot, which changes nothing else on the screen.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use term::CellMetrics;
 
 use crate::bank::Page;
 use crate::channels::BankId;
-use crate::overlay::{hold_then_fade, NOTICE_FADE, NOTICE_HOLD};
+use crate::overlay::{hold_then_fade, next_change, NOTICE_FADE};
 
 use super::glass::Glass;
 use super::picture::{Item, Picture};
-use super::{cut, glyphs, pending_text, type_scale, AfterChoice, FrameCtx, OnAir, OsdState, OsdStyle};
+use super::mark::top_right;
+use super::{cells_of, cut, glyphs, pending_text, type_scale, Choice, FrameCtx, OnAir, OsdState, OsdStyle};
+
+/// How long the chosen row takes to fade once a choice is made, the rest of
+/// the column going in [`NOTICE_FADE`].
+const ROW_FADE: Duration = Duration::from_millis(500);
 
 /// The multisync's half of the OSD.
 #[derive(Debug, Default)]
 pub struct MultiSync {
-    /// After a choice: the rest of the column has not yet been drawn gone.
-    rest_shown: bool,
+    /// When a choice took the column down, while it fades.
+    leaving: Option<Instant>,
+    /// When the plate was put up, while it stands.
+    plate: Option<Instant>,
 }
 
 impl OsdStyle for MultiSync {
@@ -28,66 +38,67 @@ impl OsdStyle for MultiSync {
         rows_held(glass.height() as u32, cell.height * type_scale(glass.scale_factor))
     }
 
-    fn raised(&mut self, _: Instant, _: OnAir) {}
-
-    fn choice_landed(&mut self, _: Instant, was_up: bool, _: OnAir) -> AfterChoice {
-        if was_up {
-            self.rest_shown = true;
-        }
-        AfterChoice::Stay
+    fn raised(&mut self, _: Instant, _: OnAir) {
+        *self = MultiSync::default();
     }
 
-    fn lowered(&mut self, _: Instant) {}
+    fn choice_landed(&mut self, now: Instant, was_up: bool, choice: Choice, _: OnAir) {
+        self.leaving = was_up.then_some(now);
+        self.plate = (!was_up || choice == Choice::Moved).then_some(now);
+    }
+
+    fn lowered(&mut self, _: Instant) {
+        *self = MultiSync::default();
+    }
 
     fn frame(&self, state: &OsdState, ctx: &FrameCtx) -> Option<Picture> {
-        let (held, rest) = strengths(state, ctx.now)?;
-        let pending = ctx.pending.filter(|_| state.is_up());
-        let column = column(ctx.page, ctx.selection, ctx.title_cells, pending);
-        Some(column_picture(
-            &column,
-            ctx.glass,
-            ctx.cell,
-            type_scale(ctx.glass.scale_factor),
-            held,
-            rest,
-        ))
+        if state.is_up() {
+            return Some(self.column(ctx, ctx.pending, OPACITY, OPACITY));
+        }
+        let mut items = Vec::new();
+        if let Some(since) = self.leaving {
+            let left = |fade| OPACITY * faded(since, ctx.now, fade);
+            items.extend(self.column(ctx, None, left(ROW_FADE), left(NOTICE_FADE)).items);
+        }
+        if let Some(since) = self.plate {
+            items.extend(plate_picture(ctx, OPACITY * hold_then_fade(since, ctx.now)).items);
+        }
+        (!items.is_empty()).then_some(Picture { items })
     }
 
-    /// Through each fade, the rest's at once and the chosen row's after its
-    /// hold, a frame is owed each time it is asked; once the rest's fade is
-    /// over one more frame draws it gone, and nothing is owed until the hold
-    /// ends.
+    /// Down, a frame each time it is asked while the column or the plate
+    /// fades, and one more to draw it gone; while only the plate stands, none
+    /// until its hold ends.
     fn frame_drawn(&mut self, now: Instant, _: chrono::NaiveDateTime, state: &OsdState) -> Option<Instant> {
-        let OsdState::After { since } = *state else {
+        if state.is_up() {
             return None;
-        };
-        if self.rest_shown {
-            if now >= since + NOTICE_FADE {
-                self.rest_shown = false;
-            }
+        }
+        if let Some(since) = self.leaving {
+            self.leaving = (now < since + ROW_FADE).then_some(since);
             return Some(now);
         }
-        if now < since + NOTICE_HOLD {
-            return Some(since + NOTICE_HOLD);
+        let next = next_change(self.plate?, now);
+        if next.is_none() {
+            self.plate = None;
+            return Some(now);
         }
-        (hold_then_fade(since, now) > 0.0).then_some(now)
+        next
     }
 }
 
-/// How strongly the row of the channel on screen and the rest of the column
-/// are drawn at `now`: [`OPACITY`] while up; after a choice, the row held and
-/// faded as a notice is and the rest fading at once. `None` while nothing is
-/// drawn.
-fn strengths(state: &OsdState, now: Instant) -> Option<(f32, f32)> {
-    match *state {
-        OsdState::Down => None,
-        OsdState::Up { .. } => Some((OPACITY, OPACITY)),
-        OsdState::After { since } => {
-            let held = hold_then_fade(since, now);
-            let gone = now.saturating_duration_since(since).as_secs_f32() / NOTICE_FADE.as_secs_f32();
-            (held > 0.0).then(|| (OPACITY * held, OPACITY * (1.0 - gone).clamp(0.0, 1.0)))
-        }
+impl MultiSync {
+    /// The page as [`column_picture`] draws it, the row of the channel on
+    /// screen at `row` and the rest at `rest`.
+    fn column(&self, ctx: &FrameCtx, pending: Option<&str>, row: f32, rest: f32) -> Picture {
+        let column = column(ctx.page, ctx.selection, ctx.title_cells, pending);
+        column_picture(&column, ctx.glass, ctx.cell, type_scale(ctx.glass.scale_factor), row, rest)
     }
+}
+
+/// How much is left at `now` of what began a fade `fade` long at `since`.
+fn faded(since: Instant, now: Instant, fade: Duration) -> f32 {
+    let gone = now.saturating_duration_since(since).as_secs_f32() / fade.as_secs_f32();
+    (1.0 - gone).clamp(0.0, 1.0)
 }
 
 /// The rows of the glass the foot takes.
@@ -130,8 +141,8 @@ pub struct Line {
     /// Set at full strength: the channel on screen, and a bank's band. Every
     /// other line is dimmer.
     pub strong: bool,
-    /// The row of the channel on screen, which stays after a choice while
-    /// the rest of the column fades.
+    /// The row of the channel on screen, which a choice leaves on the glass
+    /// a little longer than the rest of the column.
     pub on_screen: bool,
     /// The selection's border is round this line.
     pub selected: bool,
@@ -213,21 +224,21 @@ pub fn column(page: &Page, selection: Option<(BankId, u32)>, title_cells: usize,
 /// down the well, its left edge the grid's where that stands furthest in
 /// over the plate's rows; its lines at two greys; and the selection's
 /// border, a rounded rectangle with no fill over its line's own row. The row
-/// of the channel on screen is drawn at `held` and the rest at `rest`; where
-/// `held` is the stronger, a strip of plate behind that row makes up the
+/// of the channel on screen is drawn at `row` and the rest at `rest`; where
+/// `row` is the stronger, a strip of plate behind that row makes up the
 /// difference, so the row stands on a plate of its own as the rest fades.
 pub fn column_picture(
     column: &Column,
     glass: &Glass,
     cell: CellMetrics,
     scale: u32,
-    held: f32,
+    row: f32,
     rest: f32,
 ) -> Picture {
     let alpha = rest.clamp(0.0, 1.0);
-    let held = held.clamp(0.0, 1.0);
+    let row = row.clamp(0.0, 1.0);
     let scale = scale.max(1);
-    if alpha.max(held) <= 0.0 || cell.width == 0 || cell.height == 0 {
+    if alpha.max(row) <= 0.0 || cell.width == 0 || cell.height == 0 {
         return Picture::default();
     }
     let (cell_w, cell_h) = (cell.width as i32 * scale as i32, cell.height as i32 * scale as i32);
@@ -257,11 +268,11 @@ pub fn column_picture(
     let top = y + PADDING_ROWS as i32 * cell_h / 2;
     for (i, line) in column.lines.iter().enumerate() {
         let line_y = top + i as i32 * cell_h;
-        let line_alpha = if line.on_screen { held } else { alpha };
-        if line.on_screen && held > alpha {
+        let line_alpha = if line.on_screen { row } else { alpha };
+        if line.on_screen && row > alpha {
             // Over the plate at `alpha`, a strip at this strength comes to
-            // `held`: 1 - (1 - alpha)(1 - strip) = held.
-            let strip_alpha = 1.0 - (1.0 - held) / (1.0 - alpha).max(f32::EPSILON);
+            // `row`: 1 - (1 - alpha)(1 - strip) = row.
+            let strip_alpha = 1.0 - (1.0 - row) / (1.0 - alpha).max(f32::EPSILON);
             items.push(Item::Plate {
                 rect: [plate[0], line_y as f32, plate[2], cell_h as f32],
                 fill: [0.0, 0.0, 0.0, strip_alpha],
@@ -294,12 +305,54 @@ pub fn column_picture(
     Picture { items }
 }
 
+/// The plate in the glass's top-right corner at `alpha`: the number and title
+/// of the channel on screen, set as its row in the column is, a cell in from
+/// the grid's right edge and as far from its top.
+fn plate_picture(ctx: &FrameCtx, alpha: f32) -> Picture {
+    let cell = ctx.cell;
+    let Some(row) = ctx.page.rows.iter().find(|row| row.current) else {
+        return Picture::default();
+    };
+    if alpha <= 0.0 || cell.width == 0 || cell.height == 0 {
+        return Picture::default();
+    }
+    let scale = type_scale(ctx.glass.scale_factor);
+    let (cell_w, cell_h) = ((cell.width * scale) as i32, (cell.height * scale) as i32);
+    let number = row.number.to_string();
+    // The plate's own two cells and the margin's two leave the title the rest.
+    let across = (ctx.glass.inset_rect()[2] as i32 / cell_w).max(0) as usize;
+    let room = across.saturating_sub(4 + number.len() + GAP_CELLS);
+    let title = cut(&row.title, ctx.title_cells.min(room));
+    let text = if title.is_empty() { number } else { format!("{number}{:w$}{title}", "", w = GAP_CELLS) };
+    let cells: usize = text.chars().map(cells_of).sum();
+    let size = ((cells as i32 + 2) * cell_w, (1 + PADDING_ROWS as i32) * cell_h);
+    let (x, y) = top_right(ctx.glass, size, (cell_w, cell_w));
+    Picture {
+        items: vec![
+            Item::Plate {
+                rect: [x as f32, y as f32, size.0 as f32, size.1 as f32],
+                fill: [0.0, 0.0, 0.0, alpha],
+                radius: crate::chrome::CORNER_RADIUS * ctx.glass.scale_factor.max(f64::EPSILON) as f32,
+                border: None,
+            },
+            Item::Text {
+                origin: (x + cell_w, y + PADDING_ROWS as i32 * cell_h / 2),
+                glyphs: glyphs(&text).collect(),
+                cell,
+                scale: (scale, scale),
+                color: [1.0, 1.0, 1.0, alpha],
+            },
+        ],
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::bank::{BankPager, Numbering, PageRow};
     use crate::channels::Channels;
     use crate::osd::{cell, face, TYPE_SCALE};
+    use crate::overlay::NOTICE_HOLD;
 
     /// Fifteen home channels under pages of `rows` slot-numbered rows, the
     /// view on the channel on screen.
@@ -331,6 +384,22 @@ mod tests {
                 total_height: height,
             },
             scale_factor: 1.0,
+        }
+    }
+
+    const UNIFONT: CellMetrics = CellMetrics { width: 8, height: 16, baseline: 14 };
+
+    fn ctx<'a>(now: Instant, glass: &'a Glass, page: &'a Page) -> FrameCtx<'a> {
+        FrameCtx {
+            now,
+            wall: chrono::NaiveDateTime::default(),
+            page,
+            selection: None,
+            glass,
+            cell: UNIFONT,
+            title_cells: 12,
+            on_air: OnAir { bank: 0, slot: 1 },
+            pending: None,
         }
     }
 
@@ -395,8 +464,8 @@ mod tests {
 
         let elsewhere = super::column(&page, Some((1, 15)), 12, None);
         assert!(elsewhere.lines.iter().all(|line| !line.selected), "another bank's slot");
-        let staying = super::column(&page, None, 12, None);
-        assert!(staying.lines.iter().all(|line| !line.selected), "no border in the stay");
+        let chosen = super::column(&page, None, 12, None);
+        assert!(chosen.lines.iter().all(|line| !line.selected), "no border once a choice is made");
     }
 
     /// A number being typed stands at the foot's left, the page count still
@@ -410,25 +479,16 @@ mod tests {
         assert!(foot.strong);
         assert_eq!(column.width, 16, "the column keeps its width");
 
-        let at = Instant::now();
-        let (glass, cell) = (glass(900.0), CellMetrics { width: 8, height: 16, baseline: 14 });
-        let shown = |state: &OsdState| {
-            let ctx = FrameCtx {
-                now: at,
-                wall: chrono::NaiveDateTime::default(),
-                page: &page,
-                selection: state.selection(),
-                glass: &glass,
-                cell,
-                title_cells: 12,
-                on_air: OnAir { bank: 0, slot: 1 },
-                pending: Some("1"),
-            };
-            MultiSync::default().frame(state, &ctx).map(|picture| picture.chars().collect::<String>())
+        let glass = glass(900.0);
+        let ctx = |state: &OsdState| FrameCtx {
+            selection: state.selection(),
+            pending: Some("1"),
+            ..ctx(Instant::now(), &glass, &page)
         };
-        assert!(shown(&OsdState::Up { bank: 0, slot: 1 }).unwrap().contains("1-"));
-        assert!(!shown(&OsdState::After { since: at }).unwrap().contains("1-"), "not in the stay");
-        assert_eq!(shown(&OsdState::Down), None, "nothing with the column down");
+        let up = OsdState::Up { bank: 0, slot: 1 };
+        let shown = MultiSync::default().frame(&up, &ctx(&up)).unwrap();
+        assert!(shown.chars().collect::<String>().contains("1-"));
+        assert_eq!(MultiSync::default().frame(&OsdState::Down, &ctx(&OsdState::Down)), None);
     }
 
     /// A tmux or SSH bank's band heads its page, strong and never selected.
@@ -507,55 +567,115 @@ mod tests {
     /// The page is as many rows as the glass holds, however tall.
     #[test]
     fn a_page_is_what_the_glass_holds() {
-        let unifont = CellMetrics { width: 8, height: 16, baseline: 14 };
         let osd = MultiSync::default();
-        assert_eq!(osd.page_rows(&glass(900.0), unifont), 24);
-        assert_eq!(osd.page_rows(&glass(10.0 * 32.0), unifont), 6);
-        assert_eq!(osd.page_rows(&glass(2000.0), unifont), 58, "no cap");
+        assert_eq!(osd.page_rows(&glass(900.0), UNIFONT), 24);
+        assert_eq!(osd.page_rows(&glass(10.0 * 32.0), UNIFONT), 6);
+        assert_eq!(osd.page_rows(&glass(2000.0), UNIFONT), 58, "no cap");
     }
 
-    /// The stay lasts as long as a notice: the chosen row holds, then fades.
-    #[test]
-    fn the_stay_lasts_as_long_as_a_notice() {
-        let at = Instant::now();
-        let after = OsdState::After { since: at };
-        assert_eq!(strengths(&after, at), Some((OPACITY, OPACITY)));
-        assert!(strengths(&after, at + NOTICE_HOLD).is_some());
-        assert_eq!(strengths(&after, at + NOTICE_HOLD + NOTICE_FADE), None);
-        assert_eq!(strengths(&OsdState::Down, at), None);
-        assert_eq!(strengths(&OsdState::Up { bank: 0, slot: 1 }, at), Some((OPACITY, OPACITY)));
+    /// Slots 1 to 4 of the home bank, the second on screen.
+    fn page() -> Page {
+        Page {
+            bank: 0,
+            rows: vec![row(1, "mail", false), row(2, "editor", true), row(3, "", false), row(4, "logs", false)],
+            band: None,
+            index: 0,
+            count: 1,
+        }
     }
 
-    /// After a choice the chosen row holds while the rest of the column
-    /// fades at once.
-    #[test]
-    fn the_rest_fades_at_once_and_the_chosen_row_holds() {
-        let at = Instant::now();
-        let after = OsdState::After { since: at };
-        let (_, half) = strengths(&after, at + NOTICE_FADE / 2).unwrap();
-        assert!(half > 0.0 && half < OPACITY, "{half}");
-        assert_eq!(strengths(&after, at + NOTICE_FADE), Some((OPACITY, 0.0)), "the chosen row holds");
+    const ON_AIR: OnAir = OnAir { bank: 0, slot: 2 };
+
+    /// Each line of type in `picture`, with how strongly it is drawn.
+    fn lines(picture: Option<Picture>) -> Vec<(String, f32)> {
+        let items = picture.map(|picture| picture.items).unwrap_or_default();
+        items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Text { glyphs, color, .. } => Some((glyphs.iter().map(|&(_, c)| c).collect(), color[3])),
+                Item::Plate { .. } => None,
+            })
+            .collect()
     }
 
-    /// A frame is owed through the rest's fade and once more when it is
-    /// over, none through the hold, and one each time through the chosen
-    /// row's fade; after it, the multisync draws nothing more.
+    /// A choice made on the column fades all of it from that moment, the
+    /// chosen row last, and leaves nothing: no plate, and no frame owed.
     #[test]
-    fn the_stay_owes_frames_through_each_fade_and_none_through_the_hold() {
-        let wall = chrono::NaiveDateTime::default();
-        let at = Instant::now();
-        let after = OsdState::After { since: at };
+    fn a_choice_on_the_column_fades_it_at_once_the_chosen_row_last() {
+        let (glass, page, at) = (glass(900.0), page(), Instant::now());
         let mut osd = MultiSync::default();
-        let raised = OnAir { bank: 0, slot: 1 };
-        assert_eq!(osd.choice_landed(at, true, raised), AfterChoice::Stay);
-        let mid = at + NOTICE_FADE / 2;
-        assert_eq!(osd.frame_drawn(mid, wall, &after), Some(mid));
-        let faded = at + NOTICE_FADE;
-        assert_eq!(osd.frame_drawn(faded, wall, &after), Some(faded), "the frame that draws the rest gone");
-        assert_eq!(osd.frame_drawn(faded, wall, &after), Some(at + NOTICE_HOLD));
-        let fading = at + NOTICE_HOLD + NOTICE_FADE / 2;
-        assert_eq!(osd.frame_drawn(fading, wall, &after), Some(fading));
-        assert_eq!(osd.frame_drawn(at + NOTICE_HOLD + NOTICE_FADE, wall, &after), None);
-        assert_eq!(osd.frame_drawn(at, wall, &OsdState::Down), None);
+        osd.raised(at, ON_AIR);
+        osd.choice_landed(at, true, Choice::Brought, ON_AIR);
+        let strength = |osd: &MultiSync, now, text| {
+            let lines = lines(osd.frame(&OsdState::Down, &ctx(now, &glass, &page)));
+            lines.iter().find(|line| line.0 == text).expect("its row").1
+        };
+        let soon = at + NOTICE_FADE / 2;
+        assert!(strength(&osd, soon, " 2  editor") < OPACITY, "it holds for nothing");
+        assert!(strength(&osd, soon, " 4  logs") < strength(&osd, soon, " 2  editor"));
+        let alone = at + NOTICE_FADE;
+        assert_eq!(strength(&osd, alone, " 4  logs"), 0.0);
+        assert!(strength(&osd, alone, " 2  editor") > 0.0);
+
+        let wall = chrono::NaiveDateTime::default();
+        assert_eq!(osd.frame_drawn(alone, wall, &OsdState::Down), Some(alone));
+        let gone = at + ROW_FADE;
+        assert_eq!(osd.frame_drawn(gone, wall, &OsdState::Down), Some(gone), "the frame that draws it gone");
+        assert_eq!(osd.frame(&OsdState::Down, &ctx(gone, &glass, &page)), None);
+        assert_eq!(osd.frame_drawn(gone, wall, &OsdState::Down), None);
+    }
+
+    /// A choice made with the column down puts up the plate alone: the
+    /// number and title of the channel on screen, as long as a notice, a
+    /// frame owed only at the hold's end and through the fade.
+    #[test]
+    fn a_choice_with_the_column_down_shows_the_plate() {
+        let (glass, page, at) = (glass(900.0), page(), Instant::now());
+        let mut osd = MultiSync::default();
+        osd.choice_landed(at, false, Choice::Brought, ON_AIR);
+        let shown = |osd: &MultiSync, now| osd.frame(&OsdState::Down, &ctx(now, &glass, &page));
+        assert_eq!(lines(shown(&osd, at + NOTICE_HOLD)), [("2  editor".to_string(), OPACITY)]);
+        let Item::Plate { rect: [x, y, w, h], .. } = shown(&osd, at).unwrap().items[0] else {
+            panic!("the plate comes first");
+        };
+        assert_eq!([x + w, y], [800.0 - 16.0, 16.0], "a cell in from the corner");
+        assert_eq!([w, h], [11.0 * 16.0, 2.0 * 32.0], "a cell either side, half a row above and below");
+
+        let wall = chrono::NaiveDateTime::default();
+        let hold_end = at + NOTICE_HOLD;
+        assert_eq!(osd.frame_drawn(at, wall, &OsdState::Down), Some(hold_end));
+        let gone = hold_end + NOTICE_FADE;
+        assert_eq!(osd.frame_drawn(gone, wall, &OsdState::Down), Some(gone), "the frame that draws it gone");
+        assert_eq!(shown(&osd, gone), None);
+        assert_eq!(osd.frame_drawn(gone, wall, &OsdState::Down), None);
+    }
+
+    /// A move leaves the screen as it was, so the plate names the slot the
+    /// channel now has, also for a move made on the column, which fades
+    /// beside it. Raising the column again takes both away.
+    #[test]
+    fn a_move_shows_the_plate_and_raising_takes_it_away() {
+        let (glass, page, at) = (glass(900.0), page(), Instant::now());
+        let mut osd = MultiSync::default();
+        osd.choice_landed(at, true, Choice::Moved, ON_AIR);
+        let after = |osd: &MultiSync, now| lines(osd.frame(&OsdState::Down, &ctx(now, &glass, &page)));
+        assert_eq!(after(&osd, at).len(), 6, "four rows, the foot and the plate");
+        assert_eq!(after(&osd, at).last().unwrap().0, "2  editor");
+        osd.raised(at, ON_AIR);
+        assert!(after(&osd, at).is_empty());
+    }
+
+    /// The plate cuts its title to what a narrow glass holds.
+    #[test]
+    fn a_plate_stays_on_a_narrow_glass() {
+        let mut narrow = glass(900.0);
+        (narrow.params.width, narrow.params.total_width) = (160.0, 160.0);
+        let (page, at) = (page(), Instant::now());
+        let picture = plate_picture(&ctx(at, &narrow, &page), OPACITY);
+        let Item::Plate { rect: [x, _, w, _], .. } = picture.items[0] else {
+            panic!("the plate comes first");
+        };
+        assert!(x >= 0.0 && x + w <= 160.0, "{x} {w}");
+        assert_eq!(lines(Some(picture))[0].0, "2  edi");
     }
 }

@@ -237,12 +237,13 @@ the drawn bank stands.
 
 ### After a choice
 
-- `multisync`: the border goes and the rest of the column fades at once.
-  The row of the chosen channel, now the one on screen, stays on its own
-  strip of plate for three seconds, as a card does, to show the result, a
-  moved channel in its new slot or a chosen one at full brightness, and
-  then fades. `Ctrl`+`Shift`+`B` before it has gone raises the column
-  again, with its border. A choice made with the column down shows nothing.
+- `multisync`: the column fades at once, the row of the chosen channel
+  last, and is gone within half a second. The column showed which channel
+  was chosen, so nothing more does. A choice made with the column down
+  shows a small plate in the top-right corner with the number and title of
+  the channel now on screen, which holds for three seconds and fades. So
+  does a move to another slot, from the column or not, since the screen
+  itself stays as it was.
 - `ceefax`: the page goes at once, and the number of the channel now on
   screen shows in the top-right corner in yellow Teletext double height,
   holds for three seconds and fades. A choice made with the page down shows
@@ -252,7 +253,7 @@ the drawn bank stands.
   tenth of the glass high, holds for three seconds and fades. A choice
   made with the table down shows the number the same way.
 
-The number in the corner shows only on the user's own channel commands:
+The corner shows a channel only on the user's own channel commands:
 `Alt`+digit, `Alt`+`Shift`+digit, `Ctrl`+`PageUp` / `PageDown`,
 `Ctrl`+`Shift`+`Left` / `Right`, and `Enter` or `Shift`+`Enter` on the
 page. A step of `Ctrl`+`PageUp` / `PageDown` that finds no other channel

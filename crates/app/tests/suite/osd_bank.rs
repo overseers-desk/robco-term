@@ -40,13 +40,14 @@ struct Kit {
     name: config::ChassisName,
     /// Its page length, which this harness's glass holds whole.
     rows: u32,
-    /// Whether a choice made with it up keeps it on the glass a while.
-    stays: bool,
+    /// Whether the number of a channel chosen on its page then shows in the
+    /// corner.
+    numbers: bool,
 }
 
-const MULTISYNC: Kit = Kit { name: config::ChassisName::Multisync, rows: 17, stays: true };
-const CEEFAX: Kit = Kit { name: config::ChassisName::Ceefax, rows: 20, stays: false };
-const TRINITRON: Kit = Kit { name: config::ChassisName::Trinitron, rows: 23, stays: false };
+const MULTISYNC: Kit = Kit { name: config::ChassisName::Multisync, rows: 17, numbers: false };
+const CEEFAX: Kit = Kit { name: config::ChassisName::Ceefax, rows: 20, numbers: true };
+const TRINITRON: Kit = Kit { name: config::ChassisName::Trinitron, rows: 23, numbers: true };
 
 /// Each of the key table's tests, run under every OSD chassis.
 macro_rules! under_each_chassis {
@@ -221,9 +222,8 @@ fn the_page_keys_turn_the_page_and_carry_the_selection(kit: Kit) {
 
 /// `Enter`: the selected channel comes to the screen; on an empty slot a
 /// channel starts there; on the channel already on screen it still counts
-/// as a choice. Each shows its result as long as a notice: the multisync's
-/// stay, the ceefax's and the trinitron's number in the corner with the
-/// page gone.
+/// as a choice. The page is down after each, and nothing is left on the
+/// glass once a notice would have gone.
 fn enter_brings_the_selected_channel_or_starts_one_on_an_empty_slot(kit: Kit) {
     let n = kit.rows;
     let mut surface = loaded(kit);
@@ -233,7 +233,7 @@ fn enter_brings_the_selected_channel_or_starts_one_on_an_empty_slot(kit: Kit) {
     assert_eq!(surface.channels().on_air(), (0, n + 2));
     let now = Instant::now();
     assert!(!surface.osd_state().is_up());
-    assert!(surface.osd_shown_at(now), "it shows the result");
+    assert!(surface.osd_shown_at(now), "it shows the choice");
     assert!(!surface.osd_shown_at(now + NOTICE_HOLD + NOTICE_FADE));
 
     surface.raise_osd_bank();
@@ -248,7 +248,7 @@ fn enter_brings_the_selected_channel_or_starts_one_on_an_empty_slot(kit: Kit) {
     surface.raise_osd_bank();
     named(&mut surface, NamedKey::Enter, NONE);
     assert_eq!(surface.channels().on_air(), (0, n + 4));
-    assert_eq!(matches!(surface.osd_state(), OsdState::After { .. }), kit.stays);
+    chosen(&mut surface, kit);
 }
 
 /// `Shift+Enter`: the channel on screen moves to the selected slot, and an
@@ -308,11 +308,17 @@ fn shows(surface: &mut TerminalSurface, text: &str) -> bool {
     surface.osd_lines_at(Instant::now()).iter().any(|line| line.contains(text))
 }
 
-/// What a choice made with it up leaves: the multisync's stay, the others
-/// down.
-fn chosen(surface: &TerminalSurface, kit: Kit) {
-    assert!(!surface.osd_state().is_up());
-    assert_eq!(matches!(surface.osd_state(), OsdState::After { .. }), kit.stays);
+/// What a choice made on `kit`'s page leaves: the page down, and a second
+/// later the channel's number in the corner or, under the multisync, whose
+/// column has faded by then, nothing.
+fn chosen(surface: &mut TerminalSurface, kit: Kit) {
+    assert_eq!(surface.osd_state(), OsdState::Down);
+    let later = Instant::now() + Duration::from_secs(1);
+    let number = surface.channels().current_channel().to_string();
+    let left = if kit.numbers { vec![number] } else { Vec::new() };
+    let mut lines = surface.osd_lines_at(later);
+    lines.dedup();
+    assert_eq!(lines, left);
 }
 
 /// A bare digit, then another: the first shows as `1-` on the page while a
@@ -326,14 +332,14 @@ fn two_bare_digits_bring_the_channel_of_that_number(kit: Kit) {
     assert!(surface.osd_state().is_up());
     character(&mut surface, "3", NONE);
     assert_eq!(surface.channels().on_air(), (0, 13));
-    chosen(&surface, kit);
+    chosen(&mut surface, kit);
     assert!(!shows(&mut surface, "1-"));
     assert_eq!(surface.chord_wake(Instant::now() + COMMIT_TIMEOUT), None, "nothing waits");
 
     surface.raise_osd_bank();
     character(&mut surface, "0", NONE);
     assert_eq!(surface.channels().on_air(), (0, 10));
-    chosen(&surface, kit);
+    chosen(&mut surface, kit);
 }
 
 /// On a bank of nine a bare digit brings its channel at once, no longer
@@ -347,7 +353,7 @@ fn a_bare_digit_no_longer_number_extends_brings_its_channel_at_once(kit: Kit) {
     surface.raise_osd_bank();
     character(&mut surface, "3", NONE);
     assert_eq!(surface.channels().on_air(), (0, 3));
-    chosen(&surface, kit);
+    chosen(&mut surface, kit);
 }
 
 /// A bare digit left alone brings its channel once the chord's own wait is
@@ -363,7 +369,7 @@ fn a_bare_digit_left_alone_brings_its_channel_at_the_pause(kit: Kit) {
     assert_eq!(surface.channels().on_air(), (0, n + 3));
     assert_eq!(surface.chord_wake(deadline), None);
     assert_eq!(surface.channels().on_air(), (0, 1));
-    chosen(&surface, kit);
+    chosen(&mut surface, kit);
 }
 
 /// `Esc` with a number waiting lets the number go and leaves the page up
@@ -402,7 +408,7 @@ fn another_key_lets_a_waiting_number_go_and_enter_brings_it(kit: Kit) {
     character(&mut surface, "1", NONE);
     named(&mut surface, NamedKey::Enter, NONE);
     assert_eq!(surface.channels().on_air(), (0, 1));
-    chosen(&surface, kit);
+    chosen(&mut surface, kit);
 }
 
 /// `Esc`: down at once, and nothing has changed.
@@ -500,12 +506,11 @@ fn under_the_ceefax_a_choice_shows_the_number_and_the_clock_ticks() {
     assert_eq!(surface.osd_wake(Instant::now()), None);
 }
 
-/// `Ctrl+PageDown` is a choice under the ceefax and shows the number of the
-/// channel it brings, and under the multisync with its column down it shows
-/// nothing at all.
+/// `Ctrl+PageDown` is a choice, and shows the channel it brings: its number
+/// under the ceefax, its number and title on the multisync's plate.
 #[test]
-fn cycling_channels_shows_the_number_under_the_ceefax_and_nothing_under_the_multisync() {
-    for (kit, shows) in [(CEEFAX, true), (MULTISYNC, false)] {
+fn cycling_channels_shows_the_channel_it_brings() {
+    for kit in [CEEFAX, MULTISYNC] {
         let mut surface = surface_under(kit, WINDOW_H);
         wait_for_prompt(&mut surface);
         character(&mut surface, "t", CTRL_SHIFT);
@@ -513,8 +518,31 @@ fn cycling_channels_shows_the_number_under_the_ceefax_and_nothing_under_the_mult
         named(&mut surface, NamedKey::PageDown, ModifiersState::CONTROL);
         assert_eq!(surface.channels().on_air(), (0, 1));
         assert_eq!(surface.osd_state(), OsdState::Down);
-        assert_eq!(surface.osd_shown_at(Instant::now()), shows);
+        let title = surface.channels().slot_title(0, 1).unwrap().to_string();
+        let shown = if kit.numbers { "1".to_string() } else { format!("1  {title}") };
+        assert!(surface.osd_lines_at(Instant::now()).contains(&shown), "{:?}", surface.osd_lines_at(Instant::now()));
     }
+}
+
+/// Under the multisync a channel moved to another slot shows the plate, the
+/// screen having nothing new to show: by the arrows with the column down,
+/// and by `Shift+Enter` on it.
+#[test]
+fn a_moved_channel_shows_the_multisyncs_plate() {
+    let mut surface = surface_under(MULTISYNC, WINDOW_H);
+    wait_for_prompt(&mut surface);
+    let title = surface.channels().slot_title(0, 1).unwrap().to_string();
+    named(&mut surface, NamedKey::ArrowRight, CTRL_SHIFT);
+    assert_eq!(surface.channels().on_air(), (0, 2));
+    let later = Instant::now() + Duration::from_secs(1);
+    assert_eq!(surface.osd_lines_at(later), [format!("2  {title}")]);
+
+    character(&mut surface, "b", CTRL_SHIFT);
+    named(&mut surface, NamedKey::ArrowDown, NONE);
+    named(&mut surface, NamedKey::Enter, SHIFT);
+    assert_eq!(surface.channels().on_air(), (0, 3));
+    let later = Instant::now() + Duration::from_secs(1);
+    assert_eq!(surface.osd_lines_at(later), [format!("3  {title}")]);
 }
 
 /// With nothing raised a bare digit is the program's, under each chassis,
@@ -655,8 +683,8 @@ fn a_press_and_a_store_land_alike_on_a_strip_and_by_enter() {
 }
 
 /// The chord, under the multisync chassis: `Ctrl+Shift+B` raises it on the
-/// channel on screen and takes it down again, and during the stay raises it
-/// again with its border.
+/// channel on screen and takes it down again, and as it fades after a
+/// choice raises it again with its border.
 #[test]
 fn the_chord_raises_it_under_the_multisync_and_takes_it_down() {
     let on_screen = MULTISYNC.rows + 3;
@@ -670,7 +698,7 @@ fn the_chord_raises_it_under_the_multisync_and_takes_it_down() {
     character(&mut surface, "b", CTRL_SHIFT);
     named(&mut surface, NamedKey::ArrowUp, NONE);
     named(&mut surface, NamedKey::Enter, NONE);
-    assert!(matches!(surface.osd_state(), OsdState::After { .. }));
+    assert_eq!(surface.osd_state(), OsdState::Down);
     character(&mut surface, "b", CTRL_SHIFT);
     assert_eq!(selection(&surface), Some((0, on_screen - 1)), "raised again on the channel chosen");
 }

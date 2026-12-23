@@ -16,7 +16,7 @@ use super::clock::{ClockFormat, ClockTurns};
 use super::glass::Glass;
 use super::mark::{pending_picture, ChannelMark, MarkLook};
 use super::picture::{Item, Picture};
-use super::{cut, glyphs, pending_text, AfterChoice, FrameCtx, OnAir, OsdState, OsdStyle};
+use super::{cut, glyphs, pending_text, Choice, FrameCtx, OnAir, OsdState, OsdStyle};
 
 /// The table's lettering, and the number in the corner.
 const GREEN: [f32; 4] = [0.24, 1.0, 0.24, 1.0];
@@ -79,10 +79,9 @@ impl OsdStyle for Trinitron {
         self.clock = ClockTurns::default();
     }
 
-    fn choice_landed(&mut self, now: Instant, _: bool, on_air: OnAir) -> AfterChoice {
+    fn choice_landed(&mut self, now: Instant, _: bool, _: Choice, on_air: OnAir) {
         self.mark = Some(ChannelMark::new(now, on_air.slot));
         self.clock = ClockTurns::default();
-        AfterChoice::Gone
     }
 
     fn lowered(&mut self, _: Instant) {
@@ -467,7 +466,7 @@ mod tests {
         let mut osd = Osd::for_chassis(config::OsdChassis::Trinitron);
         osd.raise(at, ON_AIR);
         assert_eq!(osd.state(), OsdState::Up { bank: 0, slot: 2 });
-        osd.choice_landed(at, OnAir { bank: 0, slot: 7 });
+        osd.choice_landed(at, Choice::Brought, OnAir { bank: 0, slot: 7 });
         assert_eq!(osd.state(), OsdState::Down);
         let shown = osd.picture(&FrameCtx { now: at, ..ctx(&glass, &page, None) }).expect("the mark");
         // 0.1 of 800 is 80, the 8 px cell ten times.
@@ -482,11 +481,11 @@ mod tests {
         assert_eq!(numbers, [(vec![(0, '7')], (10, 10))]);
 
         let mut tv = Trinitron::default();
-        assert_eq!(tv.choice_landed(at, false, OnAir { bank: 0, slot: 4 }), AfterChoice::Gone);
+        tv.choice_landed(at, false, Choice::Brought, OnAir { bank: 0, slot: 4 });
         assert_eq!(tv.mark, Some(ChannelMark::new(at, 4)));
         tv.raised(at, ON_AIR);
         assert_eq!(tv.mark, None, "the table covers it");
-        tv.choice_landed(at, true, ON_AIR);
+        tv.choice_landed(at, true, Choice::Brought, ON_AIR);
         tv.lowered(at);
         assert_eq!(tv.mark, None);
     }
@@ -511,7 +510,7 @@ mod tests {
         tv.lowered(frame);
         assert_eq!(tv.frame_drawn(frame, wall(), &OsdState::Down), None);
 
-        tv.choice_landed(at, true, ON_AIR);
+        tv.choice_landed(at, true, Choice::Brought, ON_AIR);
         assert_eq!(tv.frame_drawn(at, wall(), &OsdState::Down), Some(at + NOTICE_HOLD));
         let gone = at + NOTICE_HOLD + NOTICE_FADE;
         assert_eq!(tv.frame_drawn(gone, wall(), &OsdState::Down), Some(gone), "the frame that draws it gone");

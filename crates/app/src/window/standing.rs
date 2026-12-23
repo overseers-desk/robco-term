@@ -22,7 +22,7 @@ use term::{CellMetrics, FontEntry};
 
 use crate::bank::{BankPager, Numbering};
 use crate::channels::{BankId, Channels, CHANNEL_CAP};
-use crate::osd::{FrameCtx, Glass, OnAir, Osd, OsdState, Picture};
+use crate::osd::{Choice, FrameCtx, Glass, OnAir, Osd, OsdState, Picture};
 
 use super::AppSession;
 
@@ -195,8 +195,8 @@ pub(super) trait Chassis {
 
     fn lower_osd_bank(&mut self, _now: Instant) {}
 
-    /// A choice landed, bringing `on_air` to the screen.
-    fn choice_landed(&mut self, _now: Instant, _on_air: OnAir) {}
+    /// A choice landed and left `on_air` on the screen.
+    fn choice_landed(&mut self, _now: Instant, _choice: Choice, _on_air: OnAir) {}
 
     /// When it next needs a frame drawn ([`crate::osd::OsdStyle::frame_drawn`]).
     fn frame_drawn(&mut self, _now: Instant, _wall: chrono::NaiveDateTime) -> Option<Instant> {
@@ -324,7 +324,7 @@ impl Chassis for chassis::Chassis {
 /// An OSD chassis: the tube bare, and its bank the OSD's.
 impl Chassis for Osd {
     fn page_on_show(&self) -> bool {
-        self.shows_page()
+        self.is_up()
     }
 
     fn anchor(
@@ -394,8 +394,8 @@ impl Chassis for Osd {
         Osd::lower(self, now);
     }
 
-    fn choice_landed(&mut self, now: Instant, on_air: OnAir) {
-        Osd::choice_landed(self, now, on_air);
+    fn choice_landed(&mut self, now: Instant, choice: Choice, on_air: OnAir) {
+        Osd::choice_landed(self, now, choice, on_air);
     }
 
     fn frame_drawn(&mut self, now: Instant, wall: chrono::NaiveDateTime) -> Option<Instant> {

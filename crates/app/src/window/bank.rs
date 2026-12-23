@@ -29,7 +29,7 @@ use crate::chord::Chord;
 
 use super::standing::Changed;
 use super::TerminalSurface;
-use crate::osd::OnAir;
+use crate::osd::{Choice, OnAir};
 
 impl TerminalSurface {
     /// `Ctrl+Shift+T`. A new channel is another of whatever the bank on view
@@ -173,7 +173,7 @@ impl TerminalSurface {
         self.channels.cycle_open(direction);
         self.channel_changed();
         if self.channels.on_air() != before && !self.chassis.takes_keys() {
-            self.landed();
+            self.landed(Choice::Brought);
         }
     }
 
@@ -220,7 +220,7 @@ impl TerminalSurface {
         if self.channels.move_current_to(bank, channel) {
             // The window under a still pointer now shows another title.
             self.strip_hover = None;
-            self.landed();
+            self.landed(Choice::Moved);
         }
     }
 
@@ -249,7 +249,7 @@ impl TerminalSurface {
             landed
         };
         if landed {
-            self.landed();
+            self.landed(Choice::Brought);
         }
         self.channel_changed();
     }
@@ -370,7 +370,7 @@ impl TerminalSurface {
         match chord {
             Chord::Select(_) => {
                 if self.channels.select_channel(view.bank, slot) {
-                    self.landed();
+                    self.landed(Choice::Brought);
                 }
             }
             Chord::Store(_) => self.store(view.bank, slot),

@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use term::CellMetrics;
 
-use crate::overlay::{hold_then_fade, NOTICE_FADE, NOTICE_HOLD};
+use crate::overlay::{hold_then_fade, next_change};
 
 use super::glass::Glass;
 use super::picture::{Item, Picture};
@@ -55,15 +55,9 @@ impl ChannelMark {
         corner(self.number.to_string(), self.alpha(ctx.now), ctx, look)
     }
 
-    /// When the mark next looks different, asked at `now`: the hold's end
-    /// while held, every frame through the fade, and `None` once it has
-    /// gone.
+    /// When the mark next looks different, asked at `now`, [`next_change`].
     pub fn next_change(&self, now: Instant) -> Option<Instant> {
-        let hold_end = self.since + NOTICE_HOLD;
-        if now >= hold_end + NOTICE_FADE {
-            return None;
-        }
-        Some(if now >= hold_end { now } else { hold_end })
+        next_change(self.since, now)
     }
 }
 
@@ -141,7 +135,7 @@ const BOX_SAMPLES: usize = 8;
 /// columns: its top-left, in the window. Curved glass draws its corner in
 /// furthest, so the box is placed from the inset rectangle and placed again
 /// from the edges where it then stands.
-fn top_right(glass: &Glass, (width, height): (i32, i32), (margin_x, margin_y): (i32, i32)) -> (i32, i32) {
+pub(super) fn top_right(glass: &Glass, (width, height): (i32, i32), (margin_x, margin_y): (i32, i32)) -> (i32, i32) {
     let [inset_x, inset_y, inset_w, _] = glass.inset_rect();
     let (w, h) = (f64::from(width), f64::from(height));
     let (mx, my) = (f64::from(margin_x), f64::from(margin_y));
@@ -164,6 +158,7 @@ mod tests {
     use super::*;
     use crate::bank::Page;
     use crate::osd::OnAir;
+    use crate::overlay::{NOTICE_FADE, NOTICE_HOLD};
 
     const EGA: CellMetrics = CellMetrics { width: 8, height: 8, baseline: 7 };
 

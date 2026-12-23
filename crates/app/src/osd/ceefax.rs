@@ -17,7 +17,7 @@ use super::glass::Glass;
 use super::clock::{ClockFormat, ClockTurns};
 use super::mark::{pending_picture, ChannelMark, MarkLook};
 use super::picture::{Item, Picture};
-use super::{cut, glyphs, pending_text, AfterChoice, FrameCtx, OnAir, OsdState, OsdStyle};
+use super::{cut, glyphs, pending_text, Choice, FrameCtx, OnAir, OsdState, OsdStyle};
 
 /// The Teletext page's columns and rows.
 pub const COLUMNS: usize = 40;
@@ -72,10 +72,9 @@ impl OsdStyle for Ceefax {
         self.clock = ClockTurns::default();
     }
 
-    fn choice_landed(&mut self, now: Instant, _: bool, on_air: OnAir) -> AfterChoice {
+    fn choice_landed(&mut self, now: Instant, _: bool, _: Choice, on_air: OnAir) {
         self.mark = Some(ChannelMark::new(now, on_air.slot));
         self.clock = ClockTurns::default();
-        AfterChoice::Gone
     }
 
     fn lowered(&mut self, _: Instant) {
@@ -508,7 +507,7 @@ mod tests {
         let mut osd = Osd::for_chassis(config::OsdChassis::Ceefax);
         osd.raise(at, OnAir { bank: 0, slot: 2 });
         assert!(osd.is_up());
-        osd.choice_landed(at, OnAir { bank: 0, slot: 7 });
+        osd.choice_landed(at, Choice::Brought, OnAir { bank: 0, slot: 7 });
         assert_eq!(osd.state(), OsdState::Down);
         let shown = osd.picture(&FrameCtx { now: at, ..ctx(&glass, &page, None) }).expect("the mark");
         let numbers: Vec<_> = shown
@@ -523,7 +522,7 @@ mod tests {
         assert_eq!(numbers, [(vec![(0, '7')], (6, 12))]);
 
         let mut tv = Ceefax::default();
-        assert_eq!(tv.choice_landed(at, false, OnAir { bank: 0, slot: 4 }), AfterChoice::Gone);
+        tv.choice_landed(at, false, Choice::Brought, OnAir { bank: 0, slot: 4 });
         assert_eq!(tv.mark, Some(ChannelMark::new(at, 4)));
         tv.raised(at, OnAir { bank: 0, slot: 4 });
         assert_eq!(tv.mark, None, "the page covers it");
@@ -549,7 +548,7 @@ mod tests {
         tv.lowered(next);
         assert_eq!(tv.frame_drawn(next, wall(), &OsdState::Down), None);
 
-        tv.choice_landed(at, true, OnAir { bank: 0, slot: 3 });
+        tv.choice_landed(at, true, Choice::Brought, OnAir { bank: 0, slot: 3 });
         assert_eq!(tv.frame_drawn(at, wall(), &OsdState::Down), Some(at + NOTICE_HOLD));
         let gone = at + NOTICE_HOLD + NOTICE_FADE;
         assert_eq!(tv.frame_drawn(gone, wall(), &OsdState::Down), Some(gone), "the frame that draws it gone");

@@ -22,7 +22,7 @@ use winit::keyboard::{Key, ModifiersState, NamedKey};
 use term::{CellMetrics, FontContext, GlyphAtlas};
 
 use crate::bindings::{Action, Bound};
-use crate::osd::{FrameCtx, Glass, OnAir, OsdState, Picture};
+use crate::osd::{Choice, FrameCtx, Glass, OnAir, OsdState, Picture};
 
 use super::{TerminalSurface, EFFECTS_BASE_FRAME};
 
@@ -172,13 +172,13 @@ impl TerminalSurface {
         self.chassis.osd_state()
     }
 
-    /// A choice landed: a select, a press or a store. With the OSD up the
-    /// next key is the program's. Only the user's own commands land one --
+    /// A choice landed: a select, a press or a store. The OSD is down after
+    /// it, so the next key is the program's. Only the user's own commands land one --
     /// a chord, a strip pressed or dropped, the OSD's `Enter`, a move --
     /// so a chassis that marks a choice marks nothing on a channel exiting
     /// or a tmux event.
-    pub(super) fn landed(&mut self) {
-        self.chassis.choice_landed(Instant::now(), OnAir::of(&self.channels));
+    pub(super) fn landed(&mut self, choice: Choice) {
+        self.chassis.choice_landed(Instant::now(), choice, OnAir::of(&self.channels));
         self.output_pending = true;
     }
 

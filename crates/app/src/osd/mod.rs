@@ -1,14 +1,13 @@
 //! The OSD: the bank raised over the glass by an OSD chassis, which draws no
-//! bank of its own, worked by keys and, once a choice is made, left to its
-//! chassis to take away.
+//! bank of its own, worked by keys and taken down by a choice.
 //!
 //! It holds no pages of its own: the pages are [`BankPager`]'s, settled with
 //! no bank drawn to slot numbers and to the length its chassis gives
 //! ([`Osd::page_rows`]), and the channels are [`Channels`]'. [`Osd`] is what
 //! every OSD chassis shares: its state, the row its selection is on, how the
 //! keys move that row, and its type ([`face`], [`cell`]). What differs, its
-//! page length, what raising it and a choice do, and its [`Picture`] on the
-//! [`Glass`], is the chassis's [`OsdStyle`] ([`multisync`], [`trinitron`],
+//! page length, what it shows once a choice has landed, and its [`Picture`] on
+//! the [`Glass`], is the chassis's [`OsdStyle`] ([`multisync`], [`trinitron`],
 //! [`ceefax`]); a chassis may show the channel [`mark`] in the corner, and
 //! the wall [`clock`].
 //! The window's half, which keys reach it and when a choice lands, is
@@ -115,9 +114,6 @@ pub enum OsdState {
     Down,
     /// Taking the keys, the selection on `slot` of `bank`.
     Up { bank: BankId, slot: u32 },
-    /// A choice landed at `since` with it up, and its chassis keeps it on
-    /// the glass a while. It takes no keys.
-    After { since: Instant },
 }
 
 impl OsdState {
@@ -150,13 +146,14 @@ impl OnAir {
     }
 }
 
-/// What a choice makes of the OSD.
+/// What a choice did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AfterChoice {
-    /// Up, it goes to [`OsdState::After`]; otherwise it is left as it is.
-    Stay,
-    /// Down at once.
-    Gone,
+pub enum Choice {
+    /// Brought a channel to the screen.
+    Brought,
+    /// Moved the channel on screen to another slot, the screen showing what
+    /// it did before.
+    Moved,
 }
 
 /// What a frame hands the chassis to draw the OSD from.
@@ -191,9 +188,9 @@ pub trait OsdStyle {
     fn page_rows(&self, glass: &Glass, cell: term::CellMetrics) -> i32;
     /// The OSD was raised at `now`, up and taking the keys.
     fn raised(&mut self, now: Instant, on_air: OnAir);
-    /// A choice landed at `now`, bringing `on_air` to the screen; `was_up`
-    /// says whether it was made with the OSD up.
-    fn choice_landed(&mut self, now: Instant, was_up: bool, on_air: OnAir) -> AfterChoice;
+    /// A choice landed at `now` and left `on_air` on the screen; `was_up`
+    /// says whether it was made with the OSD up, which the choice takes down.
+    fn choice_landed(&mut self, now: Instant, was_up: bool, choice: Choice, on_air: OnAir);
     /// The OSD was taken down at `now`.
     fn lowered(&mut self, now: Instant);
     /// The picture of the OSD in `state`, or `None` for nothing on the glass.
@@ -251,11 +248,6 @@ impl Osd {
         self.state.selection()
     }
 
-    /// Whether it shows a page: up, or kept on the glass after a choice.
-    pub fn shows_page(&self) -> bool {
-        self.state != OsdState::Down
-    }
-
     /// The rows a page holds on `glass`, as its chassis lays them out.
     pub fn page_rows(&self, glass: &Glass, cell: term::CellMetrics) -> i32 {
         self.style.page_rows(glass, cell)
@@ -273,14 +265,12 @@ impl Osd {
         self.style.lowered(now);
     }
 
-    /// A choice landed at `now`, up or down, bringing `on_air` to the screen.
-    pub fn choice_landed(&mut self, now: Instant, on_air: OnAir) {
+    /// A choice landed at `now`, up or down, and left `on_air` on the
+    /// screen. It is down after it.
+    pub fn choice_landed(&mut self, now: Instant, choice: Choice, on_air: OnAir) {
         let was_up = self.is_up();
-        match self.style.choice_landed(now, was_up, on_air) {
-            AfterChoice::Stay if was_up => self.state = OsdState::After { since: now },
-            AfterChoice::Stay => {}
-            AfterChoice::Gone => self.state = OsdState::Down,
-        }
+        self.state = OsdState::Down;
+        self.style.choice_landed(now, was_up, choice, on_air);
     }
 
     /// The picture to draw this frame, or `None` for nothing on the glass.
@@ -289,15 +279,8 @@ impl Osd {
     }
 
     /// When the next frame is owed, asked at `now` ([`OsdStyle::frame_drawn`]).
-    /// Once the chassis draws nothing more after a choice it is down, and
-    /// one frame is owed at once to draw it gone.
     pub fn frame_drawn(&mut self, now: Instant, wall: chrono::NaiveDateTime) -> Option<Instant> {
-        let next = self.style.frame_drawn(now, wall, &self.state);
-        if next.is_none() && matches!(self.state, OsdState::After { .. }) {
-            self.state = OsdState::Down;
-            return Some(now);
-        }
-        next
+        self.style.frame_drawn(now, wall, &self.state)
     }
 
     /// Where the pager's view stands: the selection while up, the channel on
@@ -430,20 +413,16 @@ mod tests {
         assert_eq!(osd.selection(), Some((0, 3)));
     }
 
-    /// A choice made with the OSD down leaves it down; one made during the
-    /// multisync's stay leaves the stay as it was.
+    /// A choice takes the OSD down, and one made with it down raises
+    /// nothing.
     #[test]
-    fn a_choice_with_it_down_or_after_changes_nothing() {
+    fn a_choice_leaves_it_down() {
         let (set, _) = bank(13);
-        let at = Instant::now();
-        let mut down = multisync();
-        down.choice_landed(at, OnAir::of(&set));
-        assert_eq!(down.state(), OsdState::Down, "a choice made with it down raises nothing");
-
-        let mut osd = raised(&set);
-        osd.choice_landed(at, OnAir::of(&set));
-        assert_eq!(osd.state(), OsdState::After { since: at });
-        osd.choice_landed(at + std::time::Duration::from_secs(1), OnAir::of(&set));
-        assert_eq!(osd.state(), OsdState::After { since: at });
+        for choice in [Choice::Brought, Choice::Moved] {
+            for mut osd in [multisync(), raised(&set)] {
+                osd.choice_landed(Instant::now(), choice, OnAir::of(&set));
+                assert_eq!(osd.state(), OsdState::Down);
+            }
+        }
     }
 }
