@@ -136,16 +136,7 @@ impl TerminalSurface {
     /// not on the glass at all.
     fn grid_point(&self, position: PhysicalPosition<f64>, grid: TermSize) -> distortion::Point {
         let x = position.x - f64::from(self.bank_physical());
-        let mut point = correct_distortion(x, position.y, &self.distortion_params(grid));
-        point.x -= self.aside_shift();
-        point
-    }
-
-    /// How far right of the well's centre the grid stands, in physical
-    /// pixels, for the columns set aside at its left: half their width, as
-    /// the frame draws it.
-    pub(super) fn aside_shift(&self) -> f64 {
-        f64::from(self.well.aside_width() / 2)
+        correct_distortion(x, position.y, &self.distortion_params(grid))
     }
 
     /// A window pixel among the columns set aside: its column, in cells from
@@ -154,19 +145,20 @@ impl TerminalSurface {
     /// The same map the grid is read through, so a point on the bent glass
     /// is the cell drawn under it.
     pub(super) fn aside_point_at(&self, position: PhysicalPosition<f64>) -> Option<(f64, usize)> {
-        let aside = f64::from(self.well.aside_width());
-        if aside == 0.0 {
+        if self.well.aside_cols == 0 {
             return None;
         }
         let glass = self.well.term_size();
         let size = self.on_air_size().unwrap_or(glass);
         let point = self.grid_point(position, size);
+        let grid_left = self.well.grid_left(u32::from(size.pixel_size().0));
+        let x = point.x + f64::from(grid_left) - f64::from(self.well.aside_left());
         let (cell_w, cell_h) = (f64::from(size.cell_width), f64::from(size.cell_height));
         // The columns are centred on the glass by their own height, which a
         // grid shorter or taller than the glass does not share.
         let y = point.y + (glass.rows() as f64 - size.rows() as f64) * cell_h / 2.0;
         let row = (y / cell_h).floor();
-        (0.0..glass.rows() as f64).contains(&row).then(|| ((point.x + aside) / cell_w, row as usize))
+        (0.0..glass.rows() as f64).contains(&row).then(|| (x / cell_w, row as usize))
     }
 
     /// The cell of the columns set aside under a window pixel, as its column

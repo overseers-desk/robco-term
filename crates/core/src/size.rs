@@ -233,28 +233,43 @@ impl Well {
         )
     }
 
-    /// The width of the columns set aside, in physical pixels. The grid and
-    /// they are centred in the well together, so the grid stands half this
-    /// far right of the well's centre and they begin this far left of it.
+    /// The width of the columns set aside, in physical pixels.
     pub fn aside_width(&self) -> u32 {
         self.aside_cols as u32 * u32::from(self.physical_cell().0)
     }
 
+    /// Where the columns set aside begin, in physical pixels from the well's
+    /// left. They and the grid the well holds ([`Well::term_size`]) are
+    /// centred in it together, so this moves with the well and the cell and
+    /// not with how the two share the columns.
+    pub fn aside_left(&self) -> u32 {
+        let cols = (self.term_size().cols() + self.aside_cols) as u32;
+        self.width.saturating_sub(cols * u32::from(self.physical_cell().0)) / 2
+    }
+
     /// Where a grid `grid_width` physical pixels wide stands, from the
-    /// well's left: centred at a whole pixel, since half a pixel would put
-    /// every glyph between two of them, and at the edge where the grid is
-    /// the wider. The grid on the air may be another width than the one
-    /// the well holds, a tmux pane's following a while after.
+    /// well's left: centred in what the columns set aside leave it, at a
+    /// whole pixel, since half a pixel would put every glyph between two
+    /// of them, and never over those columns nor past the well's edge.
+    /// The grid on the air may be another width than the one the well
+    /// holds, a tmux pane's following a while after.
     ///
     /// The renderer draws the grid from here, and the pointer is read
     /// against the same pixel
     /// ([`crate::distortion::DistortionParams::grid_left`]).
     pub fn grid_left(&self, grid_width: u32) -> u32 {
-        self.width.saturating_sub(grid_width) / 2
+        let aside = self.aside_width();
+        let centred = (self.width + aside).saturating_sub(grid_width) / 2;
+        if aside == 0 {
+            centred
+        } else {
+            centred.max(self.aside_left() + aside)
+        }
     }
 
     /// Where a grid `grid_height` physical pixels tall stands, from the
-    /// well's top, on [`Well::grid_left`]'s terms.
+    /// well's top: centred at a whole pixel, and at the edge where the grid
+    /// is the taller.
     pub fn grid_top(&self, grid_height: u32) -> u32 {
         self.height.saturating_sub(grid_height) / 2
     }
@@ -496,6 +511,27 @@ mod tests {
         assert_eq!(aside.term_size().cols() + 16, plain.term_size().cols());
         assert_eq!(aside.term_size().rows(), plain.term_size().rows());
         assert_eq!(aside.aside_width(), 160);
+    }
+
+    #[test]
+    fn the_columns_set_aside_begin_where_they_did_however_many_they_are() {
+        // Odd leftovers of pixels, at a whole and a fractional density.
+        for scale in [1.0, 1.5] {
+            let mut well = Well::new(1447, 480, scale, CellSize::new(9.0, 20.0));
+            well.margin = 7.3;
+            let cell = u32::from(well.physical_cell().0);
+            let held = u32::from(well.term_size().pixel_size().0);
+            assert_eq!(well.grid_left(held), (1447 - held) / 2, "with none set aside a grid is centred");
+            let left = Well { aside_cols: 12, ..well }.aside_left();
+            for aside_cols in 12..40 {
+                let well = Well { aside_cols, ..well };
+                assert_eq!(well.aside_left(), left, "{aside_cols} at {scale}");
+                let held = u32::from(well.term_size().pixel_size().0);
+                assert_eq!(well.grid_left(held), left + well.aside_width(), "the grid begins where they end");
+                assert_eq!(well.grid_left(held + 6 * cell), left + well.aside_width(), "a wider one no further left");
+                assert_eq!(well.grid_left(held - 6 * cell), left + well.aside_width() + 3 * cell);
+            }
+        }
     }
 
     #[test]
