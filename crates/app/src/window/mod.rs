@@ -928,6 +928,120 @@ impl Glass {
             scale_factor,
         )
     }
+
+    /// Letter `cells` in the side grid, built the first time a chassis
+    /// letters on the glass here, and stand them in the columns `well` sets
+    /// aside for them, whatever width the grid on the air is and wherever
+    /// the scrollback's shift puts its rows.
+    fn letter_side(&mut self, gpu: &Gpu, cells: &term::CellGrid, well: &Well) {
+        let scheme = self.renderer.scheme().clone();
+        let side = self.side.get_or_insert_with(|| {
+            SideGrid::new(gpu, &self.applied, well.scale_factor(), cells, scheme)
+        });
+        side.renderer.set_scale(self.resolved.integer_scale);
+        side.show(gpu, cells);
+        let height = side.renderer.pixel_size().1;
+        side.renderer.set_origin(well.aside_left() as i32, well.grid_top(height) as i32, 0);
+    }
+
+    /// Record the side grid into the target, over what stands there or,
+    /// where `load` clears, alone.
+    fn draw_side(&self, gpu: &Gpu, frame: &mut crate::gpu::Frame, load: wgpu::LoadOp<wgpu::Color>) {
+        if let Some(side) = self.side.as_ref() {
+            side.renderer.draw(
+                &gpu.queue,
+                &mut frame.encoder,
+                &self.target.view,
+                self.target.width,
+                self.target.height,
+                load,
+            );
+        }
+    }
+
+    /// What the chain is given for the frame at `time`: the settings, the
+    /// geometry and the degauss transient, under the effects' clock.
+    fn chain_params(
+        &self,
+        scale_factor: f64,
+        time: crt::FrameTime,
+        degauss: crt::DegaussState,
+    ) -> Params {
+        let mut params = Params::build(&self.applied, &self.geometry(scale_factor), time, degauss);
+        // Every shader that reads `time` sees a value held for
+        // `effectsFrameSkip` frames and then jumped, not a continuous clock,
+        // so the effects run at 60/skip Hz -- 20 Hz at the shipped skip of 3
+        // -- and not once per frame drawn. `EFFECTS_BASE_FRAME` is the same
+        // 60 Hz assumption the redraw scheduler already makes, and its doc
+        // says what to do if a real display session disagrees.
+        //
+        // Only the `Time` uniform. `FrameTime::now` stays continuous, because
+        // the burn-in decay is measured in real seconds between real frames,
+        // and quantising that would fade the ghost in steps.
+        let step = EFFECTS_BASE_FRAME.as_secs_f32()
+            * self.applied.general.effects_frame_skip.max(1) as f32;
+        params.set("Time", (time.elapsed / step).floor() * step);
+        params
+    }
+
+    /// Record the chain's run for the frame at `time`: `params` to the
+    /// chain, and the target through it into the well's rectangle of the
+    /// swapchain image, `bank` pixels from its left. Returns the bank's
+    /// width and the well's size as the image holds them.
+    ///
+    /// The swapchain image is the authority on what may be drawn into it,
+    /// so the rectangles laid onto it are clipped to it here. They are
+    /// computed from the window's division into bank and well, and a
+    /// division that disagrees with the image by a pixel, left unclipped,
+    /// reaches wgpu as a validation error, which is a panic and takes the
+    /// process with it. Clipped, the disagreement costs a stripe of one
+    /// frame and a line in the log, said once per distinct disagreement,
+    /// and the terminal stays on the screen to be read.
+    fn run_chain(
+        &mut self,
+        gpu: &Gpu,
+        frame: &mut crate::gpu::Frame,
+        bank: u32,
+        params: &Params,
+        time: crt::FrameTime,
+        logged_clip: &mut Option<(u32, u32, u32, u32, u32)>,
+    ) -> (u32, (u32, u32)) {
+        self.chain.set_params(params);
+
+        let (target_width, target_height) = (self.target.width, self.target.height);
+        let (surface_width, surface_height) = gpu.size();
+        let bank = bank.min(surface_width);
+        let well = (
+            target_width.min(surface_width - bank),
+            target_height.min(surface_height),
+        );
+        if well != (target_width, target_height) {
+            let clip = (bank, target_width, target_height, surface_width, surface_height);
+            if *logged_clip != Some(clip) {
+                *logged_clip = Some(clip);
+                log::error!(
+                    "the well does not fit the window it is drawn in: \
+                     bank {bank} plus well {target_width}x{target_height} \
+                     against a {surface_width}x{surface_height} surface; \
+                     the frame is clipped to {}x{}",
+                    well.0,
+                    well.1,
+                );
+            }
+        }
+        if let Err(e) = self.chain.frame_at(
+            &self.target.texture,
+            &frame.view,
+            (bank, 0),
+            well,
+            gpu.format(),
+            &mut frame.encoder,
+            time,
+        ) {
+            log::error!("could not record a chain frame: {e}");
+        }
+        (bank, well)
+    }
 }
 
 /// A seed for one window's critters.
@@ -2078,47 +2192,16 @@ impl TerminalSurface {
                     // the chain with no session beside it, standing where it
                     // stands beside a full grid.
                     if let Some(cells) = side_cells.as_ref() {
-                        let scale_factor = self.well.scale_factor();
-                        let scheme = glass.renderer.scheme().clone();
-                        let side = glass.side.get_or_insert_with(|| {
-                            SideGrid::new(gpu, &glass.applied, scale_factor, cells, scheme)
-                        });
-                        side.renderer.set_scale(glass.resolved.integer_scale);
-                        side.show(gpu, cells);
-                        let side_height = side.renderer.pixel_size().1;
-                        side.renderer.set_origin(
-                            self.well.aside_left() as i32,
-                            self.well.grid_top(side_height) as i32,
-                            0,
-                        );
-                        side.renderer.draw(
-                            &gpu.queue,
-                            &mut frame.encoder,
-                            &glass.target.view,
-                            width,
-                            height,
-                            wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        );
+                        glass.letter_side(gpu, cells, &self.well);
+                        glass.draw_side(gpu, &mut frame, wgpu::LoadOp::Clear(wgpu::Color::BLACK));
                         let now = Instant::now();
                         let time = glass.pacing.tick(now);
-                        let params = Params::build(
-                            &glass.applied,
-                            &glass.geometry(scale_factor),
+                        let params = glass.chain_params(
+                            self.well.scale_factor(),
                             time,
                             self.degauss.sample(now),
                         );
-                        glass.chain.set_params(&params);
-                        if let Err(e) = glass.chain.frame_at(
-                            &glass.target.texture,
-                            &frame.view,
-                            (bank, 0),
-                            (width, height),
-                            gpu.format(),
-                            &mut frame.encoder,
-                            time,
-                        ) {
-                            log::error!("could not record a chain frame: {e}");
-                        }
+                        glass.run_chain(gpu, &mut frame, bank, &params, time, &mut self.logged_clip);
                     }
                     let osd_draw = osd.as_ref().and_then(|picture| {
                         let (osd_face, osd_cell) = osd_type?;
@@ -2219,22 +2302,8 @@ impl TerminalSurface {
                 glass.renderer.rows(),
             );
         }
-        // The cells a chassis letters beside the session stand in the
-        // columns the well sets aside for them, whatever width the grid on
-        // the air is and wherever the scrollback's shift puts its rows.
         if let Some(cells) = side_cells.as_ref() {
-            let scheme = glass.renderer.scheme().clone();
-            let side = glass
-                .side
-                .get_or_insert_with(|| SideGrid::new(gpu, &glass.applied, scale_factor, cells, scheme));
-            side.renderer.set_scale(glass.resolved.integer_scale);
-            side.show(gpu, cells);
-            let side_height = side.renderer.pixel_size().1;
-            side.renderer.set_origin(
-                self.well.aside_left() as i32,
-                self.well.grid_top(side_height) as i32,
-                0,
-            );
+            glass.letter_side(gpu, cells, &self.well);
         }
         // A position between two lines draws the picture that fraction of a
         // row up from there (`term::viewport`), in whole raster pixels.
@@ -2244,23 +2313,6 @@ impl TerminalSurface {
             self.well.grid_top(grid_height) as i32,
             shift as i32,
         );
-
-        let mut params =
-            Params::build(&glass.applied, &glass.geometry(scale_factor), time, degauss);
-        // Every shader that reads `time` sees a value held for
-        // `effectsFrameSkip` frames and then jumped, not a continuous clock,
-        // so the effects run at 60/skip Hz -- 20 Hz at the shipped skip of 3
-        // -- and not once per frame drawn. `EFFECTS_BASE_FRAME` is the same
-        // 60 Hz assumption the redraw scheduler already makes, and its doc
-        // says what to do if a real display session disagrees.
-        //
-        // Only the `Time` uniform. `FrameTime::now` stays continuous, because
-        // the burn-in decay is measured in real seconds between real frames,
-        // and quantising that would fade the ghost in steps.
-        let step = EFFECTS_BASE_FRAME.as_secs_f32()
-            * glass.applied.general.effects_frame_skip.max(1) as f32;
-        params.set("Time", (time.elapsed / step).floor() * step);
-        glass.chain.set_params(&params);
 
         // One encoder, three recordings: the grid into the offscreen target,
         // the chain from that target into the well's rectangle of the swapchain
@@ -2275,35 +2327,6 @@ impl TerminalSurface {
         // marks bracket its `if` rather than sitting inside it, so the query
         // set is always eight-for-eight written even with the chassis
         // hidden -- a hidden-column frame legitimately measures ~0 there.
-        // The swapchain image is the authority on what may be drawn into it,
-        // so the two rectangles laid onto it below are clipped to it here.
-        // They are computed from the window's division into bank and well,
-        // and a division that disagrees with the image by a pixel used to
-        // reach wgpu as a validation error, which is a panic and takes the
-        // process with it. Clipped, the same disagreement costs a stripe of
-        // one frame and a line in the log, and the terminal stays on the
-        // screen to be read.
-        let (surface_width, surface_height) = gpu.size();
-        let bank = bank.min(surface_width);
-        let well = (
-            target_width.min(surface_width - bank),
-            target_height.min(surface_height),
-        );
-        if well != (target_width, target_height) {
-            let clip = (bank, target_width, target_height, surface_width, surface_height);
-            if self.logged_clip != Some(clip) {
-                self.logged_clip = Some(clip);
-                log::error!(
-                    "the well does not fit the window it is drawn in: \
-                     bank {bank} plus well {target_width}x{target_height} \
-                     against a {surface_width}x{surface_height} surface; \
-                     the frame is clipped to {}x{}",
-                    well.0,
-                    well.1,
-                );
-            }
-        }
-
         frame.mark(Mark::FrameStart);
         frame.mark(Mark::GridStart);
         glass.renderer.draw(
@@ -2319,29 +2342,14 @@ impl TerminalSurface {
                 a: 1.0,
             }),
         );
-        if let Some(side) = glass.side.as_ref().filter(|_| side_cells.is_some()) {
-            side.renderer.draw(
-                &gpu.queue,
-                &mut frame.encoder,
-                &glass.target.view,
-                target_width,
-                target_height,
-                wgpu::LoadOp::Load,
-            );
+        if side_cells.is_some() {
+            glass.draw_side(gpu, &mut frame, wgpu::LoadOp::Load);
         }
         frame.mark(Mark::GridEnd);
         frame.mark(Mark::ChainStart);
-        if let Err(e) = glass.chain.frame_at(
-            &glass.target.texture,
-            &frame.view,
-            (bank, 0),
-            well,
-            gpu.format(),
-            &mut frame.encoder,
-            time,
-        ) {
-            log::error!("could not record a chain frame: {e}");
-        }
+        let params = glass.chain_params(scale_factor, time, degauss);
+        let (bank, well) =
+            glass.run_chain(gpu, &mut frame, bank, &params, time, &mut self.logged_clip);
         frame.mark(Mark::ChainEnd);
         // The casting is chrome, so it goes on afterwards rather than
         // through. It also has to: the chain's last pass cleared this whole
