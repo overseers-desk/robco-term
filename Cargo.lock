@@ -3561,7 +3561,7 @@ dependencies = [
 
 [[package]]
 name = "robco-app"
-version = "0.4.3"
+version = "0.5.0"
 dependencies = [
  "bytemuck",
  "cc",
@@ -3601,14 +3601,14 @@ dependencies = [
 
 [[package]]
 name = "robco-bitmap-font"
-version = "0.4.3"
+version = "0.5.0"
 dependencies = [
  "flate2",
 ]
 
 [[package]]
 name = "robco-chassis"
-version = "0.4.3"
+version = "0.5.0"
 dependencies = [
  "robco-config",
  "robco-core",
@@ -3618,7 +3618,7 @@ dependencies = [
 
 [[package]]
 name = "robco-config"
-version = "0.4.3"
+version = "0.5.0"
 dependencies = [
  "log",
  "notify",
@@ -3631,7 +3631,7 @@ dependencies = [
 
 [[package]]
 name = "robco-core"
-version = "0.4.3"
+version = "0.5.0"
 dependencies = [
  "bytemuck",
  "cosmic-text",
@@ -3653,14 +3653,14 @@ dependencies = [
 
 [[package]]
 name = "robco-critters"
-version = "0.4.3"
+version = "0.5.0"
 dependencies = [
  "chrono",
 ]
 
 [[package]]
 name = "robco-crt-render"
-version = "0.4.3"
+version = "0.5.0"
 dependencies = [
  "librashader",
  "robco-chassis",
@@ -3674,7 +3674,7 @@ dependencies = [
 
 [[package]]
 name = "robco-gpu"
-version = "0.4.3"
+version = "0.5.0"
 dependencies = [
  "pollster",
  "wgpu",
@@ -3682,14 +3682,14 @@ dependencies = [
 
 [[package]]
 name = "robco-shader-oracle"
-version = "0.4.3"
+version = "0.5.0"
 dependencies = [
  "robco-chassis",
 ]
 
 [[package]]
 name = "robco-ssh-link"
-version = "0.4.3"
+version = "0.5.0"
 dependencies = [
  "rand",
  "robco-ssh-link",
@@ -3701,7 +3701,7 @@ dependencies = [
 
 [[package]]
 name = "robco-tmux-cc"
-version = "0.4.3"
+version = "0.5.0"
 dependencies = [
  "rio-vt",
 ]
@@ -5658,7 +5658,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.4.3"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "clap",

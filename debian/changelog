@@ -1,3 +1,55 @@
+robco-term (0.5.0) unstable; urgency=medium
+
+  * Three OSD chassis draw nothing around the tube and show the channels
+    over the glass when Ctrl+Shift+B is pressed: multisync, the on-screen
+    menu of a 90s NEC monitor; trinitron, the programme table of a 90s
+    Sony TV; and ceefax, a BBC Teletext index page of the 80s. While the
+    list is up the arrows, the page keys, Enter and Esc work it, and a
+    typed number tunes to that channel as a TV remote does. A channel
+    chosen shows its number in a corner under the trinitron and the
+    ceefax; under the multisync, one chosen with the menu down shows a
+    small plate with its number and title.
+  * The chassis is chosen by `[chassis] name`, as the screen is by
+    `[screen] name`, and the settings window's Chassis row describes
+    each one. A file still carrying `[chassis] shell`, `chassis.shown`
+    or `general.chassis_shown` is told where the choice lives.
+  * A frame takes columns and rows off the grid and leaves the picture
+    its size, so a pixel font is drawn at its own pixel size in every
+    chassis. A window inside a chassis holds a few cells fewer than it
+    did, and its least size is a little larger.
+  * A click lands on the character drawn under it at every curvature,
+    and an input method's candidate window lands on the caret.
+  * Your own screen files, in a screens/ folder beside config.toml, are
+    chosen by `[screen] name` and --profile as the built-in ones are,
+    are picked up without a restart, and are offered in the settings
+    window under My screens.
+  * The settings window shows a picture of what each built-in screen
+    emulates or was inspired by.
+  * The RobCo Term screen is set in Fixedsys Smooth, a bundled outline
+    face that scales to any size. Fixedsys Excelsior is no longer
+    bundled.
+  * Gohu comes at 11 and 14 px with its bold, built from the BDF files
+    its author publishes.
+  * The machine's own BDF, PCF and OTB bitmap fonts are offered under
+    System, and a font installed while the terminal runs is found when
+    the config names it.
+  * Each list of the settings window's Font row has a tear-off menu of
+    its own, and the row opens on the list holding the face in use.
+  * Ocean Drive sets its rows further apart.
+  * Shift+right-click opens Settings even while a program is tracking
+    the mouse, and so does a keyboard shortcut: Ctrl+Shift+, on Linux
+    and Windows, Cmd+, on macOS.
+  * With the bank folded, Alt+digit names the channel of that number
+    itself. A window's least size follows its own bank, so folding the
+    bank in one window moves no other window's, and the size badge
+    counts the columns and rows the session is given.
+  * Ctrl+PageUp and Ctrl+PageDown count as choosing a channel, so an
+    OSD chassis marks the one they bring as it does for Alt+digit.
+  * Phosphor trails fade after output or scrolling in a window that
+    does not have the focus.
+
+ -- Weiwu Zhang <a@colourful.land>  Thu, 24 Dec 2026 01:04:22 +1000
+
 robco-term (0.4.3) unstable; urgency=medium
 
   * Chiba City is set in Terminess, drawn from its outline, and Ocean
