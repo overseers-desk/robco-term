@@ -537,20 +537,13 @@ struct Glass {
 /// beside it, so it bends and glows with the tube, and no part of the
 /// session.
 ///
-/// The grid and they are centred in the target together ([`grid_left`]).
+/// They stand where the well sets their columns aside ([`Well::aside_left`]).
 struct SideGrid {
     font: FontContext,
     renderer: GridRenderer,
     /// The cells as last given to the renderer, so a frame that changes
     /// none uploads none.
     shown: Vec<term::Cell>,
-}
-
-/// Where the grid's left edge stands in a target `target_width` wide,
-/// centred with `side_width` of side grid at its left: half that width
-/// right of where it stands alone, the side grid its whole width left of it.
-fn grid_left(target_width: u32, grid_width: i32, side_width: i32) -> i32 {
-    (target_width as i32 - grid_width).max(0) / 2 + side_width / 2
 }
 
 impl SideGrid {
@@ -565,8 +558,8 @@ impl SideGrid {
         SideGrid { font, renderer, shown: Vec::new() }
     }
 
-    /// Show `cells`, and answer the grid's width in physical pixels.
-    fn show(&mut self, gpu: &Gpu, cells: &term::CellGrid) -> u32 {
+    /// Show `cells`.
+    fn show(&mut self, gpu: &Gpu, cells: &term::CellGrid) {
         self.renderer.resize(&gpu.device, &gpu.queue, cells.cols, cells.rows);
         if self.shown != cells.cells {
             for row in 0..cells.rows {
@@ -575,7 +568,6 @@ impl SideGrid {
             self.renderer.set_grid(&gpu.queue, cells, None);
             self.shown.clone_from(&cells.cells);
         }
-        self.renderer.pixel_size().0
     }
 }
 
@@ -1509,7 +1501,7 @@ impl TerminalSurface {
         // is drawn shifted up by the position's fraction of a row, and so
         // is the caret.
         let params = self.distortion_params(size);
-        let x = col as f64 * cell_w + self.aside_shift();
+        let x = col as f64 * cell_w;
         let y = row as f64 * cell_h - f64::from(self.shift_physical());
         let top_left = distortion::forward_distort(x, y, &params);
         let bottom_right = distortion::forward_distort(x + cell_w, y + cell_h, &params);
@@ -2092,13 +2084,11 @@ impl TerminalSurface {
                             SideGrid::new(gpu, &glass.applied, scale_factor, cells, scheme)
                         });
                         side.renderer.set_scale(glass.resolved.integer_scale);
-                        let side_width = side.show(gpu, cells) as i32;
-                        let side_height = side.renderer.pixel_size().1 as i32;
-                        let grid_width = i32::from(self.well.term_size().pixel_size().0);
-                        let grid_x = grid_left(width, grid_width, side_width);
+                        side.show(gpu, cells);
+                        let side_height = side.renderer.pixel_size().1;
                         side.renderer.set_origin(
-                            grid_x - side_width,
-                            (height as i32 - side_height).max(0) / 2,
+                            self.well.aside_left() as i32,
+                            self.well.grid_top(side_height) as i32,
                             0,
                         );
                         side.renderer.draw(
@@ -2229,38 +2219,31 @@ impl TerminalSurface {
                 glass.renderer.rows(),
             );
         }
-        // The cells a chassis letters beside the session stand at the
-        // grid's left, and the two are centred together: the grid half
-        // their width right of the centre, and they their whole width left
-        // of it, where the scrollback's shift does not reach them.
-        let side_width = match side_cells.as_ref() {
-            Some(cells) => {
-                let scheme = glass.renderer.scheme().clone();
-                let side = glass
-                    .side
-                    .get_or_insert_with(|| SideGrid::new(gpu, &glass.applied, scale_factor, cells, scheme));
-                side.renderer.set_scale(glass.resolved.integer_scale);
-                side.show(gpu, cells) as i32
-            }
-            None => 0,
-        };
-        let grid_x = grid_left(target_width, grid_width as i32, side_width);
+        // The cells a chassis letters beside the session stand in the
+        // columns the well sets aside for them, whatever width the grid on
+        // the air is and wherever the scrollback's shift puts its rows.
+        if let Some(cells) = side_cells.as_ref() {
+            let scheme = glass.renderer.scheme().clone();
+            let side = glass
+                .side
+                .get_or_insert_with(|| SideGrid::new(gpu, &glass.applied, scale_factor, cells, scheme));
+            side.renderer.set_scale(glass.resolved.integer_scale);
+            side.show(gpu, cells);
+            let side_height = side.renderer.pixel_size().1;
+            side.renderer.set_origin(
+                self.well.aside_left() as i32,
+                self.well.grid_top(side_height) as i32,
+                0,
+            );
+        }
         // A position between two lines draws the picture that fraction of a
         // row up from there (`term::viewport`), in whole raster pixels.
         let shift = (on_air.scroll.shift() * glass.renderer.atlas().cell.height as f32).round();
         glass.renderer.set_origin(
-            grid_x,
+            self.well.grid_left(grid_width) as i32,
             self.well.grid_top(grid_height) as i32,
             shift as i32,
         );
-        if let Some(side) = glass.side.as_mut().filter(|_| side_width > 0) {
-            let side_height = side.renderer.pixel_size().1 as i32;
-            side.renderer.set_origin(
-                grid_x - side_width,
-                (target_height as i32 - side_height).max(0) / 2,
-                0,
-            );
-        }
 
         let mut params =
             Params::build(&glass.applied, &glass.geometry(scale_factor), time, degauss);
@@ -2336,7 +2319,7 @@ impl TerminalSurface {
                 a: 1.0,
             }),
         );
-        if let Some(side) = glass.side.as_ref().filter(|_| side_width > 0) {
+        if let Some(side) = glass.side.as_ref().filter(|_| side_cells.is_some()) {
             side.renderer.draw(
                 &gpu.queue,
                 &mut frame.encoder,

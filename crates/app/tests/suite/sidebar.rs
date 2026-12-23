@@ -13,6 +13,7 @@ use app::window::TerminalSurface;
 use app::window_host::Surface;
 use chassis::Chassis;
 use config::{ChassisName, Config};
+use term::rio_vt::crosswords::grid::Dimensions;
 use term::{CellSize, SessionConfig, Well};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{MouseButton, MouseScrollDelta};
@@ -295,6 +296,40 @@ fn dragging_the_rule_moves_the_sessions_edge_with_it() {
     surface.mouse_released(MouseButton::Left, left, none());
     surface.cursor_moved(right, none());
     assert_eq!(columns(&surface), before + 2, "let go, the rule follows no pointer");
+}
+
+/// tmux gives its pane the new size a while after the rule has moved, and
+/// the pane's grid stands at the old one until then. The list is placed by
+/// the glass and not by that grid, so the column under a pointer held still
+/// is the same column, and the rule stays where the hand put it.
+#[test]
+fn a_drag_over_a_tmux_pane_holds_the_rule_under_the_pointer() {
+    if !crate::tmux_flow::have_tmux() {
+        return;
+    }
+    std::env::remove_var("TMUX");
+    let server = crate::tmux_flow::Server::start();
+    let mut surface = under(&crate::tmux_flow::shell(), config_of(ChassisName::Sidebar), TALL);
+    crate::tmux_flow::attach(&mut surface, &server);
+    let pane = |s: &TerminalSurface| {
+        let row = s.channels().current().filter(|row| row.tmux.is_some());
+        row.map(|row| row.session.term().grid.columns() as u32)
+    };
+    crate::tmux_flow::pump_until(&mut surface, "a pane at the glass's size on the air", |s| {
+        pane(s) == Some(columns(s))
+    });
+
+    let (edge, before) = (stock_columns(), columns(&surface));
+    let (rule, right) = (aside_at(&surface, edge - 1, 5), aside_at(&surface, edge + 5, 5));
+    surface.mouse_pressed(MouseButton::Left, rule, none());
+    for _ in 0..4 {
+        surface.cursor_moved(right, none());
+        assert_eq!(pane(&surface), Some(before), "tmux has not answered yet");
+        assert_eq!(columns(&surface), before - 6, "the rule left the pointer");
+    }
+    surface.mouse_released(MouseButton::Left, right, none());
+    crate::tmux_flow::pump_until(&mut surface, "tmux to size the pane", |s| pane(s) == Some(columns(s)));
+    assert_eq!(columns(&surface), before - 6);
 }
 
 /// A press the sidebar took comes up as the sidebar's wherever the pointer
