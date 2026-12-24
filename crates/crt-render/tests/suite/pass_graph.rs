@@ -691,10 +691,28 @@ fn themed_reflections_light_the_glass_and_leave_no_phosphor_ghost() {
     assert!(red[0] > red[2] && blue[2] > blue[0], "{red:?} {blue:?}");
     assert_eq!(dark.pixels, draw(0.0, 0.0).pixels);
 
+    // On the square, flat test screen these patches lie inside the upper
+    // halves of the eyepieces. The lamp crosses the left one first.
+    let lens = |im: &gpu::Image, x: u32| {
+        let mut peak = 0;
+        for y in 51..56 {
+            for col in x - 4..=x + 4 {
+                peak = peak.max(im.pixel(col, y)[0]);
+            }
+        }
+        peak
+    };
     for turn in [0.0, 3.0, 6.0] {
         let away = pane(&draw(3.0, turn + 0.2));
         let facing = pane(&draw(3.0, turn + 1.5));
         assert!(facing[0] > 3 * away[0] && facing[0] > facing[1]);
+        let early = draw(3.0, turn + 1.31);
+        let late = draw(3.0, turn + 1.41);
+        let gone = draw(3.0, turn + 1.85);
+        for (x, on, off) in [(38, &early, &late), (64, &late, &early)] {
+            assert!(lens(on, x) > 140 && lens(on, x) > lens(off, x));
+            assert!(lens(&gone, x) < 40);
+        }
     }
     assert_eq!(dark.pixels, draw(0.0, 0.0).pixels);
 }

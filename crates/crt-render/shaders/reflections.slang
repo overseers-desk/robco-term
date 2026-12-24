@@ -68,6 +68,23 @@ vec3 patrol(vec2 room, float light, float t, float edge, float frameAlpha) {
     return envelope * onGlass(glass, spill, frameAlpha);
 }
 
+// The two convex eyepieces catch the same lamp a little apart. Work in
+// lens radii on the room map, before the glass crops or bends the view.
+float maskGlint(vec2 room, float phase) {
+    float rightLens = step(0.448, room.x);
+    vec2 centre = vec2(mix(0.396, 0.499, rightLens), 0.448);
+    vec2 lens = (room - centre) / vec2(0.035, 0.064);
+    float aperture = 1.0 - smoothstep(0.78, 1.0, dot(lens, lens));
+    float turn = phase + mix(0.39, 0.19, rightLens);
+    float facing = pow(max(0.0, cos(turn)), 22.0);
+    // A small hot arc slides along the upper glass and trails a soft wash.
+    float x = 0.24 + 1.45 * sin(turn);
+    vec2 arc = vec2(lens.x - x, lens.y + 0.46 - 0.39 * lens.x * lens.x);
+    vec2 core = arc * vec2(3.9, 8.5);
+    float shine = 0.82 * exp(-dot(core, core)) + 0.19 * exp(-4.3 * dot(arc, arc));
+    return aperture * facing * shine;
+}
+
 // Three revolutions of a warning lamp. Reflections travel across the wet
 // floor and the curved pipes before the lamp looks through the open door.
 vec3 breach(vec2 room, float light, float t, float edge, float frameAlpha) {
@@ -90,6 +107,7 @@ vec3 breach(vec2 room, float light, float t, float edge, float frameAlpha) {
                 + specular * beam * beam * 0.28 + scatter;
     vec3 amber = vec3(1.0, 0.43, 0.065);
     vec3 glass = amber * level + vec3(0.22, 0.34, 0.22) * direct * glare * light;
+    glass += vec3(1.0, 0.68, 0.26) * maskGlint(room, phase);
     vec3 spill = amber * (0.02 + 0.10 * beam + 0.055 * direct);
     float relay = smoothstep(0.0, 0.32, t) * (1.0 - smoothstep(8.86, 9.0, t));
     return relay * onGlass(glass, spill, frameAlpha);
