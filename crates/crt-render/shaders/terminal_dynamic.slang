@@ -328,10 +328,12 @@ void main() {
     finalColor *= global.DegaussBrightness;
 
     if (global.ReflectionRoom > 0.0) {
-        vec4 reflected = reflection(uv, kick, frameColor.a);
-        // The entire picture sits behind the faceplate. Attenuate its
-        // transmission, then add the room's light equally across all pixels.
-        finalColor = finalColor * (1.0 - 0.32 * reflected.a) + reflected.rgb;
+        vec3 reflected = reflection(uv, kick, frameColor.a);
+        // Only light reaching this spot on the glass can veil the picture.
+        // One strength for all channels lets coloured light tint bright type.
+        float peak = max(reflected.r, max(reflected.g, reflected.b));
+        float veil = 0.8 * clamp(peak, 0.0, 1.0);
+        finalColor = finalColor * (1.0 - veil) + reflected;
     }
 
     // Window opacity: `windowOpacity * 0.3 + 0.7`, applied on the finished

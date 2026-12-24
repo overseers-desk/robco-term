@@ -151,9 +151,7 @@ vec2 deskMotion(float id, float t) {
     return vec2(0.0);
 }
 
-// RGB is returned light. The fourth component controls how much of the
-// underlying picture is obscured, including the operator's silhouette.
-vec4 storm(vec2 p, float light, float t, float frame) {
+vec3 storm(vec2 p, float light, float t, float frame) {
     float near = pulse(t, 0.77, 0.15, 2.25);
     float far = pulse(t, 4.07, 0.22, 1.68);
     float flash = near + 0.73 * far;
@@ -167,10 +165,10 @@ vec4 storm(vec2 p, float light, float t, float frame) {
     vec3 wash = vec3(0.095, 0.19, 0.32) + flash * skyLight * (0.70 + 0.44 * sky);
     vec3 glass = wash * (light * (1.0 + wet * 0.4) + sky * flash * 0.15);
     float fade = shutter(t, 0.73, 4.9, 8.0);
-    return fade * vec4(onGlass(glass, wash * (0.045 + sky * 0.16), frame), 0.56 + 0.41 * flash);
+    return fade * onGlass(glass, wash * (0.045 + sky * 0.16), frame);
 }
 
-vec4 express(vec2 p, float light, float t, float frame) {
+vec3 express(vec2 p, float light, float t, float frame) {
     // The railway climbs to the right. Each group of windows goes dark
     // at the coupling, while their diffuse bounce travels along the wall.
     float y = p.y + 0.19 * p.x;
@@ -183,10 +181,10 @@ vec4 express(vec2 p, float light, float t, float frame) {
     float train = shutter(t, 2.2, 6.5, 8.5);
     vec3 lamps = vec3(1.0, 0.70, 0.36) * wash * train;
     vec3 glass = vec3(0.115, 0.21, 0.34) * light + lamps * (light + 0.26 * row * window * smoothstep(0.05, 0.27, light));
-    return shutter(t, 1.3, 7.1, 9.0) * vec4(onGlass(glass, lamps * 0.13, frame), 0.52 + 0.35 * wash);
+    return shutter(t, 1.3, 7.1, 9.0) * onGlass(glass, lamps * 0.13, frame);
 }
 
-vec4 tremor(vec2 p, float light, float t, float frame) {
+vec3 tremor(vec2 p, float light, float t, float frame) {
     float surge = pulse(t, 0.4, 2.0, 0.37) + 0.61 * pulse(t, 4.2, 0.82, 0.66);
     vec2 vent = (p - vec2(0.855, 0.38)) * vec2(5.2, 9.0);
     float glow = spot(vent / (0.65 + surge));
@@ -196,10 +194,10 @@ vec4 tremor(vec2 p, float light, float t, float frame) {
     float ash = dust * shutter(t - 2.8, 0.75, 2.4, 5.2);
     vec3 wash = lava * (0.20 + 0.57 * surge);
     vec3 glass = wash * (light + 0.32 * glow + 0.42 * ash) + vec3(0.35, 0.16, 0.06) * plume * surge;
-    return shutter(t, 1.7, 6.1, 10.0) * vec4(onGlass(glass, wash * (0.035 + glow * 0.13), frame), 0.52 + 0.46 * surge);
+    return shutter(t, 1.7, 6.1, 10.0) * onGlass(glass, wash * (0.035 + glow * 0.13), frame);
 }
 
-vec4 searchlight(vec2 p, float light, float t, float frame) {
+vec3 searchlight(vec2 p, float light, float t, float frame) {
     // A follow spot slews in from the right, stalls, then overshoots.
     float aim = 1.24 - 0.81 * smoothstep(0.0, 3.6, t) - 0.72 * smoothstep(4.1, 7.9, t);
     aim += 0.038 * sin(2.9 * t);
@@ -211,10 +209,10 @@ vec4 searchlight(vec2 p, float light, float t, float frame) {
     vec3 lamp = vec3(0.85, 0.93, 1.0);
     vec3 glass = lamp * ((0.18 + 0.33 * haze + 0.79 * beam * blinds) * light
                       + beam * (0.065 + 0.35 * dust) * blinds);
-    return shutter(t, 1.4, 6.3, 8.0) * vec4(onGlass(glass, lamp * (0.033 * haze + 0.19 * beam), frame), 0.46 + 0.50 * haze);
+    return shutter(t, 1.4, 6.3, 8.0) * onGlass(glass, lamp * (0.033 * haze + 0.19 * beam), frame);
 }
 
-vec4 tram(vec2 p, float light, float t, float frame) {
+vec3 tram(vec2 p, float light, float t, float frame) {
     // One short car crosses the sun. Its pillars cast slanting shadows
     // through the shutters that lengthen towards the floor.
     float x = p.x + 0.28 * (p.y - 0.5);
@@ -225,10 +223,10 @@ vec4 tram(vec2 p, float light, float t, float frame) {
     vec3 sun = vec3(0.75, 0.54, 0.29) * (1.0 - shadow);
     vec3 daylight = vec3(0.09, 0.19, 0.33) + sun;
     vec3 glass = daylight * light + sun * 0.12 * smoothstep(0.61, 0.89, p.x);
-    return shutter(t, 1.3, 5.85, 8.0) * vec4(onGlass(glass, sun * 0.17, frame), 0.54 + 0.52 * shadow);
+    return shutter(t, 1.3, 5.85, 8.0) * onGlass(glass, sun * 0.17, frame);
 }
 
-vec4 reentry(vec2 p, float light, float t, float frame) {
+vec3 reentry(vec2 p, float light, float t, float frame) {
     // A descending track clipped by the observation port. The plasma
     // trail stays on the path after the head disappears over the ridge.
     float x = 1.07 - 0.137 * t;
@@ -247,11 +245,10 @@ vec4 reentry(vec2 p, float light, float t, float frame) {
     float dust = motes(p * vec2(1.78, 1.0), t, max(0.0, t - 6.3), 1.15);
     vec3 glass = wash * (light + 0.30 * sky + dust * 0.47 * smoothstep(6.3, 6.9, t))
                + vec3(1.0, 0.91, 0.72) * streak;
-    return shutter(t, 0.92, 6.65, 10.0) * vec4(onGlass(glass, wash * (0.06 + sky * 0.15), frame),
-                                               0.51 + 0.42 * (blaze + landing));
+    return shutter(t, 0.92, 6.65, 10.0) * onGlass(glass, wash * (0.06 + sky * 0.15), frame);
 }
 
-vec4 darkroom(vec2 p, float light, float t, float frame) {
+vec3 darkroom(vec2 p, float light, float t, float frame) {
     float flash = pulse(t, 1.32, 0.10, 3.25);
     float after = pulse(t, 1.39, 0.20, 0.91);
     float lamp = spot((p - vec2(0.94, 0.12)) * vec2(6.2, 4.0));
@@ -259,10 +256,10 @@ vec4 darkroom(vec2 p, float light, float t, float frame) {
     vec3 safe = vec3(0.59, 0.048, 0.018) * (1.0 - 0.78 * after);
     vec3 xenon = vec3(0.76, 0.87, 1.0) * flash + vec3(0.28, 0.15, 0.24) * after;
     vec3 glass = safe * (light + 0.16 * lamp) + xenon * (light + 0.31 * silver + 0.10 * p.x);
-    return shutter(t, 0.94, 3.52, 6.0) * vec4(onGlass(glass, (safe + xenon) * 0.12, frame), 0.66 + 0.34 * flash);
+    return shutter(t, 0.94, 3.52, 6.0) * onGlass(glass, (safe + xenon) * 0.12, frame);
 }
 
-vec4 aurora(vec2 p, float light, float t, float frame) {
+vec3 aurora(vec2 p, float light, float t, float frame) {
     // Broad folds travel east and finer rays drift back through them.
     // The snow and instruments receive a much slower sky average.
     float phase = 9.0 * p.x - t * 1.35;
@@ -277,8 +274,7 @@ vec4 aurora(vec2 p, float light, float t, float frame) {
                       smoothstep(0.01, 0.17, altitude));
     vec3 wash = vec3(0.11, 0.27, 0.38) + vec3(0.02, 0.26, 0.12) * swell;
     vec3 glass = (wash + colour * curtain * 1.38) * light;
-    return shutter(t, 2.5, 6.7, 10.0) * vec4(onGlass(glass, wash * 0.12 + colour * curtain * 0.08, frame),
-                                               0.67 + 0.21 * swell);
+    return shutter(t, 2.5, 6.7, 10.0) * onGlass(glass, wash * 0.12 + colour * curtain * 0.08, frame);
 }
 
 // Four tiles with three monochrome exposures each. Clamp each ray to
@@ -290,7 +286,7 @@ vec3 roomMaps(vec2 p, float id) {
     return texture(ReflectionRooms, (offset + clamp(p, inset, 1.0 - inset)) * 0.5).rgb;
 }
 
-vec4 reflection(vec2 uv, vec2 kick, float frameAlpha) {
+vec3 reflection(vec2 uv, vec2 kick, float frameAlpha) {
     // Reflected rays turn twice as far as the glass normal.
     float aspect = params_push.OriginalSize.x / params_push.OriginalSize.y;
     vec2 scale = vec2(aspect * 0.5625, 1.0);
@@ -301,9 +297,9 @@ vec4 reflection(vec2 uv, vec2 kick, float frameAlpha) {
     vec3 maps = mix(roomMaps(room, id), roomMaps(room + (uv - 0.5) * 0.024, id), 0.14);
     float edge = 1.0 - smoothstep(0.34, 0.70, length(uv - 0.5));
     float t = global.ReflectionSeconds;
-    if (id == 1.0) return vec4(mojave(room, maps.r, t, edge, frameAlpha), shutter(t, 0.14, 3.0, 10.0));
-    if (id == 2.0) return vec4(patrol(room, maps.g, t, edge, frameAlpha), shutter(t, 1.25, 5.5, 7.0));
-    if (id == 3.0) return vec4(breach(room, maps.b, t, edge, frameAlpha), shutter(t, 0.32, 8.86, 9.0));
+    if (id == 1.0) return mojave(room, maps.r, t, edge, frameAlpha);
+    if (id == 2.0) return patrol(room, maps.g, t, edge, frameAlpha);
+    if (id == 3.0) return breach(room, maps.b, t, edge, frameAlpha);
     if (id == 4.0) return storm(room, maps.r, t, frameAlpha);
     if (id == 5.0) return express(room, maps.g, t, frameAlpha);
     if (id == 6.0) return tremor(room, maps.b, t, frameAlpha);
