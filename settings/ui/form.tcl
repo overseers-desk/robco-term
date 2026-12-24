@@ -147,13 +147,14 @@ namespace eval ::rcsettings::ui::form {
                     critters.enabled bool  "Let them visit" {}
                     critters.timing  enum  "Timing"         {}
                     critters.minutes scale "Minutes"        {1.0 120.0}
+                    _ note "All checked items take turns on any screen." {}
+                    _ note "Ctrl+Shift+R previews the next one." {}
                 }
                 {Reflections} {
                     critters.new_vegas_flash bool "Distant Atomic Flash" {}
                     critters.chiba_patrol bool "Patrol Lights Below" {}
                     critters.robco_breach bool "Containment Breach" {}
-                    _ note "Checked reflections take turns in place of figures." {}
-                    _ note "Ctrl+Shift+R previews the next reflection. Includes bright flashes." {}
+                    _ note "Reflections may include bright flashes." {}
                 }
             }
             {

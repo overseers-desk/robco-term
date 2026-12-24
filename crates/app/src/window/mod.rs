@@ -2344,7 +2344,7 @@ impl TerminalSurface {
             self.critters.withdraw();
         } else {
             if preview {
-                self.critters.preview(now);
+                self.critters.preview(now, rows);
             }
             self.critters.tick(now, cols, rows);
         }

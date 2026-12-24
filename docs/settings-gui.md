@@ -54,10 +54,10 @@ diff-against-defaults rule the other tabs follow, while the host is written
 whatever it holds, a row having no name without one. Grapheme clustering sits below it,
 under the same heading for the same reason.
 
-In **Critters**, turn on **Let them visit** and check the reflections you
-want. They take turns on any screen and chassis. Press **Ctrl+Shift+R** in
-the terminal to preview them. Clear all three to bring back the walking
-figures. The default interval is 15 minutes. Choose **Random** to vary the
+In **Critters**, turn on **Let them visit** and check any combination of
+reflections and walking figures. All checked items take turns on any
+screen and chassis. Press **Ctrl+Shift+R** in the terminal to preview them.
+The default interval is 15 minutes. Choose **Random** to vary the
 arrival time within each interval. See [critters](config.md#critters).
 
 The **Serial line** tab puts the terminal on a slow line: a switch, and the rate

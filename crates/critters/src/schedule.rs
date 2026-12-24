@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 
 use chrono::Timelike;
 
-use crate::art::{Art, Crossing, ART};
+use crate::art::{Crossing, ART};
 use crate::rng;
 
 /// How late an interval may be joined and still bring a critter. Frames
@@ -86,8 +86,8 @@ pub struct Critters {
     /// interval brings no more: it was joined late, or its critter has
     /// already crossed.
     due: Option<Duration>,
-    /// Checked reflections replace the walking cast. Previewing a room
-    /// leaves the next scheduled room and the clock alone.
+    /// One rotation in Settings order, checked rooms then checked figures.
+    /// Previews and scheduled visits have independent positions.
     reflections: Vec<Reflection>,
     next_visit: usize,
     next_preview: usize,
@@ -137,7 +137,10 @@ impl Critters {
         self.enabled = enabled;
         self.every = every;
         self.jitter = jitter;
-        self.allowed = allowed;
+        if self.allowed != allowed {
+            self.allowed = allowed;
+            self.reset_rotation();
+        }
     }
 
     /// Reapplied every frame. Keep the current visit and both positions
@@ -146,20 +149,37 @@ impl Critters {
         if self.reflections.iter().copied().ne(rooms.clone()) {
             self.reflections.clear();
             self.reflections.extend(rooms);
-            self.next_visit = 0;
-            self.next_preview = 0;
-            self.active = None;
+            self.reset_rotation();
         }
     }
 
-    /// Show one checked reflection now, replacing any visit in progress.
-    pub fn preview(&mut self, now: Instant) {
-        if self.enabled {
-            if let Some(&scene) = self.reflections.get(self.next_preview) {
-                self.next_preview = (self.next_preview + 1) % self.reflections.len();
-                self.active = Some((Visit::Reflection(scene), now));
-            }
+    fn reset_rotation(&mut self) {
+        self.next_visit = 0;
+        self.next_preview = 0;
+        self.active = None;
+    }
+
+    /// Show the next checked item now, replacing any visit in progress.
+    pub fn preview(&mut self, now: Instant, rows: usize) {
+        if self.enabled && rows > 0 {
+            self.start(now, rows, true);
         }
+    }
+
+    fn start(&mut self, now: Instant, rows: usize, preview: bool) {
+        let count = self.reflections.len() + self.allowed.iter().filter(|&&on| on).count();
+        if count == 0 {
+            return;
+        }
+        let next = if preview { &mut self.next_preview } else { &mut self.next_visit };
+        let index = *next;
+        *next = (index + 1) % count;
+        let visit = if let Some(&room) = self.reflections.get(index) {
+            Some(Visit::Reflection(room))
+        } else {
+            self.cast(index - self.reflections.len(), rows).map(Visit::Walk)
+        };
+        self.active = visit.map(|visit| (visit, now));
     }
 
     /// The CRT samples this on its own effects clock. No cells are involved.
@@ -230,12 +250,7 @@ impl Critters {
             self.due = (into < JOINED).then(|| self.offset());
         }
         if self.due.is_some_and(|due| into >= due) {
-            self.active = if let Some(&scene) = self.reflections.get(self.next_visit) {
-                self.next_visit = (self.next_visit + 1) % self.reflections.len();
-                Some((Visit::Reflection(scene), now))
-            } else {
-                self.cast(rows).map(|c| (Visit::Walk(c), now))
-            };
+            self.start(now, rows, false);
             self.due = None;
         }
     }
@@ -252,19 +267,13 @@ impl Critters {
         ))
     }
 
-    /// Choose a piece, a facing and a row. Uniform over the pieces still
-    /// switched on, so retiring the locomotive makes the others likelier
-    /// rather than leaving a hole.
-    fn cast(&mut self, rows: usize) -> Option<Crossing> {
-        let on: Vec<&'static Art> = ART
+    /// The rotation picks the figure. Its facing and row still vary.
+    fn cast(&mut self, index: usize, rows: usize) -> Option<Crossing> {
+        let art = ART
             .iter()
             .zip(self.allowed)
             .filter_map(|(art, on)| on.then_some(art))
-            .collect();
-        if on.is_empty() {
-            return None;
-        }
-        let art = on[rng::below(&mut self.rng, on.len() as u64) as usize];
+            .nth(index)?;
         let facing_left = match (art.goes_left(), art.goes_right()) {
             (true, true) => rng::below(&mut self.rng, 2) == 1,
             (true, false) => true,
@@ -331,13 +340,14 @@ mod tests {
     fn preview_cycles_without_changing_the_scheduled_rotation() {
         let now = Instant::now();
         let mut c = Critters::new(1, true, Duration::from_secs(1), false, [true; ART.len()]);
+        c.configure(true, Duration::from_secs(1), false, [false; ART.len()]);
         let rooms = [Reflection::PatrolLights, Reflection::ContainmentBreach];
         c.set_reflections(rooms.into_iter());
         c.tick(now, 80, 24);
         assert_eq!(c.reflection_at(now).unwrap().0, rooms[0]);
         for expected in [rooms[0], rooms[1], rooms[0]] {
             c.set_reflections(rooms.into_iter());
-            c.preview(now);
+            c.preview(now, 24);
             c.tick(now, 80, 24);
             assert_eq!(c.reflection_at(now), Some((expected, Duration::ZERO)));
             assert!(c.cells().is_empty());
@@ -350,15 +360,41 @@ mod tests {
     }
 
     #[test]
-    fn previews_require_visits_and_a_checked_reflection() {
+    fn previews_require_visits_and_a_checked_item() {
         let now = Instant::now();
-        let mut c = Critters::new(1, true, Duration::from_secs(900), false, [true; ART.len()]);
-        c.preview(now);
+        let mut c = Critters::new(1, true, Duration::from_secs(900), false, [false; ART.len()]);
+        c.preview(now, 24);
         assert!(c.active.is_none());
         c.set_reflections([Reflection::PatrolLights].into_iter());
         c.configure(false, Duration::from_secs(900), false, [true; ART.len()]);
-        c.preview(now);
+        c.preview(now, 24);
         assert!(c.active.is_none());
+    }
+
+    #[test]
+    fn both_rotations_visit_every_checked_item_once_before_repeating() {
+        let now = Instant::now();
+        let mut allowed = [false; ART.len()];
+        for (on, art) in allowed.iter_mut().zip(ART.iter()) {
+            *on = matches!(art.name, "swan" | "locomotive");
+        }
+        let mut c = Critters::new(1, true, Duration::from_secs(1), false, allowed);
+        c.set_reflections([Reflection::PatrolLights].into_iter());
+        for preview in [false, true] {
+            for expected in [None, Some("swan"), Some("locomotive"), None] {
+                c.withdraw();
+                c.planned = None;
+                if preview {
+                    c.preview(now, 24);
+                }
+                c.tick(now, 80, 24);
+                assert_eq!(c.crossing(), expected);
+                assert_eq!(c.reflection_at(now).is_some(), expected.is_none());
+            }
+        }
+        c.configure(true, Duration::from_secs(1), false, [false; ART.len()]);
+        c.preview(now, 24);
+        assert!(c.reflection_at(now).is_some());
     }
 
     #[test]
@@ -433,7 +469,7 @@ mod tests {
             allowed[index] = true;
             for seed in 1..20 {
                 let mut critters = Critters::new(seed, true, Duration::from_secs(1), false, allowed);
-                let crossing = critters.cast(40).expect("the one piece switched on");
+                let crossing = critters.cast(0, 40).expect("the one piece switched on");
                 assert_eq!(crossing.facing_left, art.goes_left(), "{}", art.name);
             }
         }
