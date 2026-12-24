@@ -718,7 +718,7 @@ fn themed_reflections_light_the_glass_and_leave_no_phosphor_ghost() {
 }
 
 #[test]
-fn new_reflections_move_and_clear_on_dark_and_paper_screens() {
+fn reflections_start_clean_move_and_clear_on_dark_and_paper_screens() {
     let h = support::Harness::new("reflection-atlas", W, H).expect("gpu");
     h.draw_dark();
     for paper in [false, true] {
@@ -741,6 +741,9 @@ fn new_reflections_move_and_clear_on_dark_and_paper_screens() {
         let idle = draw(0.0, 0.0);
         let mut visits = Vec::new();
         for (room, peak, end) in [
+            (1.0, 0.15, 10.0),
+            (2.0, 3.10, 7.0),
+            (3.0, 1.50, 9.0),
             (4.0, 0.92, 8.0),
             (5.0, 3.20, 9.0),
             (6.0, 2.40, 10.0),
@@ -750,6 +753,7 @@ fn new_reflections_move_and_clear_on_dark_and_paper_screens() {
             (10.0, 1.42, 6.0),
             (11.0, 4.00, 10.0),
         ] {
+            assert_eq!(idle.diff(&draw(room, 0.0)).differing, 0, "room {room} changed the first frame");
             let lit = draw(room, peak);
             let diff = idle.diff(&lit);
             assert!(diff.differing > 1000 && diff.max_channel_delta > 24, "room {room}, paper {paper}");
@@ -765,7 +769,7 @@ fn new_reflections_move_and_clear_on_dark_and_paper_screens() {
 }
 
 #[test]
-fn reflection_reduces_stroke_contrast_even_in_the_operators_shadow() {
+fn reflection_only_veils_strokes_where_light_reaches_the_glass() {
     let h = support::Harness::new("reflection-strokes", W, H).expect("gpu");
     for paper in [false, true] {
         let mut cfg = still_config();
@@ -774,29 +778,43 @@ fn reflection_reduces_stroke_contrast_even_in_the_operators_shadow() {
         }
         let mut chain = Chain::from_config(&h.gpu.device, &h.gpu.queue, &h.dir, &cfg).expect("chain");
         let mut pacing = Pacing::new(Instant::now());
-        let mut sample = |room| {
+        let mut draw = |room, seconds| {
             let time = pacing.tick_by(Duration::from_millis(50));
             let mut params = Params::build(&cfg, &geometry(), time, DegaussState::IDLE);
             params.set("ReflectionRoom", room);
-            params.set("ReflectionSeconds", 0.15);
+            params.set("ReflectionSeconds", seconds);
             chain.set_params(&params);
-            h.render(&mut chain, time).pixel(W / 2, H / 2)
+            h.render(&mut chain, time)
         };
-        // At the same spot on the glass, compare blank space with a
-        // stroke. The reflected light cancels out of the difference.
+        // Same pixels with and without a stroke. Compare the dark lens
+        // with the open hatch as the beacon turns towards the glass.
         h.draw_dark();
-        let blank = sample(0.0);
-        let reflected_blank = sample(1.0);
-        h.draw_picture();
-        let stroke = sample(0.0);
-        let reflected_stroke = sample(1.0);
-        for c in 0..3 {
-            let contrast = stroke[c].abs_diff(blank[c]);
-            let through_glass = reflected_stroke[c].abs_diff(reflected_blank[c]);
-            assert!(contrast > 12);
-            assert!((f32::from(through_glass) - 0.68 * f32::from(contrast)).abs() <= 2.0,
-                    "paper={paper}, channel={c}, contrast {contrast} -> {through_glass}");
+        let blank = draw(0.0, 0.0);
+        let lit_blank = draw(3.0, 1.5);
+        h.draw_field();
+        let stroke = draw(0.0, 0.0);
+        let approaching = draw(3.0, 0.35);
+        let lit_stroke = draw(3.0, 1.5);
+        let shadow = (38, 58);
+        let hatch = (W - 5, H / 3);
+        for (x, y) in [shadow, hatch] {
+            let base = stroke.pixel(x, y);
+            let lit = lit_stroke.pixel(x, y);
+            for c in 0..3 {
+                let contrast = base[c].abs_diff(blank.pixel(x, y)[c]);
+                let through_glass = lit[c].abs_diff(lit_blank.pixel(x, y)[c]);
+                assert!(contrast > 12);
+                if (x, y) == shadow {
+                    assert!(base[c].abs_diff(approaching.pixel(x, y)[c]) <= 2);
+                    assert!(base[c].abs_diff(lit[c]) <= 3);
+                    assert!(contrast.abs_diff(through_glass) <= 2);
+                } else {
+                    assert!(through_glass < contrast / 2, "paper={paper}, channel={c}, {contrast} -> {through_glass}");
+                }
+            }
         }
-        assert_eq!(sample(0.0), stroke);
+        let [red, _, blue, _] = lit_stroke.pixel(hatch.0, hatch.1);
+        assert!(red > blue + 50, "the beacon should tint the lettering");
+        assert_eq!(draw(0.0, 0.0).pixels, stroke.pixels);
     }
 }
