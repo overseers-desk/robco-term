@@ -43,7 +43,18 @@ fn every_piece_of_art_has_a_key_that_retires_it() {
 
 #[test]
 fn every_key_that_is_not_a_knob_names_a_piece_of_art() {
-    let knobs: BTreeSet<String> = ["enabled", "timing", "minutes", "new_vegas_flash", "chiba_patrol", "robco_breach"]
+    let knobs: BTreeSet<String> = [
+        "enabled", "timing", "minutes",
+        "new_vegas_flash", "chiba_patrol", "robco_breach",
+        "summer_thunderstorm",
+        "midnight_express",
+        "volcanic_tremor",
+        "helicopter_searchlight",
+        "tram_28",
+        "orbital_reentry",
+        "photographic_flash",
+        "auroral_substorm",
+    ]
         .into_iter()
         .map(String::from)
         .collect();

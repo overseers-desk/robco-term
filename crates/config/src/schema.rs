@@ -459,7 +459,7 @@ pub enum CritterTiming {
 }
 
 /// The `[critters]` table: whether the appliance amuses itself, when, and
-/// with which of its eight pieces.
+/// with which reflections and walking figures.
 ///
 /// One key per piece rather than a list: the settings window's rows are keys.
 /// The names are `critters::ART`'s, held to it by a test in `crates/app`.
@@ -476,6 +476,14 @@ pub struct CritterSettings {
     pub new_vegas_flash: bool,
     pub chiba_patrol: bool,
     pub robco_breach: bool,
+    pub summer_thunderstorm: bool,
+    pub midnight_express: bool,
+    pub volcanic_tremor: bool,
+    pub helicopter_searchlight: bool,
+    pub tram_28: bool,
+    pub orbital_reentry: bool,
+    pub photographic_flash: bool,
+    pub auroral_substorm: bool,
     pub dolphins: bool,
     pub ducks: bool,
     pub swan: bool,
@@ -495,6 +503,14 @@ impl Default for CritterSettings {
             new_vegas_flash: false,
             chiba_patrol: false,
             robco_breach: false,
+            summer_thunderstorm: false,
+            midnight_express: false,
+            volcanic_tremor: false,
+            helicopter_searchlight: false,
+            tram_28: false,
+            orbital_reentry: false,
+            photographic_flash: false,
+            auroral_substorm: false,
             dolphins: true,
             ducks: true,
             swan: true,

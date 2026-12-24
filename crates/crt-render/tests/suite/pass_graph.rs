@@ -698,3 +698,50 @@ fn themed_reflections_light_the_glass_and_leave_no_phosphor_ghost() {
     }
     assert_eq!(dark.pixels, draw(0.0, 0.0).pixels);
 }
+
+#[test]
+fn new_reflections_move_and_clear_on_dark_and_paper_screens() {
+    let h = support::Harness::new("reflection-atlas", W, H).expect("gpu");
+    h.draw_dark();
+    for paper in [false, true] {
+        let mut cfg = still_config();
+        if paper {
+            // Lisbon is monochrome, so the grid sends black for blank paper.
+            cfg.screen.background_color = "#f8f3de".into();
+            cfg.screen.font_color = "#183b79".into();
+        }
+        let mut chain = Chain::from_config(&h.gpu.device, &h.gpu.queue, &h.dir, &cfg).expect("chain");
+        let mut pacing = Pacing::new(Instant::now());
+        let mut draw = |room, seconds| {
+            let time = pacing.tick_by(Duration::from_millis(50));
+            let mut params = Params::build(&cfg, &geometry(), time, DegaussState::IDLE);
+            params.set("ReflectionRoom", room);
+            params.set("ReflectionSeconds", seconds);
+            chain.set_params(&params);
+            h.render(&mut chain, time)
+        };
+        let idle = draw(0.0, 0.0);
+        let mut visits = Vec::new();
+        for (room, peak, end) in [
+            (4.0, 0.92, 8.0),
+            (5.0, 3.20, 9.0),
+            (6.0, 2.40, 10.0),
+            (7.0, 3.60, 8.0),
+            (8.0, 3.10, 8.0),
+            (9.0, 2.20, 10.0),
+            (10.0, 1.42, 6.0),
+            (11.0, 4.00, 10.0),
+        ] {
+            let lit = draw(room, peak);
+            let diff = idle.diff(&lit);
+            assert!(diff.differing > 1000 && diff.max_channel_delta > 24, "room {room}, paper {paper}");
+            assert!(lit.diff(&draw(room, peak + 0.43)).differing > 500, "still room {room}");
+            for other in &visits {
+                assert!(lit.diff(other).differing > 1000, "duplicate room {room}");
+            }
+            visits.push(lit);
+            assert_eq!(idle.diff(&draw(room, end)).differing, 0, "room {room} did not fade");
+            assert_eq!(idle.diff(&draw(0.0, 0.0)).differing, 0, "room {room} left a ghost");
+        }
+    }
+}

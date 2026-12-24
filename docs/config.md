@@ -404,6 +404,14 @@ one waiting at the moment you came back, greeting every return.
 | `new_vegas_flash` | `false` | **Distant Atomic Flash**. White light through a motel window fades through amber over ten seconds. The desk shakes as the pressure wave arrives. |
 | `chiba_patrol` | `false` | **Patrol Lights Below**. A passing patrol car casts red and blue light across a rain-streaked apartment window for seven seconds. |
 | `robco_breach` | `false` | **Containment Breach**. An amber beacon sweeps three times across a steel passage over nine seconds. |
+| `summer_thunderstorm` | `false` | **Summer Thunderstorm** (8 s). Two lightning bursts light a rain-streaked apartment. Thunder shakes the window a moment later. |
+| `midnight_express` | `false` | **Midnight Express** (9 s). Warm carriage lights pass behind a headphone-wearing operator. A faint vibration follows the wheelsets. |
+| `volcanic_tremor` | `false` | **Volcanic Tremor** (10 s). A basalt ridge glows red. Two tremors knock dust loose in the observatory. |
+| `helicopter_searchlight` | `false` | **Helicopter Searchlight** (8 s). A searchlight sweeps through the blinds, hesitates over the desk and moves on. |
+| `tram_28` | `false` | **Tram 28** (8 s). A passing tram interrupts the afternoon sun on Lisbon tiles. The desk rattles twice. |
+| `orbital_reentry` | `false` | **Orbital Re-entry** (10 s). A white streak lights a Martian habitat. A delayed impact rattles the glass. |
+| `photographic_flash` | `false` | **Photographic Flash** (6 s). A single flash catches the hanging negatives before the red safelight returns. |
+| `auroral_substorm` | `false` | **Auroral Substorm** (10 s). Green and violet light ripples over a polar station and fades back into night. |
 | `dolphins` | `true` | A pair leaping and going back in, asciiquarium's. |
 | `ducks` | `true` | Three abreast, quacking down the line, asciiquarium's. |
 | `swan` | `true` | asciiquarium's, and the only one that needs no animating to look alive. |
@@ -424,7 +432,10 @@ to cycle through all checked items. Previews have their own position in
 the rotation and leave the scheduled time unchanged. The binding is
 `preview_reflection`.
 
-The recordings contain bright or moving lights.
+The [gallery of eight reflections](../screenshots/reflections.jpg) shows examples
+on built-in and custom screens. Light screens pick up moving shadows while
+dark screens catch the reflected light. Some effects and recordings contain
+bright flashes or brief screen movement.
 
 | Example screen | Recording | Still |
 |---|---|---|
