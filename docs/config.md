@@ -364,7 +364,7 @@ the same wire.
 
 | Key | Default | What it does |
 |---|---|---|
-| `keys` | `[]` | The rows, an array of inline tables. Each carries `key`, `with`, and one of `action` or `esc`. `key` is a single character, matched to the key the layout produces and without regard to case (`"b"` and `"B"` are one binding, and on Dvorak it is the key that types a b), or a named key: `pageup`, `pagedown`, `home`, `end`, `insert`, `delete`, `enter`, `tab`, `escape`, `space`, `backspace`, `left`, `right`, `up`, `down`, `f1` to `f24`, and `digit` for any of the ten. A row naming what the layout produced is matched first. With Ctrl and Shift held, the comma key also matches `","` when Shift changes its symbol. A row whose `key` is a digit, or `digit`, matches a number-row key by its place, whatever Shift or the layout makes of it. `with` is the modifiers held, joined by `\|`: `ctrl`, `shift`, `alt`, `super`, and `chord` for the chord modifier, which is `alt` here and `super` on macOS, the one spelling that lands on the same finger everywhere; `control`, `option`, `cmd` name the same keys. Empty is no modifier. `action` names what the chord does: `new_channel`, `close_channel`, `next_channel`, `prev_channel`, `move_channel_left`, `move_channel_right`, `page_bank_up`, `page_bank_down`, `detach_bank`, `select_channel`, `store_channel`, `open_picker`, `copy`, `paste`, `open_find`, `fold_bank`, `next_pane`, `new_window`, `close_window`, `open_settings`, `screen_height`, `pan_up`, `pan_down`; or one of the two unbinds, `pass`, which lets the key through to the program as if the terminal never had it, and `swallow`, which takes the key and sends nothing. `esc` instead writes an escape sequence to the program: the bytes after the leading `ESC`, so `"[15~"` is F5, spelled as TOML spells it (`\u001b` for a further escape byte; TOML has no `\x1b`). A row naming an unknown action, a key or modifier that does not parse, or both `action` and `esc` or neither, is logged and left out, the chord staying at its shipped meaning; a row with a field this table does not have is a parse error, and the file keeps its last good reading. |
+| `keys` | `[]` | The rows, an array of inline tables. Each carries `key`, `with`, and one of `action` or `esc`. `key` is a single character, matched to the key the layout produces and without regard to case (`"b"` and `"B"` are one binding, and on Dvorak it is the key that types a b), or a named key: `pageup`, `pagedown`, `home`, `end`, `insert`, `delete`, `enter`, `tab`, `escape`, `space`, `backspace`, `left`, `right`, `up`, `down`, `f1` to `f24`, and `digit` for any of the ten. A row naming what the layout produced is matched first. With Ctrl and Shift held, the comma key also matches `","` when Shift changes its symbol. A row whose `key` is a digit, or `digit`, matches a number-row key by its place, whatever Shift or the layout makes of it. `with` is the modifiers held, joined by `\|`: `ctrl`, `shift`, `alt`, `super`, and `chord` for the chord modifier, which is `alt` here and `super` on macOS, the one spelling that lands on the same finger everywhere; `control`, `option`, `cmd` name the same keys. Empty is no modifier. `action` names what the chord does: `new_channel`, `close_channel`, `next_channel`, `prev_channel`, `move_channel_left`, `move_channel_right`, `page_bank_up`, `page_bank_down`, `detach_bank`, `select_channel`, `store_channel`, `open_picker`, `copy`, `paste`, `open_find`, `fold_bank`, `next_pane`, `new_window`, `close_window`, `open_settings`, `preview_reflection`, `screen_height`, `pan_up`, `pan_down`; or one of the two unbinds, `pass`, which lets the key through to the program as if the terminal never had it, and `swallow`, which takes the key and sends nothing. `esc` instead writes an escape sequence to the program: the bytes after the leading `ESC`, so `"[15~"` is F5, spelled as TOML spells it (`\u001b` for a further escape byte; TOML has no `\x1b`). A row naming an unknown action, a key or modifier that does not parse, or both `action` and `esc` or neither, is logged and left out, the chord staying at its shipped meaning; a row with a field this table does not have is a parse error, and the file keeps its last good reading. |
 
 ```toml
 [bindings]
@@ -401,9 +401,9 @@ one waiting at the moment you came back, greeting every return.
 | `enabled` | `true` | Whether anything crosses the glass at all. Off is the same silence as a build with none of this in it. |
 | `timing` | `"clock"` | `clock` puts the arrival at the start of each interval, on the wall-clock mark; `random` puts it at an unpredictable point inside the same interval. |
 | `minutes` | `15.0` | The minutes in one interval. The settings window's slider runs 1 to 120; the file takes any number, and anything under a second is read as a second. |
-| `new_vegas_flash` | `false` | **New Vegas** — Distant Atomic Flash. White light through a motel window fades through amber over ten seconds. The desk shakes as the pressure wave arrives. |
-| `chiba_patrol` | `false` | **Chiba City** — Patrol Lights Below. A passing patrol car casts red and blue light across a rain-streaked apartment window for seven seconds. |
-| `robco_breach` | `false` | **RobCo Term** — Containment Breach. An amber beacon sweeps three times across a steel passage over nine seconds. |
+| `new_vegas_flash` | `false` | **Distant Atomic Flash**. White light through a motel window fades through amber over ten seconds. The desk shakes as the pressure wave arrives. |
+| `chiba_patrol` | `false` | **Patrol Lights Below**. A passing patrol car casts red and blue light across a rain-streaked apartment window for seven seconds. |
+| `robco_breach` | `false` | **Containment Breach**. An amber beacon sweeps three times across a steel passage over nine seconds. |
 | `dolphins` | `true` | A pair leaping and going back in, asciiquarium's. |
 | `ducks` | `true` | Three abreast, quacking down the line, asciiquarium's. |
 | `swan` | `true` | asciiquarium's, and the only one that needs no animating to look alive. |
@@ -413,15 +413,19 @@ one waiting at the moment you came back, greeting every return.
 | `pacman` | `true` | Chomping, with the ghost behind him, from jbanana's `anims`. He is being chased, so he only ever goes left. |
 | `locomotive` | `true` | The D51 from `sl`, rods turning once a column as `sl` turns them. It has run right to left since 1993 and still does. |
 
-Turning off a figure makes the others correspondingly more likely. Under
-**Critters → Reflections**, each switch replaces the whole walking cast on
-its own screen, in any chassis. The visit follows the same clock, requires
-`enabled = true` and ends when the window loses focus. The rooms and the
-people reflected in the glass are bundled artwork. No camera is used.
+In **Critters → Reflections**, checked reflections take turns from top to
+bottom on every screen and chassis. They replace walking figures while
+any are checked. Clear all three to return to the walking cast. Both kinds
+of visit follow the same clock, require `enabled = true` and end when the
+window loses focus. The rooms and people are bundled artwork.
+
+Press `Ctrl`+`Shift`+`R` to preview a checked reflection immediately. Press
+again to cycle through the checked items. Previewing leaves the scheduled
+time and rotation unchanged. The binding is `preview_reflection`.
 
 The recordings contain bright or moving lights.
 
-| Screen | Recording | Still |
+| Example screen | Recording | Still |
 |---|---|---|
 | New Vegas | [Distant Atomic Flash](../screenshots/new-vegas-flash.mp4) | [Afterglow](../screenshots/new-vegas-flash.png) |
 | Chiba City | [Patrol Lights Below](../screenshots/chiba-patrol.mp4) | [Apartment](../screenshots/chiba-patrol.png) |

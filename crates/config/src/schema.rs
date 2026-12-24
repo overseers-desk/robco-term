@@ -472,7 +472,7 @@ pub struct CritterSettings {
     /// Minutes between one critter and the next. [`CritterTiming`] settles
     /// where in that interval it lands.
     pub minutes: f64,
-    /// Each switch replaces crossings only on its own screen.
+    /// Checked reflections take turns in place of walking figures on every screen.
     pub new_vegas_flash: bool,
     pub chiba_patrol: bool,
     pub robco_breach: bool,

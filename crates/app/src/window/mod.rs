@@ -681,6 +681,7 @@ pub struct TerminalSurface {
     /// the frame -- and per window rather than per application, so two
     /// windows keep their own company.
     critters: Critters,
+    preview_requested: bool,
     /// The pair the glass was last showing, so the work that follows a switch
     /// runs on a switch and not on every pump.
     on_air: (BankId, u32),
@@ -1115,6 +1116,17 @@ fn shipped_critters() -> Critters {
     )
 }
 
+/// The order of the checkboxes in Settings, independent of screen and chassis.
+fn reflection_choices(settings: &CritterSettings) -> impl Iterator<Item = Reflection> + Clone {
+    [
+        settings.new_vegas_flash.then_some(Reflection::AtomicFlash),
+        settings.chiba_patrol.then_some(Reflection::PatrolLights),
+        settings.robco_breach.then_some(Reflection::ContainmentBreach),
+    ]
+    .into_iter()
+    .flatten()
+}
+
 /// Which pieces the config leaves switched on, in `critters::ART`'s order.
 ///
 /// The one place the table's key names and the art's names are held against
@@ -1319,6 +1331,7 @@ impl TerminalSurface {
             chord_modifier: false,
             degauss: Degauss::new(),
             critters: shipped_critters(),
+            preview_requested: false,
             well,
             well_floor,
             window_size,
@@ -2043,12 +2056,7 @@ impl TerminalSurface {
         let cfg = self.live_config();
         self.refresh_bindings(&cfg);
         self.refresh_picker(&cfg);
-        self.critters.set_reflection(match cfg.screen.name.as_str() {
-            "New Vegas" if cfg.critters.new_vegas_flash => Some(Reflection::AtomicFlash),
-            "Chiba City" if cfg.critters.chiba_patrol => Some(Reflection::PatrolLights),
-            "RobCo Term" if cfg.critters.robco_breach => Some(Reflection::ContainmentBreach),
-            _ => None,
-        });
+        self.critters.set_reflections(reflection_choices(&cfg.critters));
         self.critters.configure(
             cfg.critters.enabled,
             critter_interval(cfg.critters.minutes),
@@ -2331,9 +2339,13 @@ impl TerminalSurface {
         // rebuilds only the rows it arrived on or left, so the frames where
         // it has not moved, which is most of them, cost nothing.
         let (cols, rows) = (glass.renderer.cols(), glass.renderer.rows());
+        let preview = std::mem::take(&mut self.preview_requested);
         if self.unattended {
             self.critters.withdraw();
         } else {
+            if preview {
+                self.critters.preview(now);
+            }
             self.critters.tick(now, cols, rows);
         }
         glass.renderer.set_critter(
@@ -2810,17 +2822,14 @@ impl Surface for TerminalSurface {
     fn key_pressed(&mut self, event: &winit::event::KeyEvent, modifiers: ModifiersState) {
         self.attended();
         let chord_key = chord_key(event, modifiers);
-        // A held digit must not turn slot 2 into slot 22.
-        if event.repeat
-            && self.chassis.digit_opens_slot()
-            && matches!(
-                self.binding(&chord_key, &event.logical_key, modifiers),
-                Some((_, crate::bindings::Bound::Action(
-                    crate::bindings::Action::SelectChannel | crate::bindings::Action::StoreChannel
-                )))
-            )
-        {
-            return;
+        if event.repeat {
+            use crate::bindings::{Action, Bound};
+            match self.binding(&chord_key, &event.logical_key, modifiers) {
+                Some((_, Bound::Action(Action::PreviewReflection))) => return,
+                Some((_, Bound::Action(Action::SelectChannel | Action::StoreChannel)))
+                    if self.chassis.digit_opens_slot() => return,
+                _ => {}
+            }
         }
         self.key_input_as(&chord_key, &event.logical_key, key_text(event), modifiers);
     }
@@ -3043,6 +3052,18 @@ impl Surface for TerminalSurface {
 mod tests {
     use super::*;
     use crt::{DegaussState, Geometry, Params};
+
+    #[test]
+    fn checked_reflections_follow_the_settings_order() {
+        let mut settings = CritterSettings::default();
+        assert_eq!(reflection_choices(&settings).count(), 0);
+        settings.new_vegas_flash = true;
+        settings.robco_breach = true;
+        assert_eq!(
+            reflection_choices(&settings).collect::<Vec<_>>(),
+            [Reflection::AtomicFlash, Reflection::ContainmentBreach]
+        );
+    }
 
     #[test]
     fn phosphor_fade_finishes_after_the_last_scroll_or_output_frame() {
