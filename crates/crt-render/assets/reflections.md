@@ -3,7 +3,7 @@
 `rooms.png` is a 2 × 2 atlas of 1023 × 576 tiles. Read the tiles
 left to right, then top to bottom. Each RGB channel holds one independent
 monochrome exposure. The shader supplies colour, illumination and motion.
-The first tile preserves the original motel, patrol and breach maps.
+The upper left tile retains the original motel and patrol exposures. Its blue channel holds the updated containment passage.
 
 | Tile | Red | Green | Blue |
 | --- | --- | --- | --- |
@@ -12,7 +12,7 @@ The first tile preserves the original motel, patrol and breach maps.
 | Lower left | Helicopter Searchlight | Tram 28 | Orbital Re-entry |
 | Lower right | Photographic Flash | Auroral Substorm | Unused |
 
-For the eight new exposures, the built-in ImageGen tool received the
+For the eight exposures from Summer Thunderstorm through Auroral Substorm, the built-in ImageGen tool received the
 following common direction followed by the corresponding scene paragraph.
 The individual renders were packed into the atlas at the original tile
 resolution using greyscale luminance.
@@ -50,3 +50,12 @@ Inside a photographer's cramped darkroom. Bright bounce light from off-camera ri
 ## Auroral Substorm
 
 Antarctic research station at night. Long horizontal observation window with rounded corners across most of the upper half, frosted edges, a few thin mullions. Behind it luminous gently rippling curtains of aurora in a starry sky over a low flat snowfield, tall radio antenna mast on the right. Seated adult wears a knit beanie and fur trimmed polar parka. Lit scientific instruments and stacked radios at left. Interior dark.
+
+
+## Containment Breach
+
+The built-in ImageGen tool edited the original blue channel of the first
+tile with the prompt below. The shader adds the two moving lens highlights
+in room coordinates. The other ten maps are unchanged.
+
+Edit this monochrome film still for use as a computer glass reflection map. Preserve the exact wide 16:9 composition, same industrial bunker, pipes, gauges, wet floor, steam, open hatch and single bright beacon at x=76.5%, y=35%. Replace only the foreground operator’s helmet, face and clothes. The exact same seated front-facing human silhouette is now in a bulky sealed 1950s industrial hazmat hood and vintage black rubber gas mask, facing squarely into the camera, head still centered at x=45%. Two large round separate dark glass eyepieces with thin bright metal rims, almost black interiors with subtle curved reflections. Leave glass centers dark for animated specular highlights added later. Distinct short central respirator snout with concentric ridges, one asymmetric cylindrical filter canister at the cheek on the viewer's right. Absolutely no visible human skin, eyes or hair. The heavy crinkled rubberized fabric hood forms a continuous outline merging into broad sealed shoulders. Deep black silhouette overall, narrow brilliant backlit edges. Enough silver-grey raking light on the mask hardware and isolated folds in the hood that the gas mask reads instantly even when dimmed to a faint reflection. Realistic practical protective suit, restrained, haunting analog photography. No symbols, lettering, branding, glowing eyes, UI, border, extra people or color.

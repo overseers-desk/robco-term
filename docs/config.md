@@ -403,7 +403,7 @@ one waiting at the moment you came back, greeting every return.
 | `minutes` | `15.0` | The minutes in one interval. The settings window's slider runs 1 to 120; the file takes any number, and anything under a second is read as a second. |
 | `new_vegas_flash` | `false` | **Distant Atomic Flash**. White light through a motel window fades through amber over ten seconds. The desk shakes as the pressure wave arrives. |
 | `chiba_patrol` | `false` | **Patrol Lights Below**. A passing patrol car casts red and blue light across a rain-streaked apartment window for seven seconds. |
-| `robco_breach` | `false` | **Containment Breach**. An amber beacon sweeps three times across a steel passage over nine seconds. |
+| `robco_breach` | `false` | **Containment Breach**. An amber beacon sweeps a steel passage three times in nine seconds, catching the two lenses of the operator’s gas mask in turn. |
 | `summer_thunderstorm` | `false` | **Summer Thunderstorm** (8 s). Two lightning bursts light a rain-streaked apartment. Thunder shakes the window a moment later. |
 | `midnight_express` | `false` | **Midnight Express** (9 s). Warm carriage lights pass behind a headphone-wearing operator. A faint vibration follows the wheelsets. |
 | `volcanic_tremor` | `false` | **Volcanic Tremor** (10 s). A basalt ridge glows red. Two tremors knock dust loose in the observatory. |
