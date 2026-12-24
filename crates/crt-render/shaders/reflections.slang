@@ -133,8 +133,8 @@ vec2 deskMotion(float id, float t) {
     return vec2(0.0);
 }
 
-// RGB is returned light. The fourth component describes the shade cast on
-// paper-coloured screens, where additive light alone has little headroom.
+// RGB is returned light. The fourth component controls how much of the
+// underlying picture is obscured, including the operator's silhouette.
 vec4 storm(vec2 p, float light, float t, float frame) {
     float near = pulse(t, 0.77, 0.15, 2.25);
     float far = pulse(t, 4.07, 0.22, 1.68);
