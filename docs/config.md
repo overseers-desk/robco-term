@@ -413,15 +413,16 @@ one waiting at the moment you came back, greeting every return.
 | `pacman` | `true` | Chomping, with the ghost behind him, from jbanana's `anims`. He is being chased, so he only ever goes left. |
 | `locomotive` | `true` | The D51 from `sl`, rods turning once a column as `sl` turns them. It has run right to left since 1993 and still does. |
 
-In **Critters → Reflections**, checked reflections take turns from top to
-bottom on every screen and chassis. They replace walking figures while
-any are checked. Clear all three to return to the walking cast. Both kinds
-of visit follow the same clock, require `enabled = true` and end when the
-window loses focus. The rooms and people are bundled artwork.
+Every checked item in **Critters** gets one turn before any repeats.
+Reflections and walking figures share one rotation on every screen and
+chassis. The order follows Settings, reflections first and then figures.
+Both kinds of visit require `enabled = true` and end when the window loses
+focus. The rooms and people are bundled artwork.
 
-Press `Ctrl`+`Shift`+`R` to preview a checked reflection immediately. Press
-again to cycle through the checked items. Previewing leaves the scheduled
-time and rotation unchanged. The binding is `preview_reflection`.
+Press `Ctrl`+`Shift`+`R` to preview a checked item immediately. Press again
+to cycle through all checked items. Previews have their own position in
+the rotation and leave the scheduled time unchanged. The binding is
+`preview_reflection`.
 
 The recordings contain bright or moving lights.
 
