@@ -95,7 +95,7 @@ layout(std140, set = 0, binding = 0) uniform UBO {
     float WindowOpacity;
 } global;
 
-#pragma parameter ReflectionRoom "Room reflected in the glass" 0.0 0.0 3.0 1.0
+#pragma parameter ReflectionRoom "Room reflected in the glass" 0.0 0.0 11.0 1.0
 #pragma parameter ReflectionSeconds "Elapsed seconds of the visit" 0.0 0.0 10.0 0.001
 #pragma parameter Time "Elapsed wall-clock seconds" 0.0 0.0 100000.0 0.001
 #pragma parameter VirtualResolutionX "Virtual resolution, columns in pixels" 640.0 1.0 16384.0 1.0
@@ -249,13 +249,8 @@ void main() {
     // like from the output side; outside the unit square there is no picture,
     // so the bands the squeeze opens read black rather than a clamped smear.
     vec2 uv = vec2(0.5) + (vTexCoord - vec2(0.5)) / vec2(1.0, global.DegaussScaleY);
-    vec2 kick = vec2(0.0);
-    if (global.ReflectionRoom == 1.0 && global.ReflectionSeconds > 4.6) {
-        // A damped impulse through the desk after the light has arrived.
-        float dt = global.ReflectionSeconds - 4.6;
-        kick = vec2(0.0028, 0.0045) * sin(vec2(29.0, 41.0) * dt) * exp(-4.2 * dt);
-        uv += kick;
-    }
+    vec2 kick = deskMotion(global.ReflectionRoom, global.ReflectionSeconds);
+    uv += kick;
     float inside = min2(step(vec2(0.0), uv) - step(vec2(1.0), uv));
 
     // The per-vertex noise fetch, moved here. One noise fetch at a
@@ -333,9 +328,18 @@ void main() {
     finalColor *= global.DegaussBrightness;
 
     if (global.ReflectionRoom > 0.0) {
-        vec3 reflected = reflection(uv, kick, frameColor.a);
-        // Preserve the bright strokes of the type under the reflected light.
-        finalColor += reflected * (1.0 - clamp(finalColor, 0.0, 1.0));
+        vec4 reflected = reflection(uv, kick, frameColor.a);
+        // InkOnPaper only covers colour grids. Monochrome screens with
+        // dark letters on pale paper need the same shadows.
+        vec3 paper = vec3(global.BackgroundColorR, global.BackgroundColorG, global.BackgroundColorB);
+        vec3 ink = vec3(global.FontColorR, global.FontColorG, global.FontColorB);
+        if (rgb2grey(paper) > rgb2grey(ink)) {
+            // Light falls on the paper and leaves the dark ink readable.
+            finalColor *= 1.0 - 0.32 * reflected.a + 0.56 * reflected.rgb;
+        } else {
+            // Preserve bright strokes under the reflected light.
+            finalColor += reflected.rgb * (1.0 - clamp(finalColor, 0.0, 1.0));
+        }
     }
 
     // Window opacity: `windowOpacity * 0.3 + 0.7`, applied on the finished

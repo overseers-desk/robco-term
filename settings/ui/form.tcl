@@ -143,6 +143,22 @@ namespace eval ::rcsettings::ui::form {
         }
         critters {
             {
+                {Reflections} {
+                    critters.new_vegas_flash bool "Distant Atomic Flash" {}
+                    critters.chiba_patrol bool "Patrol Lights Below" {}
+                    critters.robco_breach bool "Containment Breach" {}
+                    critters.summer_thunderstorm bool "Summer Thunderstorm" {}
+                    critters.midnight_express bool "Midnight Express" {}
+                    critters.volcanic_tremor bool "Volcanic Tremor" {}
+                    critters.helicopter_searchlight bool "Helicopter Searchlight" {}
+                    critters.tram_28 bool "Tram 28" {}
+                    critters.orbital_reentry bool "Orbital Re-entry" {}
+                    critters.photographic_flash bool "Photographic Flash" {}
+                    critters.auroral_substorm bool "Auroral Substorm" {}
+                    _ note "Reflections may include bright flashes." {}
+                }
+            }
+            {
                 {When they visit} {
                     critters.enabled bool  "Let them visit" {}
                     critters.timing  enum  "Timing"         {}
@@ -150,15 +166,7 @@ namespace eval ::rcsettings::ui::form {
                     _ note "All checked items take turns on any screen." {}
                     _ note "Ctrl+Shift+R previews the next one." {}
                 }
-                {Reflections} {
-                    critters.new_vegas_flash bool "Distant Atomic Flash" {}
-                    critters.chiba_patrol bool "Patrol Lights Below" {}
-                    critters.robco_breach bool "Containment Breach" {}
-                    _ note "Reflections may include bright flashes." {}
-                }
-            }
-            {
-                {Who visits} {
+                {ASCII figures} {
                     critters.dolphins   bool "Dolphins"    {}
                     critters.ducks      bool "Ducks"       {}
                     critters.swan       bool "Swan"        {}

@@ -1089,6 +1089,14 @@ fn reflection_choices(settings: &CritterSettings) -> impl Iterator<Item = Reflec
         settings.new_vegas_flash.then_some(Reflection::AtomicFlash),
         settings.chiba_patrol.then_some(Reflection::PatrolLights),
         settings.robco_breach.then_some(Reflection::ContainmentBreach),
+        settings.summer_thunderstorm.then_some(Reflection::SummerThunderstorm),
+        settings.midnight_express.then_some(Reflection::MidnightExpress),
+        settings.volcanic_tremor.then_some(Reflection::VolcanicTremor),
+        settings.helicopter_searchlight.then_some(Reflection::HelicopterSearchlight),
+        settings.tram_28.then_some(Reflection::Tram28),
+        settings.orbital_reentry.then_some(Reflection::OrbitalReentry),
+        settings.photographic_flash.then_some(Reflection::PhotographicFlash),
+        settings.auroral_substorm.then_some(Reflection::AuroralSubstorm),
     ]
     .into_iter()
     .flatten()
@@ -2367,13 +2375,7 @@ impl TerminalSurface {
         frame.mark(Mark::ChainStart);
         let mut params = glass.chain_params(scale_factor, time, degauss);
         if let Some((scene, elapsed)) = self.critters.reflection_at(now) {
-            // The three channels of rooms.png, in reflections.slang order.
-            let room = match scene {
-                Reflection::AtomicFlash => 1.0,
-                Reflection::PatrolLights => 2.0,
-                Reflection::ContainmentBreach => 3.0,
-            };
-            params.set("ReflectionRoom", room);
+            params.set("ReflectionRoom", f32::from(scene as u8));
             params.set("ReflectionSeconds", elapsed.as_secs_f32());
         }
         let (bank, well) =
@@ -3009,6 +3011,17 @@ mod tests {
             reflection_choices(&settings).collect::<Vec<_>>(),
             [Reflection::AtomicFlash, Reflection::ContainmentBreach]
         );
+        settings.chiba_patrol = true;
+        settings.summer_thunderstorm = true;
+        settings.midnight_express = true;
+        settings.volcanic_tremor = true;
+        settings.helicopter_searchlight = true;
+        settings.tram_28 = true;
+        settings.orbital_reentry = true;
+        settings.photographic_flash = true;
+        settings.auroral_substorm = true;
+        let ids: Vec<_> = reflection_choices(&settings).map(|scene| scene as u8).collect();
+        assert_eq!(ids, (1..=11).collect::<Vec<_>>());
     }
 
     #[test]

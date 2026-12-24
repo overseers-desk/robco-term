@@ -47,10 +47,20 @@ fn interval_now(every: Duration) -> (u64, Duration) {
 /// Reflections spend the same scheduled slot as a walk. Only the duration
 /// belongs to the scheduler. The CRT draws the scene from its elapsed time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
 pub enum Reflection {
-    AtomicFlash,
-    PatrolLights,
-    ContainmentBreach,
+    // One-based shader IDs in rooms.png order. Zero means no reflection.
+    AtomicFlash = 1,
+    PatrolLights = 2,
+    ContainmentBreach = 3,
+    SummerThunderstorm = 4,
+    MidnightExpress = 5,
+    VolcanicTremor = 6,
+    HelicopterSearchlight = 7,
+    Tram28 = 8,
+    OrbitalReentry = 9,
+    PhotographicFlash = 10,
+    AuroralSubstorm = 11,
 }
 
 impl Reflection {
@@ -59,6 +69,14 @@ impl Reflection {
             Self::AtomicFlash => 10,
             Self::PatrolLights => 7,
             Self::ContainmentBreach => 9,
+            Self::SummerThunderstorm => 8,
+            Self::MidnightExpress => 9,
+            Self::VolcanicTremor => 10,
+            Self::HelicopterSearchlight => 8,
+            Self::Tram28 => 8,
+            Self::OrbitalReentry => 10,
+            Self::PhotographicFlash => 6,
+            Self::AuroralSubstorm => 10,
         })
     }
 }
@@ -399,7 +417,19 @@ mod tests {
 
     #[test]
     fn reflection_replaces_a_walk_and_leaves_no_cells() {
-        for scene in [Reflection::AtomicFlash, Reflection::PatrolLights, Reflection::ContainmentBreach] {
+        for scene in [
+            Reflection::AtomicFlash,
+            Reflection::PatrolLights,
+            Reflection::ContainmentBreach,
+            Reflection::SummerThunderstorm,
+            Reflection::MidnightExpress,
+            Reflection::VolcanicTremor,
+            Reflection::HelicopterSearchlight,
+            Reflection::Tram28,
+            Reflection::OrbitalReentry,
+            Reflection::PhotographicFlash,
+            Reflection::AuroralSubstorm,
+        ] {
             let start = Instant::now();
             let mut c = Critters::new(1, true, Duration::from_secs(1), false, [true; ART.len()]);
             c.set_reflections([scene].into_iter());
