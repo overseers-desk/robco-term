@@ -149,10 +149,11 @@ namespace eval ::rcsettings::ui::form {
                     critters.minutes scale "Minutes"        {1.0 120.0}
                 }
                 {Reflections} {
-                    critters.new_vegas_flash bool "New Vegas — Distant Atomic Flash" {}
-                    critters.chiba_patrol bool "Chiba City — Patrol Lights Below" {}
-                    critters.robco_breach bool "RobCo Term — Containment Breach" {}
-                    _ note "Replaces visits on that screen with bright or moving light." {}
+                    critters.new_vegas_flash bool "Distant Atomic Flash" {}
+                    critters.chiba_patrol bool "Patrol Lights Below" {}
+                    critters.robco_breach bool "Containment Breach" {}
+                    _ note "Checked reflections take turns in place of figures." {}
+                    _ note "Ctrl+Shift+R previews the next reflection. Includes bright flashes." {}
                 }
             }
             {

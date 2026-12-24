@@ -41,6 +41,7 @@ pub enum Action {
     NewWindow,
     CloseWindow,
     OpenSettings,
+    PreviewReflection,
     ScreenHeight,
     PanUp,
     PanDown,
@@ -68,6 +69,7 @@ const ACTIONS: &[(Action, &str)] = &[
     (Action::NewWindow, "new_window"),
     (Action::CloseWindow, "close_window"),
     (Action::OpenSettings, "open_settings"),
+    (Action::PreviewReflection, "preview_reflection"),
     (Action::ScreenHeight, "screen_height"),
     (Action::PanUp, "pan_up"),
     (Action::PanDown, "pan_down"),
@@ -144,6 +146,7 @@ const SHIPPED: &[(&str, &str, Action)] = &[
     ("f", "ctrl | shift", Action::OpenFind),
     ("b", "ctrl | shift", Action::FoldBank),
     ("o", "ctrl | shift", Action::NextPane),
+    ("r", "ctrl | shift", Action::PreviewReflection),
     ("d", "chord | shift", Action::DetachBank),
     ("n", "ctrl | shift", Action::NewWindow),
     ("q", "ctrl | shift", Action::CloseWindow),
@@ -408,6 +411,11 @@ mod tests {
     #[test]
     fn the_shipped_set_answers_the_documented_chords() {
         let shipped = Bindings::shipped();
+        assert_eq!(
+            shipped.lookup(&character("R"), CTRL_SHIFT),
+            Some(&Bound::Action(Action::PreviewReflection))
+        );
+        assert_eq!(shipped.lookup(&character("r"), ModifiersState::CONTROL), None);
         assert_eq!(shipped.lookup(&character("B"), CTRL_SHIFT), Some(&Bound::Action(Action::FoldBank)));
         assert_eq!(shipped.lookup(&character("t"), CTRL_SHIFT), Some(&Bound::Action(Action::NewChannel)));
         assert_eq!(shipped.lookup(&character("O"), CTRL_SHIFT), Some(&Bound::Action(Action::NextPane)));

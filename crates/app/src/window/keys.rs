@@ -304,6 +304,11 @@ impl TerminalSurface {
             }
             Action::FoldBank => self.toggle_bank_fold(),
             Action::NextPane => self.next_pane(),
+            Action::PreviewReflection => {
+                // Start on the next frame, after live settings and focus settle.
+                self.preview_requested = true;
+                true
+            }
             Action::NewWindow => self.ask_window_host(WindowHostEvent::NewWindow(NewWindow {
                 fullscreen: false,
                 ssh: None,

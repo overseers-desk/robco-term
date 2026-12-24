@@ -102,6 +102,14 @@ fn a_shipped_chord_leaves_nothing_on_the_wire_with_no_table_at_all() {
 }
 
 #[test]
+fn preview_shortcut_and_rebinding_keep_the_key_off_the_wire() {
+    let mut surface = configured(vec![row("p", "ctrl | shift", "preview_reflection", "")]);
+    character(&mut surface, "R", CTRL_SHIFT);
+    character(&mut surface, "P", CTRL_SHIFT);
+    assert_eq!(between(&mut surface), "[ab]");
+}
+
+#[test]
 fn pass_lets_the_key_through_to_the_program() {
     let mut surface = configured(vec![row("c", "ctrl | shift", "pass", "")]);
     character(&mut surface, "a", ModifiersState::empty());

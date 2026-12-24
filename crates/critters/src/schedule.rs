@@ -86,8 +86,11 @@ pub struct Critters {
     /// interval brings no more: it was joined late, or its critter has
     /// already crossed.
     due: Option<Duration>,
-    /// On a themed screen a reflection can take the walker’s place.
-    reflection: Option<Reflection>,
+    /// Checked reflections replace the walking cast. Previewing a room
+    /// leaves the next scheduled room and the clock alone.
+    reflections: Vec<Reflection>,
+    next_visit: usize,
+    next_preview: usize,
     active: Option<(Visit, Instant)>,
     /// The cells as of the last tick, row-major.
     cells: Vec<(usize, usize, char)>,
@@ -114,7 +117,9 @@ impl Critters {
             allowed,
             planned: None,
             due: None,
-            reflection: None,
+            reflections: Vec::new(),
+            next_visit: 0,
+            next_preview: 0,
             active: None,
             cells: Vec::new(),
             prev: Vec::new(),
@@ -135,12 +140,25 @@ impl Critters {
         self.allowed = allowed;
     }
 
-    /// Switching screens spends the current visit. The next one still
-    /// arrives on the same clock, even across a live settings change.
-    pub fn set_reflection(&mut self, reflection: Option<Reflection>) {
-        if self.reflection != reflection {
-            self.reflection = reflection;
+    /// Reapplied every frame. Keep the current visit and both positions
+    /// unless the selection itself changes.
+    pub fn set_reflections(&mut self, rooms: impl Iterator<Item = Reflection> + Clone) {
+        if self.reflections.iter().copied().ne(rooms.clone()) {
+            self.reflections.clear();
+            self.reflections.extend(rooms);
+            self.next_visit = 0;
+            self.next_preview = 0;
             self.active = None;
+        }
+    }
+
+    /// Show one checked reflection now, replacing any visit in progress.
+    pub fn preview(&mut self, now: Instant) {
+        if self.enabled {
+            if let Some(&scene) = self.reflections.get(self.next_preview) {
+                self.next_preview = (self.next_preview + 1) % self.reflections.len();
+                self.active = Some((Visit::Reflection(scene), now));
+            }
         }
     }
 
@@ -212,7 +230,8 @@ impl Critters {
             self.due = (into < JOINED).then(|| self.offset());
         }
         if self.due.is_some_and(|due| into >= due) {
-            self.active = if let Some(scene) = self.reflection {
+            self.active = if let Some(&scene) = self.reflections.get(self.next_visit) {
+                self.next_visit = (self.next_visit + 1) % self.reflections.len();
                 Some((Visit::Reflection(scene), now))
             } else {
                 self.cast(rows).map(|c| (Visit::Walk(c), now))
@@ -309,14 +328,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn preview_cycles_without_changing_the_scheduled_rotation() {
+        let now = Instant::now();
+        let mut c = Critters::new(1, true, Duration::from_secs(1), false, [true; ART.len()]);
+        let rooms = [Reflection::PatrolLights, Reflection::ContainmentBreach];
+        c.set_reflections(rooms.into_iter());
+        c.tick(now, 80, 24);
+        assert_eq!(c.reflection_at(now).unwrap().0, rooms[0]);
+        for expected in [rooms[0], rooms[1], rooms[0]] {
+            c.set_reflections(rooms.into_iter());
+            c.preview(now);
+            c.tick(now, 80, 24);
+            assert_eq!(c.reflection_at(now), Some((expected, Duration::ZERO)));
+            assert!(c.cells().is_empty());
+        }
+        assert!(c.due.is_none());
+        c.withdraw();
+        c.planned = None;
+        c.tick(now, 80, 24);
+        assert_eq!(c.reflection_at(now).unwrap().0, rooms[1]);
+    }
+
+    #[test]
+    fn previews_require_visits_and_a_checked_reflection() {
+        let now = Instant::now();
+        let mut c = Critters::new(1, true, Duration::from_secs(900), false, [true; ART.len()]);
+        c.preview(now);
+        assert!(c.active.is_none());
+        c.set_reflections([Reflection::PatrolLights].into_iter());
+        c.configure(false, Duration::from_secs(900), false, [true; ART.len()]);
+        c.preview(now);
+        assert!(c.active.is_none());
+    }
+
+    #[test]
     fn reflection_replaces_a_walk_and_leaves_no_cells() {
         for scene in [Reflection::AtomicFlash, Reflection::PatrolLights, Reflection::ContainmentBreach] {
             let start = Instant::now();
             let mut c = Critters::new(1, true, Duration::from_secs(1), false, [true; ART.len()]);
-            c.set_reflection(Some(scene));
+            c.set_reflections([scene].into_iter());
             c.tick(start, 80, 24);
             let half = start + scene.duration() / 2;
-            c.set_reflection(Some(scene));
+            c.set_reflections([scene].into_iter());
             c.tick(half, 80, 24);
             assert!(c.cells().is_empty() && c.crossing().is_none());
             assert_eq!(c.reflection_at(half), Some((scene, scene.duration() / 2)));
@@ -330,10 +383,10 @@ mod tests {
     fn changing_the_room_cancels_the_visit_without_recasting() {
         let now = Instant::now();
         let mut c = Critters::new(1, true, Duration::from_secs(1), false, [true; ART.len()]);
-        c.set_reflection(Some(Reflection::PatrolLights));
+        c.set_reflections([Reflection::PatrolLights].into_iter());
         c.tick(now, 80, 24);
         assert!(c.reflection_at(now).is_some());
-        c.set_reflection(Some(Reflection::ContainmentBreach));
+        c.set_reflections([Reflection::ContainmentBreach].into_iter());
         assert!(c.active.is_none() && c.due.is_none());
     }
 
@@ -341,7 +394,7 @@ mod tests {
     fn an_unattended_reflection_owes_one_last_redraw() {
         let now = Instant::now();
         let mut c = Critters::new(1, true, Duration::from_secs(1), false, [false; ART.len()]);
-        c.set_reflection(Some(Reflection::AtomicFlash));
+        c.set_reflections([Reflection::AtomicFlash].into_iter());
         c.tick(now, 80, 24);
         assert!(c.withdraw());
         assert!(!c.withdraw());

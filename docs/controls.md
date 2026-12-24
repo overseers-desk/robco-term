@@ -310,6 +310,7 @@ bank's seam writes it.
 | `Ctrl`+`Shift`+`N` | New window |
 | `Ctrl`+`Shift`+`Q` | Close this window |
 | `Ctrl`+`Shift`+`,` on Linux and Windows, `Cmd`+`,` on macOS | Open Settings |
+| `Ctrl`+`Shift`+`R` | Preview a checked [reflection](config.md#critters) on any screen. Press again to cycle through the others. |
 | `F11` | Fullscreen, with or without modifiers |
 
 `F11` ignores its modifiers, so the same key works for a hand used to
