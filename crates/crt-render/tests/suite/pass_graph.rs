@@ -745,3 +745,40 @@ fn new_reflections_move_and_clear_on_dark_and_paper_screens() {
         }
     }
 }
+
+#[test]
+fn reflection_reduces_stroke_contrast_even_in_the_operators_shadow() {
+    let h = support::Harness::new("reflection-strokes", W, H).expect("gpu");
+    for paper in [false, true] {
+        let mut cfg = still_config();
+        if paper {
+            std::mem::swap(&mut cfg.screen.background_color, &mut cfg.screen.font_color);
+        }
+        let mut chain = Chain::from_config(&h.gpu.device, &h.gpu.queue, &h.dir, &cfg).expect("chain");
+        let mut pacing = Pacing::new(Instant::now());
+        let mut sample = |room| {
+            let time = pacing.tick_by(Duration::from_millis(50));
+            let mut params = Params::build(&cfg, &geometry(), time, DegaussState::IDLE);
+            params.set("ReflectionRoom", room);
+            params.set("ReflectionSeconds", 0.15);
+            chain.set_params(&params);
+            h.render(&mut chain, time).pixel(W / 2, H / 2)
+        };
+        // At the same spot on the glass, compare blank space with a
+        // stroke. The reflected light cancels out of the difference.
+        h.draw_dark();
+        let blank = sample(0.0);
+        let reflected_blank = sample(1.0);
+        h.draw_picture();
+        let stroke = sample(0.0);
+        let reflected_stroke = sample(1.0);
+        for c in 0..3 {
+            let contrast = stroke[c].abs_diff(blank[c]);
+            let through_glass = reflected_stroke[c].abs_diff(reflected_blank[c]);
+            assert!(contrast > 12);
+            assert!((f32::from(through_glass) - 0.68 * f32::from(contrast)).abs() <= 2.0,
+                    "paper={paper}, channel={c}, contrast {contrast} -> {through_glass}");
+        }
+        assert_eq!(sample(0.0), stroke);
+    }
+}
