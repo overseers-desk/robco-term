@@ -267,12 +267,11 @@ impl BankPager {
         }
     }
 
-    /// A store targets any slot the numbers name, dark included; a select
-    /// waits only on open ones.
-    pub fn slot_prefix_exists<S>(&self, channels: &Channels<S>, buf: &str, store: bool) -> bool {
+    /// Whether a longer number can still name a slot the chord can use.
+    pub fn slot_prefix_exists<S>(&self, channels: &Channels<S>, buf: &str, include_dark: bool) -> bool {
         let view = self.view(channels);
         let (base, count) = self.named(channels, &view);
-        if store {
+        if include_dark {
             return (1..=count).any(|n| {
                 let s = n.to_string();
                 s.len() > buf.len() && s.starts_with(buf)

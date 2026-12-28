@@ -80,6 +80,11 @@ pub(super) trait Chassis {
         false
     }
 
+    /// Whether a select chord can also open an empty slot.
+    fn digit_opens_slot(&self) -> bool {
+        false
+    }
+
     /// Where the view is brought each time the bank settles, or `None` to
     /// leave it where it stands. With nothing on show it follows the
     /// channel on screen.
@@ -468,6 +473,10 @@ impl Chassis for Sidebar {
 
     fn steps_pages(&self) -> bool {
         !self.is_folded()
+    }
+
+    fn digit_opens_slot(&self) -> bool {
+        true
     }
 
     fn anchor(

@@ -288,13 +288,14 @@ than one page, the last row reads the page on view and the page count,
 `1/5`.
 
 `Ctrl`+`Shift`+`B` folds the list away and the session takes the whole
-glass, and brings it back; the session is resized each time. `Alt`+digit
-names a channel by its slot number, as under an OSD chassis, and the page
-keys, `Alt`+`PageUp` / `PageDown`, turn the list a page without changing
-the channel on screen, as under a drawn chassis.
+glass, and brings it back; the session is resized each time. The page keys,
+`Alt`+`PageUp` / `PageDown`, turn the list a page without changing
+the channel on screen.
 
-A click on a row brings that channel to the screen, or starts one on an
-empty slot. The wheel over the list does nothing and is not reported to the
+Click a row or type its slot number with `Alt` held to switch to that
+channel or open one in an empty slot. The shortcut works while the sidebar
+is folded. Release `Alt` to commit a number that could still take another
+digit. The wheel over the list does nothing and is not reported to the
 program. The program sees only the columns to the right of the list, and a
 selection or a copy of the screen never takes the list.
 

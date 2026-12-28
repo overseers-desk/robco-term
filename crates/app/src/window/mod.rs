@@ -2742,6 +2742,18 @@ impl Surface for TerminalSurface {
     fn key_pressed(&mut self, event: &winit::event::KeyEvent, modifiers: ModifiersState) {
         self.attended();
         let chord_key = chord_key(event, modifiers);
+        // A held digit must not turn slot 2 into slot 22.
+        if event.repeat
+            && self.chassis.digit_opens_slot()
+            && matches!(
+                self.binding(&chord_key, &event.logical_key, modifiers),
+                Some((_, crate::bindings::Bound::Action(
+                    crate::bindings::Action::SelectChannel | crate::bindings::Action::StoreChannel
+                )))
+            )
+        {
+            return;
+        }
         self.key_input_as(&chord_key, &event.logical_key, key_text(event), modifiers);
     }
 

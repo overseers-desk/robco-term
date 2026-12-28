@@ -260,6 +260,26 @@ fn a_press_on_an_empty_slots_row_starts_a_channel_there() {
 }
 
 #[test]
+fn digit_chords_open_empty_sidebar_slots_and_select_open_ones() {
+    let mut surface = sidebar(TALL);
+    wait_for_screen(&mut surface, "ready");
+    assert!(surface.channels().slot_title(0, 2).is_none());
+    tune(&mut surface, 2);
+    assert_eq!(surface.channels().on_air(), (0, 2));
+    wait_for_screen(&mut surface, "ready");
+
+    // The first digit of an empty two-digit slot can also name an open slot.
+    tune(&mut surface, 29);
+    assert_eq!(surface.channels().on_air(), (0, 29));
+    assert_eq!(surface.channels().len(), 3);
+
+    surface.toggle_bank_fold();
+    tune(&mut surface, 2);
+    assert_eq!(surface.channels().on_air(), (0, 2));
+    assert_eq!(surface.channels().len(), 3);
+}
+
+#[test]
 fn the_sidebar_is_deaf_to_the_program_and_its_first_session_column_is_column_one() {
     let mut surface = sidebar(TALL);
     wait_for_screen(&mut surface, "ready");

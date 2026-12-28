@@ -324,10 +324,11 @@ impl TerminalSurface {
     /// page, and whatever it commits. Digits waiting show on the glass.
     pub(super) fn feed_chord(&mut self, digit: u8, store: bool) {
         let (pager, channels) = (&self.pager, &self.channels);
+        let opens_slot = self.chassis.digit_opens_slot();
         let committed = self
             .chord
             .feed_digit(digit, store, Instant::now(), |buf, store| {
-                pager.slot_prefix_exists(channels, buf, store)
+                pager.slot_prefix_exists(channels, buf, store || opens_slot)
             });
         self.output_pending = true;
         self.apply_chord(committed);
@@ -367,7 +368,14 @@ impl TerminalSurface {
         self.output_pending = true;
         let view = self.pager.view(&self.channels);
         let slot = self.pager.absolute_slot(&self.channels, chord.slot());
+        if slot == 0 {
+            return;
+        }
         match chord {
+            Chord::Select(_) if self.chassis.digit_opens_slot() => {
+                self.press_slot(slot);
+                return;
+            }
             Chord::Select(_) => {
                 if self.channels.select_channel(view.bank, slot) {
                     self.landed(Choice::Brought);
