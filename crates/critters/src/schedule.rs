@@ -44,8 +44,7 @@ fn interval_now(every: Duration) -> (u64, Duration) {
     (secs / every, Duration::from_secs(secs % every))
 }
 
-/// Reflections spend the same scheduled slot as a walk. Only the duration
-/// belongs to the scheduler. The CRT draws the scene from its elapsed time.
+/// A scene that takes a walking figure's turn in the schedule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Reflection {
@@ -96,7 +95,7 @@ pub struct Critters {
     /// Whether the arrival is placed at random inside its interval rather
     /// than at the start of it.
     jitter: bool,
-    /// The walking cast, by index in [`ART`]. Reflections have their own switches.
+    /// Walking figures by index in [`ART`].
     allowed: [bool; ART.len()],
     /// The interval this has planned for.
     planned: Option<u64>,
@@ -144,7 +143,6 @@ impl Critters {
         }
     }
 
-    /// The settings, re-applied when the config file changes.
     pub fn configure(
         &mut self,
         enabled: bool,
@@ -161,8 +159,7 @@ impl Critters {
         }
     }
 
-    /// Reapplied every frame. Keep the current visit and both positions
-    /// unless the selection itself changes.
+    /// Reapplied every frame, so only a change of selection resets the rotation.
     pub fn set_reflections(&mut self, rooms: impl Iterator<Item = Reflection> + Clone) {
         if self.reflections.iter().copied().ne(rooms.clone()) {
             self.reflections.clear();
@@ -200,7 +197,7 @@ impl Critters {
         self.active = visit.map(|visit| (visit, now));
     }
 
-    /// The CRT samples this on its own effects clock. No cells are involved.
+    /// Elapsed time since the visit began, independent of the CRT frame rate.
     pub fn reflection_at(&self, now: Instant) -> Option<(Reflection, Duration)> {
         let (Visit::Reflection(scene), start) = self.active? else {
             return None;
@@ -230,12 +227,8 @@ impl Critters {
         self.cells != self.prev
     }
 
-    /// Take whatever is crossing off the glass, and say whether the glass
-    /// changed by it.
-    ///
-    /// The interval it came in is already spent, so nothing is owed for it.
-    /// The cells go and the caller paints the frame taking them off, which is
-    /// what INVARIANTS.md asks.
+    /// End the visit and tell the caller whether it owes a final redraw.
+    /// A reflection needs that redraw even though it occupies no cells.
     pub fn withdraw(&mut self) -> bool {
         let had = !self.cells.is_empty() || matches!(self.active, Some((Visit::Reflection(_), _)));
         self.active = None;
@@ -245,7 +238,6 @@ impl Critters {
         had
     }
 
-    /// Start a crossing if one is due, or carry the one in hand forward.
     fn advance(&mut self, now: Instant, cols: usize, rows: usize) {
         if let Some((visit, began)) = self.active.as_mut() {
             let elapsed = now.saturating_duration_since(*began);
@@ -285,7 +277,6 @@ impl Critters {
         ))
     }
 
-    /// The rotation picks the figure. Its facing and row still vary.
     fn cast(&mut self, index: usize, rows: usize) -> Option<Crossing> {
         let art = ART
             .iter()
@@ -327,9 +318,8 @@ impl Critters {
         }
     }
 
-    /// The next column of a crossing in hand, the moment this interval's
-    /// critter is due, or the start of the next interval. The caller folds it
-    /// into the deadline it already keeps.
+    /// The next step, end of a reflection, scheduled arrival or interval boundary.
+    /// The caller folds it into the deadline it already keeps.
     pub fn wake_at(&self, now: Instant) -> Option<Instant> {
         if !self.enabled {
             return None;

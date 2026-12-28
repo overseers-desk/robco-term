@@ -429,7 +429,7 @@ focus. The rooms and people are bundled artwork.
 
 Press `Ctrl`+`Shift`+`R` to preview a checked item immediately. Press again
 to cycle through all checked items. Previews have their own position in
-the rotation and leave the scheduled time unchanged. The binding is
+the rotation. A scheduled visit waits while a preview is on screen and is skipped if its interval ends. The binding is
 `preview_reflection`.
 
 The [gallery of eight reflections](../screenshots/reflections.jpg) shows examples

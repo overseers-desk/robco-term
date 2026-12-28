@@ -5,7 +5,7 @@ robco-term (0.5.1) unstable; urgency=medium
     Press the shortcut again to close it.
   * The sidebar chassis lists channels beside the terminal text. Choose
     its typeface with Bank font on the Chassis tab.
-  * Ctrl+Shift+R previews the reflections selected for the screen.
+  * Ctrl+Shift+R cycles through checked critters and reflections.
 
  -- Weiwu Zhang <a@colourful.land>  Mon, 28 Dec 2026 16:02:35 +0100
 

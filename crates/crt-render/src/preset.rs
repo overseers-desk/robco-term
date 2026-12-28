@@ -219,8 +219,6 @@ pub enum Scale {
 pub const NOISE_TEXTURE: &str = "allNoise512.png";
 const NOISE_PNG: &[u8] = include_bytes!("../assets/allNoise512.png");
 
-// Four tiles of independent greyscale light maps packed into RGB. A single
-// sampling pair serves all screens, including the rear glass reflection.
 const ROOM_TEXTURE: &str = "rooms.png";
 const ROOM_PNG: &[u8] = include_bytes!("../assets/rooms.png");
 

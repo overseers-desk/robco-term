@@ -77,7 +77,7 @@ proc ::rcsettings::ui::app::font_menu {} {
     set button [::rcsettings::ui::form::font_button screen.font_name]
     set menu [$button cget -menu]
     if {[tk windowingsystem] eq "aqua"} {
-        # Aqua has no tear-offs. Invoke the same entries from a floating list.
+        # Aqua has no tear-offs.
         set win [toplevel .fonts]
         wm title $win Font
         listbox $win.list -width 0 -height 20 -exportselection 0

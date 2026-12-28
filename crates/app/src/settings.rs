@@ -558,7 +558,7 @@ pub fn settings_command(_identity: &str) -> (std::path::PathBuf, Vec<&'static st
 }
 
 /// One Settings window and one independent font menu across all terminal windows.
-/// Keep both handles so the next request can reap a closed window.
+/// Keep each handle until the next request for that window can reap the child.
 #[derive(Default)]
 pub struct SettingsApp {
     window: Option<std::process::Child>,
@@ -568,16 +568,8 @@ pub struct SettingsApp {
 impl SettingsApp {
     /// Open Settings or toggle the detached font menu.
     ///
-    /// The held child is asked first, and that question doubles as the reaping:
-    /// a `try_wait` that answers `Some` has collected the exit status, so a
-    /// settings window that has been opened and closed a hundred times leaves
-    /// no line in the process table behind it.
-    ///
-    /// A missing binary is not an error worth a notice on the glass. The
-    /// terminal is usable without its settings application, and a build from
-    /// source that ran `cargo build -p robco-app` and nothing else legitimately
-    /// has no `robco-settings` to run, so this says so once in the log and
-    /// leaves the screen alone.
+    /// Building the terminal alone can leave it without a settings binary.
+    /// Report launch failures in the log so the session stays usable.
     pub fn open(&mut self, identity: &str, font_menu: bool) {
         let slot = if font_menu { &mut self.font } else { &mut self.window };
         if let Some(child) = slot.as_mut() {

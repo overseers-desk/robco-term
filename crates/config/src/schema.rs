@@ -462,7 +462,7 @@ pub enum CritterTiming {
 /// with which reflections and walking figures.
 ///
 /// One key per piece rather than a list: the settings window's rows are keys.
-/// The names are `critters::ART`'s, held to it by a test in `crates/app`.
+/// The walking figures take their keys from `critters::ART`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CritterSettings {

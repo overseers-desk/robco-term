@@ -724,7 +724,7 @@ fn reflections_start_clean_move_and_clear_on_dark_and_paper_screens() {
     for paper in [false, true] {
         let mut cfg = still_config();
         if paper {
-            // Lisbon is monochrome, so the grid sends black for blank paper.
+            // On a monochrome screen the grid sends black even for blank paper.
             cfg.screen.background_color = "#f8f3de".into();
             cfg.screen.font_color = "#183b79".into();
         }

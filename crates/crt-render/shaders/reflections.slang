@@ -4,8 +4,7 @@ vec3 onGlass(vec3 glass, vec3 spill, float frameAlpha) {
     return mix(glass, spill * (0.6 + frameAlpha), smoothstep(0.30, 0.62, frameAlpha));
 }
 
-// Fine dust suspended in two depths of the shaft of light. The pressure
-// wave displaces the air, then the grains settle under gravity.
+// The pressure wave displaces the dust before it settles under gravity.
 float motes(vec2 p, float t, float shock, float depth) {
     vec2 drift = vec2(0.008 * t - 0.045 * (1.0 - exp(-3.0 * shock)),
                       0.013 * t - 0.032 * shock * exp(-shock));
@@ -113,7 +112,6 @@ vec3 breach(vec2 room, float light, float t, float edge, float frameAlpha) {
     return relay * onGlass(glass, spill, frameAlpha);
 }
 
-// A finite shutter for each visit and a soft-edged footprint for moving lights.
 float shutter(float t, float attack, float decay, float endTime) {
     return smoothstep(0.0, attack, t) * (1.0 - smoothstep(decay, endTime, t));
 }
@@ -156,7 +154,7 @@ vec3 storm(vec2 p, float light, float t, float frame) {
     float far = pulse(t, 4.07, 0.22, 1.68);
     float flash = near + 0.73 * far;
     float sky = spot((p - vec2(0.73 - far * 0.16, 0.23)) * vec2(4.6, 6.0));
-    // Wind pushes narrow glints down the wet pane at different speeds.
+    // Wind slants the rain on the window.
     vec2 rain = vec2(p.x + p.y * 0.033, p.y);
     float drop = texture(NoiseSource, rain * vec2(0.71, 0.032) - vec2(0.0, t * 0.012)).r;
     float wet = smoothstep(0.70, 0.99, drop) * smoothstep(0.46, 0.51, p.x)
@@ -213,8 +211,7 @@ vec3 searchlight(vec2 p, float light, float t, float frame) {
 }
 
 vec3 tram(vec2 p, float light, float t, float frame) {
-    // One short car crosses the sun. Its pillars cast slanting shadows
-    // through the shutters that lengthen towards the floor.
+    // The tram pillars cast slanting shadows through the shutters.
     float x = p.x + 0.28 * (p.y - 0.5);
     float car = (x - 0.5) * 0.57 - (t - 3.65) * 0.26;
     float body = 1.0 - smoothstep(0.44, 0.54, abs(car));
@@ -277,8 +274,7 @@ vec3 aurora(vec2 p, float light, float t, float frame) {
     return shutter(t, 2.5, 6.7, 10.0) * onGlass(glass, wash * 0.12 + colour * curtain * 0.08, frame);
 }
 
-// Four tiles with three monochrome exposures each. Clamp each ray to
-// half a texel within the tile so a curved corner cannot see its neighbour.
+// Stay half a texel inside the tile so a curved corner cannot see its neighbour.
 vec3 roomMaps(vec2 p, float id) {
     float tile = floor((id - 1.0) / 3.0);
     vec2 offset = vec2(mod(tile, 2.0), floor(tile * 0.5));

@@ -1,4 +1,4 @@
-//! The critters: every so often a drawn figure crosses the glass and leaves.
+//! The critters schedule walking figures and reflections on the glass.
 //!
 //! A layer above the terminal being emulated, so nothing is interrupted: text
 //! scrolls behind a critter, a keystroke does not chase it away, a selection
@@ -6,15 +6,13 @@
 //! learns one was there. It is not a screen saver and does not wait for you
 //! to stop typing.
 //!
-//! A critter is uninvited, so it may land on the line somebody is reading.
+//! A walking figure may land on the line somebody is reading.
 //! What makes that acceptable is that it does not stay; [`art`] carries the
 //! rule and the number that keeps it, and nothing here needs to know what is
 //! on the screen or whether anybody is typing.
 //!
-//! Given the time and the size of the screen this answers with characters and
-//! where to put them, or with nothing. The caller stamps them into cells of
-//! its own colour scheme, so a critter wears the phosphor without this crate
-//! holding an opinion about colour.
+//! The caller paints walking figures from cells in its own colour scheme.
+//! For a reflection it passes the scene and elapsed time to the CRT shader.
 //!
 //! ```no_run
 //! use std::time::{Duration, Instant};
