@@ -16,20 +16,20 @@ fn main() {
     println!("cargo:rerun-if-changed=screens");
 
     let mut out = format!(
-        "pub const BASE: &str = include_str!({:?});\n",
-        path_str(&root.join("base.toml"))
+        "pub const BASE: &str = {};\n",
+        include_screen(&root, &root.join("base.toml"))
     );
     out.push_str("pub const GROUPS: &[(&str, &[(&str, &str)])] = &[\n");
     for group in listed(&root, true) {
         out.push_str(&format!(
-            "    (include_str!({:?}), &[\n",
-            path_str(&group.join("group.toml"))
+            "    ({}, &[\n",
+            include_screen(&root, &group.join("group.toml"))
         ));
         for screen in listed(&group, false) {
             let name = screen.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
             out.push_str(&format!(
-                "        ({name:?}, include_str!({:?})),\n",
-                path_str(&screen)
+                "        ({name:?}, {}),\n",
+                include_screen(&root, &screen)
             ));
         }
         out.push_str("    ]),\n");
@@ -58,7 +58,11 @@ fn listed(dir: &Path, folders: bool) -> Vec<PathBuf> {
     entries
 }
 
-fn path_str(path: &Path) -> &str {
-    path.to_str()
-        .unwrap_or_else(|| panic!("{}: not UTF-8", path.display()))
+fn include_screen(root: &Path, path: &Path) -> String {
+    let relative = path.strip_prefix(root).expect("path under screens/");
+    // Resolve the checkout at compile time so a shared target directory can
+    // reuse this generated file after the source tree moves.
+    format!(
+        "include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/screens/\", {relative:?}))"
+    )
 }
