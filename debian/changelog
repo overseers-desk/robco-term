@@ -1,3 +1,14 @@
+robco-term (0.5.1) unstable; urgency=medium
+
+  * Ctrl+Shift+period opens the screen font list independently of Settings.
+    Try faces from the current list while continuing to use the terminal.
+    Press the shortcut again to close it.
+  * The sidebar chassis lists channels beside the terminal text. Choose
+    its typeface with Bank font on the Chassis tab.
+  * Ctrl+Shift+R previews the reflections selected for the screen.
+
+ -- Weiwu Zhang <a@colourful.land>  Mon, 28 Dec 2026 16:02:35 +0100
+
 robco-term (0.5.0) unstable; urgency=medium
 
   * Three OSD chassis draw nothing around the tube and show the channels
