@@ -6,7 +6,7 @@
 //! without a pointer.
 //!
 //! The rule underneath everything: a program that turned mouse reporting on
-//! owns the pointer, and Shift is the user's override.
+//! receives presses unless Shift is held or the user follows a link.
 
 /// The modifier keys.
 ///
@@ -83,14 +83,7 @@ pub enum PointerAction {
 ///
 /// `over_hot_spot` reports whether a link lies under the cell and the press
 /// carries the chord that opens one ([`opens_link`]); the caller folds both
-/// into it, so the table reads no modifier for links. A left press that
-/// marks and lands on one anchors the selection and activates the link.
-///
-/// The three buttons divide as: left marks or reports, middle pastes the
-/// primary selection or reports, and right opens the settings application or
-/// reports. Whichever half of each pair applies is decided by the one
-/// `marks` computation below, so a program that owns the mouse still
-/// receives every button unless Shift overrides capture.
+/// into it. A link press stays local even during mouse reporting.
 pub fn on_press(
     ctx: PointerContext,
     button: Button,
@@ -99,17 +92,9 @@ pub fn on_press(
 ) -> PointerAction {
     let marks = ctx.marks_selection() || modifiers.shift;
     match button {
-        Button::Left => {
-            if marks {
-                if over_hot_spot {
-                    PointerAction::MarkAndActivateHotSpot
-                } else {
-                    PointerAction::Mark
-                }
-            } else {
-                PointerAction::ReportToProgram
-            }
-        }
+        Button::Left if over_hot_spot => PointerAction::MarkAndActivateHotSpot,
+        Button::Left if marks => PointerAction::Mark,
+        Button::Left => PointerAction::ReportToProgram,
         Button::Middle => {
             if marks {
                 PointerAction::PastePrimary {

@@ -390,9 +390,7 @@ glass's own: a copy of the screen carries no mark the session did not send.
 
 The press is the same one that copies a wrapped run unbroken, so what the
 hand does next decides: a click that stays on its cell opens the link, a
-drag selects its text and opens nothing. With a program tracking the mouse
-(an editor, tmux), the press is the program's; hold `Shift` as well to take
-it back, as for any selection.
+drag selects its text and opens nothing. The link gesture works even when a program tracks the mouse. Away from links, the program receives the click unless you hold `Shift`.
 
 ## The menu bar, on macOS
 

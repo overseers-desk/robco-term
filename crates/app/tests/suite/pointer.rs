@@ -775,3 +775,21 @@ fn an_osc8_hyperlink_opens_its_uri_and_not_its_text() {
     surface.mouse_released(MouseButton::Left, at(2, 0), opening());
     assert_eq!(surface.last_opened(), Some("https://example.org"));
 }
+
+#[test]
+fn link_clicks_stay_local_while_the_program_tracks_the_mouse() {
+    let mut surface = surface(
+        "printf '\\033[?1000h\\033[?1006h\\033]8;;https://example.org\\aclick me\\033]8;;\\a\\n'; sleep 10",
+        24,
+    );
+    wait_for_screen(&mut surface, "click me");
+    assert!(surface.terminal_uses_mouse());
+    surface.mouse_pressed(MouseButton::Left, at(2, 0), opening());
+    surface.mouse_released(MouseButton::Left, at(2, 0), opening());
+    assert_eq!(surface.last_opened(), Some("https://example.org"));
+
+    // The next ordinary click is echoed by the pty after any leaked reports.
+    surface.mouse_pressed(MouseButton::Left, at(4, 2), none());
+    wait_for_screen(&mut surface, "[<0;5;3M");
+    assert_eq!(surface.viewport_text().join("").matches("[<").count(), 1);
+}

@@ -76,12 +76,17 @@ fn a_program_tracking_the_mouse_still_gets_the_right_button() {
 
 #[test]
 fn a_left_press_on_a_link_anchors_and_activates() {
-    let ctx = PointerContext {
-        terminal_uses_mouse: false,
-    };
+    for terminal_uses_mouse in [false, true] {
+        let ctx = PointerContext { terminal_uses_mouse };
+        assert_eq!(
+            on_press(ctx, Button::Left, join_lines(), true),
+            PointerAction::MarkAndActivateHotSpot
+        );
+    }
+    let ctx = PointerContext { terminal_uses_mouse: true };
     assert_eq!(
-        on_press(ctx, Button::Left, Modifiers::NONE, true),
-        PointerAction::MarkAndActivateHotSpot
+        on_press(ctx, Button::Left, join_lines(), false),
+        PointerAction::ReportToProgram
     );
 }
 
