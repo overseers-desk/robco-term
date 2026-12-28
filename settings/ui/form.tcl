@@ -197,7 +197,6 @@ namespace eval ::rcsettings::ui::form {
     }
     # The rows that name a face for the bank, which has none to name under
     # a chassis that letters it in the screen's own font.
-    variable BankFontRows {chassis.bank_font_name}
 
     # The screen picker's frame, and the name its radio buttons share.
     variable Picker ""
@@ -745,6 +744,9 @@ proc ::rcsettings::ui::form::font_list {kind} {
 # face that will actually be drawn. The screen's Font row shows a face only
 # in a list that carries it, and its other menus' boxes stand empty.
 proc ::rcsettings::ui::form::face_label {name} {
+    if {$name eq "screen" && [::rcsettings::model::chassis] eq "sidebar"} {
+        return "Screen font"
+    }
     foreach list [list [::rcsettings::model::fonts] [::rcsettings::model::installed]] {
         set f [lsearch -inline -index 0 -exact $list $name]
         if {$f ne ""} { return [lindex $f 1] }
@@ -1260,11 +1262,6 @@ proc ::rcsettings::ui::form::refresh_row {id} {
     if {$id in $BankRows} {
         $w state [expr {[::rcsettings::model::is_drawn [::rcsettings::model::chassis]]
             ? "!disabled" : "disabled"}]
-    }
-    variable BankFontRows
-    if {$id in $BankFontRows} {
-        $w state [expr {[::rcsettings::model::is_screen_font [::rcsettings::model::chassis]]
-            ? "disabled" : "!disabled"}]
     }
 }
 

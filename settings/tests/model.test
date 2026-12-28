@@ -87,12 +87,6 @@ test schema-1.1e {a chassis name with no kit reads as the default chassis, as th
         [::rcsettings::model::is_drawn [::tomledit::plain [::rcsettings::model::shipped chassis name]]]
 } -result {1 1}
 
-test schema-1.1g {only the sidebar letters its bank in the screen's own font} -constraints realBinary -body {
-    lmap name [::rcsettings::model::enum name] {
-        ::rcsettings::model::is_screen_font $name
-    }
-} -result {0 0 0 0 0 0 1}
-
 test schema-1.1f {every OSD chassis's description names the chord that shows the channels} -constraints realBinary -body {
     set osd [lmap name [::rcsettings::model::enum name] {
         if {[::rcsettings::model::is_drawn $name]} continue

@@ -388,6 +388,21 @@ fn sizing_request(cfg: &Config, scale_factor: f64) -> SizingRequest {
     }
 }
 
+type SidebarFont = (&'static FontEntry, ResolvedFont);
+
+fn sidebar_font(cfg: &Config, scale_factor: f64) -> Option<SidebarFont> {
+    if cfg.chassis.name != config::ChassisName::Sidebar || cfg.chassis.bank_font_name == "screen" {
+        return None;
+    }
+    let entry = term::font_by_name(&cfg.chassis.bank_font_name, chassis::font_source(cfg))?;
+    Some((entry, term::resolve(entry, &sizing_request(cfg, scale_factor))))
+}
+
+fn sidebar_cell((entry, resolved): &SidebarFont) -> (u32, u32) {
+    let cell = FontContext::new(entry).cell_metrics(resolved);
+    (cell.width * resolved.integer_scale, cell.height * resolved.integer_scale)
+}
+
 /// The well's floor for a profile, in physical pixels: what a window drawn
 /// under `cfg` at `scale_factor` will answer from
 /// [`crate::window_host::Surface::well_minimum`], measured before there is a window
@@ -408,6 +423,7 @@ pub fn well_minimum_for(cfg: &Config, scale_factor: f64) -> (u32, u32) {
     let mut well = Well::new(0, 0, scale_factor, cell);
     well.margin = settings::distortion_margin(cfg);
     well.aside_cols = standing::glass_columns_for(cfg);
+    well.aside_cell = sidebar_font(cfg, scale_factor).as_ref().map(sidebar_cell);
     well.minimum(|at| settings::frame_size(cfg, at))
 }
 
@@ -532,12 +548,9 @@ struct Glass {
     side: Option<SideGrid>,
 }
 
-/// The cells a chassis letters on the glass, as a grid in the screen's own
-/// face and cell: drawn into the chain's input after the session's grid and
-/// beside it, so it bends and glows with the tube, and no part of the
-/// session.
+/// The sidebar's own grid, drawn beside the session into the CRT chain's input.
 ///
-/// They stand where the well sets their columns aside ([`Well::aside_left`]).
+/// It stands where the well sets its columns aside ([`Well::aside_left`]).
 struct SideGrid {
     font: FontContext,
     renderer: GridRenderer,
@@ -547,11 +560,21 @@ struct SideGrid {
 }
 
 impl SideGrid {
-    /// A grid in the face and at the size `cfg` gives the screen.
-    fn new(gpu: &Gpu, cfg: &Config, scale_factor: f64, cells: &term::CellGrid, scheme: Scheme) -> Self {
-        let request = sizing_request(cfg, scale_factor);
-        let (resolved, font, atlas) =
-            term::build_font(&gpu.device, &gpu.queue, font_entry(cfg), &request);
+    fn new(
+        gpu: &Gpu,
+        entry: &FontEntry,
+        resolved: &ResolvedFont,
+        cells: &term::CellGrid,
+        scheme: Scheme,
+    ) -> Self {
+        let mut font = FontContext::new(entry);
+        let atlas = font.build_atlas(
+            &gpu.device,
+            &gpu.queue,
+            resolved,
+            &term::ascii_charset(),
+            term::Rasterization::for_face(resolved),
+        );
         let mut renderer =
             GridRenderer::new(&gpu.device, &gpu.queue, atlas, cells.cols, cells.rows, scheme);
         renderer.set_scale(resolved.integer_scale);
@@ -644,6 +667,7 @@ pub struct TerminalSurface {
     /// The cell of the type a list over the glass is lettered in, and the
     /// face it was measured for ([`Self::osd_cell`]).
     osd_cell: Option<(&'static str, term::CellMetrics)>,
+    side_font: Option<SidebarFont>,
     /// The digits typed against those numerals (`crate::chord`).
     chord: ChordInput,
     /// Whether the chord modifier is down, so its release can commit -- Alt
@@ -933,12 +957,21 @@ impl Glass {
     /// letters on the glass here, and stand them in the columns `well` sets
     /// aside for them, whatever width the grid on the air is and wherever
     /// the scrollback's shift puts its rows.
-    fn letter_side(&mut self, gpu: &Gpu, cells: &term::CellGrid, well: &Well) {
+    fn letter_side(
+        &mut self,
+        gpu: &Gpu,
+        cells: &term::CellGrid,
+        well: &Well,
+        font: Option<&SidebarFont>,
+    ) {
         let scheme = self.renderer.scheme().clone();
         let side = self.side.get_or_insert_with(|| {
-            SideGrid::new(gpu, &self.applied, well.scale_factor(), cells, scheme)
+            let (entry, resolved) = font.map_or_else(
+                || (font_entry(&self.applied), &self.resolved),
+                |(entry, resolved)| (*entry, resolved),
+            );
+            SideGrid::new(gpu, entry, resolved, cells, scheme)
         });
-        side.renderer.set_scale(self.resolved.integer_scale);
         side.show(gpu, cells);
         let height = side.renderer.pixel_size().1;
         side.renderer.set_origin(well.aside_left() as i32, well.grid_top(height) as i32, 0);
@@ -1160,6 +1193,8 @@ impl TerminalSurface {
         let mut well = Well::new(window_size.0, window_size.1, scale_factor, cell);
         well.margin = settings::distortion_margin(&cfg);
         well.aside_cols = chassis.glass_columns();
+        let side_font = sidebar_font(&cfg, scale_factor);
+        well.aside_cell = side_font.as_ref().map(sidebar_cell);
         let well_floor = well.minimum(|at| settings::frame_size(&cfg, at));
         let (floor_w, floor_h) = logical_well_minimum(well_floor, scale_factor);
         chassis.set_well_minimum(floor_w, floor_h);
@@ -1191,6 +1226,7 @@ impl TerminalSurface {
             chassis,
         );
         surface.glass = glass;
+        surface.side_font = side_font;
         surface.set_config(base);
         if let Some(handle) = settings {
             surface.set_settings(handle);
@@ -1278,6 +1314,7 @@ impl TerminalSurface {
             pager: BankPager::new(),
             chassis,
             osd_cell: None,
+            side_font: None,
             chord: ChordInput::new(),
             chord_modifier: false,
             degauss: Degauss::new(),
@@ -1873,6 +1910,21 @@ impl TerminalSurface {
         // Whichever event re-divides the window, it is divided with the
         // margin and the frame the live settings give now.
         let cfg = self.live_config();
+        let face = sidebar_font(&cfg, scale);
+        let unchanged = match (&self.side_font, &face) {
+            (Some((before, before_size)), Some((after, after_size))) => {
+                before.name == after.name && before_size == after_size
+            }
+            (None, None) => true,
+            _ => false,
+        };
+        if !unchanged {
+            self.well.aside_cell = face.as_ref().map(sidebar_cell);
+            self.side_font = face;
+            if let Some(glass) = self.glass.as_mut() {
+                glass.side = None;
+            }
+        }
         self.well.margin = settings::distortion_margin(&cfg);
         // Floor before boundary: the bank's width is a function of the floor
         // (`apply_live_settings` says why). Ordered so this reads only the
@@ -1911,7 +1963,7 @@ impl TerminalSurface {
             .round() as i32;
         let osd = self.osd_cell().map(|cell| (self.osd_glass(), cell));
         let osd = osd.as_ref().map(|(glass, cell)| (glass, *cell));
-        let glass_rows = self.well.term_size().rows();
+        let glass_rows = self.well.aside_rows();
         let (rows, numbering) = self.chassis.rows(height, glass_rows, osd);
         if !self.chassis.bank_stands() {
             // What belonged to a bank beside the glass goes with it: the
@@ -2109,9 +2161,9 @@ impl TerminalSurface {
             let (_, font, atlas) = term::build_font(&gpu.device, &gpu.queue, entry, &request);
             glass.renderer.set_scale(resolved.integer_scale);
             glass.renderer.set_atlas(&gpu.device, &gpu.queue, atlas);
-            // The side grid is lettered in the same type, and is built again
-            // in it.
-            glass.side = None;
+            if self.side_font.is_none() {
+                glass.side = None;
+            }
             glass.font = font;
             glass.font_name = entry.name.to_string();
             glass.resolved = resolved;
@@ -2140,7 +2192,7 @@ impl TerminalSurface {
         // same page and in the screen's own scheme.
         let side_cells = self.glass.as_ref().and_then(|glass| {
             let page = self.pager.page(&self.channels);
-            let rows = self.well.term_size().rows();
+            let rows = self.well.aside_rows();
             self.chassis.glass_cells(&page, rows, glass.renderer.scheme())
         });
         // What the pointer has marked, taken before the glass is borrowed
@@ -2192,7 +2244,7 @@ impl TerminalSurface {
                     // the chain with no session beside it, standing where it
                     // stands beside a full grid.
                     if let Some(cells) = side_cells.as_ref() {
-                        glass.letter_side(gpu, cells, &self.well);
+                        glass.letter_side(gpu, cells, &self.well, self.side_font.as_ref());
                         glass.draw_side(gpu, &mut frame, wgpu::LoadOp::Clear(wgpu::Color::BLACK));
                         let now = Instant::now();
                         let time = glass.pacing.tick(now);
@@ -2303,7 +2355,7 @@ impl TerminalSurface {
             );
         }
         if let Some(cells) = side_cells.as_ref() {
-            glass.letter_side(gpu, cells, &self.well);
+            glass.letter_side(gpu, cells, &self.well, self.side_font.as_ref());
         }
         // A position between two lines draws the picture that fraction of a
         // row up from there (`term::viewport`), in whole raster pixels.

@@ -22,9 +22,7 @@
 //! names its picture; for a user's screen its full path) in the same order,
 //! `[chassis_descriptions]` a line for each chassis by its stored name,
 //! `drawn_chassis` the stored names of the chassis that are drawn around
-//! the tube, each bringing its own frame and bank, `screen_font_chassis`
-//! the stored names of the chassis that letter their bank in the screen's
-//! own font and so have no face of their own to choose, `[[fonts]]` the bundled
+//! the tube, each bringing its own frame and bank, `[[fonts]]` the bundled
 //! font catalogue, and `[values]` the admissible strings for each enum key.
 //!
 //! What the machine has installed is [`dump_fonts_only`], a `[[fonts]]`
@@ -90,7 +88,6 @@ struct Dump {
     chassis_kits: Vec<ChassisSettings>,
     chassis_descriptions: std::collections::BTreeMap<String, &'static str>,
     drawn_chassis: Vec<ChassisName>,
-    screen_font_chassis: Vec<ChassisName>,
     fonts: Vec<FontListing>,
     values: Values,
 }
@@ -132,7 +129,6 @@ pub fn dump(fonts: Vec<FontListing>, config_dir: Option<&std::path::Path>) -> St
             })
             .collect(),
         drawn_chassis: CHASSIS_NAMES.iter().copied().filter(|name| name.drawn().is_some()).collect(),
-        screen_font_chassis: vec![ChassisName::Sidebar],
         fonts,
         values: Values {
             rasterization: RASTERIZATIONS.to_vec(),
@@ -306,8 +302,6 @@ mod tests {
             .map(|name| name.as_str().unwrap())
             .collect();
         assert_eq!(drawn, ["annunciator", "slide-rule", "switchboard"]);
-        assert_eq!(doc["screen_font_chassis"].as_array().unwrap().len(), 1);
-        assert_eq!(doc["screen_font_chassis"][0].as_str(), Some("sidebar"));
 
         assert_eq!(doc["screen"]["name"].as_str(), Some(shipped.as_str()));
         assert_eq!(

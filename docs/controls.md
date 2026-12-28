@@ -278,8 +278,9 @@ glass, folded or not.
 The `sidebar` chassis (`chassis.name` in [config.md](config.md), or the
 Chassis row in the settings window) draws nothing around the tube either,
 but it is not an OSD chassis: the channel bank is a list on the glass
-itself, in the left columns of the screen, in the screen's own font, and it
-is always there unless folded.
+itself, along the left edge of the screen, and is always there unless folded.
+The Bank font setting sets its face and cell size. By default it follows
+the screen font.
 
 Each row is a slot: its number, then its channel's title, cut to
 `general.led_characters` cells. The channel on screen is shown in inverse

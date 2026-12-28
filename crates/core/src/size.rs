@@ -161,6 +161,8 @@ pub struct Well {
     /// stands that far right of them ([`Well::aside_width`]). Zero sets none
     /// aside.
     pub aside_cols: usize,
+    /// The sidebar's cell in physical pixels, or the terminal's cell when absent.
+    pub aside_cell: Option<(u32, u32)>,
 }
 
 impl Well {
@@ -173,6 +175,7 @@ impl Well {
             margin: 0.0,
             frame_size: 0.0,
             aside_cols: 0,
+            aside_cell: None,
         }
     }
 
@@ -226,25 +229,46 @@ impl Well {
         let available_width = self.width.saturating_sub(self.inset(self.width));
         let available_height = self.height.saturating_sub(self.inset(self.height));
         TermSize::new(
-            (available_width as usize / cw as usize).saturating_sub(self.aside_cols),
+            (available_width.saturating_sub(self.aside_width()) / u32::from(cw)) as usize,
             available_height as usize / ch as usize,
             cw,
             ch,
         )
     }
 
+    pub fn aside_physical_cell(&self) -> (u32, u32) {
+        self.aside_cell.unwrap_or_else(|| {
+            let (width, height) = self.physical_cell();
+            (u32::from(width), u32::from(height))
+        })
+    }
+
+    pub fn aside_rows(&self) -> usize {
+        (self.height.saturating_sub(self.inset(self.height)) / self.aside_physical_cell().1) as usize
+    }
+
+    pub fn aside_room(&self) -> usize {
+        let floor = FLOOR_COLS as u32 * u32::from(self.physical_cell().0);
+        let width = self.width.saturating_sub(self.inset(self.width));
+        (width.saturating_sub(floor) / self.aside_physical_cell().0) as usize
+    }
+
     /// The width of the columns set aside, in physical pixels.
     pub fn aside_width(&self) -> u32 {
-        self.aside_cols as u32 * u32::from(self.physical_cell().0)
+        self.aside_cols as u32 * self.aside_physical_cell().0
     }
 
     /// Where the columns set aside begin, in physical pixels from the well's
     /// left. They and the grid the well holds ([`Well::term_size`]) are
-    /// centred in it together, so this moves with the well and the cell and
-    /// not with how the two share the columns.
+    /// centred in it together. With a separate sidebar font, anchor the
+    /// sidebar to the inset so dragging cannot shift its left edge as the
+    /// terminal gains or loses columns of a different width.
     pub fn aside_left(&self) -> u32 {
-        let cols = (self.term_size().cols() + self.aside_cols) as u32;
-        self.width.saturating_sub(cols * u32::from(self.physical_cell().0)) / 2
+        if self.aside_cell.is_some() {
+            return self.inset(self.width).div_ceil(2);
+        }
+        let width = self.term_size().cols() as u32 * u32::from(self.physical_cell().0);
+        self.width.saturating_sub(width + self.aside_width()) / 2
     }
 
     /// Where a grid `grid_width` physical pixels wide stands, from the
@@ -296,8 +320,13 @@ impl Well {
     /// scaled would have promised 792 and delivered seventy-nine columns.
     pub fn minimum(&self, frame: impl Fn(&Well) -> f64) -> (u32, u32) {
         let (cw, ch) = self.physical_cell();
-        let cols = (FLOOR_COLS + self.aside_cols) as u32 * u32::from(cw);
+        let cols = FLOOR_COLS as u32 * u32::from(cw) + self.aside_width();
         let rows = FLOOR_ROWS as u32 * u32::from(ch);
+        let rows = if self.aside_cols > 0 {
+            rows.max(2 * self.aside_physical_cell().1)
+        } else {
+            rows
+        };
         let framed = |width: u32, height: u32| {
             let mut well = Well {
                 width,

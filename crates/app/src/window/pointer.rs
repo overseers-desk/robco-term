@@ -153,12 +153,13 @@ impl TerminalSurface {
         let point = self.grid_point(position, size);
         let grid_left = self.well.grid_left(u32::from(size.pixel_size().0));
         let x = point.x + f64::from(grid_left) - f64::from(self.well.aside_left());
-        let (cell_w, cell_h) = (f64::from(size.cell_width), f64::from(size.cell_height));
-        // The columns are centred on the glass by their own height, which a
-        // grid shorter or taller than the glass does not share.
-        let y = point.y + (glass.rows() as f64 - size.rows() as f64) * cell_h / 2.0;
-        let row = (y / cell_h).floor();
-        (0.0..glass.rows() as f64).contains(&row).then(|| (x / cell_w, row as usize))
+        let (cell_w, cell_h) = self.well.aside_physical_cell();
+        let rows = self.well.aside_rows();
+        let grid_top = self.well.grid_top(u32::from(size.pixel_size().1));
+        let aside_top = self.well.grid_top(rows as u32 * cell_h);
+        let y = point.y + f64::from(grid_top) - f64::from(aside_top);
+        let row = (y / f64::from(cell_h)).floor();
+        (0.0..rows as f64).contains(&row).then(|| (x / f64::from(cell_w), row as usize))
     }
 
     /// The cell of the columns set aside under a window pixel, as its column

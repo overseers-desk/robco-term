@@ -280,6 +280,47 @@ fn digit_chords_open_empty_sidebar_slots_and_select_open_ones() {
 }
 
 #[test]
+fn a_separate_bank_font_controls_sidebar_paging_width_and_clicks() {
+    let mut original = config_of(ChassisName::Sidebar);
+    original.screen.margin = 0.0;
+    original.screen.screen_radius = 0.0;
+    let mut surface = under(&mouse_child(), original.clone(), TALL);
+    wait_for_screen(&mut surface, "ready");
+    let original_columns = columns(&surface);
+    let original_rows = rows(&surface);
+    let original_page_rows = surface.bank_strips().rows.len();
+    let mut cfg = original.clone();
+    cfg.chassis.bank_font_name = "UNSCII_8_SCALED".into();
+    cfg.screen.pixel_size = 8;
+    cfg.screen.pixel_scale = 3;
+    cfg.screen.line_spacing = 0.0;
+    surface.set_config(cfg);
+    surface.redraw();
+
+    let sidebar_cell_height = 8 * 3;
+    let inset = (2.0 * app::settings::distortion_margin(&original)).round() as u32;
+    let sidebar_rows = (TALL - inset) / sidebar_cell_height;
+    assert_eq!(surface.bank_strips().rows.len(), (sidebar_rows - 1) as usize);
+    assert!(surface.bank_strips().rows.len() < original_page_rows);
+    assert!(columns(&surface) < original_columns);
+    assert_eq!(rows(&surface), original_rows);
+
+    let sidebar_top = (TALL - sidebar_rows * sidebar_cell_height) / 2;
+    let second_row = PhysicalPosition::new(
+        f64::from(inset.div_ceil(2) + 2),
+        f64::from(sidebar_top + 3 * sidebar_cell_height / 2),
+    );
+    surface.mouse_pressed(MouseButton::Left, second_row, none());
+    surface.mouse_released(MouseButton::Left, second_row, none());
+    assert_eq!(surface.channels().on_air(), (0, 2));
+
+    surface.set_config(original);
+    surface.redraw();
+    assert_eq!(surface.bank_strips().rows.len(), original_page_rows);
+    assert_eq!(columns(&surface), original_columns);
+}
+
+#[test]
 fn the_sidebar_is_deaf_to_the_program_and_its_first_session_column_is_column_one() {
     let mut surface = sidebar(TALL);
     wait_for_screen(&mut surface, "ready");

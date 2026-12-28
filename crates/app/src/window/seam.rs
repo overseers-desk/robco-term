@@ -35,12 +35,10 @@ impl TerminalSurface {
     /// The pointer as the chassis's seam is asked about it: its place in the
     /// window, and its column among those the chassis took on the glass.
     fn seam_pointer(&self, position: PhysicalPosition<f64>) -> SeamPointer {
-        let glass = self.well.term_size();
         SeamPointer {
             x: self.logical_x(position),
             glass_column: self.aside_point_at(position).map(|(col, _)| col),
-            glass_room: (glass.cols() + self.well.aside_cols)
-                .saturating_sub(term::size::FLOOR_COLS),
+            glass_room: self.well.aside_room(),
         }
     }
 

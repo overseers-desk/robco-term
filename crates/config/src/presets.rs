@@ -252,9 +252,8 @@ fn parse(text: &str) -> DocumentMut {
 ///
 /// An OSD chassis draws nothing around the tube, so it reads only
 /// `bank_font_name` of its kit, the face it letters in. Its other keys are
-/// the Annunciator's, there for a complete table and read by nothing. The
-/// sidebar letters in the screen's own font and reads nothing of its kit, so
-/// its kit is the Annunciator's with only the name changed.
+/// the Annunciator's, there for a complete table and read by nothing.
+/// The sidebar also reads `bank_font_name`, defaulting to the screen face.
 pub fn chassis_kits() -> Vec<ChassisSettings> {
     let annunciator = ChassisSettings {
         name: ChassisName::Annunciator,
@@ -311,6 +310,7 @@ pub fn chassis_kits() -> Vec<ChassisSettings> {
         },
         ChassisSettings {
             name: ChassisName::Sidebar,
+            bank_font_name: "screen".to_string(),
             ..annunciator
         },
     ]
@@ -341,7 +341,7 @@ pub fn chassis_description(chassis: ChassisName) -> &'static str {
             "BBC Ceefax teletext of the 80s: no chassis, the tube bare in its own moulding; Ctrl+Shift+B raises a channel index page across the glass, its clock ticking in the header; choosing a channel shows its number in the corner."
         }
         ChassisName::Sidebar => {
-            "No chassis, the tube bare in its own moulding; the channels stand as a list down the left of the glass in the screen's own font, the channel on screen in inverse; Ctrl+Shift+B folds the list away."
+            "The channels stand as a list along the left edge of the glass. The active channel is shown in inverse video. Ctrl+Shift+B folds the list away."
         }
     }
 }

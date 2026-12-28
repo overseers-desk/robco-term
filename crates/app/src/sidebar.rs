@@ -1,5 +1,5 @@
 //! The sidebar: the bank as a list on the glass, in the left columns of the
-//! screen and in the screen's own cells.
+//! screen.
 //!
 //! It holds no pages of its own: the pages are [`crate::bank::BankPager`]'s.
 //! [`Sidebar`] says how many columns the list takes and how many rows a page
