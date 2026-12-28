@@ -557,23 +557,16 @@ pub fn settings_command(_identity: &str) -> (std::path::PathBuf, Vec<&'static st
     )
 }
 
-/// The companion settings window as this process knows it: the child it
-/// started, while that child is still running.
-///
-/// Held for two reasons at once. It is what makes the right press
-/// single-instance, since a child that has not exited means the window is
-/// already open, and holding it is what lets the next press reap it: a
-/// `Child` dropped without a wait leaves a zombie until the terminal itself
-/// exits, and the terminal is a process that can stay up for weeks. The
-/// window host holds the process's one, so the child is held and reaped whichever
-/// window asked and whichever closes.
+/// One Settings window and one independent font menu across all terminal windows.
+/// Keep both handles so the next request can reap a closed window.
 #[derive(Default)]
 pub struct SettingsApp {
-    child: Option<std::process::Child>,
+    window: Option<std::process::Child>,
+    font: Option<std::process::Child>,
 }
 
 impl SettingsApp {
-    /// Start the companion settings application, one at a time.
+    /// Open Settings or toggle the detached font menu.
     ///
     /// The held child is asked first, and that question doubles as the reaping:
     /// a `try_wait` that answers `Some` has collected the exit status, so a
@@ -585,11 +578,17 @@ impl SettingsApp {
     /// source that ran `cargo build -p robco-app` and nothing else legitimately
     /// has no `robco-settings` to run, so this says so once in the log and
     /// leaves the screen alone.
-    pub fn open(&mut self, identity: &str) {
-        if let Some(child) = self.child.as_mut() {
+    pub fn open(&mut self, identity: &str, font_menu: bool) {
+        let slot = if font_menu { &mut self.font } else { &mut self.window };
+        if let Some(child) = slot.as_mut() {
             match child.try_wait() {
                 Ok(None) => {
-                    log::debug!("the settings application is already up");
+                    if font_menu {
+                        match child.kill().and_then(|_| child.wait()) {
+                            Ok(_) => *slot = None,
+                            Err(e) => log::warn!("could not close the font menu: {e}"),
+                        }
+                    }
                     return;
                 }
                 // Reaped. A status that is not success is the trace of a
@@ -599,7 +598,7 @@ impl SettingsApp {
                     if !status.success() {
                         log::warn!("the settings application exited with {status}");
                     }
-                    self.child = None;
+                    *slot = None;
                 }
                 // The status cannot be read, so whether it is still running is
                 // unknown. Forgetting the handle and starting another one is
@@ -625,8 +624,11 @@ impl SettingsApp {
         // a legible complaint from the interpreter into a right press that
         // did nothing at all.
         let mut command = std::process::Command::new(&program);
+        command.args(args);
+        if font_menu {
+            command.arg("--font-menu");
+        }
         command
-            .args(args)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null());
         // The window asks this terminal for what only a terminal can answer
@@ -638,7 +640,7 @@ impl SettingsApp {
             command.env("ROBCO_SETTINGS_TERMINAL", me);
         }
         match command.spawn() {
-            Ok(child) => self.child = Some(child),
+            Ok(child) => *slot = Some(child),
             Err(e) => log::warn!("could not start {}: {e}", program.display()),
         }
     }

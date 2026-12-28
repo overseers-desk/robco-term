@@ -92,6 +92,8 @@ menus cannot be torn off, the menu closes after each pick. The Font row
 keeps one such window at most: moving its choice closes the one torn off,
 and the menu then shown can be torn off in its turn.
 
+Press `Ctrl+Shift+.` to open the list containing the configured screen font (Bitmap, Outline or System). Choose as many faces as you like. Each choice takes effect immediately. Close the list with its close button, press Escape in the list, or repeat the shortcut in the terminal. On macOS the choices appear in a floating list because Tk on macOS cannot tear off a menu.
+
 The **Size** row sits under Font, and takes the shape of the list. On
 Bitmap it is a list of the sizes the face was drawn at, which for most
 faces is one and for Terminess nine, beside a choice of ×1 or ×2: the
@@ -159,7 +161,8 @@ goes there too. A launch that shows nothing has left a reason behind.
 The two are separate processes with the config file between them; there is
 no other channel. All Settings shortcuts and the macOS menu use the same
 launcher. It checks for a sibling binary first, then searches `$PATH`.
-Only one settings window can run at a time.
+Only one settings window can run at a time. The screen font menu can stay open independently.
+
 The app asks the terminal for the schema when it opens: `robco-term
 --dump-settings` prints the defaults, the built-in screens and the chassis
 kits with every field resolved, the enum value lists and the bundled font catalogue, with

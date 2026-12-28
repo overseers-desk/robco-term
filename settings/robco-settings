@@ -37,6 +37,6 @@ foreach ui {form.tcl ssh_page.tcl app.tcl} {
     source [file join $ROOT ui $ui]
 }
 
-if {[catch {::rcsettings::ui::app::start} err]} {
+if {[catch {::rcsettings::ui::app::start [expr {"--font-menu" in $argv}]} err]} {
     ::rcsettings::diag::fatal "The settings window could not start." $err
 }

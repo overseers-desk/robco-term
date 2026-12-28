@@ -2827,7 +2827,7 @@ impl Surface for TerminalSurface {
         if event.repeat {
             use crate::bindings::{Action, Bound};
             match self.binding(&chord_key, &event.logical_key, modifiers) {
-                Some((_, Bound::Action(Action::PreviewReflection))) => return,
+                Some((_, Bound::Action(Action::PreviewReflection | Action::ToggleFontMenu))) => return,
                 Some((_, Bound::Action(Action::SelectChannel | Action::StoreChannel)))
                     if self.chassis.digit_opens_slot() => return,
                 _ => {}

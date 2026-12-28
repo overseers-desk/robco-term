@@ -104,6 +104,8 @@ pub struct Options {
     /// glass, no instance lock, no config watch; this process is the
     /// settings application for as long as it lives.
     pub settings: bool,
+    #[cfg(all(windows, feature = "embedded-settings"))]
+    pub font_menu: bool,
     /// `--settings-selftest`: the same door with the interpreter asked to
     /// prove it came up and then exit. Out of the help text on purpose (see
     /// the module doc).
@@ -179,6 +181,8 @@ where
             "--frame-stats" => opts.frame_stats = true,
             "--dump-settings" => opts.dump_settings = true,
             "--list-renderable-fonts" => opts.list_renderable_fonts = true,
+            #[cfg(all(windows, feature = "embedded-settings"))]
+            "--font-menu" if opts.settings => opts.font_menu = true,
             "--settings" => opts.settings = true,
             "--settings-selftest" => opts.settings_selftest = true,
             "-p" | "--profile" => match args.get(i + 1) {

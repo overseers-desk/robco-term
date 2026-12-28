@@ -41,6 +41,7 @@ pub enum Action {
     NewWindow,
     CloseWindow,
     OpenSettings,
+    ToggleFontMenu,
     PreviewReflection,
     ScreenHeight,
     PanUp,
@@ -68,6 +69,7 @@ const ACTIONS: &[(Action, &str)] = &[
     (Action::NextPane, "next_pane"),
     (Action::NewWindow, "new_window"),
     (Action::CloseWindow, "close_window"),
+    (Action::ToggleFontMenu, "toggle_font_menu"),
     (Action::OpenSettings, "open_settings"),
     (Action::PreviewReflection, "preview_reflection"),
     (Action::ScreenHeight, "screen_height"),
@@ -152,6 +154,7 @@ const SHIPPED: &[(&str, &str, Action)] = &[
     ("q", "ctrl | shift", Action::CloseWindow),
     #[cfg(not(target_os = "macos"))]
     (",", "ctrl | shift", Action::OpenSettings),
+    (".", "ctrl | shift", Action::ToggleFontMenu),
     ("digit", "ctrl | shift", Action::ScreenHeight),
     ("up", "ctrl | shift", Action::PanUp),
     ("down", "ctrl | shift", Action::PanDown),
@@ -376,6 +379,14 @@ mod tests {
         ]);
         assert_eq!(custom.lookup(&comma, CTRL_SHIFT), Some(&Bound::Pass));
         assert_eq!(custom.lookup(&character("s"), CTRL_SHIFT), Some(&settings));
+    }
+
+    #[test]
+    fn font_menu_can_be_rebound() {
+        let font = Bound::Action(Action::ToggleFontMenu);
+        assert_eq!(Bindings::shipped().lookup(&character("."), CTRL_SHIFT), Some(&font));
+        let custom = Bindings::build(&[row("g", "ctrl | shift", "toggle_font_menu", "")]);
+        assert_eq!(custom.lookup(&character("g"), CTRL_SHIFT), Some(&font));
     }
 
     #[test]

@@ -160,7 +160,7 @@ fn main() -> ExitCode {
             // identity's per-user files go.
             let diagfile = paths::data_dir(&identity).join("settings.log");
             return app::settings_embed::run(
-                if selftest { &["--selftest"] } else { &[] },
+                if selftest { &["--selftest"] } else if options.font_menu { &["--font-menu"] } else { &[] },
                 &diagfile,
             );
         }

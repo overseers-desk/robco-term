@@ -259,7 +259,7 @@ impl TerminalSurface {
             Key::Named(NamedKey::Escape) if plain => self.lower_osd_bank(),
             _ => match bound {
                 Some((key, Bound::Action(
-                    action @ (Action::SelectChannel | Action::StoreChannel | Action::FoldBank | Action::OpenSettings),
+                    action @ (Action::SelectChannel | Action::StoreChannel | Action::FoldBank | Action::OpenSettings | Action::ToggleFontMenu),
                 ))) => {
                     self.run_action(action, key);
                 }

@@ -582,6 +582,20 @@ test fontkind-6.6 {a list the face is not on holds until a face is chosen from i
     lappend out $::rcsettings::ui::form::FontKind [font_text]
 } -cleanup {destroy .t66} -result {outline IBM_VGA_8x16 {} {} bitmap Cozette}
 
+test fontkind-standalone {the shortcut opens the active list without showing Settings or grabbing input} -constraints {
+    tearOff realBinary
+} -body {
+    sf_init "\[screen\]\nfont_name = \"TERMINESS_SCALED\"\n"
+    sf_reset_state
+    set menu [::rcsettings::ui::app::font_menu]
+    update idletasks
+    set out [list [wm state .] [winfo ismapped $menu] [grab current]]
+    $menu invoke Cozette
+    lappend out [::rcsettings::model::effective screen font_name] [winfo ismapped $menu]
+} -cleanup {
+    destroy $menu .hidden
+} -result {withdrawn 1 {} COZETTE_SCALED 1}
+
 test fontkind-6.8 {each list tears off on its own, and a torn-off menu picks with one click} -constraints {
     tearOff realBinary
 } -body {

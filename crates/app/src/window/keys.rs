@@ -314,6 +314,7 @@ impl TerminalSurface {
                 ssh: None,
             })),
             Action::CloseWindow => self.ask_window_host(WindowHostEvent::CloseWindow),
+            Action::ToggleFontMenu => self.ask_window_host(WindowHostEvent::ToggleFontMenu),
             Action::OpenSettings => self.ask_window_host(WindowHostEvent::OpenSettings),
             Action::ScreenHeight => match logical {
                 Key::Character(c) => match c.as_bytes() {
@@ -421,12 +422,12 @@ pub(super) fn key_text(event: &winit::event::KeyEvent) -> Option<&str> {
 }
 
 /// Prefer the typed symbol in binding lookup, but also recognise the
-/// layout's comma key when Shift turns it into e.g. '<' or ';'.
+/// layout's comma and period keys when Shift changes their symbols.
 pub(super) fn chord_key(event: &winit::event::KeyEvent, modifiers: ModifiersState) -> Key {
     use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
     if modifiers == (ModifiersState::CONTROL | ModifiersState::SHIFT) {
         let base = event.key_without_modifiers();
-        if base == "," {
+        if base == "," || base == "." {
             return base;
         }
     }

@@ -36,7 +36,7 @@ namespace eval ::rcsettings::ui::app {
     variable Status ""
 }
 
-proc ::rcsettings::ui::app::start {} {
+proc ::rcsettings::ui::app::start {{fontOnly 0}} {
     # Nothing is drawn until the model is up: a window that appeared and then
     # replaced itself with an error about an unreadable file would be worse
     # than the error alone.
@@ -59,10 +59,53 @@ proc ::rcsettings::ui::app::start {} {
             "Cannot read the configuration file." $err
     }
 
+    if {$fontOnly} {
+        ::rcsettings::ui::form::init ::rcsettings::ui::app::font_status {}
+        set win [font_menu]
+        bind $win <Destroy> [format {if {"%%W" eq "%s"} {exit}} $win]
+        return
+    }
     snapshot
     build
     note_stamp
     wm deiconify .
+}
+
+proc ::rcsettings::ui::app::font_menu {} {
+    ::rcsettings::ui::form::page [ttk::frame .hidden] screen
+    ::rcsettings::ui::form::maybe_fetch_system_fonts screen
+    set button [::rcsettings::ui::form::font_button screen.font_name]
+    set menu [$button cget -menu]
+    if {[tk windowingsystem] eq "aqua"} {
+        # Aqua has no tear-offs. Invoke the same entries from a floating list.
+        set win [toplevel .fonts]
+        wm title $win Font
+        listbox $win.list -width 0 -height 20 -exportselection 0
+        ttk::scrollbar $win.scroll -command [list $win.list yview]
+        $win.list configure -yscrollcommand [list $win.scroll set]
+        pack $win.scroll -side right -fill y
+        pack $win.list -expand 1 -fill both
+        for {set i 0} {$i <= [$menu index end]} {incr i} {
+            $win.list insert end [$menu entrycget $i -label]
+            if {[$menu entrycget $i -value] eq [::rcsettings::model::effective screen font_name]} {
+                $win.list selection set $i
+                $win.list see $i
+            }
+        }
+        bind $win.list <<ListboxSelect>> [format {if {[%%W curselection] ne ""} {%s invoke [%%W curselection]}} $menu]
+    } else {
+        set win [tk::TearOffMenu $menu {*}[winfo pointerxy .]]
+        wm transient $win {}
+        wm deiconify $win
+    }
+    bind $win <Escape> {exit}
+    bind $win <Control-Shift-greater> {exit}
+    bind $win <Control-Shift-period> {exit}
+    return $win
+}
+
+proc ::rcsettings::ui::app::font_status {message error} {
+    if {$error} { tk_messageBox -icon error -message $message }
 }
 
 # The two styles this window needs for function, on the platform's own ttk

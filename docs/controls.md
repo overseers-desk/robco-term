@@ -312,6 +312,7 @@ bank's seam writes it.
 | `Ctrl`+`Shift`+`N` | New window |
 | `Ctrl`+`Shift`+`Q` | Close this window |
 | `Ctrl`+`Shift`+`,` on Linux and Windows, `Cmd`+`,` on macOS | Open Settings |
+| `Ctrl`+`Shift`+`.` | Open or close the screen font menu. Choose a face to try it immediately. The menu stays open while you type in the terminal. |
 | `Ctrl`+`Shift`+`R` | Preview a checked [critter or reflection](config.md#critters) on any screen. Press again to cycle through the others. |
 | `F11` | Fullscreen, with or without modifiers |
 

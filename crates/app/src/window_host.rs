@@ -253,6 +253,7 @@ pub enum WindowHostEvent {
     /// not one per window ([`crate::settings::SettingsApp`]): a second request
     /// while one is up is declined, from whichever window it came.
     OpenSettings,
+    ToggleFontMenu,
     /// A surface's `close_window` chord. The window is the window host's to
     /// remove, and which window is the window host's answer ([`menu_target`]).
     CloseWindow,
@@ -703,7 +704,8 @@ impl ApplicationHandler<WindowHostEvent> for WindowHost {
                 self.open_window(event_loop, request.fullscreen, ssh.as_ref());
             }
             WindowHostEvent::SetBankWidth { width, minimum } => self.set_bank_width(width, minimum),
-            WindowHostEvent::OpenSettings => self.settings.open(&self.config.identity),
+            WindowHostEvent::OpenSettings => self.settings.open(&self.config.identity, false),
+            WindowHostEvent::ToggleFontMenu => self.settings.open(&self.config.identity, true),
             WindowHostEvent::CloseWindow => {
                 let open: Vec<WindowId> = self.windows.keys().copied().collect();
                 if let Some(id) = menu_target(self.focused, &open) {
