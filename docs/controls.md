@@ -204,8 +204,7 @@ waits the same pause. While it is being typed, `Enter` brings it at once
 rather than the selected row, and any key but a digit, `Esc` aside, lets
 it go and then does what it does.
 
-The [Settings keyboard shortcut](#windows) and `Shift`+right-click also work
-while the OSD is up. Other keys do nothing. The OSD keeps keyboard input,
+While the OSD is up, right-click anywhere or use the [Settings keyboard shortcut](#windows) to open Settings. Other keys do nothing. The OSD keeps keyboard input,
 pastes and mouse events on the glass from reaching the program.
 The selection and find line stay as they were. Raised
 over the find line, a connection's question or the destination picker's
@@ -353,9 +352,9 @@ stays where you left it.
 Holding `Ctrl` while you middle-click forces bracketed paste onto a program
 that did not ask for it. Hold `Ctrl`+`Alt` while you drag to select a
 rectangle instead of a run of lines, and `Ctrl` alone (`Cmd` on macOS) to
-copy a wrapped command as one unbroken run. Right-click opens [Settings](settings-gui.md)
-unless a program such as Vim or htop is tracking the mouse. In that case the
-program receives the click. Use `Shift`+right-click to open Settings in either case.
+copy a wrapped command as one unbroken run.
+
+Right-click to open [Settings](settings-gui.md). A program tracking the mouse receives right-clicks on its grid. In that case, hold `Shift` as you right-click or right-click the channel bank, sidebar or frame.
 
 Which model the drag itself follows is `general.selection_model`
 ([config.md](config.md)): `konsole`, the default, points at a cell and grows
