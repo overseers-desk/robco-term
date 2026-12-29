@@ -12,8 +12,7 @@
 //!    report down the wire, a [`crate::clipboard`] paste, or, for the wheel
 //!    on the alternate screen, the arrow keys [`crate::input`] encodes.
 //!
-//! The seam gets first refusal on every press, drag and hover before any of
-//! it ([`super::seam`]).
+//! The seam gets first refusal on left presses ([`super::seam`]).
 //!
 //! Fields touched: `pointer`, where the pointer was last over the grid, and
 //! `modifiers`, what was held with it, from which the cell and the link under
@@ -177,8 +176,7 @@ impl TerminalSurface {
         true
     }
 
-    /// The open OSD owns the glass. Otherwise only the visible session
-    /// rectangle takes input, even when the bank shares the glass.
+    /// The sidebar shares the glass but lies outside the grid.
     fn over_session(&self, position: PhysicalPosition<f64>) -> bool {
         if self.chassis.takes_keys() {
             return false;
@@ -310,8 +308,6 @@ impl TerminalSurface {
         self.set_hover(None);
     }
 
-    /// Report a button or wheel event to the program, in whichever of the
-    /// two wire formats it asked for.
     fn report_mouse(
         &mut self,
         button: mouse::MouseButton,
@@ -364,11 +360,7 @@ impl TerminalSurface {
         modifiers: ModifiersState,
     ) {
         self.attended();
-        // macOS's secondary click, before anything downstream reads the
-        // button: Control with the left button is a right press for the whole
-        // window, the seam and the bank's strips included, exactly as the
-        // right button itself is. Everywhere else this is the button that
-        // arrived.
+        // On macOS a secondary click must bypass the seam and bank too.
         let mods = modifiers_from(modifiers);
         let button = if button == MouseButton::Left && pointer::control_click_is_secondary(mods) {
             self.gesture.secondary_press = true;

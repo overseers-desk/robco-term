@@ -41,23 +41,14 @@ impl TerminalSurface {
         }
     }
 
-    /// A left press on the grab strip is the seam's and nobody else's.
-    /// Returns whether it took it.
     pub(super) fn seam_pressed(&mut self, position: PhysicalPosition<f64>) -> bool {
         let at = self.seam_pointer(position);
         self.seam_press = self.chassis.seam_pressed(&at);
         self.seam_press
     }
 
-    /// The window itself is the key: pressing it reaches the channel, so the
-    /// row carries no separate button. A left press inside one of the bank's
-    /// drawn windows is that key going down.
-    ///
-    /// Returns whether it took the press. The hit test is the furniture's
-    /// ([`chassis::Chassis::strip_at`], over the same rectangles it drew):
-    /// the window *is* the key, and only whoever drew it knows where it is.
-    /// What to do about it is the bank's ([`TerminalSurface::press_slot`]):
-    /// a dark slot starts a session and an open one comes to the screen.
+    /// The bank window itself is the key. [`chassis::Chassis::strip_at`]
+    /// tests the same rectangles it drew.
     pub(super) fn strip_pressed(&mut self, position: PhysicalPosition<f64>) -> bool {
         let Some(row) = self.strip_under(position) else {
             return false;
@@ -165,10 +156,8 @@ impl TerminalSurface {
         true
     }
 
-    /// The third claim: a left press on the pager's PREV or NEXT third makes
-    /// [`TerminalSurface::step_bank`]'s step, the hit test being the
-    /// furniture's ([`chassis::Chassis::pager_at`]). Answers whether it took
-    /// the press.
+    /// The width of each pager key depends on the chassis
+    /// ([`chassis::Chassis::pager_at`]).
     pub(super) fn pager_pressed(&mut self, position: PhysicalPosition<f64>) -> bool {
         let scale = self.well.scale_factor().max(f64::EPSILON);
         let (x, y) = (position.x / scale, position.y / scale);

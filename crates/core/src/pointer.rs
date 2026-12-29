@@ -5,8 +5,7 @@
 //! reporting, and because keeping it as plain functions makes it testable
 //! without a pointer.
 //!
-//! The rule underneath everything: a program that turned mouse reporting on
-//! receives presses unless Shift is held or the user follows a link.
+//! Shift and the left press that starts a link gesture override mouse reporting.
 
 /// The modifier keys.
 ///
@@ -70,10 +69,8 @@ pub enum PointerAction {
     ReportToProgram,
     /// Paste the primary selection (middle click while marking).
     PastePrimary { bracketed: bool },
-    /// A link was pressed: anchor a selection as usual *and* activate the
-    /// link. `mousePressEvent` does both, in that order: the anchor is set
-    /// first and the hotspot check follows it, so a press on a link that turns
-    /// into a drag selects the link text instead of following it.
+    /// Anchor the selection on press so a drag can select the link text.
+    /// Follow the link on click.
     MarkAndActivateHotSpot,
     /// Open Settings on a right press when the terminal owns the pointer.
     OpenSettings,
@@ -82,8 +79,7 @@ pub enum PointerAction {
 /// The press routing table.
 ///
 /// `over_hot_spot` reports whether a link lies under the cell and the press
-/// carries the chord that opens one ([`opens_link`]); the caller folds both
-/// into it. A link press stays local even during mouse reporting.
+/// carries the chord that opens it ([`opens_link`]).
 pub fn on_press(
     ctx: PointerContext,
     button: Button,
