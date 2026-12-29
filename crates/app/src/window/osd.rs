@@ -76,16 +76,23 @@ impl TerminalSurface {
     /// selection on that channel. Nothing is raised under a chassis with no
     /// OSD.
     pub fn raise_osd_bank(&mut self) {
-        if !self.chassis.raise_osd_bank(Instant::now(), OnAir::of(&self.channels)) {
-            return;
+        if self.chassis.raise_osd_bank(Instant::now(), OnAir::of(&self.channels)) {
+            self.osd_changed();
         }
-        self.settle_bank();
-        self.output_pending = true;
     }
 
     /// Take the OSD bank down at once, whatever it was showing.
     pub(super) fn lower_osd_bank(&mut self) {
         self.chassis.lower_osd_bank(Instant::now());
+        self.osd_changed();
+    }
+
+    pub(super) fn osd_changed(&mut self) {
+        if self.chassis.takes_keys() {
+            self.end_gesture();
+            self.pointer_present = false;
+            self.set_hover(None);
+        }
         self.settle_bank();
         self.output_pending = true;
     }

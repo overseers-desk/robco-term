@@ -20,7 +20,6 @@ use std::time::Instant;
 use chassis::SeamUpdate;
 use config::toml::Scalar;
 use winit::dpi::PhysicalPosition;
-use winit::event::MouseButton;
 
 use super::standing::SeamPointer;
 use super::TerminalSurface;
@@ -44,10 +43,7 @@ impl TerminalSurface {
 
     /// A left press on the grab strip is the seam's and nobody else's.
     /// Returns whether it took it.
-    pub(super) fn seam_pressed(&mut self, button: MouseButton, position: PhysicalPosition<f64>) -> bool {
-        if button != MouseButton::Left {
-            return false;
-        }
+    pub(super) fn seam_pressed(&mut self, position: PhysicalPosition<f64>) -> bool {
         let at = self.seam_pointer(position);
         self.seam_press = self.chassis.seam_pressed(&at);
         self.seam_press
@@ -62,10 +58,7 @@ impl TerminalSurface {
     /// the window *is* the key, and only whoever drew it knows where it is.
     /// What to do about it is the bank's ([`TerminalSurface::press_slot`]):
     /// a dark slot starts a session and an open one comes to the screen.
-    pub(super) fn strip_pressed(&mut self, button: MouseButton, position: PhysicalPosition<f64>) -> bool {
-        if button != MouseButton::Left {
-            return false;
-        }
+    pub(super) fn strip_pressed(&mut self, position: PhysicalPosition<f64>) -> bool {
         let Some(row) = self.strip_under(position) else {
             return false;
         };
@@ -176,14 +169,7 @@ impl TerminalSurface {
     /// [`TerminalSurface::step_bank`]'s step, the hit test being the
     /// furniture's ([`chassis::Chassis::pager_at`]). Answers whether it took
     /// the press.
-    pub(super) fn pager_pressed(
-        &mut self,
-        button: MouseButton,
-        position: PhysicalPosition<f64>,
-    ) -> bool {
-        if button != MouseButton::Left {
-            return false;
-        }
+    pub(super) fn pager_pressed(&mut self, position: PhysicalPosition<f64>) -> bool {
         let scale = self.well.scale_factor().max(f64::EPSILON);
         let (x, y) = (position.x / scale, position.y / scale);
         let Some(direction) = self.chassis.pager_at(x, y) else {

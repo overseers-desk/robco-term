@@ -14,6 +14,7 @@
 
 use std::time::{Duration, Instant};
 
+use crate::osd_bank::cell as osd_cell;
 use app::clipboard::Target;
 use app::window_host::Surface;
 use app::window::TerminalSurface;
@@ -792,4 +793,52 @@ fn link_clicks_stay_local_while_the_program_tracks_the_mouse() {
     surface.mouse_pressed(MouseButton::Left, at(4, 2), none());
     wait_for_screen(&mut surface, "[<0;5;3M");
     assert_eq!(surface.viewport_text().join("").matches("[<").count(), 1);
+}
+
+#[test]
+fn chassis_clicks_and_wheel_stay_local_even_when_released_over_the_grid() {
+    let mut surface = surface("printf '\\033[?1000h\\033[?1006hready'", 24);
+    wait_for_screen(&mut surface, "ready");
+    surface.set_chassis(chassis::Chassis::from_config(&config::Config::default(), 720.0, 432.0));
+    let outside = crate::channel_bank::strip_key(&surface, 0);
+    surface.cursor_moved(outside, none());
+    surface.mouse_wheel(MouseScrollDelta::LineDelta(0.0, 1.0), none());
+    for button in [MouseButton::Right, MouseButton::Middle, MouseButton::Left] {
+        surface.mouse_pressed(button, outside, none());
+        surface.mouse_released(button, at(50, 2), none());
+    }
+
+    surface.set_chassis(None);
+    surface.raise_osd_bank();
+    assert!(surface.osd_state().is_up());
+    surface.mouse_pressed(MouseButton::Right, osd_cell(4, 2), none());
+    surface.toggle_bank_fold();
+    surface.mouse_released(MouseButton::Right, osd_cell(4, 2), none());
+
+    // The pty echoes this complete click after any stray reports.
+    surface.mouse_pressed(MouseButton::Right, osd_cell(4, 2), none());
+    surface.mouse_released(MouseButton::Right, osd_cell(4, 2), none());
+    wait_for_screen(&mut surface, "[<2;5;3m");
+    let screen = surface.viewport_text().join("");
+    assert_eq!(screen.matches("[<").count(), 2, "{screen}");
+}
+
+#[test]
+fn raising_the_osd_takes_a_held_link_and_its_hover_off_the_grid() {
+    let mut surface = surface(
+        "printf '\\033]8;;https://example.org\\aclick me\\033]8;;\\a\\n'",
+        24,
+    );
+    surface.set_chassis(None);
+    wait_for_screen(&mut surface, "click me");
+    surface.cursor_moved(osd_cell(2, 0), opening());
+    assert_eq!(surface.hovered_link(), Some("https://example.org"));
+    surface.mouse_pressed(MouseButton::Left, osd_cell(2, 0), opening());
+    surface.toggle_bank_fold();
+    assert!(surface.osd_state().is_up());
+    assert_eq!(surface.hovered_link(), None);
+    surface.cursor_moved(osd_cell(5, 0), opening());
+    surface.mouse_released(MouseButton::Left, osd_cell(2, 0), opening());
+    assert_eq!(surface.last_opened(), None);
+    assert_eq!(surface.last_selection(), None);
 }

@@ -746,7 +746,7 @@ fn bare(script: &str) -> TerminalSurface {
 /// The middle of a cell of [`bare`]'s grid, in window pixels. The grid is
 /// what is left of the well once the flat glass's margin is taken off every
 /// edge, centred at a whole pixel.
-fn cell(column: u32, row: u32) -> PhysicalPosition<f64> {
+pub(crate) fn cell(column: u32, row: u32) -> PhysicalPosition<f64> {
     let mut well = Well::new(80 * 9, 24 * 18, 1.0, CellSize::new(9.0, 18.0));
     well.margin = app::settings::distortion_margin(&crate::flat_glass());
     let size = well.term_size();

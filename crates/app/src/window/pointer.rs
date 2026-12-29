@@ -63,11 +63,8 @@ pub(super) struct PointerGesture {
     /// the release: a Control let go while the button is still down would
     /// otherwise send a program a right press and a left release.
     pub(super) secondary_press: bool,
-    /// Keep the release local even if Shift comes up before the button.
-    settings_press: bool,
-    /// The button a press over the columns a chassis set aside brought down,
-    /// so its release is the chassis's too, wherever it comes up.
-    aside_press: Option<MouseButton>,
+    /// Only a button reported to the program owes it a release.
+    reported: [bool; 3],
     /// When and where the last left press landed, with the grid's
     /// `lines_evicted()` its cell is numbered under ([`rebased`]), and how
     /// many presses deep the run is: 1 a click, 2 a double, 3 a triple. A
@@ -169,42 +166,29 @@ impl TerminalSurface {
         (0.0..self.well.aside_cols as f64).contains(&col).then_some((col as usize, row))
     }
 
-    /// A press on the columns a chassis set aside is the chassis's: a left
-    /// press on a slot's row is that slot pressed, a right press opens the
-    /// settings as it does anywhere on the glass, and nothing of either
-    /// reaches the program. Answers whether the press was there.
-    fn aside_pressed(&mut self, button: MouseButton, position: PhysicalPosition<f64>) -> bool {
+    fn aside_pressed(&mut self, position: PhysicalPosition<f64>) -> bool {
         let Some((col, row)) = self.aside_cell_at(position) else {
             return false;
         };
-        self.gesture.aside_press = Some(button);
-        match button {
-            MouseButton::Left => {
-                let page = self.pager.page(&self.channels);
-                if let Some(slot) = self.chassis.glass_slot_at(&page, col, row) {
-                    self.press_slot(slot);
-                }
-            }
-            MouseButton::Right => {
-                self.gesture.settings_press = true;
-                self.ask_window_host(WindowHostEvent::OpenSettings);
-            }
-            _ => {}
+        let page = self.pager.page(&self.channels);
+        if let Some(slot) = self.chassis.glass_slot_at(&page, col, row) {
+            self.press_slot(slot);
         }
         true
     }
 
-    /// Whether a window pixel lands outside the grid's rectangle: on the
-    /// margin, the bezel, or the bank's casting. The picture slides inside
-    /// that rectangle while scrolled, so the test is on the rectangle, not
-    /// the row. With no channel on the air there is no grid to be on.
-    fn off_grid(&self, position: PhysicalPosition<f64>) -> bool {
+    /// The open OSD owns the glass. Otherwise only the visible session
+    /// rectangle takes input, even when the bank shares the glass.
+    fn over_session(&self, position: PhysicalPosition<f64>) -> bool {
+        if self.chassis.takes_keys() {
+            return false;
+        }
         let Some(size) = self.on_air_size() else {
-            return true;
+            return false;
         };
         let point = self.grid_point(position, size);
         let (width, height) = size.pixel_size();
-        !(0.0..f64::from(width)).contains(&point.x) || !(0.0..f64::from(height)).contains(&point.y)
+        (0.0..f64::from(width)).contains(&point.x) && (0.0..f64::from(height)).contains(&point.y)
     }
 
     /// How far up the picture is drawn from the grid's rectangle, in
@@ -250,12 +234,6 @@ impl TerminalSurface {
         self.channels
             .session()
             .is_some_and(|s| s.term().mode().intersects(Mode::MOUSE_MODE))
-    }
-
-    fn pointer_context(&self) -> PointerContext {
-        PointerContext {
-            terminal_uses_mouse: self.terminal_uses_mouse(),
-        }
     }
 
     /// The link under `cell` as the glass shows it now, or `None` off any.
@@ -333,9 +311,7 @@ impl TerminalSurface {
     }
 
     /// Report a button or wheel event to the program, in whichever of the
-    /// two wire formats it asked for. Nothing is reported while the OSD bank
-    /// is up, which holds the pointer back from the program as it holds the
-    /// keys.
+    /// two wire formats it asked for.
     fn report_mouse(
         &mut self,
         button: mouse::MouseButton,
@@ -343,9 +319,6 @@ impl TerminalSurface {
         modifiers: Modifiers,
         pressed: bool,
     ) {
-        if self.chassis.takes_keys() {
-            return;
-        }
         let column = cell.0.min(u16::MAX as usize) as u16;
         let on_air = self.channels.current();
         let row = on_air.map_or(0, |r| r.scroll.program_row(r.session.term(), cell.1));
@@ -391,9 +364,6 @@ impl TerminalSurface {
         modifiers: ModifiersState,
     ) {
         self.attended();
-        // A press the chassis took whose release never came is forgotten
-        // here, so it claims no later release.
-        self.gesture.aside_press = None;
         // macOS's secondary click, before anything downstream reads the
         // button: Control with the left button is a right press for the whole
         // window, the seam and the bank's strips included, exactly as the
@@ -407,59 +377,48 @@ impl TerminalSurface {
             button
         };
 
-        // The seam first: a press it took is the chassis's and must not also
-        // mark the screen (`chassis::chassis`'s wiring sketch). The bank's own
-        // windows come next, for the same reason and in the same order: the
-        // grab strip lies over the bank's right edge, so the seam is the
-        // narrower claim and gets first refusal. The pager's keys at the
-        // bank's foot are the third claim and the last before the grid: they
-        // stand below the rows, so where a chassis rides its rail up into the
-        // air above its own item, the row that owns that air keeps it.
-        if self.seam_pressed(button, position)
-            || self.strip_pressed(button, position)
-            || self.pager_pressed(button, position)
-            || self.aside_pressed(button, position)
-        {
-            log::debug!("{button:?} press at {position:?} taken by the chassis");
-            return;
-        }
-        // The last claim before the grid: a left press on the chassis
-        // anywhere else -- the margin, the bezel, the bank's casting -- is
-        // the handle the window is picked up by. The window manager takes
-        // the gesture from here, and may keep the release.
-        if button == MouseButton::Left && self.off_grid(position) {
-            log::debug!("{button:?} press at {position:?} off the grid; the window is dragged");
-            if let Some(Err(e)) = self.window.as_ref().map(|window| window.drag_window()) {
-                log::debug!("could not drag the window: {e}");
-            }
-            return;
-        }
         let Some(button) = pointer_button(button) else {
             return;
         };
-        let Some((cell, side)) = self.cell_side_at(position) else {
-            return;
-        };
-        self.pointer = position;
-        self.pointer_present = true;
-        self.modifiers = mods;
-
-        // The link under the press, asked only when the chord that opens
-        // one is held: a plain press marks, whatever it lands on.
-        let link = if opens_link(mods) {
-            self.link_under(cell)
-        } else {
-            None
-        };
-        let action = on_press(self.pointer_context(), button, mods, link.is_some());
-        // The OSD bank holds the glass's own presses as it holds the keys,
-        // letting through only the right press that opens the settings.
-        if self.chassis.takes_keys() && action != PointerAction::OpenSettings {
+        self.gesture.reported[button as usize] = false;
+        // The seam overlaps the strips, and a strip can overlap the pager.
+        if button == pointer::Button::Left
+            && (self.seam_pressed(position)
+                || self.strip_pressed(position)
+                || self.pager_pressed(position)
+                || self.aside_pressed(position))
+        {
             return;
         }
-        log::debug!("{button:?} press at {position:?}, cell {cell:?} {side:?}: {action:?}");
-        match action {
-            PointerAction::Mark | PointerAction::MarkAndActivateHotSpot => {
+
+        let hit = self.over_session(position)
+            .then(|| self.cell_side_at(position))
+            .flatten();
+        if hit.is_some() {
+            self.pointer = position;
+            self.pointer_present = true;
+            self.modifiers = mods;
+        }
+        let link = hit
+            .filter(|_| opens_link(mods))
+            .and_then(|(cell, _)| self.link_under(cell));
+        let ctx = PointerContext {
+            terminal_uses_mouse: hit.is_some() && self.terminal_uses_mouse(),
+        };
+        let action = on_press(ctx, button, mods, link.is_some());
+        log::debug!("{button:?} press at {position:?}, {hit:?}: {action:?}");
+        match (action, hit) {
+            (PointerAction::OpenSettings, _) => {
+                self.ask_window_host(WindowHostEvent::OpenSettings);
+            }
+            (_, None) => {
+                if button == pointer::Button::Left && !self.chassis.takes_keys() {
+                    if let Some(Err(e)) = self.window.as_ref().map(|window| window.drag_window()) {
+                        log::debug!("could not drag the window: {e}");
+                    }
+                }
+            }
+            (PointerAction::Mark | PointerAction::MarkAndActivateHotSpot, Some((cell, side))) => {
                 self.retarget_selection(self.selection_kind());
                 let now = Instant::now();
                 let evicted = self.lines_evicted();
@@ -499,15 +458,12 @@ impl TerminalSurface {
                 self.gesture.link_press =
                     link.filter(|_| count == 1).map(|(_, url)| (cell, evicted, url));
             }
-            PointerAction::ReportToProgram => {
-                self.report_mouse(report_button(button), cell, mods, true)
+            (PointerAction::ReportToProgram, Some((cell, _))) => {
+                self.gesture.reported[button as usize] = true;
+                self.report_mouse(report_button(button), cell, mods, true);
             }
-            PointerAction::PastePrimary { bracketed } => {
+            (PointerAction::PastePrimary { bracketed }, Some(_)) => {
                 self.paste_from(clipboard::Target::Primary, bracketed)
-            }
-            PointerAction::OpenSettings => {
-                self.gesture.settings_press = true;
-                self.ask_window_host(WindowHostEvent::OpenSettings);
             }
         }
     }
@@ -528,15 +484,6 @@ impl TerminalSurface {
             button
         };
 
-        // A press the chassis took over its columns on the glass comes up
-        // as the chassis's, wherever the pointer has gone since.
-        if self.gesture.aside_press.take_if(|pressed| *pressed == button).is_some() {
-            self.gesture.settings_press = false;
-            return;
-        }
-        if button == MouseButton::Right && std::mem::take(&mut self.gesture.settings_press) {
-            return;
-        }
         if self.seam_press && button == MouseButton::Left {
             self.seam_released();
             return;
@@ -544,15 +491,13 @@ impl TerminalSurface {
         if button == MouseButton::Left && self.strip_released() {
             return;
         }
-        // A release on the chassis is the chassis's, as the press was: it
-        // ends no mark and reaches no program. A drag that began on the
-        // glass is the exception, and ends at the edge it ran off.
-        if button == MouseButton::Left && !self.gesture.dragging && self.off_grid(position) {
-            return;
-        }
         let Some(button) = pointer_button(button) else {
             return;
         };
+        let reported = std::mem::take(&mut self.gesture.reported[button as usize]);
+        if !(reported || button == pointer::Button::Left && self.gesture.dragging) {
+            return;
+        }
         let mods = modifiers_from(modifiers);
         let Some((cell, side)) = self.cell_side_at(position) else {
             return;
@@ -568,7 +513,7 @@ impl TerminalSurface {
                 // down; only the link it still shows is opened.
                 let still_there = self.link_under(cell).is_some_and(|(_, now)| now == url);
                 let pressed_at = rebased(pressed_at, then, self.lines_evicted());
-                if pressed_at == Some(cell) && still_there {
+                if pressed_at == Some(cell) && still_there && self.over_session(position) {
                     if let Err(why) = self.opener.open(&url) {
                         self.notice.raise(why, Instant::now());
                     }
@@ -586,7 +531,7 @@ impl TerminalSurface {
             self.copy_on_select(text);
             return;
         }
-        if self.terminal_uses_mouse() && !mods.shift {
+        if reported && self.terminal_uses_mouse() {
             self.report_mouse(report_button(button), cell, mods, false);
         }
     }
@@ -609,11 +554,12 @@ impl TerminalSurface {
             return;
         }
         // A bank window under the pointer rolls its title.
-        self.strip_hovered(Some(position).filter(|&p| self.off_grid(p)));
+        let over_session = self.over_session(position);
+        self.strip_hovered((!over_session).then_some(position));
         // Over the chassis nothing is under the pointer: no link to
         // underline, no cell to report. A drag begun on the glass still
         // follows the pointer out, to the edge.
-        if !self.gesture.dragging && self.off_grid(position) {
+        if !self.gesture.dragging && !over_session {
             self.pointer_present = false;
             self.set_hover(None);
             return;
@@ -660,10 +606,8 @@ impl TerminalSurface {
 
     pub(super) fn on_mouse_wheel(&mut self, delta: MouseScrollDelta, modifiers: ModifiersState) {
         self.attended();
-        // Over the columns a chassis set aside the program hears of no wheel,
-        // and the view stays. Asked of the layout as it stands, which a fold
-        // may have moved under a pointer at rest.
-        if self.pointer_at.is_some_and(|at| self.aside_cell_at(at).is_some()) {
+        // A fold can move the grid under a stationary pointer.
+        if self.pointer_at.map_or_else(|| self.chassis.takes_keys(), |at| !self.over_session(at)) {
             return;
         }
         let mods = modifiers_from(modifiers);
@@ -682,7 +626,7 @@ impl TerminalSurface {
             } else {
                 mouse::MouseButton::WheelDown
             };
-            let Some(cell) = self.pointer_cell() else {
+            let Some((cell, _)) = self.cell_side_at(self.pointer_at.unwrap_or(self.pointer)) else {
                 return;
             };
             for _ in 0..notches.abs() {
@@ -699,8 +643,7 @@ impl TerminalSurface {
         // so one notch covers the same ground on either screen.
         if !mods.shift && self.mode_contains(Mode::ALT_SCREEN | Mode::ALTERNATE_SCROLL) {
             let notches = self.wheel_notches(delta, cell_height);
-            // The arrows are keys, which the OSD bank holds while it is up.
-            if notches == 0 || self.chassis.takes_keys() {
+            if notches == 0 {
                 return;
             }
             let arrow = if notches > 0 {

@@ -276,10 +276,7 @@ impl TerminalSurface {
     pub fn toggle_bank_fold(&mut self) -> bool {
         match self.chassis.fold_bank(Instant::now(), OnAir::of(&self.channels)) {
             Changed::Layout => self.relayout(),
-            Changed::Picture => {
-                self.settle_bank();
-                self.output_pending = true;
-            }
+            Changed::Picture => self.osd_changed(),
             Changed::Nothing => {}
         }
         true
