@@ -585,7 +585,7 @@ impl TerminalSurface {
             self.drag_selection_to(cell, side);
             return;
         }
-        if !mods.shift && self.mode_contains(Mode::MOUSE_MOTION) {
+        if !mods.shift && self.mode_contains(Mode::MOUSE_MOTION) && self.reportable(cell.1) {
             self.report_mouse(mouse::MouseButton::Release, cell, mods, true);
         }
     }

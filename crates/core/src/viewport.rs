@@ -247,13 +247,17 @@ impl ScrollPosition {
         if total - lines_for(pos) > 2 * glass {
             return pos;
         }
-        let mut remaining = glass as i32 * h;
-        for i in 0..total {
+        pos.min(self.position_at_top(term, 0, h))
+    }
+
+    fn position_at_top<L: EventListener>(&self, term: &Crosswords<L>, first: usize, h: i32) -> f32 {
+        let total = term.history_size() + term.screen_lines();
+        let mut remaining = self.glass_rows(term) as i32 * h;
+        for i in first..total {
             let height = row_height(term, rio_grid::rio_line(term, i).0, h);
             remaining -= height;
             if remaining <= 0 {
-                let max = (total - i - 1) as f32 - remaining as f32 / height as f32;
-                return pos.min(max);
+                return (total - i - 1) as f32 - remaining as f32 / height as f32;
             }
         }
         0.0
@@ -470,19 +474,24 @@ impl ScrollPosition {
     /// a screen the user has to re-read. Absolute lines are
     /// [`crate::grid`]'s, 0 at the oldest line still in scrollback.
     pub fn reveal<L: EventListener>(&mut self, term: &mut Crosswords<L>, line: usize) {
-        let history = term.history_size() as i64;
         let glass = self.glass_rows(term) as i64;
-        let line = i64::from(rio_grid::rio_line(term, line).0);
-        // The glass shows screen lines `top` to `top + glass - 1`, so the
-        // tops that show this one run from "on the bottom row" to "on the
-        // top row", and the view is already right at any of them.
-        if let Ok(row) = usize::try_from(line - i64::from(self.top())) {
-            if let Some((start, end)) = self.row_bounds(row) {
-                if start >= 0 && end <= glass as i32 * self.compact {
+        if let Some(h) = self.compact_height(term) {
+            let first = self.absolute_line(term, 0);
+            if let Some((start, end)) = line.checked_sub(first).and_then(|row| self.row_bounds(row)) {
+                if start >= 0 && end <= glass as i32 * h {
                     return;
                 }
             }
+            let pos = if line <= first {
+                self.position_at_top(term, line, h)
+            } else {
+                (term.history_size() + term.screen_lines()).saturating_sub(line + 1) as f32
+            };
+            self.glide = None;
+            return self.settle(term, pos);
         }
+        let history = term.history_size() as i64;
+        let line = i64::from(rio_grid::rio_line(term, line).0);
         let here = i64::from(self.logical_top());
         let there = here
             .clamp(line - glass + 1, line)

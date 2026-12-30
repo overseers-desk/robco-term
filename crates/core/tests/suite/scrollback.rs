@@ -877,6 +877,10 @@ fn compact_pages_fill_the_glass_when_enabled_at_the_oldest_line() {
     assert_eq!(view.window(&term).top_line, 0);
     view.page_down(&mut term);
     assert_eq!(view.window(&term).top_line, 12);
+    view.reveal(&mut term, 11);
+    assert_eq!(view.window(&term).top_line, 11);
+    view.reveal(&mut term, 23);
+    assert_eq!(view.window(&term).top_line, 12);
     view.to_bottom(&mut term);
     view.page_up(&mut term);
     assert_eq!(view.position(), 12.0);
