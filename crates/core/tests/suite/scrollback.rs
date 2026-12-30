@@ -793,9 +793,14 @@ fn compact_rows_keep_the_live_grid_and_expose_history() {
         assert_eq!(view.row_at(f64::from(end * 3 - 1), 48.0), row);
     }
     assert_eq!(view.program_row(&term, view.absolute_line(&term, 7)), 5);
-    processor.advance(&mut term, b"\x1b[?1049h");
+    processor.advance(&mut term, b"\x1b[?1049h\x1b[H--\r\n   \r\n\r\ntext");
     view.sync(&term, ROWS);
-    assert_eq!((view.top(), view.visible_rows(&term), view.row_bounds(0)), (0, ROWS, None));
+    assert_eq!((view.top(), view.visible_rows(&term)), (0, ROWS));
+    assert_eq!(view.row_bounds(0), Some((0, 8)));
+    assert_eq!(view.row_bounds(3), Some((24, 40)));
+    assert_eq!(view.row_at(24.0, 16.0), 3);
+    assert_eq!(view.program_row(&term, view.absolute_line(&term, 3)), 3);
+    assert_eq!((term.screen_lines(), term.columns()), (ROWS, COLS));
     processor.advance(&mut term, b"\x1b[?1049l");
     view.sync(&term, ROWS);
     assert_eq!(view.top(), -2);

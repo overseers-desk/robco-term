@@ -43,7 +43,7 @@ use crate::rio_grid::{self, RioGrid};
 use crate::selection;
 use rio_vt::crosswords::grid::{Dimensions, Scroll};
 use rio_vt::crosswords::pos::Line;
-use rio_vt::crosswords::{Crosswords, Mode, TermDamage};
+use rio_vt::crosswords::{Crosswords, TermDamage};
 use rio_vt::event::EventListener;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -159,14 +159,14 @@ impl ScrollPosition {
         self.compact = raster_height.unwrap_or(0) as i32;
     }
 
-    fn compact_height<L: EventListener>(&self, term: &Crosswords<L>) -> Option<i32> {
-        (self.compact > 1 && !term.mode().contains(Mode::ALT_SCREEN)).then_some(self.compact)
+    fn compact_height(&self) -> Option<i32> {
+        (self.compact > 1).then_some(self.compact)
     }
 
     /// Anchor the bottom line, including the fraction exposed by a glide.
     fn layout<L: EventListener>(&mut self, term: &Crosswords<L>) {
         self.edges.clear();
-        let Some(h) = self.compact_height(term) else {
+        let Some(h) = self.compact_height() else {
             return;
         };
         let rows = self.glass_rows(term) as i32;
@@ -233,7 +233,7 @@ impl ScrollPosition {
     /// when a whole screenful of history fits in less than a screen.
     fn limit<L: EventListener>(&self, term: &Crosswords<L>, pos: f32) -> f32 {
         let pos = clamp(pos, term, self.hidden);
-        let Some(h) = self.compact_height(term) else {
+        let Some(h) = self.compact_height() else {
             return pos;
         };
         let total = term.history_size() + term.screen_lines();
@@ -429,7 +429,7 @@ impl ScrollPosition {
     ) {
         self.glide = None;
         let rows = pixels / cell_height.max(1.0);
-        let Some(h) = self.compact_height(term) else {
+        let Some(h) = self.compact_height() else {
             return self.settle(term, self.pos + rows);
         };
         // Measure the lines crossing the bottom edge in their own pixels.
@@ -468,7 +468,7 @@ impl ScrollPosition {
     /// [`crate::grid`]'s, 0 at the oldest line still in scrollback.
     pub fn reveal<L: EventListener>(&mut self, term: &mut Crosswords<L>, line: usize) {
         let glass = self.glass_rows(term) as i64;
-        if let Some(h) = self.compact_height(term) {
+        if let Some(h) = self.compact_height() {
             let first = self.absolute_line(term, 0);
             if let Some((start, end)) = line.checked_sub(first).and_then(|row| self.row_bounds(row)) {
                 if start >= 0 && end <= glass as i32 * h {
@@ -497,7 +497,7 @@ impl ScrollPosition {
     /// A glassful further back. Only uniform spacing rounds up first.
     pub fn page_up<L: EventListener>(&mut self, term: &mut Crosswords<L>) {
         self.glide = None;
-        if let Some(h) = self.compact_height(term) {
+        if let Some(h) = self.compact_height() {
             return self.scroll_pixels(term, self.glass_rows(term) as f32 * h as f32, h as f32);
         }
         let page = self.glass_rows(term) as f32;
@@ -506,7 +506,7 @@ impl ScrollPosition {
 
     pub fn page_down<L: EventListener>(&mut self, term: &mut Crosswords<L>) {
         self.glide = None;
-        if let Some(h) = self.compact_height(term) {
+        if let Some(h) = self.compact_height() {
             return self.scroll_pixels(term, -(self.glass_rows(term) as f32) * h as f32, h as f32);
         }
         let page = self.glass_rows(term) as f32;
