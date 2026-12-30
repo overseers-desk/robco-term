@@ -190,9 +190,11 @@ pub struct GridRenderer {
     scheme: Scheme,
 
     cols: usize,
-    /// The terminal's rows. The grid, the instances and the strides run one
-    /// row taller: see [`render_rows`].
+    /// Lines laid out, excluding the spare row.
     rows: usize,
+    /// Height of the clip rectangle, measured in full cells.
+    glass_rows: usize,
+    edges: Vec<i32>,
     /// The cells as last uploaded, the spare row included. Kept so a partial
     /// update can be built without asking the terminal for rows it did not
     /// damage.
@@ -363,6 +365,8 @@ impl GridRenderer {
             scheme,
             cols,
             rows,
+            glass_rows: rows,
+            edges: Vec::new(),
             grid,
             instances,
             cursor: None,
@@ -523,26 +527,45 @@ impl GridRenderer {
     }
 
     pub fn resize(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, cols: usize, rows: usize) {
-        if cols == self.cols && rows == self.rows {
+        if cols == self.cols && rows == self.rows && self.edges.is_empty() {
             return;
         }
+        self.edges.clear();
+        self.glass_rows = rows;
+        self.resize_storage(device, cols, rows);
+        self.upload_all(queue);
+    }
+
+    fn resize_storage(&mut self, device: &wgpu::Device, cols: usize, rows: usize) {
         self.cols = cols;
         self.rows = rows;
         self.grid.resize(cols, render_rows(rows), &self.scheme);
-        self.instances = vec![EMPTY; instance_count(cols, rows)];
-        self.instance_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("robco grid instances"),
-            contents: bytemuck::cast_slice(&self.instances),
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-        });
-        self.upload_all(queue);
+        self.instances.resize(instance_count(cols, rows), EMPTY);
+        // Scrolling can change the number of visible lines on every frame.
+        let bytes = std::mem::size_of_val(self.instances.as_slice()) as u64;
+        if bytes > self.instance_buffer.size() {
+            self.instance_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("robco grid instances"),
+                size: bytes,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+        }
+    }
+
+    fn row_geometry(&self, row: usize) -> (i32, i32) {
+        let h = self.atlas.cell.height as i32;
+        match self.edges.get(row + 1) {
+            Some(&end) => (self.edges[row], end - self.edges[row]),
+            None => (row as i32 * h, h),
+        }
     }
 
     /// Pixel size of the whole grid at the current scale.
     pub fn pixel_size(&self) -> (u32, u32) {
         (
             self.cols as u32 * self.atlas.cell.width * self.scale,
-            self.rows as u32 * self.atlas.cell.height * self.scale,
+            self.glass_rows as u32 * self.atlas.cell.height * self.scale,
         )
     }
 
@@ -778,7 +801,7 @@ impl GridRenderer {
             self.slot(BLOCK_STRIKEOUT, row, 0),
         );
         let cell_w = self.atlas.cell.width as i32;
-        let cell_h = self.atlas.cell.height as i32;
+        let (y, cell_h) = self.row_geometry(row);
         let baseline = self.atlas.cell.baseline;
         // The critter's cells for this row, as a run of the row-major list,
         // walked alongside the columns rather than searched per cell.
@@ -813,7 +836,6 @@ impl GridRenderer {
                 cell.c = self.critter[at].2;
             }
             let x = col as i32 * cell_w;
-            let y = row as i32 * cell_h;
 
             self.instances[bg_base + col] = if cell.bg[3] > 0.0 {
                 Instance {
@@ -827,7 +849,7 @@ impl GridRenderer {
             };
 
             self.instances[glyph_base + col] =
-                glyph_instance(&self.atlas, cell.c, cell.bold, x, y + baseline, cell.fg);
+                glyph_instance(&self.atlas, cell.c, cell.bold, x, y, cell_h, cell.fg);
 
             // An underline sits one pixel below the baseline, a strikeout at
             // a third of the ascent above it: unscaled raster pixels, so both
@@ -845,7 +867,7 @@ impl GridRenderer {
             };
             self.instances[strike_base + col] = if cell.strikeout {
                 Instance {
-                    dst: [x, y + (baseline - baseline / 3).max(0)],
+                    dst: [x, y + (baseline - baseline / 3).clamp(0, cell_h - 1)],
                     size: [cell_w, 1],
                     src: SOLID,
                     color: cell.line_color,
@@ -868,10 +890,8 @@ impl GridRenderer {
         }
 
         let cell_w = self.atlas.cell.width as i32;
-        let cell_h = self.atlas.cell.height as i32;
-        let baseline = self.atlas.cell.baseline;
+        let (y, cell_h) = self.row_geometry(cursor.row);
         let x = cursor.col as i32 * cell_w;
-        let y = cursor.row as i32 * cell_h;
 
         let (color, text_color) = self.standing_out(cursor.row, cursor.col, &cursor);
         let (dst, size) = match cursor.shape {
@@ -893,7 +913,7 @@ impl GridRenderer {
         if cursor.shape == CursorShape::Block {
             let cell = self.grid.cells[cursor.row * self.cols + cursor.col];
             self.instances[base + 1] =
-                glyph_instance(&self.atlas, cell.c, cell.bold, x, y + baseline, text_color);
+                glyph_instance(&self.atlas, cell.c, cell.bold, x, y, cell_h, text_color);
         }
     }
 
@@ -937,9 +957,7 @@ impl GridRenderer {
         }
 
         let cell_w = self.atlas.cell.width as i32;
-        let cell_h = self.atlas.cell.height as i32;
-        let baseline = self.atlas.cell.baseline;
-        let y = cursor.row as i32 * cell_h;
+        let (y, cell_h) = self.row_geometry(cursor.row);
         // A block cursor with no cursor colour of its own fills the rectangle,
         // with the characters inverted over it; both colours are already on
         // the cursor state, which is where the grid's own cursor reads them
@@ -958,7 +976,7 @@ impl GridRenderer {
                 color,
             };
             self.instances[base + i * PREEDIT_BLOCKS + 1] =
-                glyph_instance(&self.atlas, c, false, x, y + baseline, text_color);
+                glyph_instance(&self.atlas, c, false, x, y, cell_h, text_color);
         }
     }
 
@@ -1070,18 +1088,33 @@ fn glyph_instance(
     c: char,
     bold: bool,
     x: i32,
-    baseline_y: i32,
+    y: i32,
+    height: i32,
     color: Rgba,
 ) -> Instance {
     match atlas.slot_for(c, bold) {
         // The pen sits at the cell's left edge on the baseline; the glyph's
         // own bearing moves it from there. Integers throughout.
-        Some(slot) if color[3] > 0.0 => Instance {
-            dst: [x + slot.left, baseline_y - slot.top],
-            size: [slot.width as i32, slot.height as i32],
-            src: [slot.atlas_x as i32, slot.atlas_y as i32],
-            color,
-        },
+        Some(slot) if color[3] > 0.0 => {
+            // Keep the central strip at its original stroke weight. Clip
+            // the atlas source along with the quad so bars still join.
+            let crop = atlas.cell.height as i32 - height;
+            let top = atlas.cell.baseline - slot.top - crop / 2;
+            let skip = if crop > 0 { (-top).max(0) } else { 0 };
+            let mut ink = slot.height as i32 - skip;
+            if crop > 0 {
+                ink = ink.min(height - top - skip);
+            }
+            if ink <= 0 {
+                return EMPTY;
+            }
+            Instance {
+                dst: [x + slot.left, y + top + skip],
+                size: [slot.width as i32, ink],
+                src: [slot.atlas_x as i32, slot.atlas_y as i32 + skip],
+                color,
+            }
+        }
         _ => EMPTY,
     }
 }
@@ -1139,9 +1172,15 @@ pub mod vt {
 
             let changed = scroll.changed_rows(term, self.drawn);
             self.drawn = Some((scroll.screen(), scroll.top()));
-            let (cols, rows) = (term.grid.columns(), scroll.glass_rows(term));
+            self.glass_rows = scroll.glass_rows(term);
+            let rows = if scroll.edges.is_empty() { self.glass_rows } else { scroll.edges.len() - 1 };
+            let cols = term.grid.columns();
+            if self.edges != scroll.edges {
+                self.edges.clone_from(&scroll.edges);
+                stats.full = true;
+            }
             if cols != self.cols || rows != self.rows {
-                self.resize(device, queue, cols, rows);
+                self.resize_storage(device, cols, rows);
                 stats.full = true;
             }
             stats.full |= changed.is_none();

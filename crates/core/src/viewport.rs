@@ -28,6 +28,10 @@
 //! moves when the row it is aligned to moves, so a pan by hand holds until
 //! then.
 //!
+//! With compact rows the bottom edge still follows that position. The
+//! raster boundaries include any extra lines that fit above it, including
+//! earlier history while the live display offset remains zero.
+//!
 //! How a viewport row relates to the terminal's lines is known here and
 //! nowhere else. The renderer, the pointer and the caret ask in viewport
 //! rows ([`line`](ScrollPosition::line), [`row_of`](ScrollPosition::row_of),
@@ -43,7 +47,7 @@ use crate::rio_grid::{self, RioGrid};
 use crate::selection;
 use rio_vt::crosswords::grid::{Dimensions, Scroll};
 use rio_vt::crosswords::pos::Line;
-use rio_vt::crosswords::{Crosswords, TermDamage};
+use rio_vt::crosswords::{Crosswords, Mode, TermDamage};
 use rio_vt::event::EventListener;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -82,7 +86,7 @@ pub enum Align {
 
 /// Where the viewport sits, the rows of the screen and its scrollback that
 /// the glass shows, and whether it follows output.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ScrollPosition {
     /// Rows above the bottom, fractional. rio-vt holds `ceil(pos)`.
     pos: f32,
@@ -100,6 +104,12 @@ pub struct ScrollPosition {
     anchor: Option<i32>,
     /// See [`screen`](Self::screen).
     screen: u64,
+    /// Full raster height when compression is requested, zero otherwise.
+    compact: i32,
+    /// Raster boundaries from top to bottom, including both ends. Empty
+    /// for uniform spacing. The first can be negative for a clipped line.
+    pub(crate) edges: Vec<i32>,
+    first: i32,
 }
 
 impl Default for ScrollPosition {
@@ -112,6 +122,9 @@ impl Default for ScrollPosition {
             hidden: 0,
             align: Align::Cursor,
             anchor: None,
+            compact: 0,
+            edges: Vec::new(),
+            first: 0,
             screen: SCREENS.fetch_add(1, Ordering::Relaxed),
         }
     }
@@ -134,7 +147,116 @@ impl ScrollPosition {
     /// The screen line (0 at the screen's top, negative into history) on
     /// the glass's top row.
     pub fn top(&self) -> i32 {
+        if self.edges.is_empty() {
+            self.logical_top()
+        } else {
+            self.first
+        }
+    }
+
+    fn logical_top(&self) -> i32 {
         self.hidden as i32 - lines_for(self.pos) as i32
+    }
+
+    /// Set before sync. The grid and PTY keep their ordinary dimensions.
+    pub fn set_compact_rows(&mut self, raster_height: Option<u32>) {
+        self.compact = raster_height.unwrap_or(0) as i32;
+    }
+
+    fn compact_height<L: EventListener>(&self, term: &Crosswords<L>) -> Option<i32> {
+        (self.compact > 1 && !term.mode().contains(Mode::ALT_SCREEN)).then_some(self.compact)
+    }
+
+    /// Work backwards from the same bottom line as the uniform viewport,
+    /// including the fraction exposed by a glide. Earlier lines occupy
+    /// any space saved, without pinning rio-vt's live display offset.
+    fn layout<L: EventListener>(&mut self, term: &Crosswords<L>) {
+        self.edges.clear();
+        let Some(h) = self.compact_height(term) else {
+            return;
+        };
+        let rows = self.glass_rows(term) as i32;
+        let mut line = self.logical_top() + rows;
+        let mut y = rows * h;
+        let shift = self.shift();
+        if shift > 0.0 {
+            let last = row_height(term, line, h);
+            y += last - (shift * last as f32).round() as i32;
+            line += 1;
+        }
+        let oldest = -(term.history_size() as i32);
+        self.edges.push(y);
+        while y > 0 && line > oldest {
+            line -= 1;
+            y -= row_height(term, line, h);
+            self.edges.push(y);
+        }
+        self.first = line;
+        self.edges.reverse();
+        // Pin the oldest line at the top. If compact spacing was switched
+        // on while reading history, fill down to the new bottom as well.
+        if y > 0 {
+            for edge in &mut self.edges {
+                *edge -= y;
+            }
+            let mut bottom = *self.edges.last().unwrap();
+            let mut next = line + self.edges.len() as i32 - 1;
+            while bottom < rows * h && next < term.screen_lines() as i32 {
+                bottom += row_height(term, next, h);
+                self.edges.push(bottom);
+                next += 1;
+            }
+        }
+    }
+
+    /// The uniform path shifts the whole texture. Compact rows already
+    /// include the fractional motion in their raster coordinates.
+    pub fn raster_shift(&self, height: f32) -> i32 {
+        if self.edges.is_empty() {
+            (self.shift() * height).round() as i32
+        } else {
+            0
+        }
+    }
+
+    /// Vertical bounds of a compact row, in unscaled raster pixels.
+    pub fn row_bounds(&self, row: usize) -> Option<(i32, i32)> {
+        self.edges.get(row + 1).map(|&end| (self.edges[row], end))
+    }
+
+    pub fn row_at(&self, y: f64, height: f64) -> usize {
+        if self.edges.is_empty() {
+            (y / height).floor() as usize
+        } else {
+            let raster = y * f64::from(self.compact) / height;
+            self.edges
+                .partition_point(|&edge| f64::from(edge) <= raster)
+                .saturating_sub(1)
+        }
+    }
+
+    /// Stop at the oldest line as soon as it reaches the top, even
+    /// when a whole screenful of history fits in less than a screen.
+    fn limit<L: EventListener>(&self, term: &Crosswords<L>, pos: f32) -> f32 {
+        let pos = clamp(pos, term, self.hidden);
+        let Some(h) = self.compact_height(term) else {
+            return pos;
+        };
+        let total = term.history_size() + term.screen_lines();
+        let glass = self.glass_rows(term);
+        if total - lines_for(pos) > 2 * glass {
+            return pos;
+        }
+        let mut remaining = glass as i32 * h;
+        for i in 0..total {
+            let height = row_height(term, rio_grid::rio_line(term, i).0, h);
+            remaining -= height;
+            if remaining <= 0 {
+                let max = (total - i - 1) as f32 - remaining as f32 / height as f32;
+                return pos.min(max);
+            }
+        }
+        0.0
     }
 
     /// The screen this position is over, as a number no other position in
@@ -157,16 +279,23 @@ impl ScrollPosition {
         }
     }
 
-    /// The rows the glass shows of this terminal's screen.
+    /// Height in ordinary full cells, independent of row compression.
     pub fn glass_rows<L: EventListener>(&self, term: &Crosswords<L>) -> usize {
         term.screen_lines() - hidden(self.glass, term)
     }
 
-    /// The rows the glass shows any of: its own, and while the picture is
-    /// shifted the spare row under them, which the shift brings up into
-    /// view. A shifted position is above the bottom, so that row has a line.
+    /// All lines on the glass, including partial lines and extra history.
     pub fn visible_rows<L: EventListener>(&self, term: &Crosswords<L>) -> usize {
-        self.glass_rows(term) + usize::from(self.shift() > 0.0)
+        if self.edges.is_empty() {
+            self.glass_rows(term) + usize::from(self.shift() > 0.0)
+        } else {
+            self.edges.len() - 1
+        }
+    }
+
+    /// The lower edge of the laid-out content on a partially filled glass.
+    pub fn compact_end(&self) -> Option<i32> {
+        self.edges.last().copied()
     }
 
     /// The window a pointer gesture over the glass happens in: the absolute
@@ -202,7 +331,8 @@ impl ScrollPosition {
     /// `line`: its row on the screen, or on the viewport while that reaches
     /// into scrollback.
     pub fn program_row<L: EventListener>(&self, term: &Crosswords<L>, line: usize) -> usize {
-        line.saturating_sub(self.absolute_line(term, 0)) + self.top().max(0) as usize
+        let offset = if self.edges.is_empty() { self.offset() } else { 0 };
+        line.saturating_sub(term.history_size().saturating_sub(offset))
     }
 
     /// The viewport rows whose lines changed since the caller drew `drawn`,
@@ -265,7 +395,7 @@ impl ScrollPosition {
     /// crawl.
     pub fn scroll<L: EventListener>(&mut self, term: &mut Crosswords<L>, delta: i32) {
         self.glide = None;
-        self.settle(term, self.pos.round() + delta as f32);
+        self.settle(term, self.limit(term, self.pos).round() + delta as f32);
     }
 
     /// A wheel notch: the view sets off for `notches * WHEEL_LINES` lines
@@ -278,8 +408,8 @@ impl ScrollPosition {
         notches: i32,
         now: Instant,
     ) {
-        let going_to = self.glide.map_or(self.pos.round(), |g| g.to);
-        let to = clamp(going_to + (notches * WHEEL_LINES) as f32, term, self.hidden);
+        let going_to = self.glide.map_or_else(|| self.limit(term, self.pos).round(), |g| g.to);
+        let to = self.limit(term, going_to + (notches * WHEEL_LINES) as f32);
         if to == self.pos {
             self.glide = None;
             return;
@@ -302,7 +432,33 @@ impl ScrollPosition {
     ) {
         self.glide = None;
         let rows = pixels / cell_height.max(1.0);
-        self.settle(term, self.pos + rows);
+        let Some(h) = self.compact_height(term) else {
+            return self.settle(term, self.pos + rows);
+        };
+        // Measure the lines crossing the bottom edge in their own pixels.
+        let mut left = rows.abs() * h as f32;
+        let mut pos = self.limit(term, self.pos);
+        while left > 0.0 {
+            let index = if rows > 0.0 {
+                pos.floor()
+            } else {
+                pos.ceil() - 1.0
+            };
+            if index < 0.0 || index >= (term.history_size() + self.hidden) as f32 {
+                break;
+            }
+            let line = term.screen_lines() as i32 - 1 - index as i32;
+            let height = row_height(term, line, h) as f32;
+            let next = if rows > 0.0 { index + 1.0 } else { index };
+            let distance = (next - pos).abs() * height;
+            if left < distance {
+                pos += rows.signum() * left / height;
+                break;
+            }
+            left -= distance;
+            pos = next;
+        }
+        self.settle(term, pos);
     }
 
     /// Move the view the least it can to put an absolute line on the
@@ -320,7 +476,14 @@ impl ScrollPosition {
         // The glass shows screen lines `top` to `top + glass - 1`, so the
         // tops that show this one run from "on the bottom row" to "on the
         // top row", and the view is already right at any of them.
-        let here = i64::from(self.top());
+        if let Ok(row) = usize::try_from(line - i64::from(self.top())) {
+            if let Some((start, end)) = self.row_bounds(row) {
+                if start >= 0 && end <= glass as i32 * self.compact {
+                    return;
+                }
+            }
+        }
+        let here = i64::from(self.logical_top());
         let there = here
             .clamp(line - glass + 1, line)
             .clamp(-history, hidden(self.glass, term) as i64);
@@ -333,12 +496,18 @@ impl ScrollPosition {
     /// at (a position between two lines rounds up first).
     pub fn page_up<L: EventListener>(&mut self, term: &mut Crosswords<L>) {
         self.glide = None;
+        if let Some(h) = self.compact_height(term) {
+            return self.scroll_pixels(term, self.glass_rows(term) as f32 * h as f32, h as f32);
+        }
         let page = self.glass_rows(term) as f32;
         self.settle(term, self.pos.ceil() + page);
     }
 
     pub fn page_down<L: EventListener>(&mut self, term: &mut Crosswords<L>) {
         self.glide = None;
+        if let Some(h) = self.compact_height(term) {
+            return self.scroll_pixels(term, -(self.glass_rows(term) as f32) * h as f32, h as f32);
+        }
         let page = self.glass_rows(term) as f32;
         self.settle(term, self.pos.ceil() - page);
     }
@@ -373,7 +542,7 @@ impl ScrollPosition {
     fn at_align<L: EventListener>(&self, term: &Crosswords<L>, row: i32) -> f32 {
         let glass = (term.screen_lines() - self.hidden) as i32;
         let top = match self.align {
-            Align::Cursor => self.top().clamp(row - glass + 1, row),
+            Align::Cursor => self.logical_top().clamp(row - glass + 1, row),
             Align::Bottom => row - glass + 1,
             Align::Top => row,
         };
@@ -404,7 +573,7 @@ impl ScrollPosition {
     /// bring rio-vt's whole-line offset to `ceil(pos)`.
     fn settle<L: EventListener>(&mut self, term: &mut Crosswords<L>, pos: f32) {
         self.hidden = hidden(self.glass, term);
-        self.pos = clamp(pos, term, self.hidden);
+        self.pos = self.limit(term, pos);
         let want = self.offset() as i32;
         let have = term.grid.display_offset() as i32;
         if want != have {
@@ -417,6 +586,7 @@ impl ScrollPosition {
             self.pos = (held + self.hidden) as f32;
         }
         self.follow = lines_for(self.pos) <= self.hidden;
+        self.layout(term);
     }
 
     /// Re-read the offset the terminal actually holds. Output written while
@@ -465,6 +635,30 @@ impl ScrollPosition {
                 }
             }
         }
+        self.layout(term);
+    }
+}
+
+/// Untouched cells and written spaces both read as blanks. Restrict
+/// ASCII punctuation to rules and table joints, leaving ordinary text
+/// such as a lone shell prompt at full height.
+fn row_height<L: EventListener>(term: &Crosswords<L>, line: i32, height: i32) -> i32 {
+    let grid = RioGrid::new(term);
+    let absolute = rio_grid::absolute_line(term, Line(line));
+    let mut marks = 0;
+    let mut table = false;
+    for col in 0..grid.columns() {
+        match grid.cell(absolute, col) {
+            ' ' => continue,
+            '-' | '+' | '=' => marks += 1,
+            '|' | '─'..='╿' => table = true,
+            _ => return height,
+        }
+    }
+    if table || marks != 1 {
+        (height + 1) / 2
+    } else {
+        height
     }
 }
 
