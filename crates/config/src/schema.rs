@@ -34,7 +34,6 @@ pub struct GeneralSettings {
     pub effects_frame_skip: i32,
     pub window_scaling: f64,
     pub show_terminal_size: bool,
-    pub compact_rows: bool,
     /// Height of the type in logical pixels.
     pub font_size: u32,
     /// Carried for schema parity with the frozen v1 shape; this build has
@@ -296,7 +295,6 @@ impl Default for GeneralSettings {
             effects_frame_skip: 3,
             window_scaling: 1.0,
             show_terminal_size: true,
-            compact_rows: false,
             font_size: 24,
             show_menubar: false,
             bloom_quality: 0.5,
