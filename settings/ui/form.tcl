@@ -121,6 +121,9 @@ namespace eval ::rcsettings::ui::form {
                 }
             }
             {
+                {Row height} {
+                    general.compact_rows bool "Halve blank and separator rows" {}
+                }
                 {When you drag to select} {
                     general.selection_model bool "Between-character selection (rio)"
                         {rio konsole}

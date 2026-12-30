@@ -842,3 +842,38 @@ fn raising_the_osd_takes_a_held_link_and_its_hover_off_the_grid() {
     assert_eq!(surface.last_opened(), None);
     assert_eq!(surface.last_selection(), None);
 }
+
+#[test]
+fn compact_rows_keep_selection_and_ime_on_the_drawn_line() {
+    let mut surface = surface("printf 'first\\n--\\n   \\nhello world'", 6);
+    let mut cfg = crate::flat_glass();
+    cfg.general.compact_rows = true;
+    surface.set_config(cfg);
+    wait_for_screen(&mut surface, "hello world");
+    surface.tick();
+    let (pos, size) = surface.ime_cursor_area().unwrap();
+    assert_eq!((pos.y, size.height), (2.0 * CELL_H, CELL_H));
+    surface.mouse_pressed(MouseButton::Left, at(0, 2), none());
+    surface.cursor_moved(at(11, 2), none());
+    surface.mouse_released(MouseButton::Left, at(11, 2), none());
+    assert_eq!(surface.last_selection(), Some("hello world"));
+}
+
+#[test]
+fn compact_history_is_selectable_while_the_program_tracks_mouse_clicks() {
+    let mut surface = surface(
+        "printf 'history\\n--\\nline\\n   \\ntext\\nmore\\nend\\033[?1000h\\033[?1006h'",
+        6,
+    );
+    wait_for_screen(&mut surface, "end");
+    let mut cfg = crate::flat_glass();
+    cfg.general.compact_rows = true;
+    surface.set_config(cfg);
+    surface.tick();
+    assert!(surface.terminal_uses_mouse());
+    assert_eq!(surface.scroll_offset(), 0);
+    surface.mouse_pressed(MouseButton::Left, at(0, 0), none());
+    surface.cursor_moved(at(7, 0), none());
+    surface.mouse_released(MouseButton::Left, at(7, 0), none());
+    assert_eq!(surface.last_selection(), Some("history"));
+}

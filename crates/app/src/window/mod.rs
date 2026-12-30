@@ -62,7 +62,7 @@
 //!    left edge and goes through [`term::distortion`] first: the click
 //!    landed on the bent glass, so it is pushed back through the warp
 //!    before it is anything else;
-//! 2. the corrected point divides by the cell into an *absolute* grid
+//! 2. the viewport maps the corrected point to an *absolute* grid
 //!    cell, which is the coordinate [`term::selection`] works in;
 //! 3. [`term::pointer`] decides what the event means (mark the screen,
 //!    report to the program, or paste), because that depends on terminal
@@ -1584,7 +1584,7 @@ impl TerminalSurface {
             return Vec::new();
         };
         let term = row.session.term();
-        (0..row.scroll.glass_rows(term))
+        (0..row.scroll.visible_rows(term))
             .filter_map(|at| row.scroll.line(term, at))
             .map(|line| term::row_text(term, line.0))
             .collect()
@@ -1664,7 +1664,7 @@ impl TerminalSurface {
         // The caret's row on the viewport, where the renderer draws it.
         let (row, col) = (on_air.scroll.row_of(cursor.pos.row)?, cursor.pos.col.0);
         let size = self.on_air_size()?;
-        if row >= size.rows() || col >= size.cols() {
+        if row >= on_air.scroll.visible_rows(on_air.session.term()) || col >= size.cols() {
             return None;
         }
         let (cell_w, cell_h) = (f64::from(size.cell_width), f64::from(size.cell_height));
@@ -1674,7 +1674,13 @@ impl TerminalSurface {
         // is the caret.
         let params = self.distortion_params(size);
         let x = col as f64 * cell_w;
-        let y = row as f64 * cell_h - f64::from(self.shift_physical());
+        let (y, cell_h) = match on_air.scroll.row_bounds(row) {
+            Some((start, end)) => {
+                let scale = self.raster_scale();
+                (f64::from(start * scale), f64::from((end - start) * scale))
+            }
+            None => (row as f64 * cell_h - f64::from(self.shift_physical()), cell_h),
+        };
         let top_left = distortion::forward_distort(x, y, &params);
         let bottom_right = distortion::forward_distort(x + cell_w, y + cell_h, &params);
         let bank = f64::from(self.bank_physical());
@@ -2385,11 +2391,11 @@ impl TerminalSurface {
         }
         // A position between two lines draws the picture that fraction of a
         // row up from there (`term::viewport`), in whole raster pixels.
-        let shift = (on_air.scroll.shift() * glass.renderer.atlas().cell.height as f32).round();
+        let shift = on_air.scroll.raster_shift(glass.renderer.atlas().cell.height as f32);
         glass.renderer.set_origin(
             self.well.grid_left(grid_width) as i32,
             self.well.grid_top(grid_height) as i32,
-            shift as i32,
+            shift,
         );
 
         // One encoder, three recordings: the grid into the offscreen target,
@@ -2525,7 +2531,7 @@ impl TerminalSurface {
         frame.mark(Mark::FrameEnd);
         gpu.present(frame);
         glass.fade.presented(
-            (on_air.scroll.screen(), on_air.scroll.top(), shift as i32),
+            (on_air.scroll.screen(), on_air.scroll.top(), shift),
             params.burn_in(),
             glass.chain.last_burn_in_decay().unwrap_or(1.0),
         );
@@ -2535,9 +2541,14 @@ impl TerminalSurface {
     /// terminal and to the rows the glass shows: after output, on arrival,
     /// and at a new geometry.
     pub(super) fn sync_scroll(&mut self) {
-        let rows = self.well.term_size().rows();
+        let size = self.well.term_size();
+        let compact = self.settings.as_ref().map_or(self.base.general.compact_rows, |handle| {
+            handle.with(|cfg| cfg.general.compact_rows)
+        });
+        let height = u32::from(size.cell_height) / self.raster_scale() as u32;
         if let Some(row) = self.channels.current_mut() {
-            row.scroll.sync(row.session.term(), rows);
+            row.scroll.set_compact_rows(compact.then_some(height));
+            row.scroll.sync(row.session.term(), size.rows());
         }
     }
 
@@ -2784,6 +2795,7 @@ impl Surface for TerminalSurface {
 
     fn redraw(&mut self) {
         self.apply_live_settings();
+        self.sync_scroll();
         self.draw_frame();
     }
 
