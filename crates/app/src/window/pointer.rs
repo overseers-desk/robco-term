@@ -1,24 +1,6 @@
 //! The pointer path, from a window pixel to what the event means.
 //!
-//! The order is the module doc's, and every step of it is here:
-//!
-//! 1. the position is measured from the well's left edge and pushed back
-//!    through [`term::distortion`], because the click landed on bent glass;
-//! 2. the corrected point divides by the cell into an *absolute* grid cell,
-//!    which is the coordinate [`term::selection`] works in;
-//! 3. [`term::pointer`] says what the event means, because that depends on
-//!    terminal state rather than on the window;
-//! 4. only then does anything happen -- a selection, a [`crate::mouse`]
-//!    report down the wire, a [`crate::clipboard`] paste, or, for the wheel
-//!    on the alternate screen, the arrow keys [`crate::input`] encodes.
-//!
-//! The seam gets first refusal on left presses ([`super::seam`]).
-//!
-//! Fields touched: `pointer`, where the pointer was last over the grid, and
-//! `modifiers`, what was held with it, from which the cell and the link under
-//! it are worked out afresh; `gesture` ([`PointerGesture`]), what a gesture
-//! leaves for the events after it; and `well` and `settings`, which together
-//! are the whole of the click-to-grid transform.
+//! See [`super`] for the order of hit tests and coordinate transforms.
 
 use std::time::{Duration, Instant};
 
@@ -108,11 +90,9 @@ impl TerminalSurface {
         // The picture is drawn shifted up by the position's fraction of a
         // row, so a point on the glass is that much further down the grid.
         let y = point.y + f64::from(self.shift_physical());
-        let row = (y / f64::from(size.cell_height)).floor();
-        // The spare row under the last one is on the glass while the picture
-        // is shifted, and a point on it is on that line.
+        let row = self.channels.current()?.scroll.row_at(y, f64::from(size.cell_height));
         let win = self.selection_window()?;
-        let row = row.clamp(0.0, win.lines.saturating_sub(1) as f64) as usize;
+        let row = row.min(win.lines.saturating_sub(1));
         Some(((column, win.top_line + row), side))
     }
 
@@ -186,22 +166,21 @@ impl TerminalSurface {
         };
         let point = self.grid_point(position, size);
         let (width, height) = size.pixel_size();
-        (0.0..f64::from(width)).contains(&point.x) && (0.0..f64::from(height)).contains(&point.y)
+        let bottom = self.channels.current()
+            .and_then(|row| row.scroll.compact_end())
+            .map_or(i32::from(height), |end| (end * self.raster_scale()).min(i32::from(height)));
+        (0.0..f64::from(width)).contains(&point.x) && (0.0..f64::from(bottom)).contains(&point.y)
     }
 
-    /// How far up the picture is drawn from the grid's rectangle, in
-    /// physical pixels: the scrollback position's fraction of a row, rounded
-    /// to whole raster pixels exactly as the renderer rounds it, so a point
-    /// on the glass maps to the cell drawn under it.
+    pub(super) fn raster_scale(&self) -> i32 {
+        self.glass.as_ref().map_or(1, |glass| glass.resolved.integer_scale).max(1) as i32
+    }
+
+    /// Round the shift before scaling so hit tests match the renderer.
     pub(super) fn shift_physical(&self) -> i32 {
-        let scale = self
-            .glass
-            .as_ref()
-            .map_or(1, |glass| glass.resolved.integer_scale)
-            .max(1) as f32;
-        let cell_h = f32::from(self.well.term_size().cell_height) / scale;
-        let shift = self.channels.current().map_or(0.0, |row| row.scroll.shift());
-        (shift * cell_h).round() as i32 * scale as i32
+        let scale = self.raster_scale();
+        let cell_h = f32::from(self.well.term_size().cell_height) / scale as f32;
+        self.channels.current().map_or(0, |row| row.scroll.raster_shift(cell_h) * scale)
     }
 
     /// The grid's eviction count, which the absolute lines it is asked in
@@ -308,6 +287,13 @@ impl TerminalSurface {
         self.set_hover(None);
     }
 
+    // Extra history shown above the live grid has no application row.
+    fn reportable(&self, line: usize) -> bool {
+        self.channels.current().is_some_and(|row| {
+            row.scroll.compact_end().is_none() || line >= row.session.term().history_size()
+        })
+    }
+
     fn report_mouse(
         &mut self,
         button: mouse::MouseButton,
@@ -395,7 +381,8 @@ impl TerminalSurface {
             .filter(|_| opens_link(mods))
             .and_then(|(cell, _)| self.link_under(cell));
         let ctx = PointerContext {
-            terminal_uses_mouse: hit.is_some() && self.terminal_uses_mouse(),
+            terminal_uses_mouse: self.terminal_uses_mouse()
+                && hit.is_some_and(|(cell, _)| self.reportable(cell.1)),
         };
         let action = on_press(ctx, button, mods, link.is_some());
         log::debug!("{button:?} press at {position:?}, {hit:?}: {action:?}");
@@ -575,7 +562,7 @@ impl TerminalSurface {
             self.drag_selection_to(cell, side);
             return;
         }
-        if !mods.shift && self.mode_contains(Mode::MOUSE_MOTION) {
+        if !mods.shift && self.mode_contains(Mode::MOUSE_MOTION) && self.reportable(cell.1) {
             self.report_mouse(mouse::MouseButton::Release, cell, mods, true);
         }
     }
@@ -608,7 +595,11 @@ impl TerminalSurface {
 
         // Shift is the user's override: it scrolls the view even while a
         // program is tracking the mouse.
-        if self.terminal_uses_mouse() && !mods.shift {
+        let report = (self.terminal_uses_mouse() && !mods.shift)
+            .then(|| self.cell_side_at(self.pointer_at.unwrap_or(self.pointer)))
+            .flatten()
+            .filter(|(cell, _)| self.reportable(cell.1));
+        if let Some((cell, _)) = report {
             let notches = self.wheel_notches(delta, cell_height);
             if notches == 0 {
                 return;
@@ -617,9 +608,6 @@ impl TerminalSurface {
                 mouse::MouseButton::WheelUp
             } else {
                 mouse::MouseButton::WheelDown
-            };
-            let Some((cell, _)) = self.cell_side_at(self.pointer_at.unwrap_or(self.pointer)) else {
-                return;
             };
             for _ in 0..notches.abs() {
                 self.report_mouse(button, cell, mods, true);
