@@ -64,13 +64,8 @@ const CURSOR_INSTANCES: usize = 2;
 /// it and the character struck into that plate. See [`GridRenderer::set_preedit`].
 const PREEDIT_BLOCKS: usize = 2;
 
-/// The rows the renderer lays out for a screen of `rows`: the screen and one
-/// spare row under it. The spare row is what a scrollback position between
-/// two lines shows at the bottom edge: the picture is drawn shifted up by a
-/// fraction of a row (`set_origin`), the top row loses that fraction off the
-/// top, and the spare row fills the same fraction at the bottom. It is
-/// filled only while the view is scrolled back at all (`vt::sync`), and
-/// blank otherwise.
+/// Reserve a spare row for the bottom edge exposed by a fractional
+/// shift when rows are uniformly spaced.
 fn render_rows(rows: usize) -> usize {
     rows + 1
 }
@@ -1134,7 +1129,7 @@ pub mod vt {
         ///
         /// The damage rules, in the order they override each other:
         ///
-        /// 1. A geometry change (resize) rebuilds everything.
+        /// 1. A resize or a change in row boundaries rebuilds everything.
         /// 2. So does the scroll position answering that every row changed
         ///    ([`ScrollPosition::changed_rows`]): the terminal damaged them
         ///    all, the viewport moved, or the rows held here were drawn from

@@ -1,24 +1,6 @@
 //! The pointer path, from a window pixel to what the event means.
 //!
-//! The order is the module doc's, and every step of it is here:
-//!
-//! 1. the position is measured from the well's left edge and pushed back
-//!    through [`term::distortion`], because the click landed on bent glass;
-//! 2. the viewport maps the corrected point to an *absolute* grid cell,
-//!    which is the coordinate [`term::selection`] works in;
-//! 3. [`term::pointer`] says what the event means, because that depends on
-//!    terminal state rather than on the window;
-//! 4. only then does anything happen -- a selection, a [`crate::mouse`]
-//!    report down the wire, a [`crate::clipboard`] paste, or, for the wheel
-//!    on the alternate screen, the arrow keys [`crate::input`] encodes.
-//!
-//! The seam gets first refusal on left presses ([`super::seam`]).
-//!
-//! Fields touched: `pointer`, where the pointer was last over the grid, and
-//! `modifiers`, what was held with it, from which the cell and the link under
-//! it are worked out afresh; `gesture` ([`PointerGesture`]), what a gesture
-//! leaves for the events after it; and `well` and `settings`, which together
-//! are the whole of the click-to-grid transform.
+//! See [`super`] for the order of hit tests and coordinate transforms.
 
 use std::time::{Duration, Instant};
 
@@ -109,8 +91,6 @@ impl TerminalSurface {
         // row, so a point on the glass is that much further down the grid.
         let y = point.y + f64::from(self.shift_physical());
         let row = self.channels.current()?.scroll.row_at(y, f64::from(size.cell_height));
-        // The spare row under the last one is on the glass while the picture
-        // is shifted, and a point on it is on that line.
         let win = self.selection_window()?;
         let row = row.min(win.lines.saturating_sub(1));
         Some(((column, win.top_line + row), side))
@@ -196,10 +176,7 @@ impl TerminalSurface {
         self.glass.as_ref().map_or(1, |glass| glass.resolved.integer_scale).max(1) as i32
     }
 
-    /// How far up the picture is drawn from the grid's rectangle, in
-    /// physical pixels: the scrollback position's fraction of a row, rounded
-    /// to whole raster pixels exactly as the renderer rounds it, so a point
-    /// on the glass maps to the cell drawn under it.
+    /// Round the shift before scaling so hit tests match the renderer.
     pub(super) fn shift_physical(&self) -> i32 {
         let scale = self.raster_scale();
         let cell_h = f32::from(self.well.term_size().cell_height) / scale as f32;

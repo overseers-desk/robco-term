@@ -28,19 +28,15 @@
 //! moves when the row it is aligned to moves, so a pan by hand holds until
 //! then.
 //!
-//! With compact rows the bottom edge still follows that position. The
-//! raster boundaries include any extra lines that fit above it, including
-//! earlier history while the live display offset remains zero.
+//! Compact rows can show history above the live screen at offset zero.
 //!
 //! How a viewport row relates to the terminal's lines is known here and
 //! nowhere else. The renderer, the pointer and the caret ask in viewport
 //! rows ([`line`](ScrollPosition::line), [`row_of`](ScrollPosition::row_of),
 //! [`absolute_line`](ScrollPosition::absolute_line),
 //! [`changed_rows`](ScrollPosition::changed_rows)), so a viewport that moved
-//! is nothing any of them has to be told. A change of shift alone moves the
-//! picture, not the rows, and changes none of them, except that it shows or
-//! hides the spare row: the pointer's gestures and the links under it ask
-//! [`window`](ScrollPosition::window), which counts that row while it shows.
+//! is nothing any of them has to be told. The pointer's gestures and links
+//! use [`window`](ScrollPosition::window), which includes partial rows.
 
 use crate::grid::GridView;
 use crate::rio_grid::{self, RioGrid};
@@ -158,7 +154,7 @@ impl ScrollPosition {
         self.hidden as i32 - lines_for(self.pos) as i32
     }
 
-    /// Set before sync. The grid and PTY keep their ordinary dimensions.
+    /// Set before [`sync`](Self::sync). The grid and PTY keep their ordinary dimensions.
     pub fn set_compact_rows(&mut self, raster_height: Option<u32>) {
         self.compact = raster_height.unwrap_or(0) as i32;
     }
@@ -167,9 +163,7 @@ impl ScrollPosition {
         (self.compact > 1 && !term.mode().contains(Mode::ALT_SCREEN)).then_some(self.compact)
     }
 
-    /// Work backwards from the same bottom line as the uniform viewport,
-    /// including the fraction exposed by a glide. Earlier lines occupy
-    /// any space saved, without pinning rio-vt's live display offset.
+    /// Anchor the bottom line, including the fraction exposed by a glide.
     fn layout<L: EventListener>(&mut self, term: &Crosswords<L>) {
         self.edges.clear();
         let Some(h) = self.compact_height(term) else {
@@ -297,7 +291,7 @@ impl ScrollPosition {
         }
     }
 
-    /// The lower edge of the laid-out content on a partially filled glass.
+    /// The last compact row can end above the bottom of the glass.
     pub fn compact_end(&self) -> Option<i32> {
         self.edges.last().copied()
     }
@@ -331,9 +325,8 @@ impl ScrollPosition {
         rio_grid::absolute_line(term, Line(self.top())) + row
     }
 
-    /// The row a mouse report names to the program for absolute line
-    /// `line`: its row on the screen, or on the viewport while that reaches
-    /// into scrollback.
+    /// Mouse reports count from the live screen in compact mode. With
+    /// uniform spacing they follow the viewport into scrollback.
     pub fn program_row<L: EventListener>(&self, term: &Crosswords<L>, line: usize) -> usize {
         let offset = if self.edges.is_empty() { self.offset() } else { 0 };
         line.saturating_sub(term.history_size().saturating_sub(offset))
@@ -501,8 +494,7 @@ impl ScrollPosition {
         }
     }
 
-    /// A glassful further back, counted from the whole line the view is held
-    /// at (a position between two lines rounds up first).
+    /// A glassful further back. Only uniform spacing rounds up first.
     pub fn page_up<L: EventListener>(&mut self, term: &mut Crosswords<L>) {
         self.glide = None;
         if let Some(h) = self.compact_height(term) {
@@ -648,9 +640,7 @@ impl ScrollPosition {
     }
 }
 
-/// Untouched cells and written spaces both read as blanks. Restrict
-/// ASCII punctuation to rules and table joints, leaving ordinary text
-/// such as a lone shell prompt at full height.
+/// A lone dash, plus or equals sign can be a shell prompt.
 fn row_height<L: EventListener>(term: &Crosswords<L>, line: i32, height: i32) -> i32 {
     let grid = RioGrid::new(term);
     let absolute = rio_grid::absolute_line(term, Line(line));

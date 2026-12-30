@@ -62,8 +62,8 @@
 //!    left edge and goes through [`term::distortion`] first: the click
 //!    landed on the bent glass, so it is pushed back through the warp
 //!    before it is anything else;
-//! 2. the viewport maps the corrected point to an *absolute* grid
-//!    cell, which is the coordinate [`term::selection`] works in;
+//! 2. the cell width gives the column and the viewport gives the absolute
+//!    line, the coordinates [`term::selection`] works in;
 //! 3. [`term::pointer`] decides what the event means (mark the screen,
 //!    report to the program, or paste), because that depends on terminal
 //!    state (mouse reporting), not on the window;
@@ -1661,17 +1661,12 @@ impl TerminalSurface {
     pub fn ime_cursor_area(&self) -> Option<(PhysicalPosition<f64>, PhysicalSize<f64>)> {
         let on_air = self.channels.current()?;
         let cursor = on_air.session.term().cursor();
-        // The caret's row on the viewport, where the renderer draws it.
         let (row, col) = (on_air.scroll.row_of(cursor.pos.row)?, cursor.pos.col.0);
         let size = self.on_air_size()?;
         if row >= on_air.scroll.visible_rows(on_air.session.term()) || col >= size.cols() {
             return None;
         }
         let (cell_w, cell_h) = (f64::from(size.cell_width), f64::from(size.cell_height));
-        // The cell's rectangle in grid-texture pixels -- `cell_at`'s output
-        // space -- forward through the warp into well pixels. The picture
-        // is drawn shifted up by the position's fraction of a row, and so
-        // is the caret.
         let params = self.distortion_params(size);
         let x = col as f64 * cell_w;
         let (y, cell_h) = match on_air.scroll.row_bounds(row) {
@@ -2389,8 +2384,6 @@ impl TerminalSurface {
         if let Some(cells) = side_cells.as_ref() {
             glass.letter_side(gpu, cells, &self.well, self.side_font.as_ref());
         }
-        // A position between two lines draws the picture that fraction of a
-        // row up from there (`term::viewport`), in whole raster pixels.
         let shift = on_air.scroll.raster_shift(glass.renderer.atlas().cell.height as f32);
         glass.renderer.set_origin(
             self.well.grid_left(grid_width) as i32,
